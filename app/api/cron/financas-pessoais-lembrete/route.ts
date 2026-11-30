@@ -128,7 +128,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
         nome: String(a.nome || 'Cliente'),
         email: String(a.email || ''),
         phone: phoneNorm,
-        planoNome: PLANOS_PF[String(a.plano)]?.nome || String(a.plano || 'Finanças PF'),
+        planoNome: PLANOS_PF[String(a.plano)]?.nome || String(a.plano || 'Privilege Léo'),
         validoAte: String(a.valido_ate || ''),
         appUrl,
       });
@@ -216,7 +216,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
           const valorCob = 39.9;
           const cob = await criarCobrancaPixSicoob({
             valor: valorCob,
-            descricao: `Renovacao Privilege Financas PF (${String(a.email || '')})`,
+            descricao: `Renovacao Privilege Leo (${String(a.email || '')})`,
             pagadorNome: String(a.nome || 'Assinante PF'),
             expiracaoSegundos: 86400 * 3,
           });
@@ -235,11 +235,11 @@ async function executarLembretesDiariosPf(appUrl: string) {
           const tituloCob =
             String(a.status) === 'trial'
               ? `🎁 *Oi, ${primeiroNome}! Seu teste grátis de 7 dias termina ${diasRest === 0 ? 'hoje' : 'amanhã'}!*`
-              : `💳 *Oi, ${primeiroNome}! Sua assinatura do Minhas Finanças PF vence em ${diasRest === 0 ? 'hoje' : `${diasRest} dia(s)`}.*`;
+              : `💳 *Oi, ${primeiroNome}! Sua assinatura do Privilege Léo vence em ${diasRest === 0 ? 'hoje' : `${diasRest} dia(s)`}.*`;
 
           const resPixWa = await sendBaileysLiveMessage(
             phoneNorm,
-            `${tituloCob}\n\nPara continuar usando sua Equipe Privilege IA no WhatsApp + painel sem interrupção, é só pagar o *Pix Copia e Cola* abaixo (*R$ ${valorCob.toFixed(2).replace('.', ',')}* · libera automaticamente +30 dias):\n\n${cob.brcode}`,
+            `${tituloCob}\n\nPara continuar usando o Privilege Léo no WhatsApp + painel sem interrupção, é só pagar o *Pix Copia e Cola* abaixo (*R$ ${valorCob.toFixed(2).replace('.', ',')}* · libera automaticamente +30 dias):\n\n${cob.brcode}`,
             undefined,
             ownerId
           ).catch(() => null);
@@ -360,7 +360,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
             '\n'
           )
         : [
-            `👋 *Oi, ${primeiroNome}! Hoje você ainda não registrou nenhuma movimentação no Minhas Finanças PF.*`,
+            `👋 *Oi, ${primeiroNome}! Hoje você ainda não registrou nenhuma movimentação no Privilege Léo.*`,
             ``,
             `Teve algum gasto (mercado, combustível, café, farmácia) ou algum recebimento hoje?`,
             `🎙️ É só mandar um *áudio*, *texto* ou *foto/PDF do recibo* aqui mesmo — leva 3 segundos!`,

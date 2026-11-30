@@ -1118,7 +1118,7 @@ export async function sincronizarContasFixasGoogleAgenda(params: {
 
     const prefixo = r.tipo === 'receita' ? '💰 Receber' : '💸 Vencimento';
     const titulo = `${prefixo}: ${r.descricao} (${fmtBRL(Number(r.valor || 0))})`;
-    const desc = `Conta fixa (${r.categoria}) gerenciada pelo Privilege Finanças Pessoais. Todo dia ${r.dia_vencimento}.`;
+    const desc = `Conta fixa (${r.categoria}) gerenciada pelo Privilege Léo. Todo dia ${r.dia_vencimento}.`;
 
     const eventId = await criarEventoGoogleCalendarUsuario({
       userId: params.userId,

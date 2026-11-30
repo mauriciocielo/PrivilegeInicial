@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic';
 /**
  * POST /api/financas-pessoais/cartao-infinitepay
  * Gera link oficial de Checkout Integrado da InfinitePay (Cartão de Crédito em até 12x / Pix)
- * para assinatura ou renovação do Minhas Finanças PF.
+ * para assinatura ou renovação do Privilege Léo.
  */
 export async function POST(request: Request) {
   try {
@@ -66,8 +66,8 @@ export async function POST(request: Request) {
 
     const descricao =
       plano === 'anual'
-        ? `Privilege Finanças Pessoais — Plano Anual (12 meses)`
-        : `Privilege Finanças Pessoais — Plano Mensal (30 dias)`;
+        ? `Privilege Léo — Plano Anual (12 meses)`
+        : `Privilege Léo — Plano Mensal (30 dias)`;
 
     const { checkoutUrl } = await criarLinkCheckoutInfinitePay({
       orderNsu,

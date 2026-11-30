@@ -113,7 +113,7 @@ export async function registrarInteresseOportunidade(params: {
           ? 'Dashboard PJ / BPO'
           : params.origem === 'pf_whatsapp'
           ? 'WhatsApp PF'
-          : 'Painel Finanças PF';
+          : 'Painel Privilege Léo';
       const tituloProduto =
         params.tipo === 'consorcio'
           ? '🏛️ CONSÓRCIO (Alavancagem Patrimonial)'

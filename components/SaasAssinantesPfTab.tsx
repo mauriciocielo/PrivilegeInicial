@@ -267,7 +267,7 @@ export default function SaasAssinantesPfTab() {
       {/* KPIs PF */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
         <div className="card" style={{ padding: 14 }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>MRR Finanças PF</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>MRR Privilege Léo</div>
           <div style={{ fontSize: 22, fontWeight: 900, color: '#15803d', marginTop: 4 }}>{fmt.currency(kpis.mrr)}</div>
         </div>
         <div className="card" style={{ padding: 14 }}>

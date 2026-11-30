@@ -196,7 +196,7 @@ export async function criarCobrancaPixSicoob(params: {
     ...(devedor ? { devedor } : {}),
     valor: { original: Number(params.valor).toFixed(2) },
     chave: chavePix,
-    solicitacaoPagador: (params.descricao || 'Assinatura Privilege Finanças PF').slice(0, 140),
+    solicitacaoPagador: (params.descricao || 'Assinatura Privilege Léo').slice(0, 140),
   };
 
   const cobRes = await httpsMtls(`https://api.sicoob.com.br/pix/api/v2/cob/${txid}`, {

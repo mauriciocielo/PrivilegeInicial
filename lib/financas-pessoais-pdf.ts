@@ -34,7 +34,7 @@ export function gerarPdfResumoMensalPf(params: {
   doc.rect(0, 0, 595, 72, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(18);
-  doc.text('Privilege Minhas Financas (PF)', 40, 34);
+  doc.text('Privilege Léo', 40, 34);
   doc.setFontSize(11);
   doc.text(`Relatorio Mensal Consolidado - Competencia ${params.mes}`, 40, 54);
 
@@ -102,7 +102,7 @@ export function gerarPdfPastaIrpf(params: {
   doc.setFontSize(18);
   doc.text(`Pasta IRPF - Despesas Dedutiveis (${params.ano})`, 40, 34);
   doc.setFontSize(11);
-  doc.text(`Privilege Minhas Financas (PF) | Total Dedutivel: ${fmtBRL(total)}`, 40, 54);
+  doc.text(`Privilege Léo | Total Dedutivel: ${fmtBRL(total)}`, 40, 54);
 
   let y = 104;
   doc.setFontSize(10);
@@ -225,7 +225,7 @@ export function gerarPdfOrcamentoOuReciboPj(params: {
   doc.text(limparAscii(params.emitenteNome || 'Responsavel'), 297, y + 18, { align: 'center' });
   doc.setFontSize(9);
   doc.setTextColor(110, 108, 102);
-  doc.text('Documento gerado digitalmente via Privilege Financas & Gestao', 297, y + 34, { align: 'center' });
+  doc.text('Documento gerado digitalmente via Privilege Léo', 297, y + 34, { align: 'center' });
 
   const arrBuf = doc.output('arraybuffer');
   return `data:application/pdf;base64,${Buffer.from(arrBuf).toString('base64')}`;

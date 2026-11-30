@@ -316,7 +316,7 @@ export default function VendasFinancasPessoaisPage() {
                 marginBottom: 16,
               }}
             >
-              <Sparkles size={14} /> Privilege Finanças Pessoais · 7 dias grátis
+              <Sparkles size={14} /> Privilege Léo · 7 dias grátis
             </div>
 
             <h1

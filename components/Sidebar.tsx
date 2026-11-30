@@ -80,7 +80,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Centros de Custo', href: '/consultor/centros-custo', icon: Tag },
       { label: 'Projeção de Caixa', href: '/consultor/projecao-caixa', icon: Activity },
       { label: 'Orçamento', href: '/consultor/orcamento', icon: PiggyBank },
-      { label: 'Minhas Finanças (PF)', href: '/consultor/financas-pessoais', icon: Wallet },
+      { label: 'Privilege Léo', href: '/consultor/financas-pessoais', icon: Wallet },
       { label: 'Relatórios Financeiros', href: '/consultor/relatorios', icon: BarChart3 },
       { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
       { label: 'NF-e Destinadas', href: '/consultor/nfe-destinadas', icon: Inbox },
@@ -148,7 +148,7 @@ const clienteNav: { section: string; items: NavItem[] }[] = [
       { label: 'Contas a Receber', href: '/cliente/contas-receber', icon: Banknote },
       { label: 'Clientes / Fornecedores', href: '/cliente/clientes', icon: Users },
       { label: 'NF-e Recebidas', href: '/cliente/nfe-destinadas', icon: Inbox },
-      { label: 'Minhas Finanças (PF)', href: '/cliente/financas-pessoais', icon: Wallet },
+      { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
       { label: 'Importar OFX', href: '/cliente/importar-ofx', icon: FolderInput },
       { label: 'Contas via ERP', href: '/cliente/contas-erp', icon: Landmark },
       { label: 'Atas de Atendimento', href: '/cliente/atas', icon: FileText },
@@ -631,7 +631,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             section: 'Finanças Pessoais',
             items: [
               { label: 'Dashboard 3 (Finanças Pessoais)', href: '/cliente/dashboard3', icon: LayoutDashboard },
-              { label: 'Minhas Finanças (PF)', href: '/cliente/financas-pessoais', icon: Wallet },
+              { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
             ],
           },
         ];

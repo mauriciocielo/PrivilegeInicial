@@ -143,7 +143,7 @@ export default function FinancasPessoaisStartupTab() {
               marginBottom: 8,
             }}
           >
-            <Rocket size={13} /> Startup SaaS &amp; Investor Dashboard — Privilege Finanças
+            <Rocket size={13} /> Startup SaaS &amp; Investor Dashboard — Privilege Léo
           </div>
           <h2 style={{ margin: 0, fontSize: 21, fontWeight: 900, color: '#ffffff' }}>
             Métricas de Tração, Unit Economics &amp; Retenção em Tempo Real

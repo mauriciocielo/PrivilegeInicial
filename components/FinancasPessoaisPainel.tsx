@@ -738,7 +738,7 @@ export default function FinancasPessoaisPainel() {
           <div style={{ fontSize: 13.5, color: assinaturaPf.status === 'trial' ? '#1e3a8a' : '#991b1b', fontWeight: 600 }}>
             {assinaturaPf.status === 'trial'
               ? `🎁 Você está no Teste Grátis de 7 dias (${Math.max(0, assinaturaPf.diasRestantes)} dia(s) restante(s) · até ${assinaturaPf.validoAte}). Garanta seu acesso por R$ 39,90/mês ou R$ 29,90/mês no plano anual.`
-              : `⚠️ Sua assinatura do Minhas Finanças PF expirou em ${assinaturaPf.validoAte}. Renove por R$ 39,90/mês (ou R$ 29,90/mês no anual) para continuar lançando pelo WhatsApp e painel.`}
+              : `⚠️ Sua assinatura do Privilege Léo expirou em ${assinaturaPf.validoAte}. Renove por R$ 39,90/mês (ou R$ 29,90/mês no anual) para continuar lançando pelo WhatsApp e painel.`}
           </div>
           <button
             type="button"
@@ -768,10 +768,10 @@ export default function FinancasPessoaisPainel() {
       <div className="fp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 22 }}>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent, #600000)' }}>
-            Controle Financeiro Pessoal (PF) · Integrado ao WhatsApp
+            Seu assessor financeiro no WhatsApp
           </div>
           <h1 style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: 'var(--text-primary, #141413)', letterSpacing: '-0.02em' }}>
-            Minhas Finanças
+            Privilege Léo
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-muted, #6e6c66)' }}>
             Separe sua vida pessoal da empresa lançando gastos por texto, áudio ou foto no WhatsApp + pasta pronta para o IRPF

@@ -279,8 +279,8 @@ export async function enviarBoasVindasPfWhatsApp(params: {
       : `🔑 Use a senha que você cadastrou no acesso.\n`;
 
     const texto = [
-      `🎉 *Bem-vindo(a) ao Privilege Finanças, ${primeiroNome}!*`,
-      `Aqui é o *Léo*, seu novo assessor financeiro com Inteligência Artificial.`,
+      `🎉 *Bem-vindo(a) ao Privilege Léo, ${primeiroNome}!*`,
+      `Aqui é o *Léo*, seu assessor financeiro no WhatsApp, com Inteligência Artificial.`,
       ``,
       `Seu acesso já está liberado (${params.planoNome} · válido até ${params.validoAte}):`,
       `🌐 *Painel:* ${baseUrl}/login`,
@@ -719,7 +719,7 @@ export async function processarRecompensaIndicacaoAoPagar(indicadoUserId: string
         const msg = [
           `🎉 *Parabéns! Você ganhou +${diasBonus} dias grátis!*`,
           ``,
-          `*${nomeIndicado}* assinou o *Privilege Finanças Pessoais* usando o seu link de indicação.`,
+          `*${nomeIndicado}* assinou o *Privilege Léo* usando o seu link de indicação.`,
           `✅ Sua assinatura foi estendida automaticamente até *${dia}/${mes}/${ano}*!`,
           ``,
           `Continue indicando amigos pelo seu link no painel — cada amigo que assinar garante mais *1 mês grátis* para você! 🚀`,
@@ -866,7 +866,7 @@ export async function processarReguaAutomaticaConversaoTrialPf(): Promise<{
     // Nudge 2: Véspera / Último dia do Trial (faltam 0 ou 1 dia)
     if ((diasRestantes === 1 || diasRestantes === 0) && ultimoNudge < 6) {
       const msgVespera = [
-        `⏳ *${primeiroNome}, seu período de teste grátis do Privilege Finanças encerra ${diasRestantes === 0 ? 'HOJE' : 'AMANHÃ'}!*`,
+        `⏳ *${primeiroNome}, seu período de teste grátis do Privilege Léo encerra ${diasRestantes === 0 ? 'HOJE' : 'AMANHÃ'}!*`,
         ``,
         `Para continuar anotando gastos por áudio e foto, controlando suas Contas Correntes (Cresol, Sicredi...), Cartões, Google Agenda e Caixa da Empresa sem interrupção:`,
         ``,

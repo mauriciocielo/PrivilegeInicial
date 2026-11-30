@@ -54,7 +54,7 @@ export default function FinancasPessoaisIndiqueTab() {
   const compartilharWhatsapp = () => {
     if (!link) return;
     const texto = [
-      `Oi! Estou usando o *Privilege Finanças Pessoais* pelo WhatsApp para controlar meus gastos, cartões, agenda e recibos do IRPF com IA.`,
+      `Oi! Estou usando o *Privilege Léo* pelo WhatsApp para controlar meus gastos, cartões, agenda e recibos do IRPF com IA.`,
       ``,
       `Se você se cadastrar pelo meu link, ganha *${7 + regras.diasBonusIndicado} dias grátis* para testar sem cartão:`,
       link,

@@ -611,8 +611,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       await params.enviarMensagem(
         params.sendJid,
         [
-          `🎁 *Programa Indique e Ganhe — Privilege Finanças*`,
-          ``,
+          `🎁 *Programa Indique e Ganhe — Privilege Léo*`,
+``,
           `Ainda não encontrei sua conta vinculada a este WhatsApp.`,
           `Crie sua conta grátis em ${baseUrl}/financas-pessoais e volte aqui digitando *"Indique e ganhe"* para receber seu link exclusivo!`,
         ].join('\n')
@@ -624,8 +624,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     await params.enviarMensagem(
       params.sendJid,
       [
-        `🎁 *Programa Indique e Ganhe — Privilege Finanças*`,
-        ``,
+        `🎁 *Programa Indique e Ganhe — Privilege Léo*`,
+``,
         `🔗 *Seu link exclusivo:* ${info.linkIndicacao}`,
         `🏷️ *Seu código:* ${info.codigoIndicacao}`,
         ``,
@@ -643,7 +643,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     await params.enviarMensagem(
       params.sendJid,
       [
-        `Oi! Estou usando o *Privilege Finanças Pessoais* pelo WhatsApp para anotar gastos por áudio e foto, controlar cartões, agenda e recibos do IRPF com IA.`,
+        `Oi! Estou usando o *Privilege Léo* pelo WhatsApp para anotar gastos por áudio e foto, controlar cartões, agenda e recibos do IRPF com IA.`,
         ``,
         `Se você entrar pelo meu link, ganha *${totalDiasAmigo} dias grátis* para testar sem cartão:`,
         info.linkIndicacao,
@@ -756,7 +756,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       await params.enviarMensagem(
         params.sendJid,
         [
-          `🏦 *Open Finance Brasil — Privilege Finanças*`,
+          `🏦 *Open Finance Brasil — Privilege Léo*`,
           ``,
           `Você ainda não conectou nenhum banco pelo Open Finance.`,
           `Para conectar com segurança (sem informar sua senha bancária):`,
@@ -3587,7 +3587,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         );
         await params.enviarMensagem(
           params.sendJid,
-          `⭐ *Pergunta rápida (leva 2 segundos):* você já fez 15 lançamentos comigo! De *0 a 10*, o quanto o *Privilege Finanças* está facilitando sua organização financeira? _(Responda apenas a nota, ex.: 10)_`
+          `⭐ *Pergunta rápida (leva 2 segundos):* você já fez 15 lançamentos comigo! De *0 a 10*, o quanto o *Privilege Léo* está facilitando sua organização financeira? _(Responda apenas a nota, ex.: 10)_`
         );
       }
     }

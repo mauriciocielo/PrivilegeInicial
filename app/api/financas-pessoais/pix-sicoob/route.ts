@@ -54,8 +54,8 @@ export async function POST(request: Request) {
 
     const descricao =
       plano === 'anual'
-        ? `Privilege Finanças PF — Plano Anual R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`
-        : `Privilege Finanças PF — Mensalidade R$ ${PRECO_MENSAL_PF.toFixed(2).replace('.', ',')} (${user.email})`;
+        ? `Privilege Léo — Plano Anual R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`
+        : `Privilege Léo — Mensalidade R$ ${PRECO_MENSAL_PF.toFixed(2).replace('.', ',')} (${user.email})`;
 
     const cob = await criarCobrancaPixSicoob({
       valor,
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
           const destino = dig.startsWith('55') ? dig : `55${dig}`;
           await sendBaileysLiveMessage(
             destino,
-            `💳 *Pix gerado — Privilege Finanças PF*\n\nValor: *R$ ${valor.toFixed(2).replace('.', ',')}* (${plano === 'anual' ? 'Plano Anual' : 'Plano Mensal'})\n\nCopie o código abaixo no app do seu banco para liberar seu acesso automaticamente:\n\n${cob.brcode}`,
+            `💳 *Pix gerado — Privilege Léo*\n\nValor: *R$ ${valor.toFixed(2).replace('.', ',')}* (${plano === 'anual' ? 'Plano Anual' : 'Plano Mensal'})\n\nCopie o código abaixo no app do seu banco para liberar seu acesso automaticamente:\n\n${cob.brcode}`,
             undefined,
             ownerId
           ).catch(() => {});
