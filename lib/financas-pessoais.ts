@@ -433,7 +433,179 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
   }
 
-  // 0.10 Cadastrar Conta Fixa / Recorrência ("Todo dia 5 tem 1200 de aluguel" / "Todo mês dia 10 pago 150 de internet")
+  // 0.10A Consultar Contas Fixas / Recorrentes ordenadas por dia de vencimento
+  const pedeListarFixas =
+    /\b(quais\s+(s[aã]o\s+)?(as\s+)?(minhas\s+)?contas?\s+(fixas?|recorrentes?)|listar\s+contas?\s+(fixas?|recorrentes?)|minhas\s+contas?\s+(fixas?|recorrentes?)|ver\s+(minhas\s+)?contas?\s+(fixas?|recorrentes?)|quais\s+contas?\s+vencem|calend[aá]rio\s+de\s+contas?)\b/i.test(
+      lower
+    ) && !/\d{2,}/.test(lower);
+
+  if (pedeListarFixas) {
+    await ensureFinancasPremiumTables();
+    // Busca tanto pelo ownerKey do WhatsApp quanto pelo user_id vinculado ao telefone
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const uMatch =
+      sufixoTel.length === 8
+        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          )
+        : [];
+    const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
+
+    const recs = await db.$queryRawUnsafe<any[]>(
+      `SELECT descricao, valor, dia_vencimento, categoria, tipo
+       FROM financas_pessoais_recorrencias
+       WHERE owner_key = ANY($1::text[]) AND ativo = TRUE
+       ORDER BY dia_vencimento ASC, valor DESC`,
+      keysBusca
+    );
+
+    if (recs.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `📋 *Suas Contas Fixas*`,
+          ``,
+          `Você ainda não tem nenhuma conta fixa cadastrada!`,
+          ``,
+          `💡 *Você pode mandar TODAS de uma vez aqui mesmo* (por texto ou áudio) e eu já organizo em ordem de vencimento:`,
+          `_"Minhas contas fixas: aluguel 1200 dia 5, internet 150 dia 10, luz 180 dia 12, academia 89,90 dia 20"_`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    const diaHoje = new Date(Date.now() - 3 * 60 * 60 * 1000).getUTCDate();
+    const despesasFixas = recs.filter((r) => r.tipo !== 'receita');
+    const receitasFixas = recs.filter((r) => r.tipo === 'receita');
+    const totalDespFixas = despesasFixas.reduce((a, r) => a + Number(r.valor || 0), 0);
+    const totalRecFixas = receitasFixas.reduce((a, r) => a + Number(r.valor || 0), 0);
+
+    const linhasDesp = despesasFixas.map((r) => {
+      const d = Number(r.dia_vencimento || 1);
+      const statusIco = d < diaHoje ? '✅' : d === diaHoje ? '🔔 *HOJE*' : '⏳';
+      return `• *Dia ${String(d).padStart(2, '0')}* ${statusIco} — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.categoria})_`;
+    });
+    const linhasRec = receitasFixas.map(
+      (r) => `• *Dia ${String(Number(r.dia_vencimento || 1)).padStart(2, '0')}* 🟢 — ${r.descricao}: *+${fmtBRL(Number(r.valor))}*`
+    );
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `📋 *Suas Contas Fixas (ordenadas por vencimento):*`,
+        ...(linhasDesp.length > 0 ? ['', ...linhasDesp, '', `💸 *Total de contas fixas/mês:* ${fmtBRL(totalDespFixas)}`] : []),
+        ...(linhasRec.length > 0 ? ['', `💰 *Receitas fixas:*`, ...linhasRec, `🟢 *Total receitas fixas/mês:* ${fmtBRL(totalRecFixas)}`] : []),
+        '',
+        `_Dica: para adicionar mais contas, mande "Minhas contas fixas: conta 1 valor dia X, conta 2 valor dia Y"._`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // 0.10B Cadastrar VÁRIAS / TODAS as Contas Fixas de uma só vez no WhatsApp e ordenar por vencimento!
+  const mencionaContasFixasComValores =
+    /\b(contas?\s+(fixas?|recorrentes?|do\s+m[eê]s|mensais)|fixas?\s*:|despesas?\s+fixas?)\b/i.test(lower) &&
+    /\d/.test(lower);
+
+  if (mencionaContasFixasComValores) {
+    try {
+      const ai = await generateText({
+        jsonMode: true,
+        maxTokens: 700,
+        temperature: 0.1,
+        timeoutMs: 12000,
+        system:
+          `Extraia TODAS as contas fixas ou receitas recorrentes da mensagem em JSON no formato: ` +
+          `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
+          `Se o usuário não informar o dia de algum item, use 10. Se não houver itens válidos com valor > 0, retorne {"itens": []}.`,
+        prompt: limpo,
+      });
+
+      const parsed = ai.text ? JSON.parse(stripJsonFences(ai.text)) : null;
+      const itens: any[] = Array.isArray(parsed?.itens) ? parsed.itens : [];
+      const validos = itens
+        .map((it) => ({
+          descricao: String(it?.descricao || '').trim().slice(0, 90),
+          valor: Math.round((Number(it?.valor) || 0) * 100) / 100,
+          diaVencimento: Math.min(31, Math.max(1, Math.round(Number(it?.diaVencimento) || 10))),
+          tipo: it?.tipo === 'receita' ? 'receita' : 'despesa',
+          categoria: String(it?.categoria || '').trim() || inferirCategoria(String(it?.descricao || ''), it?.tipo === 'receita' ? 'receita' : 'despesa'),
+        }))
+        .filter((it) => it.descricao.length >= 2 && it.valor > 0);
+
+      if (validos.length > 0) {
+        await ensureFinancasPremiumTables();
+        for (const it of validos) {
+          const dup = await db.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM financas_pessoais_recorrencias
+             WHERE owner_key = $1 AND LOWER(descricao) = LOWER($2) AND ativo = TRUE LIMIT 1`,
+            ownerKey,
+            it.descricao
+          );
+          if (dup[0]?.id) {
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_recorrencias
+               SET valor = $1, dia_vencimento = $2, categoria = $3, tipo = $4
+               WHERE id = $5`,
+              it.valor,
+              it.diaVencimento,
+              it.categoria,
+              it.tipo,
+              dup[0].id
+            );
+          } else {
+            await db.$executeRawUnsafe(
+              `INSERT INTO financas_pessoais_recorrencias
+                (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, 'PIX', $7, TRUE, NOW())`,
+              crypto.randomUUID(),
+              ownerKey,
+              it.tipo,
+              it.descricao,
+              it.valor,
+              it.categoria,
+              it.diaVencimento
+            );
+          }
+        }
+
+        // Busca TODAS as contas fixas ordenadas por dia de vencimento para devolver o calendário completo!
+        const todas = await db.$queryRawUnsafe<any[]>(
+          `SELECT descricao, valor, dia_vencimento, categoria, tipo
+           FROM financas_pessoais_recorrencias
+           WHERE owner_key = $1 AND ativo = TRUE
+           ORDER BY dia_vencimento ASC, valor DESC`,
+          ownerKey
+        );
+        const totalDesp = todas
+          .filter((r) => r.tipo !== 'receita')
+          .reduce((a, r) => a + Number(r.valor || 0), 0);
+
+        const listaOrdenada = todas.map(
+          (r) =>
+            `• *Dia ${String(Number(r.dia_vencimento)).padStart(2, '0')}* — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.categoria})_`
+        );
+
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `✅ *${validos.length} conta(s) fixa(s) salva(s) e organizada(s) por vencimento!*`,
+            '',
+            ...listaOrdenada,
+            '',
+            `💸 *Total mensal de contas fixas:* ${fmtBRL(totalDesp)}`,
+            `🔔 _Vou lançar automaticamente todo mês e te avisar antes de cada vencimento!_`,
+          ].join('\n')
+        );
+        return true;
+      }
+    } catch {
+      // segue para regex unitária abaixo
+    }
+  }
+
+  // 0.10C Cadastrar Conta Fixa / Recorrência unitária ("Todo dia 5 tem 1200 de aluguel" / "Todo mês dia 10 pago 150 de internet")
   const mRec = limpo.match(
     /\b(?:todo\s+m[eê]s\s+dia|todo\s+dia)\s+(\d{1,2})\s+(?:tem|pago|paga|vence|recebo|entra)?\s*(?:r\$\s*)?(\d[\d.,]*)\s+(?:de\s+|do\s+|da\s+)?(.{2,60})/i
   );
