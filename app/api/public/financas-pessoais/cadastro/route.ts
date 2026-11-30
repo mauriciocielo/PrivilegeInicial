@@ -93,8 +93,8 @@ export async function POST(request: Request) {
     const origemCadastro = indicacaoValida
       ? `indicacao:${indicacaoValida.codigo}`
       : cupomAplicado
-      ? `pagina_vendas:${cupomAplicado}`
-      : 'pagina_vendas';
+        ? `pagina_vendas:${cupomAplicado}`
+        : 'pagina_vendas';
 
     const res = await criarOuAtivarAssinantePf({
       nome,
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     });
 
     if (cupomAplicado) {
-      await consumirCupomPf(cupomAplicado).catch(() => {});
+      await consumirCupomPf(cupomAplicado).catch(() => { });
     }
     if (indicacaoValida) {
       await registrarIndicacaoPf({
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
         indicadoUserId: res.user.id,
         indicadoNome: nome,
         indicadoEmail: email,
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     const token = createSessionToken({
