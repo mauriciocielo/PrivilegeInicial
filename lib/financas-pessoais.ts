@@ -174,6 +174,7 @@ function parseValor(texto: string): number {
  * - Desfazer último lançamento ("Apaga o último gasto")
  */
 export async function processarComandoFinancasPessoaisWhatsApp(params: {
+  chatId?: string;
   sendJid: string;
   cleanPhone: string;
   text: string;
@@ -291,6 +292,118 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       `🗑️ Lançamento apagado: *${ult[0].descricao}* (${fmtBRL(Number(ult[0].valor))}).`
     );
     return true;
+  }
+
+  // 3.5 Atualizar valor de um documento IRPF recém-guardado com valor 0 ("valor 250" / "250 reais")
+  if (/^(?:valor\s*(?:de\s*)?(?:r\$\s*)?|r\$\s*)?\d+(?:[.,]\d{1,2})?(?:\s*reais?)?$/i.test(lower)) {
+    const valNovo = parseValor(limpo);
+    if (valNovo > 0) {
+      await ensureFinancasPessoaisTables();
+      const rec = await db.$queryRawUnsafe<any[]>(
+        `SELECT id, descricao, comprovante_nome FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND dedutivel_irpf = TRUE AND valor = 0
+           AND created_at >= NOW() - INTERVAL '15 minutes'
+         ORDER BY created_at DESC LIMIT 1`,
+        ownerKey
+      );
+      if (rec[0]) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_lancamentos SET valor = $1 WHERE id = $2`,
+          valNovo,
+          rec[0].id
+        );
+        await params.enviarMensagem(
+          params.sendJid,
+          `✅ *Valor atualizado na Pasta IRPF!*\n• *Documento:* ${rec[0].comprovante_nome || rec[0].descricao}\n• *Valor:* ${fmtBRL(valNovo)}`
+        );
+        return true;
+      }
+    }
+  }
+
+  // 3.6 Guardar documento/PDF/foto na Pasta IRPF (mesmo se o PDF veio na mensagem anterior e sem valor!)
+  const pedidoGuardarIrpf =
+    /(?:guardar|salvar|arquivar|colocar|anexar|mandar|enviar|lan[cç]ar|pasta)\s+(?:para\s+(?:o\s+)?|no\s+|na\s+pasta\s+d[eo]\s+|pro\s+)?(?:irpf|imposto\s+de\s+renda)/i.test(lower) ||
+    /^(?:para\s+(?:o\s+)?)?(?:irpf|imposto\s+de\s+renda)$/i.test(lower) ||
+    Boolean(params.mediaUrl && /\b(irpf|imposto\s+de\s+renda)\b/i.test(lower));
+
+  if (pedidoGuardarIrpf) {
+    let midiaFinal = params.mediaUrl || null;
+    let nomeFinal = params.fileName || null;
+
+    // Se o usuário mandou o PDF/foto na mensagem anterior e depois escreveu "Guardar para IRPF"
+    if (!midiaFinal && params.chatId) {
+      try {
+        const msgAnt = await db.$queryRawUnsafe<Array<{ media_url: string | null; text: string | null; media_type: string | null }>>(
+          `SELECT media_url, text, media_type
+           FROM whatsapp_messages
+           WHERE chat_id = $1
+             AND from_me = FALSE
+             AND media_type IN ('document', 'image')
+             AND media_url IS NOT NULL
+             AND created_at >= NOW() - INTERVAL '15 minutes'
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          params.chatId
+        );
+        if (msgAnt[0]?.media_url) {
+          midiaFinal = String(msgAnt[0].media_url);
+          const txtAnt = String(msgAnt[0].text || '').replace(/^📄\s*/, '').trim();
+          if (txtAnt && txtAnt.length <= 120) nomeFinal = txtAnt;
+        }
+      } catch {
+        // ignora se consulta falhar
+      }
+    }
+
+    if (midiaFinal) {
+      await ensureFinancasPessoaisTables();
+      const hoje = new Date().toISOString().slice(0, 10);
+      const valorIrpf = Math.max(0, parseValor(limpo));
+      const catInferida = inferirCategoria(`${limpo} ${nomeFinal || ''}`, 'despesa');
+      const categoriaIrpf = CATEGORIAS_DEDUTIVEIS_IRPF.has(catInferida) ? catInferida : 'Saúde';
+      const comprovanteData =
+        midiaFinal.startsWith('data:') && midiaFinal.length <= 4 * 1024 * 1024 ? midiaFinal : null;
+      const comprovanteNome =
+        nomeFinal ||
+        (midiaFinal.startsWith('data:application/pdf') ? `Documento_IRPF_${hoje}.pdf` : `Comprovante_IRPF_${hoje}.jpg`);
+      const descLimpa = nomeFinal ? `Documento IRPF — ${nomeFinal}`.slice(0, 120) : `Documento IRPF (${hoje})`;
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
+         VALUES ($1, $2, $3, 'despesa', $4, $5, 'PIX', $6, $7, 'pago', TRUE, 'whatsapp', $8, $9, NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        params.cleanPhone,
+        valorIrpf,
+        categoriaIrpf,
+        descLimpa,
+        hoje,
+        comprovanteData,
+        comprovanteNome
+      );
+
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `📋 *Documento guardado na sua Pasta IRPF!*`,
+          `• *Arquivo:* ${comprovanteNome}`,
+          `• *Categoria:* ${categoriaIrpf}`,
+          valorIrpf > 0
+            ? `• *Valor:* ${fmtBRL(valorIrpf)}`
+            : `• *Valor:* R$ 0,00 _(se quiser registrar o valor, responda ex.: "valor 250")_`,
+          `• Já está disponível para download no painel na aba *Pasta IRPF*!`,
+        ].join('\n')
+      );
+      return true;
+    } else {
+      await params.enviarMensagem(
+        params.sendJid,
+        `📋 Para guardar na sua *Pasta IRPF*, envie o *PDF ou foto* do recibo/nota fiscal aqui (pode mandar o arquivo e depois escrever *"Guardar para IRPF"*).`
+      );
+      return true;
+    }
   }
 
   // 4. Lançamento de Gasto ou Receita Pessoal por Texto, Áudio ou Foto!

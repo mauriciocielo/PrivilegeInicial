@@ -2021,6 +2021,7 @@ export async function processIncomingMessage(params: {
       if (!ehGrupo) {
         const { processarComandoFinancasPessoaisWhatsApp } = await import('./financas-pessoais');
         const tratadoPf = await processarComandoFinancasPessoaisWhatsApp({
+          chatId: params.chatId,
           sendJid: sendTarget,
           cleanPhone: params.phone,
           text: cleanText,
