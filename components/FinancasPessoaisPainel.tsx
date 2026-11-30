@@ -814,6 +814,19 @@ export default function FinancasPessoaisPainel() {
           <button
             type="button"
             className="btn btn-secondary"
+            onClick={() => {
+              setModalPix(true);
+              setPixCobranca(null);
+              setCartaoPedido(null);
+            }}
+            style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent, #600000)', color: 'var(--accent, #600000)' }}
+            title="Assinar, renovar ou mudar para o Plano Anual (Pix Sicoob ou Cartão InfinitePay)"
+          >
+            <CreditCard size={14} /> Plano / Assinar
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
             onClick={() => window.open(`/api/financas-pessoais/relatorio-pdf?mes=${encodeURIComponent(mes)}`, '_blank')}
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             title="Baixar Relatório Mensal Completo em PDF"
@@ -1450,6 +1463,7 @@ export default function FinancasPessoaisPainel() {
                   onClick={() => {
                     setPixPlano('mensal');
                     setPixCobranca(null);
+                    setCartaoPedido(null);
                   }}
                   style={{
                     padding: 12,
@@ -1469,6 +1483,7 @@ export default function FinancasPessoaisPainel() {
                   onClick={() => {
                     setPixPlano('anual');
                     setPixCobranca(null);
+                    setCartaoPedido(null);
                   }}
                   style={{
                     padding: 12,
