@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -114,7 +114,7 @@ export function ScoreESugestoesIaBar({
       <div
         style={{
           background: '#ffffff',
-          border: '1px solid #e2e8f0',
+          border: '1px solid var(--border, #e6e4de)',
           borderRadius: 16,
           padding: '18px 20px',
           display: 'flex',
@@ -125,14 +125,14 @@ export function ScoreESugestoesIaBar({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#64748b' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-muted, #6e6c66)' }}>
               Score de Saúde Financeira
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
               <span style={{ fontSize: 32, fontWeight: 900, color: scoreInfo.cor, lineHeight: 1 }}>
                 {scoreInfo.score}
               </span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: '#64748b' }}>/ 100</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>/ 100</span>
               <span
                 style={{
                   fontSize: 12,
@@ -148,7 +148,7 @@ export function ScoreESugestoesIaBar({
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Previsão Fim do Mês</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>Previsão Fim do Mês</div>
             <div
               style={{
                 fontSize: 19,
@@ -159,14 +159,14 @@ export function ScoreESugestoesIaBar({
             >
               {fmt.currency(scoreInfo.previsaoFimMes)}
             </div>
-            <div style={{ fontSize: 11, color: '#64748b' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)' }}>
               Taxa de poupança: <strong>{scoreInfo.taxaPoupancaPct}%</strong>
             </div>
           </div>
         </div>
 
         {/* Barra de progresso do Score */}
-        <div style={{ height: 8, borderRadius: 99, background: '#f1f5f9', overflow: 'hidden' }}>
+        <div style={{ height: 8, borderRadius: 99, background: 'var(--bg-secondary, #efede8)', overflow: 'hidden' }}>
           <div
             style={{
               width: `${scoreInfo.score}%`,
@@ -178,7 +178,7 @@ export function ScoreESugestoesIaBar({
           />
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#64748b', flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted, #6e6c66)', flexWrap: 'wrap', gap: 6 }}>
           <span>
             Fixas pendentes: <strong>{fmt.currency(scoreInfo.despesasFixasPendentes)}</strong>
           </span>
@@ -209,7 +209,7 @@ export function ScoreESugestoesIaBar({
         </div>
 
         {sugestoesTempoReal.length === 0 ? (
-          <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.5 }}>
             <CheckCircle2 size={14} color="#15803d" style={{ verticalAlign: 'middle', marginRight: 5 }} />
             Suas finanças estão equilibradas neste momento. Continue registrando seus gastos pelo WhatsApp para receber alertas proativos!
           </div>
@@ -225,7 +225,7 @@ export function ScoreESugestoesIaBar({
                       ? '#fecaca'
                       : s.severidade === 'sucesso'
                       ? '#bbf7d0'
-                      : '#e2e8f0'
+                      : 'var(--border, #e6e4de)'
                   }`,
                   borderRadius: 10,
                   padding: '9px 11px',
@@ -240,7 +240,7 @@ export function ScoreESugestoesIaBar({
                         ? '#b91c1c'
                         : s.severidade === 'sucesso'
                         ? '#15803d'
-                        : '#0f172a',
+                        : 'var(--text-primary, #141413)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 5,
@@ -255,7 +255,7 @@ export function ScoreESugestoesIaBar({
                   )}
                   {s.titulo}
                 </div>
-                <div style={{ fontSize: 12, color: '#475569', marginTop: 2, lineHeight: 1.45 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary, #4a4945)', marginTop: 2, lineHeight: 1.45 }}>
                   {s.mensagem}
                 </div>
               </div>
@@ -496,7 +496,7 @@ export function FinancasPessoaisPremiumTab({
               fontWeight: 700,
               fontSize: 13,
               cursor: 'pointer',
-              background: matinalAtivo ? '#15803d' : '#64748b',
+              background: matinalAtivo ? '#15803d' : 'var(--text-muted, #6e6c66)',
               color: '#fff',
             }}
           >
@@ -506,8 +506,8 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 2. Metas de Sonhos / Caixinhas */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Target size={18} color="#600000" /> Metas de Sonhos & Caixinhas (Reserva, Viagem, Imóvel)
         </h3>
         <form onSubmit={handleAddSonho} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 14 }}>
@@ -521,32 +521,32 @@ export function FinancasPessoaisPremiumTab({
         </form>
 
         {(premium?.sonhos || []).length === 0 ? (
-          <div style={{ fontSize: 13, color: '#64748b', padding: '12px 0' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', padding: '12px 0' }}>
             Nenhuma meta de sonho criada ainda. Crie sua Reserva de Emergência ou próximo objetivo acima!
           </div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
             {(premium?.sonhos || []).map((s) => (
-              <div key={s.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, background: '#f8fafc' }}>
+              <div key={s.id} style={{ border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14, background: 'var(--bg-card2, #f3f2ee)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
                     {s.emoji} {s.titulo}
                   </div>
                   <button
                     type="button"
                     onClick={() => handleExcluir('sonho', s.id)}
-                    style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer' }}
                   >
                     <Trash2 size={14} />
                   </button>
                 </div>
-                <div style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)', marginTop: 4 }}>
                   <strong>{fmt.currency(s.valorAtual)}</strong> de {fmt.currency(s.valorAlvo)} ({s.percentual}%)
                 </div>
-                <div style={{ height: 8, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden', margin: '8px 0' }}>
+                <div style={{ height: 8, background: 'var(--border, #e6e4de)', borderRadius: 99, overflow: 'hidden', margin: '8px 0' }}>
                   <div style={{ width: `${s.percentual}%`, height: '100%', background: s.percentual >= 100 ? '#15803d' : '#600000' }} />
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
                   <span>
                     {s.aporteMensalNecessario > 0
                       ? `Guardar ${fmt.currency(s.aporteMensalNecessario)}/mês`
@@ -569,8 +569,8 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 3. Contas Fixas & Recorrentes */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Repeat size={18} color="#600000" /> Contas Fixas & Receitas Recorrentes (Lançamento Automático)
         </h3>
         <form onSubmit={handleAddRec} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, marginBottom: 14 }}>
@@ -592,7 +592,7 @@ export function FinancasPessoaisPremiumTab({
         </form>
 
         {(premium?.recorrencias || []).length === 0 ? (
-          <div style={{ fontSize: 13, color: '#64748b' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
             Nenhuma conta fixa cadastrada. Você também pode mandar no WhatsApp: <em>&quot;Todo dia 5 tem 1200 de aluguel&quot;</em>.
           </div>
         ) : (
@@ -634,11 +634,11 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 4. Regras Personalizadas da IA ("Ensinar Categorias") */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Brain size={18} color="#600000" /> Ensinar Categorias para a IA
         </h3>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
           Diga palavras-chave que a IA deve classificar sempre na mesma categoria (também funciona no WhatsApp: <em>&quot;Guincho é sempre Transporte&quot;</em>).
         </p>
         <form onSubmit={handleAddRegra} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 12 }}>
@@ -662,20 +662,20 @@ export function FinancasPessoaisPremiumTab({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  background: '#f1f5f9',
-                  border: '1px solid #cbd5e1',
+                  background: 'var(--bg-secondary, #efede8)',
+                  border: '1px solid var(--border-dark, #d3d0c8)',
                   borderRadius: 99,
                   padding: '5px 12px',
                   fontSize: 12.5,
                   fontWeight: 700,
-                  color: '#0f172a',
+                  color: 'var(--text-primary, #141413)',
                 }}
               >
                 &quot;{rg.termo}&quot; → <span style={{ color: '#600000' }}>{rg.categoria}</span>
                 <button
                   type="button"
                   onClick={() => handleExcluir('regra', rg.id)}
-                  style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
                 >
                   <Trash2 size={12} />
                 </button>

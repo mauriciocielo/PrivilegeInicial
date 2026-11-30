@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -224,14 +224,14 @@ export default function OpenFinanceModal({
           background: '#ffffff',
           borderRadius: 18,
           boxShadow: '0 24px 60px rgba(15, 23, 42, 0.3)',
-          border: '1px solid #e2e8f0',
+          border: '1px solid var(--border, #e6e4de)',
         }}
       >
         {/* Cabeçalho */}
         <div
           style={{
             padding: '16px 20px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--border, #e6e4de)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -254,10 +254,10 @@ export default function OpenFinanceModal({
               <Landmark size={19} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
                 Open Finance Brasil {escopo === 'pj' ? '(Conta PJ)' : '(Bancos & Cartões)'}
               </h3>
-              <div style={{ fontSize: 12, color: '#64748b' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
                 Conexão oficial regulada pelo Banco Central · Somente leitura
               </div>
             </div>
@@ -265,7 +265,7 @@ export default function OpenFinanceModal({
           <button
             type="button"
             onClick={onFechar}
-            style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4 }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer', padding: 4 }}
           >
             <X size={20} />
           </button>
@@ -293,7 +293,7 @@ export default function OpenFinanceModal({
                       setConnectUrl(null);
                       carregar();
                     }}
-                    style={{ background: '#f1f5f9', border: 'none', borderRadius: 6, padding: '4px 9px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                    style={{ background: 'var(--bg-secondary, #efede8)', border: 'none', borderRadius: 6, padding: '4px 9px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                   >
                     Voltar
                   </button>
@@ -305,7 +305,7 @@ export default function OpenFinanceModal({
                 style={{
                   width: '100%',
                   height: 540,
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--border, #e6e4de)',
                   borderRadius: 12,
                   background: '#ffffff',
                 }}
@@ -317,7 +317,7 @@ export default function OpenFinanceModal({
               {/* Barra de resumo + Botão Conectar */}
               <div
                 style={{
-                  background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                  background: 'linear-gradient(135deg, var(--text-primary, #141413) 0%, #262523 100%)',
                   color: '#ffffff',
                   borderRadius: 14,
                   padding: '16px 18px',
@@ -329,11 +329,11 @@ export default function OpenFinanceModal({
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>
                     Saldo Consolidado em Contas Conectadas
                   </div>
                   <div style={{ fontSize: 24, fontWeight: 900, marginTop: 2 }}>{fmt.currency(saldoTotal)}</div>
-                  <div style={{ fontSize: 11.5, color: '#cbd5e1', marginTop: 2 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--border-dark, #d3d0c8)', marginTop: 2 }}>
                     Nubank, Itaú, Bradesco, BB, Caixa, Santander, Inter, Sicoob, Sicredi, XP e mais
                   </div>
                 </div>
@@ -361,7 +361,7 @@ export default function OpenFinanceModal({
 
               {/* Lista de bancos conectados */}
               {carregando ? (
-                <div style={{ padding: 28, textAlign: 'center', color: '#94a3b8', fontSize: 13.5 }}>
+                <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13.5 }}>
                   Carregando bancos conectados...
                 </div>
               ) : conexoes.length === 0 ? (
@@ -369,16 +369,16 @@ export default function OpenFinanceModal({
                   style={{
                     padding: 28,
                     textAlign: 'center',
-                    border: '1px dashed #cbd5e1',
+                    border: '1px dashed var(--border-dark, #d3d0c8)',
                     borderRadius: 14,
-                    background: '#f8fafc',
+                    background: 'var(--bg-card2, #f3f2ee)',
                   }}
                 >
-                  <Building2 size={28} color="#94a3b8" style={{ marginBottom: 8 }} />
-                  <div style={{ fontWeight: 700, fontSize: 14.5, color: '#0f172a' }}>
+                  <Building2 size={28} color="var(--text-muted, #6e6c66)" style={{ marginBottom: 8 }} />
+                  <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
                     Nenhum banco conectado ainda
                   </div>
-                  <p style={{ fontSize: 13, color: '#64748b', maxWidth: 440, margin: '6px auto 0', lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', maxWidth: 440, margin: '6px auto 0', lineHeight: 1.5 }}>
                     Conecte suas contas via <strong>Open Finance Brasil</strong> para puxar automaticamente saldos, extratos (sem duplicar o que você já lançou no WhatsApp), limites de cartão e investimentos.
                   </p>
                 </div>
@@ -388,7 +388,7 @@ export default function OpenFinanceModal({
                     <div
                       key={conn.itemId}
                       style={{
-                        border: '1px solid #e2e8f0',
+                        border: '1px solid var(--border, #e6e4de)',
                         borderRadius: 14,
                         padding: 14,
                         background: '#ffffff',
@@ -400,21 +400,21 @@ export default function OpenFinanceModal({
                             <img
                               src={conn.instituicaoLogo}
                               alt={conn.instituicaoNome}
-                              style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'contain', border: '1px solid #e2e8f0', padding: 2 }}
+                              style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'contain', border: '1px solid var(--border, #e6e4de)', padding: 2 }}
                             />
                           ) : (
-                            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <Landmark size={16} color="#475569" />
+                            <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--bg-secondary, #efede8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <Landmark size={16} color="var(--text-secondary, #4a4945)" />
                             </div>
                           )}
                           <div>
-                            <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 6 }}>
                               {conn.instituicaoNome}
                               <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 99, background: '#dcfce7', color: '#166534', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                                 <CheckCircle2 size={11} /> Conectado
                               </span>
                             </div>
-                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
                               {conn.ultimoSyncEm
                                 ? `Último sync: ${new Date(conn.ultimoSyncEm).toLocaleString('pt-BR')}`
                                 : 'Aguardando sincronização'}
@@ -431,9 +431,9 @@ export default function OpenFinanceModal({
                             style={{
                               padding: '6px 10px',
                               borderRadius: 8,
-                              border: '1px solid #cbd5e1',
+                              border: '1px solid var(--border-dark, #d3d0c8)',
                               background: '#fff',
-                              color: '#0f172a',
+                              color: 'var(--text-primary, #141413)',
                               fontSize: 12,
                               fontWeight: 700,
                               cursor: 'pointer',
@@ -468,13 +468,13 @@ export default function OpenFinanceModal({
                             <div
                               key={c.accountId}
                               style={{
-                                background: '#f8fafc',
-                                border: '1px solid #e2e8f0',
+                                background: 'var(--bg-card2, #f3f2ee)',
+                                border: '1px solid var(--border, #e6e4de)',
                                 borderRadius: 10,
                                 padding: '9px 11px',
                               }}
                             >
-                              <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: 5 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary, #4a4945)', display: 'flex', alignItems: 'center', gap: 5 }}>
                                 {c.tipo === 'CREDIT' ? <CreditCard size={13} color="#600000" /> : <Landmark size={13} color="#15803d" />}
                                 {c.nome}
                               </div>
@@ -483,7 +483,7 @@ export default function OpenFinanceModal({
                                   <div style={{ fontSize: 14.5, fontWeight: 800, color: '#b91c1c' }}>
                                     Fatura: {fmt.currency(Math.abs(c.saldo))}
                                   </div>
-                                  <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
                                     Limite disp.: {fmt.currency(c.limiteDisponivel)} / {fmt.currency(c.limiteCredito)}
                                   </div>
                                 </div>
@@ -501,7 +501,7 @@ export default function OpenFinanceModal({
                 </div>
               )}
 
-              <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <ShieldCheck size={14} color="#15803d" />
                 Você nunca informa sua senha bancária para nós. A autorização acontece direto no app do seu banco e pode ser revogada a qualquer momento.
               </div>

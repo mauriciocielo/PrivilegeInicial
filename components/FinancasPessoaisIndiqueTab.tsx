@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Copy, Gift, Share2, Sparkles, Users } from 'lucide-react';
@@ -176,26 +176,26 @@ export default function FinancasPessoaisIndiqueTab() {
 
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
             <Users size={14} color="#600000" /> Amigos Indicados
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, color: '#0f172a', marginTop: 4 }}>{resumo.totalIndicados}</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 4 }}>{resumo.totalIndicados}</div>
         </div>
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CheckCircle2 size={14} color="#15803d" /> Assinaturas Ativadas
           </div>
           <div style={{ fontSize: 24, fontWeight: 900, color: '#15803d', marginTop: 4 }}>{resumo.totalConvertidos}</div>
         </div>
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
             <Sparkles size={14} color="#a88948" /> Dias Grátis Ganhos
           </div>
           <div style={{ fontSize: 24, fontWeight: 900, color: '#600000', marginTop: 4 }}>
             +{resumo.diasGanhos}d
             {resumo.mesesGanhos > 0 && (
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b', marginLeft: 6 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', marginLeft: 6 }}>
                 ({resumo.mesesGanhos} {resumo.mesesGanhos === 1 ? 'mês' : 'meses'})
               </span>
             )}
@@ -204,8 +204,8 @@ export default function FinancasPessoaisIndiqueTab() {
       </div>
 
       {/* Como Funciona (3 passos) */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 18 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>Como funciona</h3>
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>Como funciona</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
           {[
             {
@@ -224,7 +224,7 @@ export default function FinancasPessoaisIndiqueTab() {
               desc: 'Quando ele pagar a primeira assinatura (mensal ou anual), seu acesso é estendido na hora.',
             },
           ].map((p) => (
-            <div key={p.n} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
+            <div key={p.n} style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}>
               <div
                 style={{
                   width: 26,
@@ -242,22 +242,22 @@ export default function FinancasPessoaisIndiqueTab() {
               >
                 {p.n}
               </div>
-              <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>{p.titulo}</div>
-              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3, lineHeight: 1.45 }}>{p.desc}</div>
+              <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary, #141413)' }}>{p.titulo}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 3, lineHeight: 1.45 }}>{p.desc}</div>
             </div>
           ))}
         </div>
       </div>
 
       {/* Histórico de Indicações */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 18 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
           Suas indicações ({indicacoes.length})
         </h3>
         {carregando ? (
-          <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13.5 }}>Carregando...</div>
+          <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13.5 }}>Carregando...</div>
         ) : indicacoes.length === 0 ? (
-          <div style={{ padding: 26, textAlign: 'center', color: '#64748b', fontSize: 13.5 }}>
+          <div style={{ padding: 26, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13.5 }}>
             Você ainda não tem indicações registradas. Clique em <strong>Enviar no WhatsApp</strong> acima para indicar seu primeiro amigo!
           </div>
         ) : (
@@ -275,10 +275,10 @@ export default function FinancasPessoaisIndiqueTab() {
                 {indicacoes.map((item) => (
                   <tr key={item.id}>
                     <td>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>{item.nome}</div>
-                      <div style={{ fontSize: 12, color: '#64748b' }}>{item.emailMascarado}</div>
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-primary, #141413)' }}>{item.nome}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>{item.emailMascarado}</div>
                     </td>
-                    <td style={{ fontSize: 13, color: '#475569' }}>{item.criadoEm}</td>
+                    <td style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>{item.criadoEm}</td>
                     <td>
                       {item.status === 'convertido' ? (
                         <span
@@ -314,7 +314,7 @@ export default function FinancasPessoaisIndiqueTab() {
                         </span>
                       )}
                     </td>
-                    <td style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: item.status === 'convertido' ? '#15803d' : '#64748b' }}>
+                    <td style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: item.status === 'convertido' ? '#15803d' : 'var(--text-muted, #6e6c66)' }}>
                       {item.status === 'convertido'
                         ? `+${item.diasBonusIndicador} dias creditados`
                         : `Aguardando assinatura (+${item.diasBonusIndicador}d)`}
