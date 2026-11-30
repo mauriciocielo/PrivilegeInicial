@@ -138,7 +138,7 @@ function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0));
 }
 
-function inferirCategoria(texto: string, tipo: 'despesa' | 'receita'): string {
+export function inferirCategoria(texto: string, tipo: 'despesa' | 'receita'): string {
   const t = texto.toLowerCase();
   if (tipo === 'receita') {
     if (/\b(sal[aá]rio|pr[oó]-?labore|holerite|pagamento\s+mensal)\b/i.test(t)) return 'Salário / Pró-labore';
@@ -321,6 +321,67 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `Em breve ele entra em contato com uma simulação sob medida para você.`,
         ``,
         `Se preferir adiantar a conversa agora, clique aqui: ${resLead.whatsappUrl}`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // 0.08 Open Finance Brasil no WhatsApp ("Quanto tenho de saldo no banco?", "Limite do cartão", "Conectar banco", "Atualiza meu Nubank")
+  const pedeSaldoBanco =
+    /\b(saldo\s+(no|do)\s+banco|quanto\s+tenho\s+no\s+banco|saldo\s+banc[aá]rio|quanto\s+tenho\s+de\s+limite|limite\s+do\s+cart[aã]o)\b/i.test(
+      lower
+    );
+  const pedeConectarBanco =
+    /\b(como\s+conecto\s+(meu\s+)?banco|conectar\s+(meu\s+)?banco|open\s*finance|sincronizar\s+(meu\s+)?banco|atualiza\s+(meu\s+)?(banco|nubank|ita[uú]|bradesco|inter|sicoob|sicredi|caixa|santander))\b/i.test(
+      lower
+    );
+
+  if (pedeSaldoBanco || pedeConectarBanco) {
+    const { dispararAtualizacaoItemPluggy, obterSaldosOpenFinancePorTelefone } = await import('./open-finance-pluggy');
+    const ofInfo = await obterSaldosOpenFinancePorTelefone(params.cleanPhone);
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
+
+    if (!ofInfo.conectado) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🏦 *Open Finance Brasil — Privilege Finanças*`,
+          ``,
+          `Você ainda não conectou nenhum banco pelo Open Finance.`,
+          `Para conectar com segurança (sem informar sua senha bancária):`,
+          `1️⃣ Acesse ${baseUrl}/cliente/financas-pessoais`,
+          `2️⃣ Clique no botão *🏦 Open Finance* no topo`,
+          `3️⃣ Escolha seu banco (Nubank, Itaú, Bradesco, Sicoob, Inter, Caixa, BB, etc.) e autorize no app do banco!`,
+          ``,
+          `Depois disso, seus saldos, extratos, cartões e investimentos sincronizam automaticamente aqui!`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    if (/\b(atualiza|sincroniz)\b/i.test(lower)) {
+      for (const conn of ofInfo.conexoes) {
+        await dispararAtualizacaoItemPluggy(conn.itemId).catch(() => {});
+      }
+    }
+
+    const linhasContas = ofInfo.contas.map((c) =>
+      c.tipo === 'CREDIT'
+        ? `• 💳 *${c.instituicao} — ${c.nome}:* Fatura ${fmtBRL(Math.abs(c.saldo))} · Limite disp. ${fmtBRL(c.limiteDisponivel)}`
+        : `• 🏦 *${c.instituicao} — ${c.nome}:* ${fmtBRL(c.saldo)}`
+    );
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🏦 *Open Finance Brasil — Seus Bancos Conectados*`,
+        ``,
+        `💰 *Saldo consolidado em conta:* ${fmtBRL(ofInfo.saldoTotalBancos)}`,
+        ...(linhasContas.length > 0 ? ['', ...linhasContas] : []),
+        '',
+        /\b(atualiza|sincroniz)\b/i.test(lower)
+          ? `🔄 _Atualização solicitada agora nos seus bancos conectados!_`
+          : `_Dica: mande "Atualiza meu banco" ou gerencie suas conexões em ${baseUrl}/cliente/financas-pessoais._`,
       ].join('\n')
     );
     return true;

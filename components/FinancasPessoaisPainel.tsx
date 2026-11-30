@@ -12,6 +12,7 @@ import {
   Download,
   FileSpreadsheet,
   Gift,
+  Landmark,
   MessageSquare,
   PiggyBank,
   Plus,
@@ -40,6 +41,7 @@ import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
 import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
+import OpenFinanceModal from './OpenFinanceModal';
 
 const CATEGORIAS = [
   'Alimentação',
@@ -155,6 +157,7 @@ export default function FinancasPessoaisPainel() {
 
   // Modal Novo Lançamento
   const [modalNovo, setModalNovo] = useState(false);
+  const [modalOpenFinance, setModalOpenFinance] = useState(false);
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
   const [valor, setValor] = useState('');
   const [categoria, setCategoria] = useState('Alimentação');
@@ -709,6 +712,24 @@ export default function FinancasPessoaisPainel() {
           />
           <button type="button" className="btn btn-secondary" onClick={() => carregar(mes)} style={{ borderRadius: 10 }}>
             <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
+          </button>
+          <button
+            type="button"
+            className="btn fp-btn-full"
+            onClick={() => setModalOpenFinance(true)}
+            style={{
+              background: '#0f172a',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+            title="Conecte seus bancos e cartões automaticamente via Open Finance Brasil"
+          >
+            <Landmark size={14} /> Open Finance
           </button>
           <label
             className="btn btn-secondary fp-btn-full"
@@ -1800,6 +1821,16 @@ export default function FinancasPessoaisPainel() {
           </div>
         </div>
       )}
+      {/* Modal Open Finance Brasil (Pluggy) */}
+      <OpenFinanceModal
+        aberto={modalOpenFinance}
+        onFechar={() => setModalOpenFinance(false)}
+        escopo="pf"
+        onSincronizado={() => {
+          carregar(mes);
+          recarregarWealth();
+        }}
+      />
     </div>
   );
 }
