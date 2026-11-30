@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 // ASSINATURAS E CADASTRO DE CLIENTES PF (FINANÇAS PESSOAIS)
 // ============================================================
 
@@ -708,7 +708,7 @@ export async function processarRecompensaIndicacaoAoPagar(indicadoUserId: string
           ``,
           `Continue indicando amigos pelo seu link no painel — cada amigo que assinar garante mais *1 mês grátis* para você! 🚀`,
         ].join('\n');
-        await sendBaileysLiveMessage(phoneNorm, msg, undefined, ownerId).catch(() => {});
+        await sendBaileysLiveMessage(phoneNorm, msg, undefined, ownerId).catch(() => { });
       }
     } catch {
       // não interrompe o crédito

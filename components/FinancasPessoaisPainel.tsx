@@ -39,6 +39,7 @@ import {
 import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
 import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
+import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 
 const CATEGORIAS = [
   'Alimentação',
@@ -969,6 +970,20 @@ export default function FinancasPessoaisPainel() {
 
       {aba === 'geral' ? (
         <>
+          {/* Card Consultivo Inteligente: Capital de Giro & Consórcio de Alavancagem Patrimonial */}
+          <OportunidadePrivilegeCard
+            origem="pf_painel"
+            saldoAtual={resumo.saldo}
+            totalDividas={wealthData?.resumoWealth?.totalDividas || 0}
+            maiorTaxaJuros={(wealthData?.dividas || []).reduce(
+              (acc, d) => Math.max(acc, Number(d.taxaJurosMensal || 0)),
+              0
+            )}
+            totalPatrimonio={wealthData?.resumoWealth?.totalAtivos || 0}
+            temConsorcio={(wealthData?.patrimonio || []).some((p) => p.classe === 'consorcio')}
+            contextoResumo={`Mês ${mes}: Entrou ${fmt.currency(resumo.entrou)}, Saiu ${fmt.currency(resumo.saiu)}, Saldo ${fmt.currency(resumo.saldo)}, Patrimônio ${fmt.currency(wealthData?.resumoWealth?.totalAtivos || 0)}, Dívidas ${fmt.currency(wealthData?.resumoWealth?.totalDividas || 0)}`}
+          />
+
           {/* Gráfico por Categoria + Termômetro de Metas */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginBottom: 20 }}>
             <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>

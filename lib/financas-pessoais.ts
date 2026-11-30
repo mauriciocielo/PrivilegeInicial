@@ -15,6 +15,7 @@ import {
   DIAS_BONUS_INDICADOR_PF,
   obterResumoIndicacoesPorTelefone,
 } from './financas-pessoais-assinaturas';
+import { registrarInteresseOportunidade } from './oportunidades-privilege';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -256,6 +257,75 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  // 0.05 Interesse em Capital de Giro ou Consórcio de Alavancagem Patrimonial (avisa o 46 99980-0010 na hora!)
+  const pedeCapitalGiro =
+    /\b(simular\s+capital\s+de\s+giro|quero\s+capital\s+de\s+giro|preciso\s+de\s+capital\s+de\s+giro|cr[eé]dito\s+privilege|trocar\s+d[ií]vida\s+cara)\b/i.test(
+      lower
+    );
+  const pedeConsorcio =
+    /\b(simular\s+cons[oó]rcio|quero\s+(fazer\s+)?(um\s+)?cons[oó]rcio|cons[oó]rcio\s+(de\s+)?alavancagem|cons[oó]rcio\s+privilege|alavancar\s+(meu\s+)?patrim[oô]nio)\b/i.test(
+      lower
+    );
+
+  if (pedeCapitalGiro || pedeConsorcio) {
+    await ensureFinancasPessoaisTables();
+    const tipoOport = pedeConsorcio ? 'consorcio' : 'capital_giro';
+    const mesAtual = new Date().toISOString().slice(0, 7);
+    const [rowsMes, uRows] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(
+        `SELECT tipo, valor FROM financas_pessoais_lancamentos WHERE owner_key = $1 AND data LIKE $2`,
+        ownerKey,
+        `${mesAtual}%`
+      ),
+      db.$queryRawUnsafe<Array<{ id: string; name: string; email: string }>>(
+        `SELECT id, name, email FROM "User"
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+         LIMIT 1`,
+        apenasDigitos(params.cleanPhone).slice(-8)
+      ),
+    ]);
+    let entrou = 0;
+    let saiu = 0;
+    for (const r of rowsMes) {
+      if (r.tipo === 'receita') entrou += Number(r.valor || 0);
+      else saiu += Number(r.valor || 0);
+    }
+    const valorMencionado = (() => {
+      const m = limpo.match(/(?:r\$\s*)?(\d[\d.,]*)\s*(mil|k)?/i);
+      if (!m) return 0;
+      const base = parseValor(m[1]);
+      return m[2] ? base * 1000 : base;
+    })();
+
+    const resLead = await registrarInteresseOportunidade({
+      userId: uRows[0]?.id || '',
+      origem: 'pf_whatsapp',
+      tipo: tipoOport,
+      nome: uRows[0]?.name || 'Cliente WhatsApp',
+      email: uRows[0]?.email || '',
+      phone: params.cleanPhone,
+      valorInteresse: valorMencionado,
+      modalidade: tipoOport === 'consorcio' ? 'Consórcio de Alavancagem Patrimonial' : 'Capital de Giro / Crédito',
+      motivoGatilho: `Pedido direto no WhatsApp: "${limpo.slice(0, 90)}"`,
+      contextoResumo: `Mês ${mesAtual}: Entrou ${fmtBRL(entrou)}, Saiu ${fmtBRL(saiu)}, Saldo ${fmtBRL(entrou - saiu)}`,
+    });
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        tipoOport === 'consorcio'
+          ? `🏛️ *Simulação de Consórcio Estratégico — Privilege*`
+          : `💼 *Simulação de Capital de Giro / Crédito — Privilege*`,
+        ``,
+        `✅ Recebi seu pedido e já avisei o nosso especialista comercial agora mesmo!`,
+        `Em breve ele entra em contato com uma simulação sob medida para você.`,
+        ``,
+        `Se preferir adiantar a conversa agora, clique aqui: ${resLead.whatsappUrl}`,
+      ].join('\n')
+    );
+    return true;
+  }
+
   // 0. Relatório Mensal ou Pasta IRPF em PDF direto no WhatsApp!
   if (
     /\bpdf\b/i.test(lower) &&
@@ -390,6 +460,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       .slice(0, 4);
     const totalIrpf = Number(rowsIrpf[0]?.total || 0);
 
+    const saldoMes = entrou - saiu;
+    const dicaConsultiva =
+      saldoMes < 0
+        ? `💼 _Caixa apertado neste mês? A Privilege estrutura linhas de Capital de Giro e troca de dívidas caras com juros menores. Responda *"Quero simular capital de giro"* para receber uma proposta._`
+        : saldoMes >= 600
+        ? `🏛️ _Parabéns pela sobra de ${fmtBRL(saldoMes)}! Quer transformar parte disso em patrimônio com *Consórcio Estratégico* sem juros de financiamento? Responda *"Quero simular consórcio"*._`
+        : `_Dica: mande "Gastei 85 no mercado" ou "Meta de alimentação 1000" a qualquer hora._`;
+
     await params.enviarMensagem(
       params.sendJid,
       [
@@ -397,13 +475,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         '',
         `🟢 *Entrou:* ${fmtBRL(entrou)}`,
         `🔴 *Saiu:* ${fmtBRL(saiu)}`,
-        `💵 *Saldo do mês:* ${fmtBRL(entrou - saiu)}`,
+        `💵 *Saldo do mês:* ${fmtBRL(saldoMes)}`,
         ...(topCats.length > 0
           ? ['', `📊 *Maiores gastos:*`, ...topCats.map(([c, v]) => `• ${c}: ${fmtBRL(v)}`)]
           : ['', '_Nenhum lançamento pessoal registrado neste mês ainda._']),
         ...(totalIrpf > 0 ? ['', `📋 *Dedutíveis IRPF (${anoAtual}):* ${fmtBRL(totalIrpf)}`] : []),
         '',
-        `_Dica: mande "Gastei 85 no mercado" ou "Meta de alimentação 1000" a qualquer hora._`,
+        dicaConsultiva,
       ].join('\n')
     );
     return true;
