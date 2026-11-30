@@ -10,6 +10,11 @@ import db from './prisma';
 import { apenasDigitos } from './nfse/dps';
 import { generateText, stripJsonFences } from './ai-provider';
 import { gerarPdfPastaIrpf, gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
+import {
+  DIAS_BONUS_INDICADO_PF,
+  DIAS_BONUS_INDICADOR_PF,
+  obterResumoIndicacoesPorTelefone,
+} from './financas-pessoais-assinaturas';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -196,6 +201,60 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (!ownerKey) return false;
 
   const lower = limpo.toLowerCase();
+
+  // 0.0 Programa Indique e Ganhe direto no WhatsApp!
+  const pedeIndique =
+    /\b(indique\s+e\s+ganhe|quero\s+indicar|como\s+indicar|indicar\s+(um\s+)?amig|link\s+de\s+indica[cç][aã]o|c[oó]digo\s+de\s+indica[cç][aã]o|minhas?\s+indica[cç][oõ]es|meu\s+link\s+(pra|para)\s+indicar|ganhar\s+(1\s+)?m[eê]s\s+gr[aá]tis)\b/i.test(
+      lower
+    );
+
+  if (pedeIndique) {
+    const info = await obterResumoIndicacoesPorTelefone(params.cleanPhone);
+    if (!info.encontrado || !info.linkIndicacao) {
+      const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🎁 *Programa Indique e Ganhe — Privilege Finanças*`,
+          ``,
+          `Ainda não encontrei sua conta vinculada a este WhatsApp.`,
+          `Crie sua conta grátis em ${baseUrl}/financas-pessoais e volte aqui digitando *"Indique e ganhe"* para receber seu link exclusivo!`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    const totalDiasAmigo = 7 + DIAS_BONUS_INDICADO_PF;
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🎁 *Programa Indique e Ganhe — Privilege Finanças*`,
+        ``,
+        `🔗 *Seu link exclusivo:* ${info.linkIndicacao}`,
+        `🏷️ *Seu código:* ${info.codigoIndicacao}`,
+        ``,
+        `📊 *Seu placar:*`,
+        `• Amigos indicados: *${info.totalIndicados}*`,
+        `• Assinaturas ativadas: *${info.totalConvertidos}*`,
+        `• Dias grátis ganhos: *+${info.diasGanhos} dias*`,
+        ``,
+        `💡 *Como funciona:* seu amigo ganha *${totalDiasAmigo} dias grátis* para testar e, quando assinar, você ganha *+${DIAS_BONUS_INDICADOR_PF} dias grátis* automaticamente (sem limite)!`,
+        ``,
+        `👇 *Encaminhe a mensagem abaixo direto para seus amigos:*`,
+      ].join('\n')
+    );
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `Oi! Estou usando o *Privilege Finanças Pessoais* pelo WhatsApp para anotar gastos por áudio e foto, controlar cartões, agenda e recibos do IRPF com IA.`,
+        ``,
+        `Se você entrar pelo meu link, ganha *${totalDiasAmigo} dias grátis* para testar sem cartão:`,
+        info.linkIndicacao,
+      ].join('\n')
+    );
+    return true;
+  }
 
   // 0. Relatório Mensal ou Pasta IRPF em PDF direto no WhatsApp!
   if (

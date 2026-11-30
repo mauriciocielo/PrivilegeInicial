@@ -291,6 +291,7 @@ export async function enviarBoasVindasPfWhatsApp(params: {
       `• _"Recebi 3500 de salário"_`,
       `• _"Paguei 250 de consulta médica"_ (já vai pra Pasta IRPF!)`,
       `• _"Resumo do mês"_`,
+      `• _"Indique e ganhe"_ (receba seu link para ganhar +1 mês grátis por amigo!)`,
     ].join('\n');
 
     const resWa = await sendBaileysLiveMessage(phoneNorm, texto, undefined, ownerId);
@@ -715,4 +716,71 @@ export async function processarRecompensaIndicacaoAoPagar(indicadoUserId: string
   }
 
   return { creditado: true, indicadorUserId, novaValidade };
+}
+
+export async function obterResumoIndicacoesPorTelefone(cleanPhone: string): Promise<{
+  encontrado: boolean;
+  nome?: string;
+  codigoIndicacao?: string;
+  linkIndicacao?: string;
+  totalIndicados: number;
+  totalConvertidos: number;
+  diasGanhos: number;
+}> {
+  await ensureFinancasAssinaturasTable();
+  const dig = apenasDigitos(cleanPhone || '');
+  const sufixo = dig.slice(-8);
+  if (sufixo.length < 8) {
+    return { encontrado: false, totalIndicados: 0, totalConvertidos: 0, diasGanhos: 0 };
+  }
+
+  const rows = await db.$queryRawUnsafe<Array<{ user_id: string; nome: string }>>(
+    `SELECT user_id, nome FROM financas_pessoais_assinaturas
+     WHERE RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) = $1
+     ORDER BY updated_at DESC
+     LIMIT 1`,
+    sufixo
+  );
+
+  let userId = rows[0]?.user_id;
+  let nome = rows[0]?.nome || '';
+
+  if (!userId) {
+    const uRows = await db.$queryRawUnsafe<Array<{ id: string; name: string }>>(
+      `SELECT id, name FROM "User"
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+       LIMIT 1`,
+      sufixo
+    );
+    if (!uRows[0]) {
+      return { encontrado: false, totalIndicados: 0, totalConvertidos: 0, diasGanhos: 0 };
+    }
+    userId = uRows[0].id;
+    nome = uRows[0].name || '';
+  }
+
+  const codigoIndicacao = await garantirCodigoIndicacaoUsuario(userId);
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
+  const linkIndicacao = `${baseUrl}/financas-pessoais?ref=${encodeURIComponent(codigoIndicacao)}`;
+
+  const indRows = await db.$queryRawUnsafe<Array<{ status: string; dias_bonus_indicador: number }>>(
+    `SELECT status, dias_bonus_indicador FROM financas_pessoais_indicacoes WHERE indicador_user_id = $1`,
+    userId
+  );
+
+  const totalIndicados = indRows.length;
+  const totalConvertidos = indRows.filter((r) => r.status === 'convertido').length;
+  const diasGanhos = indRows
+    .filter((r) => r.status === 'convertido')
+    .reduce((acc, r) => acc + Number(r.dias_bonus_indicador || DIAS_BONUS_INDICADOR_PF), 0);
+
+  return {
+    encontrado: true,
+    nome,
+    codigoIndicacao,
+    linkIndicacao,
+    totalIndicados,
+    totalConvertidos,
+    diasGanhos,
+  };
 }
