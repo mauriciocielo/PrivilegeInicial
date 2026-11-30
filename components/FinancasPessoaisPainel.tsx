@@ -5,6 +5,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Brain,
+  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -35,6 +36,7 @@ import {
   useWealthData,
 } from './FinancasPessoaisWealthTabs';
 import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
+import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 
 const CATEGORIAS = [
   'Alimentação',
@@ -123,7 +125,7 @@ interface PreviewExtratoState {
 
 export default function FinancasPessoaisPainel() {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
-  const [aba, setAba] = useState<'geral' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'perfil'>('geral');
+  const [aba, setAba] = useState<'geral' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil'>('geral');
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
@@ -861,6 +863,25 @@ export default function FinancasPessoaisPainel() {
         </button>
         <button
           type="button"
+          onClick={() => setAba('assessor')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: 10,
+            border: 'none',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: 13.5,
+            background: aba === 'assessor' ? 'var(--accent, #600000)' : '#e2e8f0',
+            color: aba === 'assessor' ? '#fff' : '#334155',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Calendar size={15} /> Agenda, Cofre & Lista
+        </button>
+        <button
+          type="button"
           onClick={() => setAba('perfil')}
           style={{
             padding: '8px 16px',
@@ -1039,6 +1060,8 @@ export default function FinancasPessoaisPainel() {
         <InvestimentosWealthTab wealth={wealthData} onAtualizado={recarregarWealth} />
       ) : aba === 'relatorios' ? (
         <RelatoriosConsultorIaTab wealth={wealthData} mes={mes} />
+      ) : aba === 'assessor' ? (
+        <FinancasPessoaisAssessorTab />
       ) : aba === 'perfil' ? (
         <FinancasPessoaisPerfilTab
           onAtualizado={() => {

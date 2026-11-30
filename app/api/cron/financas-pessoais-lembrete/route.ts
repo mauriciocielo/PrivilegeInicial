@@ -3,6 +3,8 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { ensureFinancasPessoaisTables } from '../../../../lib/financas-pessoais';
+import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
+import { ensureFinancasAssessorTables } from '../../../../lib/financas-pessoais-assessor';
 import {
   PLANOS_PF,
   ensureFinancasAssinaturasTable,
@@ -15,7 +17,12 @@ import { sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
 export const dynamic = 'force-dynamic';
 
 async function executarLembretesDiariosPf(appUrl: string) {
-  await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasAssinaturasTable()]);
+  await Promise.all([
+    ensureFinancasPessoaisTables(),
+    ensureFinancasWealthTables(),
+    ensureFinancasAssessorTables(),
+    ensureFinancasAssinaturasTable(),
+  ]);
 
   const ownerId = await encontrarSessaoAdminPorNumero();
   if (!ownerId) {
@@ -24,11 +31,63 @@ async function executarLembretesDiariosPf(appUrl: string) {
       error: 'Nenhuma sessão WhatsApp conectada no servidor para enviar lembretes.',
       boasVindasReenviadas: 0,
       lembretesEnviados: 0,
+      lembretesAgendaEnviados: 0,
+      alertasVencimentoEnviados: 0,
+      resumosSemanaisEnviados: 0,
       ignoradosAtivos: 0,
     };
   }
 
-  const hoje = new Date().toISOString().slice(0, 10);
+  const agoraBrt = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const hoje = agoraBrt.toISOString().slice(0, 10);
+  const agoraIso = agoraBrt.toISOString().slice(0, 16);
+  const diaDoMes = agoraBrt.getUTCDate();
+  const ehDomingo = agoraBrt.getUTCDay() === 0;
+  const seteDiasAtras = new Date(agoraBrt.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  // 0. Disparar Lembretes Pessoais da Agenda que chegaram na hora
+  let lembretesAgendaEnviados = 0;
+  try {
+    const pendentesAgenda = await db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_lembretes
+       WHERE concluido = FALSE AND enviado = FALSE AND data_hora_iso <= $1 AND COALESCE(phone, '') <> ''
+       ORDER BY data_hora_iso ASC LIMIT 80`,
+      agoraIso
+    );
+    for (const lb of pendentesAgenda) {
+      const pNorm = normalizarTelefoneBr(String(lb.phone || ''));
+      if (!pNorm || pNorm.length < 10) continue;
+      const resWa = await sendBaileysLiveMessage(
+        pNorm,
+        `⏰ *Lembrete do seu Assessor Pessoal:*\n\n*${lb.titulo}*\n_(Agendado para ${String(lb.data_hora_iso).replace('T', ' às ')})_`,
+        undefined,
+        ownerId
+      ).catch(() => null);
+
+      if (resWa?.sent) {
+        lembretesAgendaEnviados++;
+        if (lb.recorrencia === 'mensal' || lb.recorrencia === 'semanal' || lb.recorrencia === 'diaria') {
+          const dt = new Date(`${String(lb.data_hora_iso).slice(0, 16)}:00Z`);
+          if (lb.recorrencia === 'mensal') dt.setUTCMonth(dt.getUTCMonth() + 1);
+          else if (lb.recorrencia === 'semanal') dt.setUTCDate(dt.getUTCDate() + 7);
+          else dt.setUTCDate(dt.getUTCDate() + 1);
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE WHERE id = $2`,
+            dt.toISOString().slice(0, 16),
+            String(lb.id)
+          );
+        } else {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_lembretes SET enviado = TRUE WHERE id = $1`,
+            String(lb.id)
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[CronPF] Erro ao disparar lembretes de agenda:', err);
+  }
+
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT * FROM financas_pessoais_assinaturas
      WHERE status IN ('ativo', 'trial')
@@ -40,6 +99,8 @@ async function executarLembretesDiariosPf(appUrl: string) {
 
   let boasVindasReenviadas = 0;
   let lembretesEnviados = 0;
+  let alertasVencimentoEnviados = 0;
+  let resumosSemanaisEnviados = 0;
   let ignoradosAtivos = 0;
 
   for (const a of assinantes) {
@@ -80,9 +141,88 @@ async function executarLembretesDiariosPf(appUrl: string) {
       continue;
     }
 
-    // 2. Verifica se enviou algum lançamento nas últimas 24 horas
+    // 2. Alertas Proativos (Cartões vencendo nos próximos 3 dias / Dívidas vencendo hoje ou amanhã)
     const ult8 = phoneNorm.slice(-8);
     const keys = [`phone:${ult8}`, `user:${String(a.user_id)}`];
+    const primeiroNome = String(a.nome || 'Cliente').trim().split(/\s+/)[0] || 'Cliente';
+
+    try {
+      const [cartoes, dividas] = await Promise.all([
+        db.$queryRawUnsafe<Array<{ nome: string; dia_vencimento: number }>>(
+          `SELECT nome, dia_vencimento FROM financas_pessoais_cartoes WHERE owner_key = ANY($1::text[])`,
+          keys
+        ),
+        db.$queryRawUnsafe<Array<{ credor: string; valor_parcela: number; dia_vencimento: number }>>(
+          `SELECT credor, valor_parcela, dia_vencimento FROM financas_pessoais_dividas WHERE owner_key = ANY($1::text[])`,
+          keys
+        ),
+      ]);
+      const avisos: string[] = [];
+      for (const c of cartoes) {
+        const diff = Number(c.dia_vencimento || 15) - diaDoMes;
+        if (diff >= 0 && diff <= 3) {
+          avisos.push(`💳 Fatura do cartão *${c.nome}* vence ${diff === 0 ? 'HOJE' : `em ${diff} dia(s)`} (dia ${c.dia_vencimento})`);
+        }
+      }
+      for (const d of dividas) {
+        const diff = Number(d.dia_vencimento || 10) - diaDoMes;
+        if (diff >= 0 && diff <= 2) {
+          avisos.push(`🏦 Parcela *${d.credor}* (R$ ${Number(d.valor_parcela || 0).toFixed(2).replace('.', ',')}) vence ${diff === 0 ? 'HOJE' : `em ${diff} dia(s)`}`);
+        }
+      }
+      if (avisos.length > 0) {
+        await sendBaileysLiveMessage(
+          phoneNorm,
+          `🔔 *Alertas do seu Assessor Pessoal, ${primeiroNome}:*\n\n${avisos.join('\n')}`,
+          undefined,
+          ownerId
+        ).catch(() => {});
+        alertasVencimentoEnviados++;
+      }
+    } catch {
+      // ignora
+    }
+
+    // 3. Resumo Semanal Automático (todo domingo!)
+    if (ehDomingo) {
+      try {
+        const lancs7d = await db.$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string }>>(
+          `SELECT tipo, valor, categoria FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data >= $2`,
+          keys,
+          seteDiasAtras
+        );
+        if (lancs7d.length > 0) {
+          let ent = 0;
+          let sai = 0;
+          const cats = new Map<string, number>();
+          for (const l of lancs7d) {
+            const v = Number(l.valor || 0);
+            if (l.tipo === 'receita') ent += v;
+            else {
+              sai += v;
+              cats.set(l.categoria, (cats.get(l.categoria) || 0) + v);
+            }
+          }
+          const top3 = Array.from(cats.entries())
+            .sort((x, y) => y[1] - x[1])
+            .slice(0, 3)
+            .map(([c, v]) => `• ${c}: R$ ${v.toFixed(2).replace('.', ',')}`)
+            .join('\n');
+          const fmtV = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+          await sendBaileysLiveMessage(
+            phoneNorm,
+            `📊 *Seu Resumo Semanal (7 dias), ${primeiroNome}:*\n\n🟢 Entrou: *${fmtV(ent)}*\n🔴 Saiu: *${fmtV(sai)}*\n💰 Saldo: *${fmtV(ent - sai)}*${top3 ? `\n\n*Top gastos da semana:*\n${top3}` : ''}`,
+            undefined,
+            ownerId
+          ).catch(() => {});
+          resumosSemanaisEnviados++;
+        }
+      } catch {
+        // ignora
+      }
+    }
+
+    // 4. Verifica se enviou algum lançamento nas últimas 24 horas
     const recentes = await db.$queryRawUnsafe<Array<{ total: string | number }>>(
       `SELECT COUNT(*)::int AS total
        FROM financas_pessoais_lancamentos
@@ -92,11 +232,15 @@ async function executarLembretesDiariosPf(appUrl: string) {
     );
     const total24h = Number(recentes[0]?.total || 0);
     if (total24h > 0) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas SET ultimo_lembrete_data = $1 WHERE id = $2`,
+        hoje,
+        String(a.id)
+      );
       ignoradosAtivos++;
       continue;
     }
 
-    const primeiroNome = String(a.nome || 'Cliente').trim().split(/\s+/)[0] || 'Cliente';
     const msg = [
       `👋 *Oi, ${primeiroNome}! Passando para lembrar das suas finanças de hoje.*`,
       ``,
@@ -128,6 +272,9 @@ async function executarLembretesDiariosPf(appUrl: string) {
     totalElegiveis: assinantes.length,
     boasVindasReenviadas,
     lembretesEnviados,
+    lembretesAgendaEnviados,
+    alertasVencimentoEnviados,
+    resumosSemanaisEnviados,
     ignoradosAtivos,
   };
 }

@@ -257,11 +257,16 @@ export async function POST(request: Request) {
         (l) => Math.round(Number(l.valor || 0) * 100) === centavos && diffDias(l.data, b.data) <= 3
       );
       const jaLancado = Boolean(matchLanc);
-      const jaEhAssinatura = assinExistentes.some(
+      const assinMatch = assinExistentes.find(
         (a) =>
-          Math.round(Number(a.valor_mensal || 0) * 100) === centavos &&
-          b.descricao.toLowerCase().includes(String(a.nome || '').toLowerCase().slice(0, 6))
+          b.descricao.toLowerCase().includes(String(a.nome || '').toLowerCase().slice(0, 6)) &&
+          String(a.nome || '').trim().length >= 3
       );
+      const jaEhAssinatura = Boolean(assinMatch);
+      const diferencaAssinatura =
+        assinMatch && Number(assinMatch.valor_mensal || 0) > 0 && b.valor > Number(assinMatch.valor_mensal) + 0.5
+          ? Math.round((b.valor - Number(assinMatch.valor_mensal)) * 100) / 100
+          : 0;
 
       return {
         idx,
@@ -272,9 +277,13 @@ export async function POST(request: Request) {
         categoria: matchLanc?.categoria || b.categoria || 'Compras',
         dedutivelIrpf: Boolean(b.dedutivelIrpf),
         jaLancado,
-        motivoMatch: matchLanc ? `Conferido com lançamento de ${matchLanc.data}: ${matchLanc.descricao.slice(0, 35)}` : null,
+        motivoMatch: matchLanc
+          ? `Conferido com lançamento de ${matchLanc.data}: ${matchLanc.descricao.slice(0, 35)}`
+          : diferencaAssinatura > 0
+          ? `⚠️ Assinatura aumentou +R$ ${diferencaAssinatura.toFixed(2).replace('.', ',')} (era R$ ${Number(assinMatch!.valor_mensal).toFixed(2).replace('.', ',')})`
+          : null,
         lancar: !jaLancado,
-        pareceAssinatura: Boolean(b.pareceAssinatura),
+        pareceAssinatura: Boolean(b.pareceAssinatura) || jaEhAssinatura,
         jaEhAssinatura,
         salvarAssinatura: Boolean(b.pareceAssinatura) && !jaEhAssinatura,
       };

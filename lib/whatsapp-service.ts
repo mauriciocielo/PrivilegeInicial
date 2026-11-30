@@ -2040,6 +2040,33 @@ export async function processIncomingMessage(params: {
         if (tratadoPf) {
           return { source: 'ai' };
         }
+
+        // Assessor Pessoal PF no WhatsApp (Lembretes/Google Agenda, Cofre de Documentos e Lista de Compras)
+        const { processarComandoAssessorPfWhatsApp } = await import('./financas-pessoais-assessor');
+        const tratadoAssessor = await processarComandoAssessorPfWhatsApp({
+          chatId: params.chatId,
+          sendJid: sendTarget,
+          cleanPhone: params.phone,
+          text: cleanText,
+          mediaUrl: params.mediaUrl || null,
+          fileName: params.fileName || null,
+          enviarMensagem: async (_jid, msg, media) => {
+            if (media?.mediaUrl) {
+              await sendBaileysLiveMessage(sendTarget, msg, media, ownerId);
+            } else {
+              await dispatchBotReply({
+                chatId: params.chatId,
+                text: msg,
+                config,
+                isIncomingAudio,
+                ownerId,
+              });
+            }
+          },
+        });
+        if (tratadoAssessor) {
+          return { source: 'ai' };
+        }
       }
     } catch (err) {
       console.warn('[WhatsApp] Erro no emissor de NFS-e via WhatsApp:', err);
