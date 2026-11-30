@@ -101,6 +101,13 @@ export async function ensureFinancasPremiumTables() {
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS escopo TEXT NOT NULL DEFAULT 'pf'`
   );
+  // Pergunta de categoria das contas fixas em "Outros": qual está esperando resposta e quais já foram perguntadas
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS categoria_aguardando BOOLEAN NOT NULL DEFAULT FALSE`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS categoria_perguntada BOOLEAN NOT NULL DEFAULT FALSE`
+  );
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS conta_ou_cartao TEXT NOT NULL DEFAULT ''`
   );

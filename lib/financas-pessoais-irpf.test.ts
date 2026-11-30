@@ -12,7 +12,28 @@ import {
   pareceRespostaRendaOnboarding,
   proximaEtapaOnboardingPf,
 } from './financas-pessoais-parametrizacao';
-import { interpretarEdicaoUltimoLancamento, limparDescricaoLancamento } from './financas-pessoais';
+import {
+  interpretarEdicaoUltimoLancamento,
+  interpretarRespostaCategoria,
+  limparDescricaoLancamento,
+} from './financas-pessoais';
+
+describe('Categoria das contas fixas em "Outros"', () => {
+  it('entende número, nome, palavra que indica categoria e categoria nova', () => {
+    expect(interpretarRespostaCategoria('7')).toBe('Compras');
+    expect(interpretarRespostaCategoria('saude')).toBe('Saúde');
+    expect(interpretarRespostaCategoria('Categoria: lazer')).toBe('Lazer');
+    expect(interpretarRespostaCategoria('mercado')).toBe('Alimentação');
+    expect(interpretarRespostaCategoria('beleza')).toBe('Beleza');
+  });
+
+  it('não trata outras mensagens como resposta', () => {
+    expect(interpretarRespostaCategoria('Gastei 50 no mercado')).toBeNull();
+    expect(interpretarRespostaCategoria('qual o meu saldo?')).toBeNull();
+    expect(interpretarRespostaCategoria('ok')).toBeNull();
+    expect(interpretarRespostaCategoria('pular')).toBeNull();
+  });
+});
 import { aplicarDescontoCupom, precosAssinaturaPf } from './financas-pessoais-assinaturas';
 
 describe('Cupom no plano mensal', () => {

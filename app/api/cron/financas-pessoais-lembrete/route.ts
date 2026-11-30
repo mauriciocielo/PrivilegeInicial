@@ -5,6 +5,7 @@ import { captureError } from '../../../../lib/sentry-helper';
 import {
   ensureFinancasPessoaisTables,
   obterSituacaoParametrizacaoPf,
+  perguntarProximaCategoriaContaFixa,
 } from '../../../../lib/financas-pessoais';
 import {
   listarDadosIniciaisFaltantesPf,
@@ -319,6 +320,11 @@ async function executarLembretesDiariosPf(appUrl: string) {
         const pedido = montarPedidoDadosFaltantesPf(listarDadosIniciaisFaltantesPf(situacao));
         blocoDados = pedido.texto;
         etapaDados = pedido.etapaOnboarding;
+        // Perfil completo, mas com conta fixa em "Outros": pergunta a categoria (uma por vez)
+        if (!blocoDados) {
+          await ensureFinancasPremiumTables();
+          blocoDados = await perguntarProximaCategoriaContaFixa(`phone:${ult8}`).catch(() => '');
+        }
 
         const semNota = await db.$queryRawUnsafe<Array<{ qtd: number }>>(
           `SELECT COUNT(*)::int AS qtd FROM financas_pessoais_lancamentos

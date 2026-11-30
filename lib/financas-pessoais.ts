@@ -244,6 +244,81 @@ export function inferirFormaPagamento(texto: string, padrao = 'PIX'): string {
   return padrao;
 }
 
+/** Menu numerado de categorias usado nas perguntas do Léo */
+export const MENU_CATEGORIAS_LEO = [
+  'Alimentação',
+  'Moradia',
+  'Transporte',
+  'Saúde',
+  'Educação',
+  'Lazer',
+  'Compras',
+  'Contas Fixas',
+  'Outros',
+] as const;
+
+const TEXTO_MENU_CATEGORIAS =
+  `1️⃣ Alimentação · 2️⃣ Moradia · 3️⃣ Transporte\n` +
+  `4️⃣ Saúde · 5️⃣ Educação · 6️⃣ Lazer\n` +
+  `7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Outros`;
+
+function semAcentoMinusculo(t: string): string {
+  return String(t || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Interpreta a resposta à pergunta "Em qual categoria fica X?".
+ * Aceita o número do menu, o nome da categoria, "categoria: X" ou uma palavra curta
+ * ("mercado" → Alimentação; "beleza" → categoria nova "Beleza"). Devolve null se não parece resposta.
+ */
+export function interpretarRespostaCategoria(texto: string): string | null {
+  const bruto = String(texto || '').trim().replace(/^categoria[:\s]+/i, '').replace(/[.!]+$/, '').trim();
+  if (!bruto) return null;
+  if (/^[1-9]$/.test(bruto)) return MENU_CATEGORIAS_LEO[Number(bruto) - 1];
+  if (/\d/.test(bruto) || bruto.length > 30 || bruto.split(/\s+/).length > 3 || /\?/.test(bruto)) return null;
+
+  const norm = semAcentoMinusculo(bruto);
+  const doMenu = CATEGORIAS_PF.find((c) => semAcentoMinusculo(c) === norm);
+  if (doMenu) return doMenu;
+  if (/^(pular|depois|agora\s+nao|nao\s+sei|tanto\s+faz|ok|sim|nao|oi|ola|obrigad[oa])$/.test(norm)) return null;
+
+  const inferida = inferirCategoria(bruto, 'despesa');
+  if (inferida !== 'Outros') return inferida;
+  return bruto.charAt(0).toUpperCase() + bruto.slice(1).toLowerCase();
+}
+
+/**
+ * Marca a próxima conta fixa em "Outros" (ainda não perguntada) e devolve a pergunta para o WhatsApp.
+ * Devolve '' quando não falta classificar nenhuma.
+ */
+export async function perguntarProximaCategoriaContaFixa(ownerKey: string): Promise<string> {
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_recorrencias SET categoria_aguardando = FALSE WHERE owner_key = $1 AND categoria_aguardando = TRUE`,
+    ownerKey
+  );
+  const pend = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number }>>(
+    `SELECT id, descricao, valor FROM financas_pessoais_recorrencias
+     WHERE owner_key = $1 AND ativo = TRUE AND tipo = 'despesa' AND categoria = 'Outros' AND categoria_perguntada = FALSE
+     ORDER BY dia_vencimento ASC, valor DESC`,
+    ownerKey
+  );
+  if (!pend[0]) return '';
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_recorrencias SET categoria_aguardando = TRUE, categoria_perguntada = TRUE WHERE id = $1`,
+    pend[0].id
+  );
+  const faltam = pend.length - 1;
+  return [
+    `🏷️ *Em qual categoria fica _${pend[0].descricao}_ (${fmtBRL(Number(pend[0].valor || 0))})?*`,
+    TEXTO_MENU_CATEGORIAS,
+    `_Responda o número, o nome ou uma categoria nova (ex.: "Beleza").${faltam > 0 ? ` Depois dessa faltam ${faltam}.` : ''} Para deixar para depois, responda "pular"._`,
+  ].join('\n');
+}
+
 export type EdicaoLancamento =
   | { campo: 'valor'; valor: number }
   | { campo: 'forma'; formaPagamento: string }
@@ -418,6 +493,96 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `💰 *Renda principal atualizada no seu perfil!*\n• *Valor:* ${fmtBRL(infoRenda.rendaMensal)}/mês\n• *Dia do recebimento:* Todo dia ${String(infoRenda.diaPagamento).padStart(2, '0')}\n• Já deixei programado como receita fixa mensal para calcular sua sobra e Score de Saúde automaticamente!`
       );
       return true;
+    }
+  }
+
+  // Resposta à pergunta "Em qual categoria fica <conta fixa>?" — classifica uma por vez até não sobrar nenhuma em "Outros"
+  if (limpo.length <= 40 && !params.mediaUrl) {
+    let aguardando: Array<{ id: string; descricao: string; valor: number }> = [];
+    try {
+      await ensureFinancasPremiumTables();
+      aguardando = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number }>>(
+        `SELECT r.id, r.descricao, r.valor FROM financas_pessoais_recorrencias r
+         WHERE r.owner_key = $1 AND r.categoria_aguardando = TRUE AND r.ativo = TRUE
+           -- Um gasto lançado agora em "Outros" tem a pergunta mais recente: a resposta é dele
+           AND NOT EXISTS (
+             SELECT 1 FROM financas_pessoais_lancamentos l
+             WHERE l.owner_key = $1 AND l.categoria = 'Outros' AND l.tipo = 'despesa'
+               AND l.created_at >= NOW() - INTERVAL '10 minutes'
+           )
+         LIMIT 1`,
+        ownerKey
+      );
+    } catch {
+      // coluna ainda não criada neste ambiente
+    }
+    const contaAguardando = aguardando[0];
+    if (contaAguardando) {
+      if (/^(pular|depois|agora\s+n[aã]o)$/i.test(lower)) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_recorrencias SET categoria_aguardando = FALSE WHERE owner_key = $1`,
+          ownerKey
+        );
+        await params.enviarMensagem(
+          params.sendJid,
+          `Tudo bem! As contas que ficaram em *Outros* você pode ajustar depois no painel, na aba *Metas, Contas Fixas & IA*.`
+        );
+        return true;
+      }
+
+      const novaCat = interpretarRespostaCategoria(limpo);
+      if (novaCat) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_recorrencias SET categoria = $1, categoria_aguardando = FALSE WHERE id = $2`,
+          novaCat,
+          contaAguardando.id
+        );
+        // Corrige também os lançamentos já gerados desta conta fixa que estavam em "Outros"
+        const avCat = avaliarDespesaDedutivelIrpf(String(contaAguardando.descricao || ''), novaCat);
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_lancamentos SET categoria = $1, dedutivel_irpf = $2
+           WHERE owner_key = $3 AND origem = 'recorrencia' AND categoria = 'Outros' AND LOWER(descricao) = LOWER($4)`,
+          novaCat,
+          avCat.dedutivel,
+          ownerKey,
+          String(contaAguardando.descricao || '')
+        );
+
+        // Aprende para as próximas vezes (mesma regra usada na reclassificação de gastos)
+        if (novaCat !== 'Outros') {
+          const termo = extrairTermoAprendizado(String(contaAguardando.descricao || ''));
+          if (termo && termo.length >= 3) {
+            const jaTem = await db.$queryRawUnsafe<Array<{ id: string }>>(
+              `SELECT id FROM financas_pessoais_regras_cat WHERE owner_key = $1 AND LOWER(termo) = LOWER($2) LIMIT 1`,
+              ownerKey,
+              termo
+            );
+            if (jaTem.length === 0) {
+              await db.$executeRawUnsafe(
+                `INSERT INTO financas_pessoais_regras_cat (id, owner_key, termo, categoria, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+                crypto.randomUUID(),
+                ownerKey,
+                termo,
+                novaCat
+              );
+            }
+          }
+        }
+
+        const proxima = await perguntarProximaCategoriaContaFixa(ownerKey);
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `✅ *${contaAguardando.descricao}* agora está em *${novaCat}*.`,
+            avCat.dedutivel ? montarPedidoDocumentoIrpf(avCat, String(contaAguardando.descricao || '')) : '',
+            proxima ||
+              `🎉 *Pronto! Todas as suas contas fixas estão com categoria.* Assim seu resumo do mês mostra direitinho para onde vai o dinheiro.`,
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        );
+        return true;
+      }
     }
   }
 
@@ -2321,6 +2486,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
         // Modo B: Contas Fixas recorrentes todo mês (com forma de pagamento, conta/cartão e parcelas restantes por item)
         for (const it of validos) {
+          // Usa o que o Léo já aprendeu com este cliente antes de deixar em "Outros"
+          if (it.categoria === 'Outros' && it.tipo === 'despesa') {
+            const aprendida = await aplicarRegrasPersonalizadasCategoria([ownerKey], it.descricao).catch(() => null);
+            if (aprendida) it.categoria = aprendida;
+          }
           const dup = await db.$queryRawUnsafe<Array<{ id: string }>>(
             `SELECT id FROM financas_pessoais_recorrencias
              WHERE owner_key = $1 AND LOWER(descricao) = LOWER($2) AND ativo = TRUE LIMIT 1`,
@@ -2330,7 +2500,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           if (dup[0]?.id) {
             await db.$executeRawUnsafe(
               `UPDATE financas_pessoais_recorrencias
-               SET valor = $1, dia_vencimento = $2, categoria = $3, tipo = $4, forma_pagamento = $5,
+               SET valor = $1, dia_vencimento = $2,
+                   categoria = CASE WHEN $3 = 'Outros' THEN categoria ELSE $3 END,
+                   tipo = $4, forma_pagamento = $5,
                    conta_ou_cartao = CASE WHEN $6 <> '' THEN $6 ELSE conta_ou_cartao END,
                    parcelas_totais = CASE WHEN $7 > 0 THEN $7 ELSE parcelas_totais END,
                    parcelas_restantes = CASE WHEN $7 > 0 THEN $7 ELSE parcelas_restantes END
@@ -2401,6 +2573,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             .filter(Boolean)
             .join('\n')
         );
+
+        // Contas que ficaram em "Outros": pergunta a categoria de uma por vez
+        const perguntaCategoria = await perguntarProximaCategoriaContaFixa(ownerKey).catch(() => '');
+        if (perguntaCategoria) {
+          await params.enviarMensagem(params.sendJid, perguntaCategoria);
+        }
         return true;
       }
     } catch {
