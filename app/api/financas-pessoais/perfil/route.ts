@@ -209,6 +209,88 @@ export async function PUT(request: Request) {
 }
 
 /**
+ * PATCH /api/financas-pessoais/perfil
+ * Salva o WhatsApp do cliente (quem entrou com "Continuar com Google" não informa no cadastro)
+ * e, se as boas-vindas ainda não saíram, envia agora — o que também abre a entrevista do Léo.
+ */
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await ensureFinancasAssinaturasTable();
+    const user = await db.user.findUnique({ where: { id: auth.session.userId } });
+    if (!user) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
+
+    const body = await request.json().catch(() => ({}));
+    const phone = normalizarTelefoneBr(String(body?.phone || ''));
+    if (!/^55\d{10,11}$/.test(phone)) {
+      return NextResponse.json(
+        { error: 'Informe o WhatsApp com DDD, por exemplo (46) 99999-0000.' },
+        { status: 400 }
+      );
+    }
+
+    // O WhatsApp identifica os lançamentos do cliente (últimos 8 dígitos): não pode ser de outra pessoa
+    const ult8 = phone.slice(-8);
+    const outro = await db.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT id FROM financas_pessoais_assinaturas
+       WHERE user_id <> $1
+         AND (RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2
+              OR RIGHT(REGEXP_REPLACE(COALESCE(conjuge_phone, ''), '[^0-9]', '', 'g'), 8) = $2)
+       LIMIT 1`,
+      user.id,
+      ult8
+    );
+    if (outro[0]) {
+      return NextResponse.json(
+        { error: 'Este WhatsApp já está em outra conta do Privilege Léo. Fale com a gente para unificar.' },
+        { status: 409 }
+      );
+    }
+
+    await db.user.update({ where: { id: user.id }, data: { phone } });
+
+    const rows = await db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+      user.id
+    );
+    const reg = rows[0];
+    let whatsappEnviado = false;
+    if (reg) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas SET phone = $1, updated_at = NOW() WHERE id = $2`,
+        phone,
+        String(reg.id)
+      );
+      if (!reg.boas_vindas_enviadas_em) {
+        whatsappEnviado = await enviarBoasVindasPfWhatsApp({
+          nome: String(reg.nome || user.name),
+          email: String(reg.email || user.email),
+          phone,
+          planoNome: String(reg.plano) === 'trial_7d' ? 'Teste Grátis' : 'Privilege Léo',
+          validoAte: String(reg.valido_ate || ''),
+          appUrl: new URL(request.url).origin,
+          loginGoogle: String(reg.origem || '').startsWith('google'),
+        });
+        if (whatsappEnviado) {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_assinaturas SET boas_vindas_enviadas_em = NOW() WHERE id = $1`,
+            String(reg.id)
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({ ok: true, phone, whatsappEnviado });
+  } catch (error) {
+    console.error('Erro em PATCH /api/financas-pessoais/perfil:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao salvar o WhatsApp.' }, { status: 500 });
+  }
+}
+
+/**
  * POST /api/financas-pessoais/perfil
  * Compartilha a assinatura PF com o cônjuge (cria acesso próprio + envia boas-vindas no WhatsApp).
  */

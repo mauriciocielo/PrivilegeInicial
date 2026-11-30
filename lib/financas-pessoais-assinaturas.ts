@@ -259,6 +259,8 @@ export async function enviarBoasVindasPfWhatsApp(params: {
   planoNome: string;
   validoAte: string;
   appUrl?: string;
+  /** Conta criada com "Continuar com Google": não tem senha para mostrar */
+  loginGoogle?: boolean;
 }): Promise<boolean> {
   const phoneNorm = normalizarTelefoneBr(params.phone);
   if (!phoneNorm || phoneNorm.length < 10) return false;
@@ -274,9 +276,11 @@ export async function enviarBoasVindasPfWhatsApp(params: {
     ).replace(/\/$/, '');
 
     const primeiroNome = params.nome.trim().split(/\s+/)[0] || 'Cliente';
-    const blocoSenha = params.senhaPlana
-      ? `🔑 *Senha:* ${params.senhaPlana}\n`
-      : `🔑 Use a senha que você cadastrou no acesso.\n`;
+    const blocoSenha = params.loginGoogle
+      ? `🔑 Para entrar, use o botão *"Continuar com Google"*.\n`
+      : params.senhaPlana
+        ? `🔑 *Senha:* ${params.senhaPlana}\n`
+        : `🔑 Use a senha que você cadastrou no acesso.\n`;
 
     const texto = [
       `🎉 *Bem-vindo(a) ao Privilege Léo, ${primeiroNome}!*`,
@@ -508,6 +512,7 @@ export async function criarOuAtivarAssinantePf(params: {
       planoNome: spec.nome,
       validoAte,
       appUrl: params.appUrl,
+      loginGoogle: String(params.origem || '').startsWith('google'),
     });
     if (whatsappEnviado) {
       await db.$executeRawUnsafe(

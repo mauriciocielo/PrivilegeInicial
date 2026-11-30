@@ -131,6 +131,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
         planoNome: PLANOS_PF[String(a.plano)]?.nome || String(a.plano || 'Privilege Léo'),
         validoAte: String(a.valido_ate || ''),
         appUrl,
+        loginGoogle: String(a.origem || '').startsWith('google'),
       });
       if (enviou) {
         await db.$executeRawUnsafe(

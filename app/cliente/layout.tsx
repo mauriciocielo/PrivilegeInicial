@@ -5,6 +5,7 @@ import { store, User } from '../../lib/store';
 import Sidebar from '../../components/Sidebar';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
+import PedirWhatsAppPf from '../../components/PedirWhatsAppPf';
 import { useAcessoNfse } from '../../lib/nfse/use-acesso-nfse';
 
 const ROTA_NFSE = '/cliente/nfse';
@@ -148,6 +149,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       </main>
       {!acessoNfse.liberado && !acessoNfse.carregando && <FloatingCopilot />}
       <WhatsAppGlobalNotifier whatsappHref="/cliente/whatsapp" />
+      {authorized && <PedirWhatsAppPf />}
     </div>
   );
 }
