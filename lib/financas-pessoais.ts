@@ -18,13 +18,16 @@ import {
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import {
   aplicarRegrasPersonalizadasCategoria,
+  detectarContaOuCartaoNoTexto,
   ensureFinancasPremiumTables,
+  extrairParcelasRestantesTexto,
   extrairTermoAprendizado,
   gerarDicaTempoRealPosGastoWhatsApp,
   parseListaContasFixasTexto,
   salvarMemoriaUsuarioIa,
   sincronizarContasFixasGoogleAgenda,
 } from './financas-pessoais-premium';
+import { ensureFinancasWealthTables } from './financas-pessoais-wealth';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -514,7 +517,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
 
     const recs = await db.$queryRawUnsafe<any[]>(
-      `SELECT descricao, valor, dia_vencimento, categoria, tipo
+      `SELECT descricao, valor, dia_vencimento, categoria, tipo, forma_pagamento, conta_ou_cartao, parcelas_restantes
        FROM financas_pessoais_recorrencias
        WHERE owner_key = ANY($1::text[]) AND ativo = TRUE
        ORDER BY dia_vencimento ASC, valor DESC`,
@@ -545,7 +548,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const linhasDesp = despesasFixas.map((r) => {
       const d = Number(r.dia_vencimento || 1);
       const statusIco = d < diaHoje ? '✅' : d === diaHoje ? '🔔 *HOJE*' : '⏳';
-      return `• *Dia ${String(d).padStart(2, '0')}* ${statusIco} — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.categoria})_`;
+      const fpTxt = r.forma_pagamento ? `${r.forma_pagamento}` : 'PIX';
+      const contaTxt = r.conta_ou_cartao ? ` · ${r.conta_ou_cartao}` : '';
+      const parcTxt = Number(r.parcelas_restantes || 0) > 0 ? ` · faltam ${r.parcelas_restantes}x` : '';
+      return `• *Dia ${String(d).padStart(2, '0')}* ${statusIco} — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${fpTxt}${contaTxt}${parcTxt} · ${r.categoria})_`;
     });
     const linhasRec = receitasFixas.map(
       (r) => `• *Dia ${String(Number(r.dia_vencimento || 1)).padStart(2, '0')}* 🟢 — ${r.descricao}: *+${fmtBRL(Number(r.valor))}*`
@@ -559,6 +565,464 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         ...(linhasRec.length > 0 ? ['', `💰 *Receitas fixas:*`, ...linhasRec, `🟢 *Total receitas fixas/mês:* ${fmtBRL(totalRecFixas)}`] : []),
         '',
         `_Dica: para adicionar mais contas, mande "Minhas contas fixas: conta 1 valor dia X, conta 2 valor dia Y"._`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // 0.10A2 Consultar "O que falta pagar esse mês?" / "Quais contas estão pendentes?" / "O que vence essa semana?"
+  const pedeFaltaPagar =
+    /\b(o\s+que\s+falta\s+pagar|quais\s+contas?\s+(est[aã]o\s+)?pendentes?|contas?\s+(a\s+pagar|pendentes?)|o\s+que\s+vence\s+(essa\s+semana|esse\s+m[eê]s|este\s+m[eê]s|hoje|amanh[aã])|boletos?\s+pendentes?|falta\s+pagar\s+quanto)\b/i.test(
+      lower
+    ) && !/\d{2,}/.test(lower);
+
+  if (pedeFaltaPagar) {
+    await ensureFinancasPremiumTables();
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const uMatch =
+      sufixoTel.length === 8
+        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          )
+        : [];
+    const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
+    const mesAtual = new Date().toISOString().slice(0, 7);
+
+    const [lancsPend, recsNaoLanc] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(
+        `SELECT descricao, valor, data, forma_pagamento, conta_ou_cartao, linha_digitavel
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND status = 'pendente' AND data LIKE $2
+         ORDER BY data ASC`,
+        keysBusca,
+        `${mesAtual}%`
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT descricao, valor, dia_vencimento, forma_pagamento, conta_ou_cartao, parcelas_restantes
+         FROM financas_pessoais_recorrencias
+         WHERE owner_key = ANY($1::text[]) AND ativo = TRUE AND tipo = 'despesa' AND ultimo_mes_lancado <> $2
+         ORDER BY dia_vencimento ASC`,
+        keysBusca,
+        mesAtual
+      ),
+    ]);
+
+    const itensPendentes: Array<{
+      dia: number;
+      descricao: string;
+      valor: number;
+      detalhe: string;
+    }> = [];
+
+    for (const l of lancsPend) {
+      const dia = Number(String(l.data || '').slice(8, 10)) || 10;
+      const fp = String(l.forma_pagamento || 'A definir');
+      const cc = l.conta_ou_cartao ? ` · ${l.conta_ou_cartao}` : '';
+      itensPendentes.push({
+        dia,
+        descricao: String(l.descricao || 'Conta'),
+        valor: Number(l.valor || 0),
+        detalhe: `${fp}${cc}`,
+      });
+    }
+
+    for (const r of recsNaoLanc) {
+      const jaNaLista = itensPendentes.some(
+        (p) => p.descricao.toLowerCase() === String(r.descricao || '').toLowerCase()
+      );
+      if (jaNaLista) continue;
+      const dia = Number(r.dia_vencimento || 10);
+      const fp = String(r.forma_pagamento || 'A definir');
+      const cc = r.conta_ou_cartao ? ` · ${r.conta_ou_cartao}` : '';
+      const pr = Number(r.parcelas_restantes || 0) > 0 ? ` · faltam ${r.parcelas_restantes}x` : '';
+      itensPendentes.push({
+        dia,
+        descricao: String(r.descricao || 'Conta Fixa'),
+        valor: Number(r.valor || 0),
+        detalhe: `${fp}${cc}${pr}`,
+      });
+    }
+
+    itensPendentes.sort((a, b) => a.dia - b.dia);
+
+    if (itensPendentes.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `🎉 *Tudo em dia em ${mesAtual}!* Você não tem nenhuma conta pendente para pagar neste mês.`
+      );
+      return true;
+    }
+
+    const totalPend = itensPendentes.reduce((acc, it) => acc + it.valor, 0);
+    const linhas = itensPendentes.map(
+      (it) => `• *Dia ${String(it.dia).padStart(2, '0')}* ⏳ — ${it.descricao}: *${fmtBRL(it.valor)}* _(${it.detalhe})_`
+    );
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `⏳ *O que falta pagar em ${mesAtual} (${itensPendentes.length} conta${itensPendentes.length === 1 ? '' : 's'}):*`,
+        '',
+        ...linhas,
+        '',
+        `💸 *Total pendente:* ${fmtBRL(totalPend)}`,
+        `_Dica: quando pagar alguma, é só me mandar ex.: *"Paguei a ${itensPendentes[0].descricao} no pix pela Conta Cresol"* que eu dou baixa na hora sem duplicar!_`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // 0.10A3 Editar ou Excluir Conta Fixa pelo WhatsApp ("Muda o valor da internet fixa para 99", "Muda o vencimento da academia para dia 15", "Remove a Netflix das minhas contas fixas")
+  const mExcluirFixa = limpo.match(
+    /^(?:remov[ea]r?|exclu[ia]r?|apag[ae]r?|tir[ae]r?|cancel[ae]r?)\s+(?:a\s+|o\s+)?(.{2,45}?)\s+(?:das?\s+)?(?:minhas?\s+)?contas?\s+(?:fixas?|recorrentes?)$/i
+  );
+  if (mExcluirFixa) {
+    await ensureFinancasPremiumTables();
+    const alvo = mExcluirFixa[1].trim();
+    const achadas = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number }>>(
+      `SELECT id, descricao, valor FROM financas_pessoais_recorrencias
+       WHERE owner_key = $1 AND ativo = TRUE AND LOWER(descricao) LIKE $2 LIMIT 1`,
+      ownerKey,
+      `%${alvo.toLowerCase()}%`
+    );
+    if (!achadas[0]) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `Não encontrei nenhuma conta fixa ativa com o nome *"${alvo}"*. Mande *"Minhas contas fixas"* para ver a lista.`
+      );
+      return true;
+    }
+    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_recorrencias WHERE id = $1`, achadas[0].id);
+    await params.enviarMensagem(
+      params.sendJid,
+      `🗑️ Conta fixa removida: *${achadas[0].descricao}* (${fmtBRL(Number(achadas[0].valor))}/mês).`
+    );
+    return true;
+  }
+
+  const mMudarVencFixa = limpo.match(
+    /^(?:muda|altera|passa|troca)\s+(?:o\s+)?(?:dia\s+d[eo]\s+)?vencimento\s+(?:da\s+|do\s+|de\s+)?(.{2,45}?)\s+(?:para|pra|pro)\s+(?:o\s+)?dia\s+(\d{1,2})\b/i
+  );
+  if (mMudarVencFixa) {
+    await ensureFinancasPremiumTables();
+    const alvo = mMudarVencFixa[1].replace(/\s+fix[ao]$/i, '').trim();
+    const novoDia = Math.min(31, Math.max(1, Number(mMudarVencFixa[2]) || 10));
+    const achadas = await db.$queryRawUnsafe<Array<{ id: string; descricao: string }>>(
+      `SELECT id, descricao FROM financas_pessoais_recorrencias
+       WHERE owner_key = $1 AND ativo = TRUE AND LOWER(descricao) LIKE $2 LIMIT 1`,
+      ownerKey,
+      `%${alvo.toLowerCase()}%`
+    );
+    if (achadas[0]) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_recorrencias SET dia_vencimento = $1 WHERE id = $2`,
+        novoDia,
+        achadas[0].id
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `📅 *Vencimento atualizado!* A conta fixa *${achadas[0].descricao}* agora vence todo *dia ${String(novoDia).padStart(2, '0')}*.`
+      );
+      return true;
+    }
+  }
+
+  const mMudarValFixa = limpo.match(
+    /^(?:muda|altera|atualiza|troca)\s+(?:o\s+)?valor\s+(?:da\s+|do\s+|de\s+)?(.{2,45}?)\s+(?:para|pra)\s+(?:r\$\s*)?(\d[\d.,]*)/i
+  );
+  if (mMudarValFixa) {
+    await ensureFinancasPremiumTables();
+    const alvo = mMudarValFixa[1].replace(/\s+fix[ao]$/i, '').trim();
+    const novoVal = parseValor(mMudarValFixa[2]);
+    if (novoVal > 0) {
+      const achadas = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number }>>(
+        `SELECT id, descricao, valor FROM financas_pessoais_recorrencias
+         WHERE owner_key = $1 AND ativo = TRUE AND LOWER(descricao) LIKE $2 LIMIT 1`,
+        ownerKey,
+        `%${alvo.toLowerCase()}%`
+      );
+      if (achadas[0]) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_recorrencias SET valor = $1 WHERE id = $2`,
+          novoVal,
+          achadas[0].id
+        );
+        await params.enviarMensagem(
+          params.sendJid,
+          `✏️ *Valor da conta fixa atualizado!*\n• *Conta:* ${achadas[0].descricao}\n• *De:* ${fmtBRL(Number(achadas[0].valor))} → *Para:* ${fmtBRL(novoVal)}`
+        );
+        return true;
+      }
+    }
+  }
+
+  // 0.10A4 Múltiplas Contas Correntes ("Conta Cresol, Conta Sicredi") e Cartões ("Cartão Bradesco, Cartão Itaú"):
+  // Cadastrar contas/cartões, transferir entre contas e consultar saldos por conta e gastos por cartão!
+  const mTransferenciaContas = limpo.match(
+    /\b(?:transferi|passei|mandei)\s+(?:r\$\s*)?(\d[\d.,]*)\s+da\s+((?:conta\s+)?[a-zA-ZÀ-ÿ0-9\s]{3,25}?)\s+(?:para|pra|pro)\s+(?:a\s+)?((?:conta\s+)?[a-zA-ZÀ-ÿ0-9\s]{3,25})/i
+  );
+  if (mTransferenciaContas) {
+    const valTransf = parseValor(mTransferenciaContas[1]);
+    const origConta = detectarContaOuCartaoNoTexto(mTransferenciaContas[2]) || `Conta ${mTransferenciaContas[2].trim()}`;
+    const destConta = detectarContaOuCartaoNoTexto(mTransferenciaContas[3]) || `Conta ${mTransferenciaContas[3].trim()}`;
+    if (valTransf > 0 && origConta && destConta) {
+      await ensureFinancasPremiumTables();
+      const hoje = new Date().toISOString().slice(0, 10);
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'despesa', $4, 'Outros', 'PIX', $5, $6, $7, 'pago', FALSE, 'whatsapp', NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        params.cleanPhone,
+        valTransf,
+        origConta,
+        `Transferência para ${destConta}`,
+        hoje
+      );
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'receita', $4, 'Outros', 'PIX', $5, $6, $7, 'pago', FALSE, 'whatsapp', NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        params.cleanPhone,
+        valTransf,
+        destConta,
+        `Transferência vinda de ${origConta}`,
+        hoje
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `🔄 *Transferência entre contas registrada!*\n• *Valor:* ${fmtBRL(valTransf)}\n• *Saiu de:* ${origConta}\n• *Entrou em:* ${destConta}`
+      );
+      return true;
+    }
+  }
+
+  // Cadastrar uma ou mais Contas Correntes ou Cartões ("Minhas contas: Conta Cresol, Conta Sicredi", "Cadastra Conta Cresol com 1500 de saldo", "Meus cartões: Cartão Bradesco, Cartão Itaú")
+  const ehCadastroContasOuCartoes =
+    /\b(?:cadastra(?:r)?|cria(?:r)?|adiciona(?:r)?|minhas?\s+contas?\s+(?:correntes?|banc[aá]rias?)\s*[:sã]|meus?\s+cart[oõ]es?\s*[:sã]|tenho\s+(?:a\s+)?conta\s+(?:cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|inter)|tenho\s+(?:o\s+)?cart[aã]o\s+(?:cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|inter))/i.test(
+      lower
+    ) ||
+    (/(?:,\s*|\s+e\s+)(?:conta|cart[aã]o)\s+(?:cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|inter)/i.test(
+      lower
+    ) &&
+      !/\b(gastei|paguei|comprei|recebi)\b/i.test(lower));
+
+  if (ehCadastroContasOuCartoes) {
+    await Promise.all([ensureFinancasPremiumTables(), ensureFinancasWealthTables()]);
+    const matchesContas = Array.from(
+      limpo.matchAll(
+        /\bconta(?:\s+corrente|\s+poupan[cç]a)?\s+(?:da\s+|do\s+)?(cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|banco\s+do\s+brasil|inter|c6(?:\s+bank)?|btg|xp|mercado\s*pago|picpay|unicred|viacredi|ailos|[a-zA-ZÀ-ÿ0-9]{3,18})(?:\s+(?:com\s+)?(?:saldo\s+(?:de\s+)?)?(?:r\$\s*)?(\d[\d.,]*))?/gi
+      )
+    );
+    const matchesCartoes = Array.from(
+      limpo.matchAll(
+        /\bcart[aã]o(?:\s+de\s+cr[eé]dito)?\s+(?:da\s+|do\s+)?(cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|banco\s+do\s+brasil|inter|c6(?:\s+bank)?|btg|xp|mercado\s*pago|picpay|unicred|viacredi|ailos|[a-zA-ZÀ-ÿ0-9]{3,18})(?:\s+(?:limite\s+(?:de\s+)?)?(?:r\$\s*)?(\d[\d.,]*))?(?:\s+(?:vence\s+)?dia\s+(\d{1,2}))?/gi
+      )
+    );
+
+    const contasCriadas: string[] = [];
+    const cartoesCriados: string[] = [];
+
+    for (const mc of matchesContas) {
+      const nomeNormalizado = detectarContaOuCartaoNoTexto(`Conta ${mc[1]}`) || `Conta ${mc[1].trim()}`;
+      const saldoIni = mc[2] ? parseValor(mc[2]) : 0;
+      const jaExiste = await db.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_contas_bancarias WHERE owner_key = $1 AND LOWER(nome) = LOWER($2) LIMIT 1`,
+        ownerKey,
+        nomeNormalizado
+      );
+      if (jaExiste[0]?.id) {
+        if (mc[2]) {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_contas_bancarias SET saldo_inicial = $1 WHERE id = $2`,
+            saldoIni,
+            jaExiste[0].id
+          );
+        }
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_contas_bancarias
+            (id, owner_key, nome, banco, tipo, saldo_inicial, cor, created_at)
+           VALUES ($1, $2, $3, $4, 'corrente', $5, '#600000', NOW())`,
+          crypto.randomUUID(),
+          ownerKey,
+          nomeNormalizado,
+          nomeNormalizado.replace(/^Conta\s+/i, ''),
+          saldoIni
+        );
+      }
+      contasCriadas.push(saldoIni > 0 ? `*${nomeNormalizado}* (Saldo inicial: ${fmtBRL(saldoIni)})` : `*${nomeNormalizado}*`);
+    }
+
+    for (const mca of matchesCartoes) {
+      const nomeCartao = detectarContaOuCartaoNoTexto(`Cartão ${mca[1]}`) || `Cartão ${mca[1].trim()}`;
+      const limite = mca[2] ? parseValor(mca[2]) : 0;
+      const diaVenc = mca[3] ? Math.min(31, Math.max(1, Number(mca[3]) || 10)) : 10;
+      const jaExiste = await db.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_cartoes WHERE owner_key = $1 AND LOWER(nome) = LOWER($2) LIMIT 1`,
+        ownerKey,
+        nomeCartao
+      );
+      if (jaExiste[0]?.id) {
+        if (limite > 0 || mca[3]) {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_cartoes SET limite_total = CASE WHEN $1 > 0 THEN $1 ELSE limite_total END, dia_vencimento = $2 WHERE id = $3`,
+            limite,
+            diaVenc,
+            jaExiste[0].id
+          );
+        }
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_cartoes
+            (id, owner_key, nome, banco, limite_total, dia_fechamento, dia_vencimento, cor, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, '#600000', NOW())`,
+          crypto.randomUUID(),
+          ownerKey,
+          nomeCartao,
+          nomeCartao.replace(/^Cart[aã]o\s+/i, ''),
+          limite,
+          Math.max(1, diaVenc - 7),
+          diaVenc
+        );
+      }
+      cartoesCriados.push(
+        limite > 0 ? `*${nomeCartao}* (Limite ${fmtBRL(limite)} · Vence dia ${diaVenc})` : `*${nomeCartao}*`
+      );
+    }
+
+    if (contasCriadas.length > 0 || cartoesCriados.length > 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🏦 *Contas e Cartões cadastrados com sucesso!*`,
+          ...(contasCriadas.length > 0 ? ['', `💰 *Contas Correntes:*`, ...contasCriadas.map((c) => `• ${c}`)] : []),
+          ...(cartoesCriados.length > 0 ? ['', `💳 *Cartões:*`, ...cartoesCriados.map((c) => `• ${c}`)] : []),
+          '',
+          `💡 _Agora basta citar a conta ou cartão ao lançar (ex.: "Paguei 150 de luz pela Conta Cresol", "Recebi 2500 na Conta Sicredi" ou "Mercado 280 no Cartão Bradesco")!_`,
+        ].join('\n')
+      );
+      return true;
+    }
+  }
+
+  // Consultar saldos das Contas Correntes e gastos por Cartão ("Quanto tenho em cada conta?", "Minhas contas correntes", "Meus cartões", "Saldo da Conta Cresol")
+  const pedeConsultarContasOuCartoes =
+    /\b(quanto\s+tenho\s+em\s+cada\s+conta|minhas?\s+contas?\s+(correntes?|banc[aá]rias?)|saldo\s+das?\s+(minhas?\s+)?contas?|saldo\s+da\s+conta\s+[a-zA-ZÀ-ÿ]+|meus?\s+cart[oõ]es|gastos?\s+por\s+(conta|cart[aã]o)|fatura\s+do\s+cart[aã]o)\b/i.test(
+      lower
+    );
+
+  if (pedeConsultarContasOuCartoes) {
+    await Promise.all([ensureFinancasPremiumTables(), ensureFinancasWealthTables()]);
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const uMatch =
+      sufixoTel.length === 8
+        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          )
+        : [];
+    const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
+    const mesAtual = new Date().toISOString().slice(0, 7);
+
+    const [contasRaw, cartoesRaw, movTotalRaw, movMesRaw] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[]) ORDER BY created_at ASC`,
+        keysBusca
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_cartoes WHERE owner_key = ANY($1::text[]) ORDER BY created_at ASC`,
+        keysBusca
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT conta_ou_cartao, tipo, COALESCE(SUM(valor), 0) AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND conta_ou_cartao <> ''
+         GROUP BY conta_ou_cartao, tipo`,
+        keysBusca
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT conta_ou_cartao, tipo, COALESCE(SUM(valor), 0) AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND data LIKE $2 AND conta_ou_cartao <> ''
+         GROUP BY conta_ou_cartao, tipo`,
+        keysBusca,
+        `${mesAtual}%`
+      ),
+    ]);
+
+    const linhasContas: string[] = [];
+    for (const c of contasRaw) {
+      const nomeC = String(c.nome || '').trim();
+      const saldoIni = Number(c.saldo_inicial || 0);
+      let ent = 0;
+      let sai = 0;
+      for (const m of movTotalRaw) {
+        if (String(m.conta_ou_cartao || '').toLowerCase() === nomeC.toLowerCase()) {
+          if (m.tipo === 'receita') ent += Number(m.total || 0);
+          else sai += Number(m.total || 0);
+        }
+      }
+      linhasContas.push(`• 🏦 *${nomeC}:* Saldo *${fmtBRL(saldoIni + ent - sai)}* _(Entrou ${fmtBRL(ent)} · Saiu ${fmtBRL(sai)})_`);
+    }
+
+    const linhasCartoes: string[] = [];
+    for (const ca of cartoesRaw) {
+      const nomeCa = String(ca.nome || '').trim();
+      let gastoMes = 0;
+      for (const m of movMesRaw) {
+        if (String(m.conta_ou_cartao || '').toLowerCase() === nomeCa.toLowerCase() && m.tipo === 'despesa') {
+          gastoMes += Number(m.total || 0);
+        }
+      }
+      const lim = Number(ca.limite_total || 0);
+      linhasCartoes.push(
+        `• 💳 *${nomeCa}:* Gasto em ${mesAtual}: *${fmtBRL(gastoMes)}*${lim > 0 ? ` _(Limite disp.: ${fmtBRL(Math.max(0, lim - gastoMes))})_` : ''} · Vence dia ${ca.dia_vencimento}`
+      );
+    }
+
+    for (const m of movMesRaw) {
+      const cc = String(m.conta_ou_cartao || '').trim();
+      if (!cc) continue;
+      const jaListado =
+        contasRaw.some((c) => String(c.nome).toLowerCase() === cc.toLowerCase()) ||
+        cartoesRaw.some((c) => String(c.nome).toLowerCase() === cc.toLowerCase());
+      if (!jaListado && m.tipo === 'despesa') {
+        if (/^cart[aã]o/i.test(cc)) {
+          linhasCartoes.push(`• 💳 *${cc}:* Gasto em ${mesAtual}: *${fmtBRL(Number(m.total || 0))}*`);
+        } else {
+          linhasContas.push(`• 🏦 *${cc}:* Movimentado em ${mesAtual}: *${fmtBRL(Number(m.total || 0))}*`);
+        }
+      }
+    }
+
+    if (linhasContas.length === 0 && linhasCartoes.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🏦 *Suas Contas Correntes & Cartões*`,
+          ``,
+          `Você ainda não cadastrou suas contas ou cartões!`,
+          `Pode mandar todas de uma vez aqui mesmo:`,
+          `• _"Minhas contas: Conta Cresol com 2500, Conta Sicredi com 1800"_`,
+          `• _"Meus cartões: Cartão Bradesco limite 5000 dia 10, Cartão Itaú limite 4000 dia 15"_`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🏦 *Resumo por Conta Corrente e Cartão (${mesAtual}):*`,
+        ...(linhasContas.length > 0 ? ['', `💰 *Contas Correntes:*`, ...linhasContas] : []),
+        ...(linhasCartoes.length > 0 ? ['', `💳 *Cartões de Crédito:*`, ...linhasCartoes] : []),
+        '',
+        `_Dica: para cadastrar mais contas ou transferir, mande ex.: "Cadastra Conta Sicoob com 1000" ou "Transferi 500 da Conta Sicredi pra Conta Cresol"._`,
       ].join('\n')
     );
     return true;
@@ -579,9 +1043,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         tipo: 'despesa' | 'receita';
         categoria: string;
         formaPagamento: string;
+        contaOuCartao: string;
+        parcelasRestantes: number;
       }> = [];
 
-      // 1. Primeiro usa o parser determinístico (instantâneo e 100% preciso em listas "Item - Valor [boleto/pix/crediário]")
+      // 1. Primeiro usa o parser determinístico (instantâneo e 100% preciso em listas "Item - Valor [boleto/pix/crediário] [Conta Cresol] [8x]")
       if (parsedListaDet.itens.length >= 1) {
         validos = parsedListaDet.itens.map((it) => ({
           descricao: it.descricao.slice(0, 90),
@@ -590,6 +1056,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           tipo: 'despesa',
           categoria: inferirCategoria(it.descricao, 'despesa'),
           formaPagamento: it.formaPagamento,
+          contaOuCartao: it.contaOuCartao,
+          parcelasRestantes: it.parcelasRestantes,
         }));
       }
 
@@ -602,7 +1070,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           timeoutMs: 12000,
           system:
             `Extraia TODAS as contas a pagar ou contas fixas da mensagem em JSON no formato: ` +
-            `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "formaPagamento": "Boleto"|"PIX"|"Crediário"|"Cartão de Crédito"|"Débito"|"Dinheiro"|"A definir", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
+            `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "formaPagamento": "Boleto"|"PIX"|"Crediário"|"Cartão de Crédito"|"Débito"|"Dinheiro"|"A definir", "contaOuCartao": "Conta Cresol"|"Conta Sicredi"|"Cartão Bradesco"|"", "parcelasRestantes": inteiro_0_ou_mais, "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
             `Se houver um dia de vencimento geral (ex.: "todos pro dia 10"), aplique a todos os itens. Se não informar forma de pagamento, use "A definir" (NÃO assuma Cartão de Crédito sem o cliente pedir). Retorne {"itens": []} se não houver itens com valor > 0.`,
           prompt: limpo,
         });
@@ -616,6 +1084,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             diaVencimento: Math.min(31, Math.max(1, Math.round(Number(it?.diaVencimento) || parsedListaDet.diaPadrao || 10))),
             tipo: (it?.tipo === 'receita' ? 'receita' : 'despesa') as 'despesa' | 'receita',
             formaPagamento: String(it?.formaPagamento || 'A definir').trim(),
+            contaOuCartao: String(it?.contaOuCartao || detectarContaOuCartaoNoTexto(String(it?.descricao || ''))).trim(),
+            parcelasRestantes: Math.max(0, Math.min(240, Math.round(Number(it?.parcelasRestantes) || 0))),
             categoria:
               String(it?.categoria || '').trim() ||
               inferirCategoria(String(it?.descricao || ''), it?.tipo === 'receita' ? 'receita' : 'despesa'),
@@ -638,8 +1108,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             const dataVenc = `${mesAtual}-${String(dia).padStart(2, '0')}`;
             await db.$executeRawUnsafe(
               `INSERT INTO financas_pessoais_lancamentos
-                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pendente', FALSE, 'whatsapp', NOW())`,
+                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pendente', FALSE, 'whatsapp', NOW())`,
               crypto.randomUUID(),
               ownerKey,
               params.cleanPhone,
@@ -647,16 +1117,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               it.valor,
               it.categoria,
               it.formaPagamento,
+              it.contaOuCartao,
               it.descricao,
               dataVenc
             );
           }
 
           const totalPagar = ordenados.reduce((a, r) => a + r.valor, 0);
-          const linhasPagar = ordenados.map(
-            (r) =>
-              `• *Dia ${String(r.diaVencimento).padStart(2, '0')}* ⏳ — ${r.descricao}: *${fmtBRL(r.valor)}* _(${r.formaPagamento})_`
-          );
+          const linhasPagar = ordenados.map((r) => {
+            const ccTxt = r.contaOuCartao ? ` · ${r.contaOuCartao}` : '';
+            return `• *Dia ${String(r.diaVencimento).padStart(2, '0')}* ⏳ — ${r.descricao}: *${fmtBRL(r.valor)}* _(${r.formaPagamento}${ccTxt})_`;
+          });
           const avisoSemValor =
             parsedListaDet.semValor.length > 0
               ? `\n⚠️ *Ficou sem valor:* ${parsedListaDet.semValor.join(', ')}.`
@@ -671,7 +1142,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               '',
               `💸 *Total a pagar:* ${fmtBRL(totalPagar)}`,
               avisoSemValor,
-              `_Status: pendente (não descontado ainda). Quando pagar, é só avisar ou dar baixa no painel!_`,
+              `_Status: pendente (não descontado ainda). Quando pagar, é só avisar (ex.: "Paguei a ${ordenados[0].descricao}") ou dar baixa no painel!_`,
             ]
               .filter(Boolean)
               .join('\n')
@@ -679,7 +1150,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           return true;
         }
 
-        // Modo B: Contas Fixas recorrentes todo mês (com forma de pagamento por item: Boleto, PIX, Crediário, Cartão...)
+        // Modo B: Contas Fixas recorrentes todo mês (com forma de pagamento, conta/cartão e parcelas restantes por item)
         for (const it of validos) {
           const dup = await db.$queryRawUnsafe<Array<{ id: string }>>(
             `SELECT id FROM financas_pessoais_recorrencias
@@ -690,20 +1161,25 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           if (dup[0]?.id) {
             await db.$executeRawUnsafe(
               `UPDATE financas_pessoais_recorrencias
-               SET valor = $1, dia_vencimento = $2, categoria = $3, tipo = $4, forma_pagamento = $5
-               WHERE id = $6`,
+               SET valor = $1, dia_vencimento = $2, categoria = $3, tipo = $4, forma_pagamento = $5,
+                   conta_ou_cartao = CASE WHEN $6 <> '' THEN $6 ELSE conta_ou_cartao END,
+                   parcelas_totais = CASE WHEN $7 > 0 THEN $7 ELSE parcelas_totais END,
+                   parcelas_restantes = CASE WHEN $7 > 0 THEN $7 ELSE parcelas_restantes END
+               WHERE id = $8`,
               it.valor,
               it.diaVencimento,
               it.categoria,
               it.tipo,
               it.formaPagamento,
+              it.contaOuCartao,
+              it.parcelasRestantes,
               dup[0].id
             );
           } else {
             await db.$executeRawUnsafe(
               `INSERT INTO financas_pessoais_recorrencias
-                (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, NOW())`,
+                (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, parcelas_totais, parcelas_restantes, dia_vencimento, ativo, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, TRUE, NOW())`,
               crypto.randomUUID(),
               ownerKey,
               it.tipo,
@@ -711,6 +1187,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               it.valor,
               it.categoria,
               it.formaPagamento,
+              it.contaOuCartao,
+              it.parcelasRestantes,
+              it.parcelasRestantes,
               it.diaVencimento
             );
           }
@@ -718,7 +1197,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
         // Busca TODAS as contas fixas ordenadas por dia de vencimento para devolver o calendário completo!
         const todas = await db.$queryRawUnsafe<any[]>(
-          `SELECT descricao, valor, dia_vencimento, categoria, tipo, forma_pagamento
+          `SELECT descricao, valor, dia_vencimento, categoria, tipo, forma_pagamento, conta_ou_cartao, parcelas_restantes
            FROM financas_pessoais_recorrencias
            WHERE owner_key = $1 AND ativo = TRUE
            ORDER BY dia_vencimento ASC, valor DESC`,
@@ -728,10 +1207,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           .filter((r) => r.tipo !== 'receita')
           .reduce((a, r) => a + Number(r.valor || 0), 0);
 
-        const listaOrdenada = todas.map(
-          (r) =>
-            `• *Dia ${String(Number(r.dia_vencimento)).padStart(2, '0')}* — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.forma_pagamento || 'A definir'} · ${r.categoria})_`
-        );
+        const listaOrdenada = todas.map((r) => {
+          const ccTxt = r.conta_ou_cartao ? ` · ${r.conta_ou_cartao}` : '';
+          const prTxt = Number(r.parcelas_restantes || 0) > 0 ? ` · faltam ${r.parcelas_restantes}x` : '';
+          return `• *Dia ${String(Number(r.dia_vencimento)).padStart(2, '0')}* — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.forma_pagamento || 'A definir'}${ccTxt}${prTxt} · ${r.categoria})_`;
+        });
 
         const avisoSemValor =
           parsedListaDet.semValor.length > 0
@@ -771,21 +1251,37 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       await ensureFinancasPremiumTables();
       const ehRec = /\b(recebo|entra|sal[aá]rio|pr[oó]-?labore)\b/i.test(lower);
       const catRec = ehRec ? 'Salário / Pró-labore' : inferirCategoria(descRec, 'despesa');
+      const fpRec = inferirFormaPagamento(limpo, 'PIX');
+      const ccRec = detectarContaOuCartaoNoTexto(limpo);
+      const parcRec = extrairParcelasRestantesTexto(limpo);
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_recorrencias
-          (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, 'PIX', $7, TRUE, NOW())`,
+          (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, parcelas_totais, parcelas_restantes, dia_vencimento, ativo, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, TRUE, NOW())`,
         crypto.randomUUID(),
         ownerKey,
         ehRec ? 'receita' : 'despesa',
         descRec.slice(0, 90),
         valorRec,
         catRec,
+        fpRec,
+        ccRec,
+        parcRec,
+        parcRec,
         diaVenc
       );
       await params.enviarMensagem(
         params.sendJid,
-        `🔁 *${ehRec ? 'Receita' : 'Conta'} fixa cadastrada!*\n• *Descrição:* ${descRec}\n• *Valor:* ${fmtBRL(valorRec)}\n• *Todo dia:* ${diaVenc}\n• *Categoria:* ${catRec}\n\nVou lançar automaticamente todo mês e te lembrar antes de vencer!`
+        [
+          `🔁 *${ehRec ? 'Receita' : 'Conta'} fixa cadastrada!*`,
+          `• *Descrição:* ${descRec}`,
+          `• *Valor:* ${fmtBRL(valorRec)} (${fpRec}${ccRec ? ` · ${ccRec}` : ''})`,
+          `• *Todo dia:* ${diaVenc}`,
+          ...(parcRec > 0 ? [`• *Prazo:* ${parcRec} parcela(s) restante(s)`] : []),
+          `• *Categoria:* ${catRec}`,
+          ``,
+          `Vou lançar automaticamente todo mês e te lembrar antes de vencer!`,
+        ].join('\n')
       );
       return true;
     }
@@ -1454,14 +1950,223 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return false;
   }
 
-  // 4.1 Compra Parcelada ("Comprei uma cadeira em 6x de 95" / "TV 10x de 250 no cartão")
+  // 4.0A Dar baixa em Conta Pendente ou Conta Fixa pelo WhatsApp sem duplicar! ("Paguei a Moto", "Já paguei a internet no pix pela Conta Cresol", "Dei baixa no álbum")
+  const mDarBaixa = limpo.match(
+    /^(?:j[aá]\s+paguei|paguei|dei\s+baixa(?:\s+em|\s+na|\s+no)?|quitei)\s+(?:a\s+|o\s+|minha\s+|meu\s+|a\s+conta\s+d[aeo]\s+|o\s+boleto\s+d[aeo]\s+)?([a-zA-ZÀ-ÿ0-9\s]{2,45}?)(?:\s+(?:no|na|via|pelo|pela|com|em)\s+(?:pix|boleto|d[eé]bito|cart[aã]o|credi[aá]rio|dinheiro|conta\s+[a-zA-ZÀ-ÿ0-9]+|cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|inter).*)?$/i
+  );
+  if (mDarBaixa && !/\b(hoje:\s*\d|\d+\s*x\s*de)\b/i.test(lower)) {
+    const termoAlvo = mDarBaixa[1]
+      .replace(/\b(?:no|na|via|pelo|pela|com)\s+(?:pix|boleto|d[eé]bito|cart[aã]o|credi[aá]rio|dinheiro).*$/i, '')
+      .replace(/(?:r\$\s*)?\d+(?:[.,]\d{1,2})?/gi, '')
+      .trim();
+
+    if (termoAlvo.length >= 2) {
+      await ensureFinancasPremiumTables();
+      const mesAtual = new Date().toISOString().slice(0, 7);
+      const hoje = new Date().toISOString().slice(0, 10);
+      const contaDetectada = detectarContaOuCartaoNoTexto(limpo);
+      const fpDetectada = inferirFormaPagamento(limpo, '');
+
+      // 1) Procura lançamento pendente neste mês com essa descrição
+      const pendRows = await db.$queryRawUnsafe<any[]>(
+        `SELECT id, descricao, valor, forma_pagamento, conta_ou_cartao
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND tipo = 'despesa' AND status = 'pendente'
+           AND data LIKE $2 AND LOWER(descricao) LIKE $3
+         ORDER BY data ASC LIMIT 1`,
+        ownerKey,
+        `${mesAtual}%`,
+        `%${termoAlvo.toLowerCase()}%`
+      );
+
+      // 2) Procura conta fixa ativa correspondente (para atualizar ultimo_mes_lancado e decrementar parcelas_restantes)
+      const recRows = await db.$queryRawUnsafe<any[]>(
+        `SELECT id, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, parcelas_restantes, ultimo_mes_lancado
+         FROM financas_pessoais_recorrencias
+         WHERE owner_key = $1 AND ativo = TRUE AND tipo = 'despesa' AND LOWER(descricao) LIKE $2
+         LIMIT 1`,
+        ownerKey,
+        `%${termoAlvo.toLowerCase()}%`
+      );
+
+      if (pendRows[0] || recRows[0]) {
+        const valorInf = parseValor(limpo);
+        let descFinal = '';
+        let valorFinal = 0;
+        let fpFinal = '';
+        let ccFinal = '';
+        let msgParcela = '';
+
+        if (pendRows[0]) {
+          descFinal = String(pendRows[0].descricao);
+          valorFinal = valorInf > 0 ? valorInf : Number(pendRows[0].valor || 0);
+          fpFinal = fpDetectada || String(pendRows[0].forma_pagamento || 'PIX');
+          ccFinal = contaDetectada || String(pendRows[0].conta_ou_cartao || '');
+
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_lancamentos
+             SET status = 'pago', valor = $1, forma_pagamento = $2, conta_ou_cartao = $3
+             WHERE id = $4`,
+            valorFinal,
+            fpFinal,
+            ccFinal,
+            pendRows[0].id
+          );
+        }
+
+        if (recRows[0]) {
+          const r = recRows[0];
+          if (!descFinal) {
+            descFinal = String(r.descricao);
+            valorFinal = valorInf > 0 ? valorInf : Number(r.valor || 0);
+            fpFinal = fpDetectada || String(r.forma_pagamento || 'PIX');
+            ccFinal = contaDetectada || String(r.conta_ou_cartao || '');
+
+            await db.$executeRawUnsafe(
+              `INSERT INTO financas_pessoais_lancamentos
+                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+               VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, $9, 'pago', FALSE, 'recorrencia', NOW())`,
+              crypto.randomUUID(),
+              ownerKey,
+              params.cleanPhone,
+              valorFinal,
+              String(r.categoria || 'Contas Fixas'),
+              fpFinal,
+              ccFinal,
+              descFinal,
+              hoje
+            );
+          }
+
+          const restAtual = Number(r.parcelas_restantes || 0);
+          if (restAtual > 0) {
+            const novoRest = Math.max(0, restAtual - 1);
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_recorrencias
+               SET ultimo_mes_lancado = $1, parcelas_restantes = $2, ativo = $3
+               WHERE id = $4`,
+              mesAtual,
+              novoRest,
+              novoRest > 0,
+              r.id
+            );
+            msgParcela =
+              novoRest === 0
+                ? `\n🎉 *PARABÉNS! Essa foi a última parcela de ${descFinal}!* A partir do mês que vem sobram *+${fmtBRL(valorFinal)}/mês* no seu orçamento!`
+                : `\n⏳ *Prazo atualizado:* faltam *${novoRest} parcela(s)* para quitar!`;
+          } else {
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_recorrencias SET ultimo_mes_lancado = $1 WHERE id = $2`,
+              mesAtual,
+              r.id
+            );
+          }
+        }
+
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `✅ *Baixa confirmada (sem duplicar)!*`,
+            `• *Conta:* ${descFinal}`,
+            `• *Valor pago:* ${fmtBRL(valorFinal)} (${fpFinal}${ccFinal ? ` · ${ccFinal}` : ''})`,
+            `• *Status em ${mesAtual}:* Pago ✅`,
+            msgParcela,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        );
+        return true;
+      }
+    }
+  }
+
+  // 4.0B Foto ou PDF de Boleto no WhatsApp → Extrai Vencimento + Código de Barras "Copia e Cola"
+  const temDigitosBoleto = /\b\d{5}[.\s]?\d{5}\s+\d{5}[.\s]?\d{6}\s+\d{5}[.\s]?\d{6}\s+\d\s+\d{14}\b|\b\d{44,48}\b/.test(
+    limpo.replace(/[.\-\s]/g, (m) => (m === '.' ? '' : m))
+  );
+  const ehFotoOuPdfBoleto =
+    (lower.includes('[análise da imagem enviada pelo cliente:') || Boolean(params.mediaUrl)) &&
+    (/\b(boleto|linha\s+digit[aá]vel|c[oó]digo\s+de\s+barras|benefici[aá]rio|cedente|nosso\s+n[uú]mero|vencimento)\b/i.test(
+      lower
+    ) ||
+      temDigitosBoleto);
+
+  if (ehFotoOuPdfBoleto && !/\b(comprovante\s+de\s+pagamento|pagamento\s+realizado)\b/i.test(lower)) {
+    try {
+      const hoje = new Date().toISOString().slice(0, 10);
+      const aiBol = await generateText({
+        jsonMode: true,
+        maxTokens: 320,
+        temperature: 0.1,
+        timeoutMs: 11000,
+        system:
+          `Extraia os dados do boleto bancário em JSON:\n` +
+          `{"ehBoleto": true/false, "descricao": "nome do beneficiário ou conta até 60 chars", "valor": numero_float, "vencimento": "YYYY-MM-DD", "linhaDigitavel": "apenas números ou linha formatada do código de barras se visível", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}.\n` +
+          `Data de hoje para referência: ${hoje}.`,
+        prompt: limpo,
+      });
+
+      if (aiBol.text) {
+        const parsedBol = JSON.parse(stripJsonFences(aiBol.text));
+        const valBol = Math.round((Number(parsedBol?.valor) || 0) * 100) / 100;
+        if (parsedBol?.ehBoleto && valBol > 0) {
+          await ensureFinancasPremiumTables();
+          const descBol = String(parsedBol.descricao || 'Boleto a pagar').trim().slice(0, 90);
+          const vencBol = /^\d{4}-\d{2}-\d{2}$/.test(String(parsedBol.vencimento || ''))
+            ? String(parsedBol.vencimento)
+            : hoje;
+          const catBol = String(parsedBol.categoria || inferirCategoria(descBol, 'despesa'));
+          const linhaDig = String(parsedBol.linhaDigitavel || '').trim();
+          const ccBol = detectarContaOuCartaoNoTexto(limpo);
+
+          await db.$executeRawUnsafe(
+            `INSERT INTO financas_pessoais_lancamentos
+              (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, linha_digitavel, descricao, data, status, dedutivel_irpf, origem, created_at)
+             VALUES ($1, $2, $3, 'despesa', $4, $5, 'Boleto', $6, $7, $8, $9, 'pendente', FALSE, 'whatsapp', NOW())`,
+            crypto.randomUUID(),
+            ownerKey,
+            params.cleanPhone,
+            valBol,
+            catBol,
+            ccBol,
+            linhaDig,
+            descBol,
+            vencBol
+          );
+
+          await params.enviarMensagem(
+            params.sendJid,
+            [
+              `📄 *Boleto identificado e agendado!*`,
+              `• *Beneficiário:* ${descBol}`,
+              `• *Valor:* ${fmtBRL(valBol)}`,
+              `• *Vencimento:* ${vencBol.split('-').reverse().join('/')}`,
+              `• *Status:* Pendente ⏳ _(vou te lembrar no vencimento!)_`,
+              ...(linhaDig ? ['', `👇 *Código de barras (copia e cola) na mensagem abaixo:*`] : []),
+            ].join('\n')
+          );
+
+          if (linhaDig) {
+            await params.enviarMensagem(params.sendJid, linhaDig);
+          }
+          return true;
+        }
+      }
+    } catch {
+      // segue para fluxo normal
+    }
+  }
+
+  // 4.1 Compra Parcelada ("Comprei uma cadeira em 6x de 95" / "TV 10x de 250 no Cartão Bradesco")
   const mParc = limpo.match(/\b(\d{1,2})\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\b/i);
   if (mParc) {
     const qtdParcelas = Math.min(36, Math.max(2, Number(mParc[1])));
     const valParcela = parseFloat(mParc[2].replace(',', '.')) || 0;
     if (valParcela > 0) {
-      await ensureFinancasPessoaisTables();
+      await ensureFinancasPremiumTables();
       const catParc = inferirCategoria(limpo, 'despesa');
+      const ccParc = detectarContaOuCartaoNoTexto(limpo);
+      const fpParc = inferirFormaPagamento(limpo, 'Cartão de Crédito');
       const descBase = limpo
         .replace(/\b(?:comprei|gastei|paguei|passei)\b/gi, '')
         .replace(/\b\d{1,2}\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?\d{1,4}(?:[.,]\d{1,2})?\b/gi, '')
@@ -1475,13 +2180,15 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         const dataParc = dt.toISOString().slice(0, 10);
         await db.$executeRawUnsafe(
           `INSERT INTO financas_pessoais_lancamentos
-            (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-           VALUES ($1, $2, $3, 'despesa', $4, $5, 'Cartão de Crédito', $6, $7, $8, $9, 'whatsapp', NOW())`,
+            (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+           VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, $9, $10, $11, 'whatsapp', NOW())`,
           crypto.randomUUID(),
           ownerKey,
           params.cleanPhone,
           Math.round(valParcela * 100) / 100,
           catParc,
+          fpParc,
+          ccParc,
           `${descBase} (${i + 1}/${qtdParcelas})`,
           dataParc,
           i === 0 ? 'pago' : 'pendente',
@@ -1490,7 +2197,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       }
       await params.enviarMensagem(
         params.sendJid,
-        `💳 *Compra parcelada lançada em ${qtdParcelas}x!*\n• *Item:* ${descBase}\n• *Parcela:* ${qtdParcelas}x de *${fmtBRL(valParcela)}* (Total: ${fmtBRL(valParcela * qtdParcelas)})\n• *Categoria:* ${catParc}\n• Já projetado automaticamente nos próximos ${qtdParcelas} meses!`
+        `💳 *Compra parcelada lançada em ${qtdParcelas}x!*\n• *Item:* ${descBase}\n• *Parcela:* ${qtdParcelas}x de *${fmtBRL(valParcela)}* (Total: ${fmtBRL(valParcela * qtdParcelas)})\n• *Forma:* ${fpParc}${ccParc ? ` (${ccParc})` : ''}\n• *Categoria:* ${catParc}\n• Já projetado automaticamente nos próximos ${qtdParcelas} meses!`
       );
       return true;
     }
@@ -1599,7 +2306,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (valor <= 0) return false;
   if (!descricao) descricao = `${categoria} (${formaPagamento})`;
 
-  await ensureFinancasPessoaisTables();
+  await ensureFinancasPremiumTables();
+  const contaOuCartao = detectarContaOuCartaoNoTexto(limpo);
+  if (/^cart[aã]o\s+/i.test(contaOuCartao) && formaPagamento === 'PIX' && !/\bpix\b/i.test(lower)) {
+    formaPagamento = 'Cartão de Crédito';
+  }
   const hoje = new Date().toISOString().slice(0, 10);
   const mesAtual = hoje.slice(0, 7);
   const dedutivelIrpf = tipo === 'despesa' && (CATEGORIAS_DEDUTIVEIS_IRPF.has(categoria) || ehDocIrpf);
@@ -1613,8 +2324,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   await db.$executeRawUnsafe(
     `INSERT INTO financas_pessoais_lancamentos
-      (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pago', $10, 'whatsapp', $11, $12, NOW())`,
+      (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pago', $11, 'whatsapp', $12, $13, NOW())`,
     crypto.randomUUID(),
     ownerKey,
     params.cleanPhone,
@@ -1622,6 +2333,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     valor,
     categoria,
     formaPagamento,
+    contaOuCartao,
     descricao,
     hoje,
     dedutivelIrpf,
@@ -1681,7 +2393,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     params.sendJid,
     [
       tipo === 'receita' ? `🟢 *Receita pessoal anotada!*` : `✅ *Gasto pessoal anotado!*`,
-      `• *Valor:* ${fmtBRL(valor)} (${formaPagamento})`,
+      `• *Valor:* ${fmtBRL(valor)} (${formaPagamento}${contaOuCartao ? ` · ${contaOuCartao}` : ''})`,
       `• *Categoria:* ${categoria}`,
       `• *Descrição:* ${descricao}`,
       linhaMeta,

@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -6,6 +6,7 @@ import {
   Brain,
   Calendar,
   CheckCircle2,
+  Landmark,
   Plus,
   Repeat,
   Sparkles,
@@ -34,6 +35,15 @@ export interface PremiumData {
     titulo: string;
     mensagem: string;
   }>;
+  contasBancarias?: Array<{
+    id: string;
+    nome: string;
+    banco: string;
+    tipo: string;
+    saldoInicial: number;
+    saldoAtual: number;
+    cor: string;
+  }>;
   recorrencias: Array<{
     id: string;
     tipo: 'despesa' | 'receita';
@@ -41,6 +51,9 @@ export interface PremiumData {
     valor: number;
     categoria: string;
     formaPagamento: string;
+    contaOuCartao?: string;
+    parcelasTotais?: number;
+    parcelasRestantes?: number;
     diaVencimento: number;
     ativo: boolean;
     ultimoMesLancado: string;
@@ -300,14 +313,50 @@ export function FinancasPessoaisPremiumTab({
   premium: PremiumData | null;
   onAtualizado: () => void;
 }) {
+  // Form Conta Bancária (Conta Cresol, Conta Sicredi...)
+  const [contaNome, setContaNome] = useState('');
+  const [contaSaldoIni, setContaSaldoIni] = useState('0');
+  const [salvandoConta, setSalvandoConta] = useState(false);
+
   // Form Conta Fixa
   const [recTipo, setRecTipo] = useState<'despesa' | 'receita'>('despesa');
   const [recDesc, setRecDesc] = useState('');
   const [recValor, setRecValor] = useState('');
   const [recCat, setRecCat] = useState('Contas Fixas');
+  const [recForma, setRecForma] = useState('Boleto');
+  const [recContaOuCartao, setRecContaOuCartao] = useState('');
+  const [recParcelas, setRecParcelas] = useState('');
   const [recDia, setRecDia] = useState('5');
   const [salvandoRec, setSalvandoRec] = useState(false);
   const [sincronizandoGcal, setSincronizandoGcal] = useState(false);
+
+  const handleAddContaBancaria = async (e: React.FormEvent, presetNome?: string) => {
+    e.preventDefault();
+    const nomeFinal = (presetNome || contaNome).trim();
+    if (!nomeFinal) return;
+    setSalvandoConta(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'conta_bancaria',
+          nome: nomeFinal,
+          saldoInicial: parseFloat(contaSaldoIni.replace(',', '.')) || 0,
+        }),
+      });
+      if (!res.ok) {
+        toast.error('Erro ao cadastrar conta corrente.');
+        return;
+      }
+      toast.success(`${nomeFinal} cadastrada!`);
+      setContaNome('');
+      setContaSaldoIni('0');
+      onAtualizado();
+    } finally {
+      setSalvandoConta(false);
+    }
+  };
 
   const handleSincronizarGoogleAgenda = async () => {
     setSincronizandoGcal(true);
@@ -374,6 +423,9 @@ export function FinancasPessoaisPremiumTab({
           descricao: recDesc,
           valor: parseFloat(recValor.replace(',', '.')) || 0,
           categoria: recCat,
+          formaPagamento: recForma,
+          contaOuCartao: recContaOuCartao.trim(),
+          parcelasRestantes: Number(recParcelas) || 0,
           diaVencimento: Number(recDia) || 5,
           lancarMesAtual: true,
         }),
@@ -385,6 +437,8 @@ export function FinancasPessoaisPremiumTab({
       toast.success('Conta fixa cadastrada e lançada para este mês!');
       setRecDesc('');
       setRecValor('');
+      setRecContaOuCartao('');
+      setRecParcelas('');
       onAtualizado();
     } finally {
       setSalvandoRec(false);
@@ -472,7 +526,7 @@ export function FinancasPessoaisPremiumTab({
     }
   };
 
-  const handleExcluir = async (tipo: 'recorrencia' | 'sonho' | 'regra', id: string) => {
+  const handleExcluir = async (tipo: 'recorrencia' | 'sonho' | 'regra' | 'conta_bancaria', id: string) => {
     await fetch(`/api/financas-pessoais/premium?tipo=${tipo}&id=${encodeURIComponent(id)}`, { method: 'DELETE' });
     toast.success('Removido.');
     onAtualizado();
@@ -535,6 +589,97 @@ export function FinancasPessoaisPremiumTab({
             {matinalAtivo ? 'Ativado' : 'Pausado'}
           </button>
         </div>
+      </div>
+
+      {/* 1.5 Minhas Contas Correntes (Conta Cresol, Conta Sicredi, Sicoob, Itaú, Bradesco...) */}
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Landmark size={18} color="#600000" /> Minhas Contas Correntes (Conta Cresol, Conta Sicredi, Sicoob, Itaú...)
+        </h3>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+          Cadastre mais de uma conta corrente para separar o saldo de cada banco. No WhatsApp você pode mandar: <em>&quot;Paguei 180 de luz pela Conta Cresol&quot;</em> ou <em>&quot;Recebi 3000 na Conta Sicredi&quot;</em>.
+        </p>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+          {['Conta Cresol', 'Conta Sicredi', 'Conta Sicoob', 'Conta Bradesco', 'Conta Itaú', 'Conta Nubank', 'Conta Caixa', 'Conta BB'].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setContaNome(preset)}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 99,
+                border: '1px solid var(--border-dark, #d3d0c8)',
+                background: contaNome === preset ? 'var(--accent, #600000)' : 'var(--bg-card2, #f3f2ee)',
+                color: contaNome === preset ? '#fff' : 'var(--text-primary, #141413)',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              + {preset}
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={(e) => handleAddContaBancaria(e)} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 8, marginBottom: 14 }}>
+          <input
+            className="form-control"
+            required
+            placeholder="Nome da Conta (ex.: Conta Cresol, Conta Sicredi)"
+            value={contaNome}
+            onChange={(e) => setContaNome(e.target.value)}
+          />
+          <input
+            className="form-control"
+            placeholder="Saldo Inicial (R$)"
+            value={contaSaldoIni}
+            onChange={(e) => setContaSaldoIni(e.target.value)}
+          />
+          <button type="submit" disabled={salvandoConta} className="btn btn-primary" style={{ fontWeight: 700 }}>
+            <Plus size={14} /> {salvandoConta ? 'Salvando...' : 'Adicionar Conta'}
+          </button>
+        </form>
+
+        {(premium?.contasBancarias || []).length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+            Nenhuma conta cadastrada ainda. Clique em um dos atalhos acima (<strong>+ Conta Cresol</strong>, <strong>+ Conta Sicredi</strong>...) ou cadastre pelo WhatsApp!
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+            {(premium?.contasBancarias || []).map((cb) => (
+              <div
+                key={cb.id}
+                style={{
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  background: 'var(--bg-card2, #f3f2ee)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary, #141413)' }}>🏦 {cb.nome}</div>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: cb.saldoAtual >= 0 ? '#15803d' : '#b91c1c', marginTop: 2 }}>
+                    {fmt.currency(cb.saldoAtual)}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)' }}>
+                    Saldo inicial: {fmt.currency(cb.saldoInicial)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExcluir('conta_bancaria', cb.id)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer' }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 2. Metas de Sonhos / Caixinhas */}
@@ -621,8 +766,31 @@ export function FinancasPessoaisPremiumTab({
             <option value="despesa">Conta Fixa (Despesa)</option>
             <option value="receita">Receita Fixa (Salário)</option>
           </select>
-          <input className="form-control" required placeholder="Descrição (ex.: Aluguel)" value={recDesc} onChange={(e) => setRecDesc(e.target.value)} />
+          <input className="form-control" required placeholder="Descrição (ex.: Moto, Penteadeira)" value={recDesc} onChange={(e) => setRecDesc(e.target.value)} />
           <input className="form-control" required placeholder="Valor (R$)" value={recValor} onChange={(e) => setRecValor(e.target.value)} />
+          <select className="form-control" value={recForma} onChange={(e) => setRecForma(e.target.value)}>
+            <option value="Boleto">Boleto</option>
+            <option value="PIX">PIX</option>
+            <option value="Crediário">Crediário</option>
+            <option value="Cartão de Crédito">Cartão de Crédito</option>
+            <option value="Débito">Débito</option>
+            <option value="Dinheiro">Dinheiro</option>
+          </select>
+          <input
+            className="form-control"
+            placeholder="Conta/Cartão (ex.: Conta Cresol, Cartão Itaú)"
+            value={recContaOuCartao}
+            onChange={(e) => setRecContaOuCartao(e.target.value)}
+          />
+          <input
+            className="form-control"
+            type="number"
+            min={0}
+            max={240}
+            placeholder="Parcelas rest. (opcional)"
+            value={recParcelas}
+            onChange={(e) => setRecParcelas(e.target.value)}
+          />
           <select className="form-control" value={recCat} onChange={(e) => setRecCat(e.target.value)}>
             {CATEGORIAS_OPCOES.map((c) => (
               <option key={c} value={c}>{c}</option>
@@ -644,8 +812,9 @@ export function FinancasPessoaisPremiumTab({
               <thead>
                 <tr>
                   <th>Descrição</th>
+                  <th>Pagamento / Conta</th>
                   <th>Categoria</th>
-                  <th>Dia</th>
+                  <th>Dia / Prazo</th>
                   <th style={{ textAlign: 'right' }}>Valor</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
                 </tr>
@@ -654,9 +823,18 @@ export function FinancasPessoaisPremiumTab({
                 {(premium?.recorrencias || []).map((r) => (
                   <tr key={r.id}>
                     <td style={{ fontWeight: 700, fontSize: 13.5 }}>{r.descricao}</td>
+                    <td style={{ fontSize: 12.5, color: 'var(--text-secondary, #4a4945)' }}>
+                      {r.formaPagamento || 'PIX'}
+                      {r.contaOuCartao ? ` · ${r.contaOuCartao}` : ''}
+                    </td>
                     <td style={{ fontSize: 13 }}>{r.categoria}</td>
                     <td style={{ fontSize: 13 }}>
                       Todo dia {r.diaVencimento}
+                      {Number(r.parcelasRestantes || 0) > 0 && (
+                        <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#b45309' }}>
+                          · faltam {r.parcelasRestantes}x
+                        </span>
+                      )}
                       {r.noGoogleAgenda && (
                         <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#15803d' }}>· 📅 Google Agenda</span>
                       )}

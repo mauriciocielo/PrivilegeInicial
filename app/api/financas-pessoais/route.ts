@@ -107,6 +107,8 @@ export async function GET(request: Request) {
         valor: val,
         categoria: String(r.categoria || 'Outros'),
         formaPagamento: String(r.forma_pagamento || 'PIX'),
+        contaOuCartao: String(r.conta_ou_cartao || ''),
+        linhaDigitavel: String(r.linha_digitavel || ''),
         descricao: String(r.descricao || ''),
         data: String(r.data || ''),
         status: r.status === 'pendente' ? 'pendente' : 'pago',
@@ -179,6 +181,7 @@ export async function POST(request: Request) {
     const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
     const categoria = String(body?.categoria || 'Outros').trim();
     const formaPagamento = String(body?.formaPagamento || 'PIX').trim();
+    const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
     const descricao = String(body?.descricao || '').trim().slice(0, 140);
     const data = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.data || ''))
       ? String(body.data)
@@ -205,8 +208,8 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_lancamentos
-        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'web', $13, $14, NOW())`,
+        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'web', $14, $15, NOW())`,
       id,
       primaryKey,
       auth.session.userId,
@@ -215,6 +218,7 @@ export async function POST(request: Request) {
       valor,
       categoria,
       formaPagamento,
+      contaOuCartao,
       descricao,
       data,
       status,

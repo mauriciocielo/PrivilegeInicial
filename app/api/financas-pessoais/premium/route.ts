@@ -38,42 +38,54 @@ export async function GET(request: Request) {
       }).catch(() => {});
     }
 
-    const [lancsMes, metasRaw, recsRaw, sonhosRaw, regrasRaw, patRaw, divRaw, assinRaw] = await Promise.all([
-      db.$queryRawUnsafe<any[]>(
-        `SELECT tipo, valor, categoria, status FROM financas_pessoais_lancamentos
-         WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
-        allKeys,
-        `${mes}%`
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT categoria, limite_mensal FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`,
-        allKeys
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT * FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[]) ORDER BY dia_vencimento ASC`,
-        allKeys
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT * FROM financas_pessoais_sonhos WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
-        allKeys
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT * FROM financas_pessoais_regras_cat WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
-        allKeys
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT valor_atual FROM financas_pessoais_patrimonio WHERE owner_key = ANY($1::text[]) AND classe <> 'day_trade'`,
-        allKeys
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT saldo_devedor FROM financas_pessoais_dividas WHERE owner_key = ANY($1::text[])`,
-        allKeys
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT resumo_matinal_ativo, resumo_matinal_hora FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
-        auth.session.userId
-      ),
-    ]);
+    const [lancsMes, metasRaw, recsRaw, sonhosRaw, regrasRaw, patRaw, divRaw, assinRaw, contasRaw, movContasRaw] =
+      await Promise.all([
+        db.$queryRawUnsafe<any[]>(
+          `SELECT tipo, valor, categoria, status, conta_ou_cartao FROM financas_pessoais_lancamentos
+           WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+          allKeys,
+          `${mes}%`
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT categoria, limite_mensal FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[]) ORDER BY dia_vencimento ASC`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_sonhos WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_regras_cat WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT valor_atual FROM financas_pessoais_patrimonio WHERE owner_key = ANY($1::text[]) AND classe <> 'day_trade'`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT saldo_devedor FROM financas_pessoais_dividas WHERE owner_key = ANY($1::text[])`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT resumo_matinal_ativo, resumo_matinal_hora FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+          auth.session.userId
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[]) ORDER BY created_at ASC`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT conta_ou_cartao, tipo, COALESCE(SUM(valor), 0) AS total
+           FROM financas_pessoais_lancamentos
+           WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND conta_ou_cartao <> ''
+           GROUP BY conta_ou_cartao, tipo`,
+          allKeys
+        ),
+      ]);
 
     let entrou = 0;
     let saiu = 0;
@@ -162,10 +174,36 @@ export async function GET(request: Request) {
       totalDividas,
     });
 
+    const contasBancarias = contasRaw.map((c) => {
+      const nomeConta = String(c.nome || '').trim();
+      const lowerNome = nomeConta.toLowerCase();
+      const saldoInicial = Number(c.saldo_inicial || 0);
+      let entradasConta = 0;
+      let saidasConta = 0;
+      for (const m of movContasRaw) {
+        const mc = String(m.conta_ou_cartao || '').trim().toLowerCase();
+        if (mc === lowerNome) {
+          if (m.tipo === 'receita') entradasConta += Number(m.total || 0);
+          else saidasConta += Number(m.total || 0);
+        }
+      }
+      const saldoAtual = Math.round((saldoInicial + entradasConta - saidasConta) * 100) / 100;
+      return {
+        id: String(c.id),
+        nome: nomeConta,
+        banco: String(c.banco || ''),
+        tipo: String(c.tipo || 'corrente'),
+        saldoInicial,
+        saldoAtual,
+        cor: String(c.cor || '#600000'),
+      };
+    });
+
     return NextResponse.json({
       mes,
       scoreInfo,
       sugestoesTempoReal,
+      contasBancarias,
       recorrencias: recsRaw.map((r) => ({
         id: String(r.id),
         tipo: r.tipo === 'receita' ? 'receita' : 'despesa',
@@ -173,6 +211,9 @@ export async function GET(request: Request) {
         valor: Number(r.valor || 0),
         categoria: String(r.categoria || 'Contas Fixas'),
         formaPagamento: String(r.forma_pagamento || 'PIX'),
+        contaOuCartao: String(r.conta_ou_cartao || ''),
+        parcelasTotais: Number(r.parcelas_totais || 0),
+        parcelasRestantes: Number(r.parcelas_restantes || 0),
         diaVencimento: Number(r.dia_vencimento || 5),
         ativo: Boolean(r.ativo),
         ultimoMesLancado: String(r.ultimo_mes_lancado || ''),
@@ -206,12 +247,42 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '');
 
+    if (acao === 'conta_bancaria') {
+      const rawNome = String(body?.nome || '').trim().slice(0, 60);
+      const banco = String(body?.banco || '').trim().slice(0, 40);
+      const tipo = ['corrente', 'poupanca', 'carteira'].includes(String(body?.tipo)) ? String(body.tipo) : 'corrente';
+      const saldoInicial = Math.round((Number(body?.saldoInicial) || 0) * 100) / 100;
+      const cor = String(body?.cor || '#600000').slice(0, 16);
+
+      if (!rawNome) {
+        return NextResponse.json({ error: 'Informe o nome da conta (ex.: Conta Cresol, Conta Sicredi).' }, { status: 400 });
+      }
+
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_contas_bancarias
+          (id, owner_key, user_id, nome, banco, tipo, saldo_inicial, cor, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        rawNome,
+        banco || rawNome.replace(/^conta\s+/i, ''),
+        tipo,
+        saldoInicial,
+        cor
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
     if (acao === 'recorrencia') {
       const descricao = String(body?.descricao || '').trim().slice(0, 100);
       const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
       const tipo = body?.tipo === 'receita' ? 'receita' : 'despesa';
       const categoria = String(body?.categoria || (tipo === 'receita' ? 'Salário / Pró-labore' : 'Contas Fixas')).trim();
       const formaPagamento = String(body?.formaPagamento || 'PIX').trim();
+      const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
+      const parcelasRestantes = Math.max(0, Math.min(240, Math.floor(Number(body?.parcelasRestantes) || 0)));
       const diaVencimento = Math.min(31, Math.max(1, Number(body?.diaVencimento) || 5));
 
       if (!descricao || valor <= 0) {
@@ -221,8 +292,8 @@ export async function POST(request: Request) {
       const id = crypto.randomUUID();
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_recorrencias
-          (id, owner_key, user_id, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, NOW())`,
+          (id, owner_key, user_id, tipo, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, parcelas_totais, parcelas_restantes, dia_vencimento, ativo, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE, NOW())`,
         id,
         primaryKey,
         auth.session.userId,
@@ -231,6 +302,9 @@ export async function POST(request: Request) {
         valor,
         categoria,
         formaPagamento,
+        contaOuCartao,
+        parcelasRestantes,
+        parcelasRestantes,
         diaVencimento
       );
 
@@ -393,6 +467,12 @@ export async function DELETE(request: Request) {
     } else if (tipo === 'regra') {
       await db.$executeRawUnsafe(
         `DELETE FROM financas_pessoais_regras_cat WHERE id = $1 AND owner_key = ANY($2::text[])`,
+        id,
+        allKeys
+      );
+    } else if (tipo === 'conta_bancaria') {
+      await db.$executeRawUnsafe(
+        `DELETE FROM financas_pessoais_contas_bancarias WHERE id = $1 AND owner_key = ANY($2::text[])`,
         id,
         allKeys
       );

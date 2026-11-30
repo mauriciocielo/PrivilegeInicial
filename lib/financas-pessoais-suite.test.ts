@@ -11,6 +11,8 @@ import {
 import { inferirCategoria } from './financas-pessoais';
 import {
   calcularScoreSaudeEPrevisao,
+  detectarContaOuCartaoNoTexto,
+  extrairParcelasRestantesTexto,
   extrairTermoAprendizado,
   gerarSugestoesTempoReal,
   parseListaContasFixasTexto,
@@ -198,5 +200,40 @@ describe('Parser de lista de Contas Fixas com vencimento (caso real WhatsApp)', 
     expect(res.itens[1]).toMatchObject({ descricao: 'Penteadeira', valor: 476, diaVencimento: 15, formaPagamento: 'Crediário' });
     expect(res.itens[2]).toMatchObject({ descricao: 'Internet', valor: 50, diaVencimento: 5, formaPagamento: 'PIX' });
     expect(res.itens[3]).toMatchObject({ descricao: 'Netflix', valor: 30, diaVencimento: 12, formaPagamento: 'Cartão de Crédito' });
+  });
+
+  it('detecta múltiplas contas correntes (Conta Cresol, Conta Sicredi) e cartões (Cartão Bradesco, Cartão Itaú) além de parcelas restantes', () => {
+    expect(detectarContaOuCartaoNoTexto('Paguei 180 de luz no pix pela Conta Cresol')).toBe('Conta Cresol');
+    expect(detectarContaOuCartaoNoTexto('Recebi 3200 na Conta Sicredi')).toBe('Conta Sicredi');
+    expect(detectarContaOuCartaoNoTexto('Mercado 240 no Cartão Bradesco')).toBe('Cartão Bradesco');
+    expect(detectarContaOuCartaoNoTexto('Jantar 145 no Cartão Itaú')).toBe('Cartão Itaú');
+
+    expect(extrairParcelasRestantesTexto('Moto - 370 boleto 8x')).toBe(8);
+    expect(extrairParcelasRestantesTexto('Penteadeira - 476 crediário faltam 5 parcelas')).toBe(5);
+
+    const msgCompleta = [
+      'Minhas contas fixas:',
+      'Moto - 370 boleto Conta Cresol 8x dia 10',
+      'Penteadeira - 476 crediário faltam 5 parcelas dia 15',
+      'Netflix - 39,90 Cartão Itaú dia 12',
+    ].join('\n');
+    const parsed = parseListaContasFixasTexto(msgCompleta);
+    expect(parsed.itens).toHaveLength(3);
+    expect(parsed.itens[0]).toMatchObject({
+      descricao: 'Moto',
+      formaPagamento: 'Boleto',
+      contaOuCartao: 'Conta Cresol',
+      parcelasRestantes: 8,
+    });
+    expect(parsed.itens[1]).toMatchObject({
+      descricao: 'Penteadeira',
+      formaPagamento: 'Crediário',
+      parcelasRestantes: 5,
+    });
+    expect(parsed.itens[2]).toMatchObject({
+      descricao: 'Netflix',
+      formaPagamento: 'Cartão de Crédito',
+      contaOuCartao: 'Cartão Itaú',
+    });
   });
 });

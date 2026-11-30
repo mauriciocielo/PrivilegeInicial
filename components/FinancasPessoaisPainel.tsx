@@ -74,6 +74,8 @@ interface LancamentoPf {
   valor: number;
   categoria: string;
   formaPagamento: string;
+  contaOuCartao?: string;
+  linhaDigitavel?: string;
   descricao: string;
   data: string;
   status: 'pago' | 'pendente';
@@ -170,6 +172,7 @@ export default function FinancasPessoaisPainel() {
   const [valor, setValor] = useState('');
   const [categoria, setCategoria] = useState('Alimentação');
   const [formaPagamento, setFormaPagamento] = useState('PIX');
+  const [contaOuCartao, setContaOuCartao] = useState('');
   const [descricao, setDescricao] = useState('');
   const [data, setData] = useState(() => new Date().toISOString().slice(0, 10));
   const [dedutivelIrpf, setDedutivelIrpf] = useState(false);
@@ -425,6 +428,7 @@ export default function FinancasPessoaisPainel() {
           valor: parseFloat(valor.replace(',', '.')) || 0,
           categoria,
           formaPagamento,
+          contaOuCartao: contaOuCartao.trim(),
           descricao,
           data,
           dedutivelIrpf,
@@ -441,6 +445,7 @@ export default function FinancasPessoaisPainel() {
       setModalNovo(false);
       setValor('');
       setDescricao('');
+      setContaOuCartao('');
       setDedutivelIrpf(false);
       setComprovanteData(null);
       setComprovanteNome(null);
@@ -1225,7 +1230,26 @@ export default function FinancasPessoaisPainel() {
                           )}
                         </td>
                         <td style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary, #4a4945)' }}>{l.categoria}</td>
-                        <td style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>{l.formaPagamento}</td>
+                        <td style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
+                          {l.formaPagamento}
+                          {l.contaOuCartao && (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                marginLeft: 6,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                background: 'var(--bg-card2, #f3f2ee)',
+                                border: '1px solid var(--border, #e6e4de)',
+                                color: 'var(--text-primary, #141413)',
+                                padding: '1px 7px',
+                                borderRadius: 99,
+                              }}
+                            >
+                              {l.contaOuCartao}
+                            </span>
+                          )}
+                        </td>
                         <td>
                           <span style={{ fontSize: 11.5, fontWeight: 700, color: l.origem === 'whatsapp' ? '#15803d' : '#1d4ed8' }}>
                             {l.origem === 'whatsapp' ? 'WhatsApp' : 'Painel Web'}
@@ -1915,12 +1939,39 @@ export default function FinancasPessoaisPainel() {
                   <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Pagamento</label>
                   <select className="form-control" value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)}>
                     <option value="PIX">PIX</option>
+                    <option value="Boleto">Boleto</option>
+                    <option value="Crediário">Crediário</option>
                     <option value="Cartão de Crédito">Cartão de Crédito</option>
                     <option value="Débito">Débito</option>
-                    <option value="Boleto">Boleto</option>
                     <option value="Dinheiro">Dinheiro</option>
                   </select>
                 </div>
+              </div>
+              <div>
+                <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                  Conta Corrente ou Cartão (opcional — ex.: Conta Cresol, Conta Sicredi, Cartão Bradesco)
+                </label>
+                <input
+                  className="form-control"
+                  list="lista-contas-cartoes-pf"
+                  value={contaOuCartao}
+                  onChange={(e) => setContaOuCartao(e.target.value)}
+                  placeholder="Ex.: Conta Cresol, Conta Sicredi, Cartão Bradesco, Cartão Itaú"
+                />
+                <datalist id="lista-contas-cartoes-pf">
+                  {(premiumData?.contasBancarias || []).map((c) => (
+                    <option key={`cb-${c.id}`} value={c.nome} />
+                  ))}
+                  {(wealthData?.cartoes || []).map((ca) => (
+                    <option key={`ca-${ca.id}`} value={ca.nome} />
+                  ))}
+                  <option value="Conta Cresol" />
+                  <option value="Conta Sicredi" />
+                  <option value="Conta Sicoob" />
+                  <option value="Cartão Bradesco" />
+                  <option value="Cartão Itaú" />
+                  <option value="Cartão Nubank" />
+                </datalist>
               </div>
               {tipo === 'despesa' && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#166534', cursor: 'pointer' }}>

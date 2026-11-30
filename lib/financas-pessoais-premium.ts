@@ -89,6 +89,37 @@ export async function ensureFinancasPremiumTables() {
     `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS google_event_id TEXT NOT NULL DEFAULT ''`
   );
   await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS conta_ou_cartao TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS parcelas_totais INTEGER NOT NULL DEFAULT 0`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS parcelas_restantes INTEGER NOT NULL DEFAULT 0`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS conta_ou_cartao TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS linha_digitavel TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_contas_bancarias (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      nome TEXT NOT NULL,
+      banco TEXT NOT NULL DEFAULT '',
+      tipo TEXT NOT NULL DEFAULT 'corrente',
+      saldo_inicial DOUBLE PRECISION NOT NULL DEFAULT 0,
+      cor TEXT NOT NULL DEFAULT '#600000',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_contas_owner ON financas_pessoais_contas_bancarias(owner_key)`
+  );
+  await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS resumo_matinal_ativo BOOLEAN NOT NULL DEFAULT TRUE`
   );
   await db.$executeRawUnsafe(
@@ -99,6 +130,97 @@ export async function ensureFinancasPremiumTables() {
   );
 
   tabelasPremiumGarantidas = true;
+}
+
+const BANCOS_CONHECIDOS: Array<{ regex: RegExp; label: string }> = [
+  { regex: /(?:^|\s|[/(\-])cresol(?=$|\s|[.,;:!?)])/i, label: 'Cresol' },
+  { regex: /(?:^|\s|[/(\-])sicredi(?=$|\s|[.,;:!?)])/i, label: 'Sicredi' },
+  { regex: /(?:^|\s|[/(\-])sicoob(?=$|\s|[.,;:!?)])/i, label: 'Sicoob' },
+  { regex: /(?:^|\s|[/(\-])bradesco(?=$|\s|[.,;:!?)])/i, label: 'Bradesco' },
+  { regex: /(?:^|\s|[/(\-])ita[uú](?=$|\s|[.,;:!?)])/i, label: 'Itaú' },
+  { regex: /(?:^|\s|[/(\-])(?:nubank|roxinho)(?=$|\s|[.,;:!?)])/i, label: 'Nubank' },
+  { regex: /(?:^|\s|[/(\-])santander(?=$|\s|[.,;:!?)])/i, label: 'Santander' },
+  { regex: /(?:^|\s|[/(\-])(?:caixa|cef)(?=$|\s|[.,;:!?)])/i, label: 'Caixa' },
+  { regex: /(?:^|\s|[/(\-])(?:banco\s+do\s+brasil|bb)(?=$|\s|[.,;:!?)])/i, label: 'Banco do Brasil' },
+  { regex: /(?:^|\s|[/(\-])inter(?=$|\s|[.,;:!?)])/i, label: 'Inter' },
+  { regex: /(?:^|\s|[/(\-])c6(?:\s+bank)?(?=$|\s|[.,;:!?)])/i, label: 'C6 Bank' },
+  { regex: /(?:^|\s|[/(\-])btg(?=$|\s|[.,;:!?)])/i, label: 'BTG' },
+  { regex: /(?:^|\s|[/(\-])xp(?=$|\s|[.,;:!?)])/i, label: 'XP' },
+  { regex: /(?:^|\s|[/(\-])mercado\s*pago(?=$|\s|[.,;:!?)])/i, label: 'Mercado Pago' },
+  { regex: /(?:^|\s|[/(\-])picpay(?=$|\s|[.,;:!?)])/i, label: 'PicPay' },
+  { regex: /(?:^|\s|[/(\-])unicred(?=$|\s|[.,;:!?)])/i, label: 'Unicred' },
+  { regex: /(?:^|\s|[/(\-])(?:viacredi|ailos)(?=$|\s|[.,;:!?)])/i, label: 'Ailos/Viacredi' },
+];
+
+/**
+ * Detecta menção a Conta Corrente ou Cartão específico na frase:
+ * Ex.: "Conta Cresol", "Conta Sicredi", "Cartão Bradesco", "Cartão Itaú", "no Bradesco", "pela Cresol"
+ */
+export function detectarContaOuCartaoNoTexto(
+  texto: string,
+  contasCadastradas: string[] = [],
+  cartoesCadastrados: string[] = []
+): string {
+  const raw = String(texto || '').trim();
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+
+  // 1) Verifica se cita exatamente alguma conta ou cartão já cadastrado pelo usuário
+  for (const nome of [...contasCadastradas, ...cartoesCadastrados]) {
+    const n = String(nome || '').trim();
+    if (n.length >= 3 && lower.includes(n.toLowerCase())) {
+      return n;
+    }
+  }
+
+  // 2) Padrão explícito "Conta <Nome>" ou "Cartão <Nome>" (sem \b final pois \b falha em letras acentuadas como "Itaú")
+  const mContaExp = raw.match(
+    /(?:^|\s)(?:conta(?:\s+corrente|\s+poupan[cç]a)?)\s+(?:da\s+|do\s+)?(cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|banco\s+do\s+brasil|inter|c6(?:\s+bank)?|btg|xp|mercado\s*pago|picpay|unicred|viacredi|ailos|[a-zA-ZÀ-ÿ0-9]{3,18})(?=$|\s|[.,;:!?)])/i
+  );
+  if (mContaExp) {
+    const bancoRaw = mContaExp[1].trim();
+    const bConhecido = BANCOS_CONHECIDOS.find((b) => b.regex.test(bancoRaw));
+    const nomeBanco = bConhecido ? bConhecido.label : bancoRaw.charAt(0).toUpperCase() + bancoRaw.slice(1).toLowerCase();
+    return `Conta ${nomeBanco}`;
+  }
+
+  const mCartaoExp = raw.match(
+    /(?:^|\s)(?:cart[aã]o(?:\s+de\s+cr[eé]dito|\s+de\s+d[eé]bito)?)\s+(?:da\s+|do\s+)?(cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|banco\s+do\s+brasil|inter|c6(?:\s+bank)?|btg|xp|mercado\s*pago|picpay|unicred|viacredi|ailos)(?=$|\s|[.,;:!?)])/i
+  );
+  if (mCartaoExp) {
+    const bancoRaw = mCartaoExp[1].trim();
+    const bConhecido = BANCOS_CONHECIDOS.find((b) => b.regex.test(bancoRaw));
+    const nomeBanco = bConhecido ? bConhecido.label : bancoRaw.charAt(0).toUpperCase() + bancoRaw.slice(1).toLowerCase();
+    return `Cartão ${nomeBanco}`;
+  }
+
+  // 3) Menção direta a uma instituição conhecida (ex.: "no Itaú", "pela Cresol", "no Sicredi", "no Bradesco")
+  for (const b of BANCOS_CONHECIDOS) {
+    if (b.regex.test(raw)) {
+      const ehCartao = /(?:^|\s)(?:cart[aã]o|cr[eé]dito|fatura|parcelad[oa])(?=$|\s|[.,;:!?)])/i.test(raw);
+      return ehCartao ? `Cartão ${b.label}` : `Conta ${b.label}`;
+    }
+  }
+
+  return '';
+}
+
+export function extrairParcelasRestantesTexto(texto: string): number {
+  const t = String(texto || '').toLowerCase();
+  const mFaltam = t.match(/\b(?:faltam?|restam?)\s*(\d{1,3})\s*(?:x|parcelas?|vezes|meses)?\b/i);
+  if (mFaltam) return Math.min(240, Math.max(0, Number(mFaltam[1]) || 0));
+
+  const mFracao = t.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/);
+  if (mFracao) {
+    const atual = Number(mFracao[1]) || 1;
+    const total = Number(mFracao[2]) || 0;
+    if (total >= atual && total <= 240) return Math.max(1, total - atual + 1);
+  }
+
+  const mVezes = t.match(/\b(\d{1,3})\s*(?:x|parcelas?|vezes)\b/i);
+  if (mVezes) return Math.min(240, Math.max(0, Number(mVezes[1]) || 0));
+
+  return 0;
 }
 
 function detectarFormaPagamentoLinha(linha: string, padrao: string): string {
@@ -115,14 +237,21 @@ function detectarFormaPagamentoLinha(linha: string, padrao: string): string {
 /**
  * Parser determinístico para listas de contas fixas ou contas a pagar em múltiplas linhas.
  * Suporta formatos como:
- *   "Moto - 370 boleto\nPenteadeira - 476 crediário\nInternet - 50 pix\nTodos com vencimentos pra dia 10"
+ *   "Moto - 370 boleto 8x\nPenteadeira - 476 crediário Cartão Bradesco\nInternet - 50 pix Conta Cresol\nTodos com vencimentos pra dia 10"
  *   "Contas pra pagar esse mês:\nLuz - 180 boleto dia 12\nInternet - 99 pix dia 15"
  */
 export function parseListaContasFixasTexto(texto: string): {
   temIndicadorVencimentoOuFixa: boolean;
   modo: 'fixa' | 'pagar_avulso';
   diaPadrao: number | null;
-  itens: Array<{ descricao: string; valor: number; diaVencimento: number; formaPagamento: string }>;
+  itens: Array<{
+    descricao: string;
+    valor: number;
+    diaVencimento: number;
+    formaPagamento: string;
+    contaOuCartao: string;
+    parcelasRestantes: number;
+  }>;
   semValor: string[];
 } {
   const lower = texto.toLowerCase();
@@ -154,7 +283,14 @@ export function parseListaContasFixasTexto(texto: string): {
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const itens: Array<{ descricao: string; valor: number; diaVencimento: number; formaPagamento: string }> = [];
+  const itens: Array<{
+    descricao: string;
+    valor: number;
+    diaVencimento: number;
+    formaPagamento: string;
+    contaOuCartao: string;
+    parcelasRestantes: number;
+  }> = [];
   const semValor: string[] = [];
 
   for (const linha of linhas) {
@@ -168,7 +304,7 @@ export function parseListaContasFixasTexto(texto: string): {
       continue;
     }
 
-    // Formato "Descrição - Valor [boleto/pix/crediário/cartão] [dia X]"
+    // Formato "Descrição - Valor [boleto/pix/crediário/cartão] [Conta Cresol / Cartão Itaú] [8x] [dia X]"
     const mTraco = linha.match(/^([a-zA-ZÀ-ÿ0-9\s/().]{2,50}?)\s*[-–—:]\s*(?:r\$\s*)?(\d[\d.,]*)(.*)$/i);
     if (mTraco) {
       const desc = mTraco[1].trim();
@@ -177,9 +313,21 @@ export function parseListaContasFixasTexto(texto: string): {
       const mDiaLinha = resto.match(/\bdia\s+(\d{1,2})\b/i);
       const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
       const dia = mDiaLinha ? Math.min(31, Math.max(1, Number(mDiaLinha[1]))) : diaPadrao || 10;
-      const formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
+      const contaOuCartao = detectarContaOuCartaoNoTexto(`${desc} ${resto}`);
+      let formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
+      if (formaPagamento === 'A definir' && /^cart[aã]o\s+/i.test(contaOuCartao)) {
+        formaPagamento = 'Cartão de Crédito';
+      }
+      const parcelasRestantes = extrairParcelasRestantesTexto(resto);
       if (desc.length >= 2 && Number.isFinite(val) && val > 0) {
-        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia, formaPagamento });
+        itens.push({
+          descricao: desc,
+          valor: Math.round(val * 100) / 100,
+          diaVencimento: dia,
+          formaPagamento,
+          contaOuCartao,
+          parcelasRestantes,
+        });
         continue;
       }
     }
@@ -202,9 +350,21 @@ export function parseListaContasFixasTexto(texto: string): {
       const resto = `${mEspaco[3] || ''} ${mEspaco[5] || ''}`;
       const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
       const dia = Math.min(31, Math.max(1, Number(mEspaco[4])));
-      const formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
+      const contaOuCartao = detectarContaOuCartaoNoTexto(`${desc} ${resto}`);
+      let formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
+      if (formaPagamento === 'A definir' && /^cart[aã]o\s+/i.test(contaOuCartao)) {
+        formaPagamento = 'Cartão de Crédito';
+      }
+      const parcelasRestantes = extrairParcelasRestantesTexto(resto);
       if (desc.length >= 2 && Number.isFinite(val) && val > 0) {
-        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia, formaPagamento });
+        itens.push({
+          descricao: desc,
+          valor: Math.round(val * 100) / 100,
+          diaVencimento: dia,
+          formaPagamento,
+          contaOuCartao,
+          parcelasRestantes,
+        });
       }
     }
   }
@@ -307,8 +467,8 @@ export async function materializarRecorrenciasDoMes(params: {
 
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_lancamentos
-        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE, 'recorrencia', NOW())`,
+        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, 'recorrencia', NOW())`,
       crypto.randomUUID(),
       params.ownerKey,
       params.userId,
@@ -317,16 +477,31 @@ export async function materializarRecorrenciasDoMes(params: {
       Number(r.valor || 0),
       String(r.categoria || 'Contas Fixas'),
       String(r.forma_pagamento || 'PIX'),
+      String(r.conta_ou_cartao || ''),
       String(r.descricao || 'Conta Fixa'),
       dataLanc,
       status
     );
 
-    await db.$executeRawUnsafe(
-      `UPDATE financas_pessoais_recorrencias SET ultimo_mes_lancado = $1 WHERE id = $2`,
-      params.mes,
-      r.id
-    );
+    const restAtual = Number(r.parcelas_restantes || 0);
+    if (restAtual > 0) {
+      const novoRest = Math.max(0, restAtual - 1);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_recorrencias
+         SET ultimo_mes_lancado = $1, parcelas_restantes = $2, ativo = $3
+         WHERE id = $4`,
+        params.mes,
+        novoRest,
+        novoRest > 0,
+        r.id
+      );
+    } else {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_recorrencias SET ultimo_mes_lancado = $1 WHERE id = $2`,
+        params.mes,
+        r.id
+      );
+    }
     criados++;
   }
 
