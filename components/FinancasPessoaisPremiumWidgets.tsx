@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Brain,
+  Calendar,
   CheckCircle2,
   Plus,
   Repeat,
@@ -43,6 +44,7 @@ export interface PremiumData {
     diaVencimento: number;
     ativo: boolean;
     ultimoMesLancado: string;
+    noGoogleAgenda?: boolean;
   }>;
   sonhos: Array<{
     id: string;
@@ -305,6 +307,36 @@ export function FinancasPessoaisPremiumTab({
   const [recCat, setRecCat] = useState('Contas Fixas');
   const [recDia, setRecDia] = useState('5');
   const [salvandoRec, setSalvandoRec] = useState(false);
+  const [sincronizandoGcal, setSincronizandoGcal] = useState(false);
+
+  const handleSincronizarGoogleAgenda = async () => {
+    setSincronizandoGcal(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'sincronizar_google_agenda' }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao sincronizar com o Google Agenda.');
+        return;
+      }
+      if (!d.conectado) {
+        toast.info('Conecte seu Google Agenda primeiro na aba "Agenda, Cofre & Lista"!');
+        window.location.href = '/api/financas-pessoais/google-calendar/auth';
+        return;
+      }
+      if (d.sincronizadasAgora > 0) {
+        toast.success(`${d.sincronizadasAgora} conta(s) fixa(s) adicionada(s) como eventos mensais no seu Google Agenda!`);
+      } else {
+        toast.success('Todas as suas contas fixas já estão sincronizadas no Google Agenda!');
+      }
+      onAtualizado();
+    } finally {
+      setSincronizandoGcal(false);
+    }
+  };
 
   // Form Sonho / Caixinha
   const [sonhoTitulo, setSonhoTitulo] = useState('');
@@ -570,9 +602,20 @@ export function FinancasPessoaisPremiumTab({
 
       {/* 3. Contas Fixas & Recorrentes */}
       <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
-          <Repeat size={18} color="#600000" /> Contas Fixas & Receitas Recorrentes (Lançamento Automático)
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Repeat size={18} color="#600000" /> Contas Fixas & Receitas Recorrentes (Lançamento Automático)
+          </h3>
+          <button
+            type="button"
+            disabled={sincronizandoGcal}
+            onClick={handleSincronizarGoogleAgenda}
+            className="btn btn-secondary"
+            style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent, #600000)', color: 'var(--accent, #600000)' }}
+          >
+            <Calendar size={14} /> {sincronizandoGcal ? 'Sincronizando...' : 'Colocar Vencimentos no Google Agenda'}
+          </button>
+        </div>
         <form onSubmit={handleAddRec} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, marginBottom: 14 }}>
           <select className="form-control" value={recTipo} onChange={(e) => setRecTipo(e.target.value === 'receita' ? 'receita' : 'despesa')}>
             <option value="despesa">Conta Fixa (Despesa)</option>
@@ -612,7 +655,12 @@ export function FinancasPessoaisPremiumTab({
                   <tr key={r.id}>
                     <td style={{ fontWeight: 700, fontSize: 13.5 }}>{r.descricao}</td>
                     <td style={{ fontSize: 13 }}>{r.categoria}</td>
-                    <td style={{ fontSize: 13 }}>Todo dia {r.diaVencimento}</td>
+                    <td style={{ fontSize: 13 }}>
+                      Todo dia {r.diaVencimento}
+                      {r.noGoogleAgenda && (
+                        <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#15803d' }}>· 📅 Google Agenda</span>
+                      )}
+                    </td>
                     <td style={{ textAlign: 'right', fontWeight: 800, color: r.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
                       {r.tipo === 'receita' ? '+' : '-'}{fmt.currency(r.valor)}
                     </td>

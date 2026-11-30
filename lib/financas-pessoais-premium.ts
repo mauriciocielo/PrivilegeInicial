@@ -8,6 +8,11 @@ import crypto from 'crypto';
 import db from './prisma';
 import { ensureFinancasPessoaisTables } from './financas-pessoais';
 import { ensureFinancasAssinaturasTable } from './financas-pessoais-assinaturas';
+import {
+  criarEventoGoogleCalendarUsuario,
+  ensureFinancasAssessorTables,
+  obterGoogleCalendarAccessToken,
+} from './financas-pessoais-assessor';
 
 let tabelasPremiumGarantidas = false;
 
@@ -66,7 +71,10 @@ export async function ensureFinancasPremiumTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_regras_owner ON financas_pessoais_regras_cat(owner_key)`
   );
 
-  // Preferências de Resumo Matinal no WhatsApp
+  // Preferências de Resumo Matinal no WhatsApp e vínculo Google Agenda das contas fixas
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS google_event_id TEXT NOT NULL DEFAULT ''`
+  );
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS resumo_matinal_ativo BOOLEAN NOT NULL DEFAULT TRUE`
   );
@@ -419,4 +427,86 @@ export async function gerarDicaTempoRealPosGastoWhatsApp(params: {
   }
 
   return null;
+}
+
+/**
+ * Sincroniza todas as contas fixas ativas do usuário no Google Agenda como eventos recorrentes mensais
+ * (`RRULE:FREQ=MONTHLY;BYMONTHDAY=X`) com lembrete 1 dia antes e 30 min antes.
+ */
+export async function sincronizarContasFixasGoogleAgenda(params: {
+  userId: string;
+  allKeys: string[];
+}): Promise<{
+  conectado: boolean;
+  totalFixas: number;
+  sincronizadasAgora: number;
+  jaSincronizadas: number;
+}> {
+  await Promise.all([ensureFinancasPremiumTables(), ensureFinancasAssessorTables()]);
+  const token = await obterGoogleCalendarAccessToken(params.userId);
+  if (!token) {
+    return { conectado: false, totalFixas: 0, sincronizadasAgora: 0, jaSincronizadas: 0 };
+  }
+
+  const recs = await db.$queryRawUnsafe<any[]>(
+    `SELECT id, tipo, descricao, valor, categoria, dia_vencimento, google_event_id
+     FROM financas_pessoais_recorrencias
+     WHERE owner_key = ANY($1::text[]) AND ativo = TRUE
+     ORDER BY dia_vencimento ASC`,
+    params.allKeys
+  );
+
+  let sincronizadasAgora = 0;
+  let jaSincronizadas = 0;
+
+  const agora = new Date();
+  const anoAtual = agora.getFullYear();
+  const mesAtualIdx = agora.getMonth(); // 0..11
+  const diaHoje = agora.getDate();
+
+  for (const r of recs) {
+    if (r.google_event_id && String(r.google_event_id).trim()) {
+      jaSincronizadas++;
+      continue;
+    }
+
+    const diaAlvo = Math.min(28, Math.max(1, Number(r.dia_vencimento || 5)));
+    // Se o dia já passou neste mês, agenda a primeira ocorrência no próximo mês
+    const dAlvo =
+      diaAlvo >= diaHoje
+        ? new Date(anoAtual, mesAtualIdx, diaAlvo)
+        : new Date(anoAtual, mesAtualIdx + 1, diaAlvo);
+    const dataIso = `${dAlvo.getFullYear()}-${String(dAlvo.getMonth() + 1).padStart(2, '0')}-${String(
+      dAlvo.getDate()
+    ).padStart(2, '0')}T09:00`;
+
+    const prefixo = r.tipo === 'receita' ? '💰 Receber' : '💸 Vencimento';
+    const titulo = `${prefixo}: ${r.descricao} (${fmtBRL(Number(r.valor || 0))})`;
+    const desc = `Conta fixa (${r.categoria}) gerenciada pelo Privilege Finanças Pessoais. Todo dia ${r.dia_vencimento}.`;
+
+    const eventId = await criarEventoGoogleCalendarUsuario({
+      userId: params.userId,
+      titulo,
+      dataHoraIso: dataIso,
+      descricao: desc,
+      recurrence: [`RRULE:FREQ=MONTHLY;BYMONTHDAY=${diaAlvo}`],
+      lembreteMinutos: 1440, // 1 dia antes + 30 min antes
+    });
+
+    if (eventId) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_recorrencias SET google_event_id = $1 WHERE id = $2`,
+        eventId,
+        r.id
+      );
+      sincronizadasAgora++;
+    }
+  }
+
+  return {
+    conectado: true,
+    totalFixas: recs.length,
+    sincronizadasAgora,
+    jaSincronizadas,
+  };
 }

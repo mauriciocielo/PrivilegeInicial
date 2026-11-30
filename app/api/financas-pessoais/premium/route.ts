@@ -10,6 +10,7 @@ import {
   ensureFinancasPremiumTables,
   gerarSugestoesTempoReal,
   materializarRecorrenciasDoMes,
+  sincronizarContasFixasGoogleAgenda,
 } from '../../../../lib/financas-pessoais-premium';
 
 export const dynamic = 'force-dynamic';
@@ -175,6 +176,7 @@ export async function GET(request: Request) {
         diaVencimento: Number(r.dia_vencimento || 5),
         ativo: Boolean(r.ativo),
         ultimoMesLancado: String(r.ultimo_mes_lancado || ''),
+        noGoogleAgenda: Boolean(r.google_event_id),
       })),
       sonhos,
       regras: regrasRaw.map((r) => ({
@@ -305,6 +307,14 @@ export async function POST(request: Request) {
         categoria
       );
       return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'sincronizar_google_agenda') {
+      const resSync = await sincronizarContasFixasGoogleAgenda({
+        userId: auth.session.userId,
+        allKeys,
+      });
+      return NextResponse.json({ ok: true, ...resSync });
     }
 
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });

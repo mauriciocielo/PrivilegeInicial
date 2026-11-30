@@ -20,6 +20,7 @@ import {
   aplicarRegrasPersonalizadasCategoria,
   ensureFinancasPremiumTables,
   gerarDicaTempoRealPosGastoWhatsApp,
+  sincronizarContasFixasGoogleAgenda,
 } from './financas-pessoais-premium';
 
 export const CATEGORIAS_PF = [
@@ -431,6 +432,60 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       );
       return true;
     }
+  }
+
+  // 0.10A0 Colocar vencimentos das Contas Fixas no Google Agenda pelo WhatsApp!
+  if (
+    /\b(google\s*agenda|google\s*calendar|agenda\s+do\s+google)\b/i.test(lower) &&
+    /\b(contas?\s+fixas?|vencimentos?|recorrentes?|coloca|p[oõ]e|sincroniza|adiciona)\b/i.test(lower)
+  ) {
+    await ensureFinancasPremiumTables();
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const uMatch =
+      sufixoTel.length === 8
+        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          )
+        : [];
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
+
+    if (!uMatch[0]?.id) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `📅 Para sincronizar seus vencimentos no *Google Agenda*, conecte sua conta em ${baseUrl}/cliente/financas-pessoais (aba *Agenda, Cofre & Lista*).`
+      );
+      return true;
+    }
+
+    const resSync = await sincronizarContasFixasGoogleAgenda({
+      userId: uMatch[0].id,
+      allKeys: [ownerKey, `user:${uMatch[0].id}`],
+    });
+
+    if (!resSync.conectado) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `📅 Seu *Google Agenda* ainda não está conectado!\n\nConecte em 1 clique acessando:\n${baseUrl}/api/financas-pessoais/google-calendar/auth\n\nDepois volte aqui e mande *"Coloca minhas contas fixas no Google Agenda"*!`
+      );
+      return true;
+    }
+
+    if (resSync.totalFixas === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `📅 Seu Google Agenda está conectado, mas você ainda não cadastrou contas fixas!\n\nMande agora: _"Minhas contas fixas: aluguel 1200 dia 5, internet 150 dia 10"_ e depois eu coloco todas lá!`
+      );
+      return true;
+    }
+
+    await params.enviarMensagem(
+      params.sendJid,
+      resSync.sincronizadasAgora > 0
+        ? `📅 *Pronto! ${resSync.sincronizadasAgora} conta(s) fixa(s) adicionada(s) no seu Google Agenda!* (eventos mensais recorrentes com lembrete 1 dia antes e 30 min antes de cada vencimento ✅)`
+        : `📅 Todas as suas *${resSync.totalFixas} conta(s) fixa(s)* já estão sincronizadas no seu Google Agenda com repetição mensal! ✅`
+    );
+    return true;
   }
 
   // 0.10A Consultar Contas Fixas / Recorrentes ordenadas por dia de vencimento

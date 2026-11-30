@@ -142,6 +142,9 @@ export async function criarEventoGoogleCalendarUsuario(params: {
   userId: string;
   titulo: string;
   dataHoraIso: string; // YYYY-MM-DDTHH:mm
+  descricao?: string;
+  recurrence?: string[];
+  lembreteMinutos?: number;
 }): Promise<string | null> {
   const token = await obterGoogleCalendarAccessToken(params.userId);
   if (!token) return null;
@@ -152,22 +155,33 @@ export async function criarEventoGoogleCalendarUsuario(params: {
     const endDate = Number.isFinite(startMs) ? new Date(startMs + 30 * 60 * 1000) : new Date(Date.now() + 30 * 60 * 1000);
     const endIso = endDate.toISOString();
 
+    const eventBody: Record<string, any> = {
+      summary: params.titulo,
+      description: params.descricao || 'Agendado pelo Privilege Assessor Pessoal (WhatsApp / Painel)',
+      start: { dateTime: startClean, timeZone: 'America/Sao_Paulo' },
+      end: { dateTime: endIso, timeZone: 'America/Sao_Paulo' },
+      reminders: {
+        useDefault: false,
+        overrides:
+          params.lembreteMinutos && params.lembreteMinutos > 60
+            ? [
+                { method: 'popup', minutes: params.lembreteMinutos },
+                { method: 'popup', minutes: 30 },
+              ]
+            : [{ method: 'popup', minutes: params.lembreteMinutos || 15 }],
+      },
+    };
+    if (Array.isArray(params.recurrence) && params.recurrence.length > 0) {
+      eventBody.recurrence = params.recurrence;
+    }
+
     const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        summary: params.titulo,
-        description: 'Agendado pelo Privilege Assessor Pessoal (WhatsApp / Painel)',
-        start: { dateTime: startClean, timeZone: 'America/Sao_Paulo' },
-        end: { dateTime: endIso, timeZone: 'America/Sao_Paulo' },
-        reminders: {
-          useDefault: false,
-          overrides: [{ method: 'popup', minutes: 15 }],
-        },
-      }),
+      body: JSON.stringify(eventBody),
       signal: AbortSignal.timeout(10000),
     });
 
