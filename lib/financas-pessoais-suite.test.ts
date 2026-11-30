@@ -15,7 +15,9 @@ import {
   calcularScoreSaudeEPrevisao,
   detectarContaOuCartaoNoTexto,
   detectarEscopoPfOuPj,
+  extrairOcupacaoOnboardingTexto,
   extrairParcelasRestantesTexto,
+  extrairRendaEDiaOnboardingTexto,
   extrairTermoAprendizado,
   gerarPayloadPixEmvCopiaECola,
   gerarSugestoesTempoReal,
@@ -330,5 +332,20 @@ describe('Parser de lista de Contas Fixas com vencimento (caso real WhatsApp)', 
       ],
     });
     expect(pdfDossie.startsWith('data:application/pdf;base64,')).toBe(true);
+  });
+
+  it('extrai ocupação/emprego e salário/dia do pagamento na entrevista conversacional de boas-vindas do WhatsApp', () => {
+    const oc1 = extrairOcupacaoOnboardingTexto('Sou CLT, analista financeiro na Cresol');
+    expect(oc1.empregoTipo).toBe('clt');
+    expect(oc1.empregoEmpresa).toBe('Cresol');
+
+    const oc2 = extrairOcupacaoOnboardingTexto('Sou empresário MEI, tenho uma loja de roupas');
+    expect(oc2.empregoTipo).toBe('pj_socio');
+
+    const r1 = extrairRendaEDiaOnboardingTexto('Ganho 4.500 todo dia 5');
+    expect(r1).toEqual({ rendaMensal: 4500, diaPagamento: 5 });
+
+    const r2 = extrairRendaEDiaOnboardingTexto('Meu pró-labore é 6 mil no dia 10');
+    expect(r2).toEqual({ rendaMensal: 6000, diaPagamento: 10 });
   });
 });

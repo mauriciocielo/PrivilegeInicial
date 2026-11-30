@@ -28,7 +28,9 @@ import {
   detectarContaOuCartaoNoTexto,
   detectarEscopoPfOuPj,
   ensureFinancasPremiumTables,
+  extrairOcupacaoOnboardingTexto,
   extrairParcelasRestantesTexto,
+  extrairRendaEDiaOnboardingTexto,
   extrairTermoAprendizado,
   gerarDicaTempoRealPosGastoWhatsApp,
   gerarPayloadPixEmvCopiaECola,
@@ -228,6 +230,274 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (!ownerKey) return false;
 
   const lower = limpo.toLowerCase();
+
+  // =========================================================================
+  // 0.00 ENTREVISTA GUIADA CONVERSACIONAL DE BOAS-VINDAS NO WHATSAPP!
+  // Preenche Emprego/Ocupação, Salário/Pró-labore (já criando a receita fixa mensal)
+  // e Contas Correntes / Cartões em 3 perguntas naturais sem precisar abrir formulário!
+  // =========================================================================
+  const sufixoOnb = apenasDigitos(params.cleanPhone).slice(-8);
+  const pedeReiniciarOnboarding =
+    /\b(configurar\s+(meu\s+)?perfil|preencher\s+(meu\s+)?cadastro|fazer\s+onboarding|atualizar\s+meus?\s+dados\s+iniciais)\b/i.test(
+      lower
+    );
+
+  if ( pedeReiniciarOnboarding && sufixoOnb.length === 8 ) {
+    await ensureFinancasPremiumTables();
+    await db
+      .$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas
+         SET onboarding_etapa = 1, updated_at = NOW()
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1`,
+        sufixoOnb
+      )
+      .catch(() => {});
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `✨ *Vamos configurar seu perfil financeiro rapidinho por aqui!*`,
+        ``,
+        `👉 *Pergunta 1 de 3:* Hoje você trabalha como *CLT*, é *Empresário/MEI*, *Autônomo* ou *Servidor/Aposentado*? E qual é a sua profissão ou empresa?`,
+        `_(Ex.: "Sou CLT, analista na Cresol" ou "Sou empresário MEI, tenho uma loja")_`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // Atualização direta de salário ou emprego a qualquer momento fora do onboarding ("Meu salário é 5500 todo dia 5", "Trabalho como analista na Sicredi")
+  const mSalarioDireto = limpo.match(
+    /^(?:meu\s+sal[aá]rio|minha\s+renda|meu\s+pr[oó]-?labore)\s+[eé]\s+(?:de\s+)?(?:r\$\s*)?(\d[\d.,]*\s*(?:mil|k)?)(?:.*?\bdia\s+(\d{1,2}))?/i
+  );
+  if (mSalarioDireto && sufixoOnb.length === 8) {
+    const infoRenda = extrairRendaEDiaOnboardingTexto(limpo);
+    if (infoRenda.rendaMensal > 0) {
+      await ensureFinancasPremiumTables();
+      await db
+        .$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas
+           SET renda_mensal = $1, dia_pagamento = $2, updated_at = NOW()
+           WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $3`,
+          infoRenda.rendaMensal,
+          infoRenda.diaPagamento,
+          sufixoOnb
+        )
+        .catch(() => {});
+
+      const dupSal = await db.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_recorrencias
+         WHERE owner_key = $1 AND tipo = 'receita' AND categoria = 'Salário / Pró-labore' AND ativo = TRUE LIMIT 1`,
+        ownerKey
+      );
+      if (dupSal[0]?.id) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_recorrencias SET valor = $1, dia_vencimento = $2 WHERE id = $3`,
+          infoRenda.rendaMensal,
+          infoRenda.diaPagamento,
+          dupSal[0].id
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_recorrencias
+            (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
+           VALUES ($1, $2, 'receita', 'Salário / Pró-labore Mensal', $3, 'Salário / Pró-labore', 'PIX', $4, TRUE, NOW())`,
+          crypto.randomUUID(),
+          ownerKey,
+          infoRenda.rendaMensal,
+          infoRenda.diaPagamento
+        );
+      }
+
+      await params.enviarMensagem(
+        params.sendJid,
+        `💰 *Renda principal atualizada no seu perfil!*\n• *Valor:* ${fmtBRL(infoRenda.rendaMensal)}/mês\n• *Dia do recebimento:* Todo dia ${String(infoRenda.diaPagamento).padStart(2, '0')}\n• Já deixei programado como receita fixa mensal para calcular sua sobra e Score de Saúde automaticamente!`
+      );
+      return true;
+    }
+  }
+
+  if (sufixoOnb.length === 8) {
+    try {
+      const onbRows = await db.$queryRawUnsafe<
+        Array<{ id: string; nome: string; onboarding_etapa: number }>
+      >(
+        `SELECT id, nome, COALESCE(onboarding_etapa, 0)::int AS onboarding_etapa
+         FROM financas_pessoais_assinaturas
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+         LIMIT 1`,
+        sufixoOnb
+      );
+      const etapaAtual = Number(onbRows[0]?.onboarding_etapa || 0);
+      const primeiroNome = String(onbRows[0]?.nome || '').trim().split(/\s+/)[0] || 'Cliente';
+
+      if (etapaAtual >= 1 && etapaAtual <= 3) {
+        // Permite pular a entrevista a qualquer momento
+        if (/^(pular|depois|agora\s+n[aã]o|cancelar)$/i.test(lower)) {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 4, updated_at = NOW() WHERE id = $1`,
+            onbRows[0].id
+          );
+          await params.enviarMensagem(
+            params.sendJid,
+            `Sem problemas, *${primeiroNome}*! Quando quiser configurar depois, é só mandar *"Configurar meu perfil"*. Já pode me mandar seus gastos, contas fixas ou áudios normalmente! 🚀`
+          );
+          return true;
+        }
+
+        const pareceComandoDireto =
+          /\b(gastei|paguei|comprei|resumo|minhas?\s+contas?\s+fixas|o\s+que\s+falta\s+pagar|indique\s+e\s+ganhe|gera\s+um\s+or[cç]amento|quem\s+me\s+deve)\b/i.test(
+            lower
+          ) || parseListaContasFixasTexto(limpo).itens.length >= 2;
+
+        if (!pareceComandoDireto) {
+          // ETAPA 1: Ocupação / Emprego / Empresa
+          if (etapaAtual === 1) {
+            const ocup = extrairOcupacaoOnboardingTexto(limpo);
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_assinaturas
+               SET emprego_tipo = $1,
+                   emprego_cargo = $2,
+                   emprego_empresa = $3,
+                   nome_empresa_pj = CASE WHEN $1 = 'pj_socio' THEN $3 ELSE nome_empresa_pj END,
+                   onboarding_etapa = 2,
+                   updated_at = NOW()
+               WHERE id = $4`,
+              ocup.empregoTipo,
+              ocup.empregoCargo,
+              ocup.empregoEmpresa,
+              onbRows[0].id
+            );
+            await salvarMemoriaUsuarioIa(
+              ownerKey,
+              'ocupacao',
+              `Trabalha como ${ocup.tipoLabel} (${ocup.empregoCargo})`
+            ).catch(() => {});
+
+            await params.enviarMensagem(
+              params.sendJid,
+              [
+                `✅ *Show, ${primeiroNome}!* Já salvei no seu perfil: *${ocup.tipoLabel}* (${ocup.empregoCargo}).`,
+                ocup.empregoTipo === 'pj_socio'
+                  ? `🏢 _Como você tem empresa/MEI, já ativei também o Modo Pequeno Empresário para você separar gastos PF e PJ aqui na conversa!_`
+                  : '',
+                ``,
+                `👉 *Pergunta 2 de 3:* Qual é a sua *renda mensal média* (salário ou pró-labore) e em qual *dia do mês* você costuma receber?`,
+                `_(Ex.: "Ganho 4.500 todo dia 5" ou "Meu pró-labore é 6 mil dia 10")_`,
+              ]
+                .filter(Boolean)
+                .join('\n')
+            );
+            return true;
+          }
+
+          // ETAPA 2: Salário / Renda Mensal + Dia do Pagamento (já cria a Receita Fixa Mensal!)
+          if (etapaAtual === 2) {
+            const infoRenda = extrairRendaEDiaOnboardingTexto(limpo);
+            if (infoRenda.rendaMensal > 0) {
+              await ensureFinancasPremiumTables();
+              await db.$executeRawUnsafe(
+                `UPDATE financas_pessoais_assinaturas
+                 SET renda_mensal = $1, dia_pagamento = $2, onboarding_etapa = 3, updated_at = NOW()
+                 WHERE id = $3`,
+                infoRenda.rendaMensal,
+                infoRenda.diaPagamento,
+                onbRows[0].id
+              );
+
+              await db.$executeRawUnsafe(
+                `INSERT INTO financas_pessoais_recorrencias
+                  (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
+                 VALUES ($1, $2, 'receita', 'Salário / Pró-labore Mensal', $3, 'Salário / Pró-labore', 'PIX', $4, TRUE, NOW())`,
+                crypto.randomUUID(),
+                ownerKey,
+                infoRenda.rendaMensal,
+                infoRenda.diaPagamento
+              );
+
+              await params.enviarMensagem(
+                params.sendJid,
+                [
+                  `💰 *Perfeito!* Renda de *${fmtBRL(infoRenda.rendaMensal)}* cadastrada para todo *dia ${String(infoRenda.diaPagamento).padStart(2, '0')}* (já criei sua receita recorrente automática para projetar sua sobra todo mês!).`,
+                  ``,
+                  `👉 *Última pergunta (3 de 3):* Quais *Contas Correntes* e *Cartões de Crédito* você mais usa no dia a dia?`,
+                  `_(Ex.: "Uso Conta Cresol, Conta Sicredi e Cartão Bradesco" ou "Conta Nubank e Cartão Itaú")_`,
+                ].join('\n')
+              );
+              return true;
+            }
+          }
+
+          // ETAPA 3: Contas Correntes e Cartões de Crédito que o cliente usa
+          if (etapaAtual === 3) {
+            await Promise.all([ensureFinancasPremiumTables(), ensureFinancasWealthTables()]);
+            const bancosEncontrados = Array.from(
+              limpo.matchAll(
+                /\b(cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|banco\s+do\s+brasil|inter|c6(?:\s+bank)?|btg|xp|mercado\s*pago|picpay|unicred|viacredi|ailos)\b/gi
+              )
+            );
+
+            const cadastrados: string[] = [];
+            for (const m of bancosEncontrados) {
+              const nomeB = m[1];
+              // Verifica se antes do nome do banco veio a palavra "cartão"
+              const idx = m.index || 0;
+              const prefixo = limpo.slice(Math.max(0, idx - 18), idx).toLowerCase();
+              const ehCartao = /cart[aã]o|cr[eé]dito/.test(prefixo);
+              const labelNorm = detectarContaOuCartaoNoTexto(ehCartao ? `Cartão ${nomeB}` : `Conta ${nomeB}`);
+              if (!labelNorm || cadastrados.includes(labelNorm)) continue;
+
+              if (ehCartao) {
+                await db.$executeRawUnsafe(
+                  `INSERT INTO financas_pessoais_cartoes
+                    (id, owner_key, nome, banco, limite_total, dia_fechamento, dia_vencimento, cor, created_at)
+                   VALUES ($1, $2, $3, $4, 0, 3, 10, '#600000', NOW())`,
+                  crypto.randomUUID(),
+                  ownerKey,
+                  labelNorm,
+                  labelNorm.replace(/^Cart[aã]o\s+/i, '')
+                );
+              } else {
+                await db.$executeRawUnsafe(
+                  `INSERT INTO financas_pessoais_contas_bancarias
+                    (id, owner_key, nome, banco, tipo, saldo_inicial, cor, created_at)
+                   VALUES ($1, $2, $3, $4, 'corrente', 0, '#600000', NOW())`,
+                  crypto.randomUUID(),
+                  ownerKey,
+                  labelNorm,
+                  labelNorm.replace(/^Conta\s+/i, '')
+                );
+              }
+              cadastrados.push(labelNorm);
+            }
+
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 4, updated_at = NOW() WHERE id = $1`,
+              onbRows[0].id
+            );
+
+            await params.enviarMensagem(
+              params.sendJid,
+              [
+                `🎉 *Seu perfil financeiro está 100% configurado, ${primeiroNome}!*`,
+                ...(cadastrados.length > 0
+                  ? [`🏦 *Contas & Cartões ativados:* ${cadastrados.map((c) => `*${c}*`).join(', ')}`]
+                  : []),
+                ``,
+                `🚀 *Agora é só conversar comigo normalmente por texto, áudio ou foto:*`,
+                `• 📋 *Mandar suas contas fixas de uma vez:* _"Moto - 370 boleto 8x, Internet - 99 pix, todos com vencimento dia 10"_`,
+                `• 💸 *Anotar gastos:* _"Almoço 45 no pix pela ${cadastrados[0] || 'Conta Cresol'}"_`,
+                `• 📄 *Foto de Boleto ou Recibo Médico (IRPF):* me envie a foto que eu agendo e te mando o código de barras copia e cola!`,
+                ``,
+                `Se quiser já deixar suas *contas fixas do mês* organizadas por ordem de vencimento, pode me mandar a lista delas agora mesmo! 👇`,
+              ].join('\n')
+            );
+            return true;
+          }
+        }
+      }
+    } catch {
+      // segue fluxo normal se a coluna ainda estiver sendo criada
+    }
+  }
 
   // 0.0 Programa Indique e Ganhe direto no WhatsApp!
   const pedeIndique =

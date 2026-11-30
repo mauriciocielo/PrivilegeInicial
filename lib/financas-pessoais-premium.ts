@@ -410,6 +410,96 @@ export function gerarPayloadPixEmvCopiaECola(params: {
   return `${payloadSemCrc}${crcHex}`;
 }
 
+/**
+ * Extrai Emprego / Ocupação / Empresa da resposta natural do cliente no WhatsApp:
+ * Ex.: "Sou CLT, analista financeiro na Cresol", "Sou empresário MEI, tenho uma loja", "Sou médico autônomo"
+ */
+export function extrairOcupacaoOnboardingTexto(texto: string): {
+  empregoTipo: 'clt' | 'pj_socio' | 'autonomo' | 'servidor' | 'aposentado';
+  tipoLabel: string;
+  empregoCargo: string;
+  empregoEmpresa: string;
+} {
+  const raw = String(texto || '').trim();
+  const lower = raw.toLowerCase();
+
+  let empregoTipo: 'clt' | 'pj_socio' | 'autonomo' | 'servidor' | 'aposentado' = 'clt';
+  let tipoLabel = 'CLT (Carteira Assinada)';
+
+  if (/\b(mei|empres[aá]ri[oa]|s[oó]ci[oa]|dono|minha\s+empresa|tenho\s+(uma\s+)?(empresa|loja|oficina|cl[ií]nica|escrit[oó]rio)|pj)\b/i.test(lower)) {
+    empregoTipo = 'pj_socio';
+    tipoLabel = 'Empresário / MEI (PJ)';
+  } else if (/\b(aut[oô]nom[oa]|liberal|freela|freelancer|conta\s+pr[oó]pria|prestador)\b/i.test(lower)) {
+    empregoTipo = 'autonomo';
+    tipoLabel = 'Autônomo / Profissional Liberal';
+  } else if (/\b(servidor|concursad[oa]|funcion[aá]ri[oa]\s+p[uú]blic[oa]|prefeitura|estado)\b/i.test(lower)) {
+    empregoTipo = 'servidor';
+    tipoLabel = 'Servidor Público';
+  } else if (/\b(aposentad[oa]|pensionista|inss)\b/i.test(lower)) {
+    empregoTipo = 'aposentado';
+    tipoLabel = 'Aposentado / Pensionista';
+  }
+
+  let empregoEmpresa = '';
+  const mEmp = raw.match(/\b(?:na|no|em|empresa)\s+([A-ZÀ-Ÿa-zà-ÿ0-9][A-ZÀ-Ÿa-zà-ÿ0-9\s.&-]{2,40})$/i);
+  if (mEmp) {
+    empregoEmpresa = mEmp[1].trim().replace(/[.!?]+$/, '');
+  }
+
+  const limpoCargo = raw
+    .replace(/^(?:eu\s+)?(?:sou|trabalho\s+como|atuo\s+como)\s+/i, '')
+    .replace(/\b(?:clt|carteira\s+assinada|aut[oô]nom[oa]|mei|empres[aá]ri[oa]|pj)\b[,.\s]*/gi, '')
+    .trim()
+    .slice(0, 70);
+
+  return {
+    empregoTipo,
+    tipoLabel,
+    empregoCargo: limpoCargo || tipoLabel,
+    empregoEmpresa: empregoEmpresa || limpoCargo || tipoLabel,
+  };
+}
+
+/**
+ * Extrai Renda Mensal (Salário / Pró-labore) e Dia do Recebimento da resposta natural do cliente:
+ * Ex.: "Ganho 4500 todo dia 5", "Recebo 6 mil no dia 10", "Meu pró-labore é 8.000 dia 1"
+ */
+export function extrairRendaEDiaOnboardingTexto(texto: string): {
+  rendaMensal: number;
+  diaPagamento: number;
+} {
+  const raw = String(texto || '').trim();
+  const lower = raw.toLowerCase();
+
+  let diaPagamento = 5;
+  const mDia = lower.match(/\bdia\s+(\d{1,2})\b/i);
+  if (mDia) {
+    diaPagamento = Math.min(31, Math.max(1, Number(mDia[1]) || 5));
+  } else if (/\bquinto\s+dia\s+[uú]til\b/i.test(lower)) {
+    diaPagamento = 5;
+  }
+
+  // Remove "dia X" para não confundir o número do dia com o valor do salário
+  const semDia = lower.replace(/\bdia\s+\d{1,2}\b/gi, ' ');
+  const mMil = semDia.match(/(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(mil|\bk\b)/i);
+  if (mMil) {
+    const base = parseFloat(mMil[1].replace(',', '.')) || 0;
+    return { rendaMensal: Math.round(base * 1000 * 100) / 100, diaPagamento };
+  }
+
+  const mVal = semDia.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{3,6}(?:[.,]\d{1,2})?)/i);
+  if (mVal) {
+    const vRaw = mVal[1];
+    const val =
+      vRaw.includes(',') || /\.\d{3}/.test(vRaw)
+        ? parseFloat(vRaw.replace(/\./g, '').replace(',', '.')) || 0
+        : parseFloat(vRaw) || 0;
+    return { rendaMensal: Math.round(val * 100) / 100, diaPagamento };
+  }
+
+  return { rendaMensal: 0, diaPagamento };
+}
+
 export function extrairParcelasRestantesTexto(texto: string): number {
   const t = String(texto || '').toLowerCase();
   const mFaltam = t.match(/\b(?:faltam?|restam?)\s*(\d{1,3})\s*(?:x|parcelas?|vezes|meses)?\b/i);

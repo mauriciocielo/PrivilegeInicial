@@ -90,6 +90,7 @@ export async function ensureFinancasAssinaturasTable() {
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS codigo_indicacao TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS indicado_por_user_id TEXT`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS indicado_por_codigo TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS onboarding_etapa INTEGER NOT NULL DEFAULT 0`,
   ];
   for (const sql of colunasExtras) {
     await db.$executeRawUnsafe(sql);
@@ -277,22 +278,35 @@ export async function enviarBoasVindasPfWhatsApp(params: {
       : `🔑 Use a senha que você cadastrou no acesso.\n`;
 
     const texto = [
-      `🎉 *Bem-vindo(a) ao Privilege Finanças (PF & Pequeno Empresário), ${primeiroNome}!*`,
+      `🎉 *Bem-vindo(a) ao Privilege Finanças, ${primeiroNome}!*`,
+      `Aqui é o *Léo*, seu novo assessor financeiro com Inteligência Artificial.`,
       ``,
-      `Seu acesso com Inteligência Artificial no WhatsApp já está liberado (${params.planoNome} · válido até ${params.validoAte}).`,
-      ``,
-      `🌐 *Painel Web / Celular:* ${baseUrl}/login`,
+      `Seu acesso já está liberado (${params.planoNome} · válido até ${params.validoAte}):`,
+      `🌐 *Painel:* ${baseUrl}/login`,
       `📧 *E-mail:* ${params.email}`,
       blocoSenha.trimEnd(),
       ``,
-      `⚡ *TESTE AGORA EM 10 SEGUNDOS (responda esta mensagem com texto ou áudio):*`,
-      `1️⃣ *Suas Contas Fixas:* mande todas de uma vez (ex.: _"Moto - 370 boleto 8x, Internet - 99 pix Conta Cresol, todos dia 10"_) que eu ordeno por vencimento!`,
-      `2️⃣ *Gasto ou Receita:* _"Gastei 85 no mercado no Cartão Bradesco"_ ou _"Recebi 3500 na Conta Sicredi"_`,
-      `3️⃣ *Se você tem Empresa / MEI:* _"PJ: paguei 450 de fornecedor"_, _"Vendi 850 pro Marcos pra receber dia 15"_ ou _"Gera um orçamento para Maria de 1450"_`,
-      `4️⃣ *Foto de Boleto ou Recibo IRPF:* me mande a foto do boleto que eu separo o código copia-e-cola e te lembro no vencimento!`,
+      `✨ *Para você não precisar preencher formulários no site, eu mesmo configuro tudo pra você aqui pelo WhatsApp em 30 segundos!*`,
+      ``,
+      `👉 *Pergunta 1 de 3:* Hoje você trabalha como *CLT*, é *Empresário/MEI*, *Autônomo* ou *Servidor/Aposentado*? E qual é a sua profissão ou empresa?`,
+      `_(Pode responder do seu jeito por texto ou mandar um áudio curtinho! Ex.: "Sou CLT, analista na Cresol" ou "Tenho uma loja MEI")_ 🎤`,
     ].join('\n');
 
     const resWa = await sendBaileysLiveMessage(phoneNorm, texto, undefined, ownerId);
+    if (resWa?.sent) {
+      const sufixo = apenasDigitos(phoneNorm).slice(-8);
+      if (sufixo.length === 8) {
+        await db
+          .$executeRawUnsafe(
+            `UPDATE financas_pessoais_assinaturas
+             SET onboarding_etapa = 1, updated_at = NOW()
+             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+               AND COALESCE(onboarding_etapa, 0) = 0`,
+            sufixo
+          )
+          .catch(() => {});
+      }
+    }
     return Boolean(resWa?.sent);
   } catch (err) {
     console.warn('Falha ao enviar boas-vindas PF no WhatsApp:', err);

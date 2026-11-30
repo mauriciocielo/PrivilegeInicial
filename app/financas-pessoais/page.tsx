@@ -586,127 +586,32 @@ export default function VendasFinancasPessoaisPage() {
                   style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
                 />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    WhatsApp com DDD *
-                  </label>
-                  <input
-                    className="form-control"
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="(46) 99999-9999"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    CPF *
-                  </label>
-                  <input
-                    className="form-control"
-                    required
-                    value={cpf}
-                    onChange={(e) => setCpf(e.target.value)}
-                    placeholder="000.000.000-00"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
+              <div>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
+                  WhatsApp com DDD * (nosso assistente IA vai configurar seu perfil por lá!)
+                </label>
+                <input
+                  className="form-control"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="(46) 99999-9999"
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
+                />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    CEP *
-                  </label>
-                  <input
-                    className="form-control"
-                    required
-                    value={cep}
-                    onChange={(e) => {
-                      setCep(e.target.value);
-                      if (e.target.value.replace(/\D/g, '').length === 8) buscarCep(e.target.value);
-                    }}
-                    placeholder="85601-000"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    Endereço (Rua, nº, bairro) *
-                  </label>
-                  <input
-                    className="form-control"
-                    required
-                    value={endereco}
-                    onChange={(e) => setEndereco(e.target.value)}
-                    placeholder="Rua Exemplo, 123, Centro"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: 10 }}>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    Cidade
-                  </label>
-                  <input
-                    className="form-control"
-                    value={cidade}
-                    onChange={(e) => setCidade(e.target.value)}
-                    placeholder="Francisco Beltrão"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    UF
-                  </label>
-                  <input
-                    className="form-control"
-                    maxLength={2}
-                    value={uf}
-                    onChange={(e) => setUf(e.target.value.toUpperCase())}
-                    placeholder="PR"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    Emprego / Ocupação
-                  </label>
-                  <select
-                    className="form-control"
-                    value={empregoTipo}
-                    onChange={(e) => setEmpregoTipo(e.target.value)}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box', background: '#fff' }}
-                  >
-                    <option value="clt">CLT</option>
-                    <option value="pj_socio">Empresário / PJ</option>
-                    <option value="autonomo">Autônomo</option>
-                    <option value="servidor">Servidor Público</option>
-                    <option value="aposentado">Aposentado</option>
-                    <option value="outros">Outros</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                    Empresa / Cargo (opc.)
-                  </label>
-                  <input
-                    className="form-control"
-                    value={empregoEmpresa}
-                    onChange={(e) => {
-                      setEmpregoEmpresa(e.target.value);
-                      setEmpregoCargo(e.target.value);
-                    }}
-                    placeholder="Ex.: Analista na Empresa X"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-dark, #d3d0c8)', boxSizing: 'border-box' }}
-                  />
-                </div>
+              <div
+                style={{
+                  background: 'var(--bg-card2, #f3f2ee)',
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderRadius: 10,
+                  padding: '9px 12px',
+                  fontSize: 12,
+                  color: 'var(--text-secondary, #4a4945)',
+                  lineHeight: 1.45,
+                }}
+              >
+                🤖 <strong>Sem formulários longos:</strong> assim que você entrar, o <strong>Léo (nossa IA no WhatsApp)</strong> te dá as boas-vindas e pergunta seu emprego, salário e contas por áudio ou texto em 30 segundos!
               </div>
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
