@@ -496,7 +496,7 @@ export default function FinancasPessoaisAssessorTab() {
         {listaCompras.length === 0 ? (
           <div style={{ padding: 14, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Sua lista de mercado está vazia.</div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8 }}>
             {listaCompras.map((c) => (
               <div
                 key={c.id}

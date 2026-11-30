@@ -151,7 +151,7 @@ export function ScoreESugestoesIaBar({
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
         gap: 14,
         marginBottom: 20,
       }}
@@ -854,7 +854,7 @@ export function FinancasPessoaisPremiumTab({
             Nenhuma conta cadastrada ainda. Clique em um dos atalhos acima (<strong>+ Conta Cresol</strong>, <strong>+ Conta Sicredi</strong>...) ou cadastre pelo WhatsApp!
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 10 }}>
             {(premium?.contasBancarias || []).map((cb) => (
               <div
                 key={cb.id}
@@ -910,7 +910,7 @@ export function FinancasPessoaisPremiumTab({
             Nenhuma meta de sonho criada ainda. Crie sua Reserva de Emergência ou próximo objetivo acima!
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12 }}>
             {(premium?.sonhos || []).map((s) => (
               <div key={s.id} style={{ border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14, background: 'var(--bg-card2, #f3f2ee)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -1268,7 +1268,7 @@ export function FinancasPessoaisPremiumTab({
         </div>
 
         {/* Bloco 1: Retirada de Sócio (PJ -> PF) + Orçamento/Recibo PDF em 10s */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginBottom: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14, marginBottom: 18 }}>
           <form
             onSubmit={handleRetiradaSocio}
             style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}
@@ -1309,7 +1309,7 @@ export function FinancasPessoaisPremiumTab({
             <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginBottom: 10 }}>
               No WhatsApp basta mandar: <em>&quot;Gera um orçamento para Maria Silva de instalação no valor de 1450&quot;</em>.
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 100px', gap: 6, marginBottom: 6 }}>
+            <div className="fp-doc-pj-grid" style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr) 100px', gap: 6, marginBottom: 6 }}>
               <select className="form-control" value={docTipoPj} onChange={(e) => setDocTipoPj(e.target.value === 'recibo' ? 'recibo' : 'orcamento')}>
                 <option value="orcamento">Orçamento</option>
                 <option value="recibo">Recibo</option>

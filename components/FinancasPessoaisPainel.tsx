@@ -5,6 +5,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Brain,
+  ChevronDown,
   Calendar,
   CheckCircle2,
   Clock,
@@ -201,6 +202,8 @@ export default function FinancasPessoaisPainel() {
 
   // Modal Nova Meta
   const [modalMeta, setModalMeta] = useState(false);
+  // No celular, as ações secundárias do topo ficam recolhidas em "Mais opções"
+  const [acoesAbertas, setAcoesAbertas] = useState(false);
   const [metaCategoria, setMetaCategoria] = useState('Alimentação');
   const [metaLimite, setMetaLimite] = useState('1000');
 
@@ -662,23 +665,95 @@ export default function FinancasPessoaisPainel() {
           .fp-header h1 {
             font-size: 22px !important;
           }
+          .fp-header p {
+            font-size: 13px !important;
+          }
+          /* Topo no celular: [mês][atualizar] / [Novo Lançamento] / [Mais opções] / ações recolhidas */
           .fp-header-actions {
-            display: grid !important;
-            grid-template-columns: 1fr 1fr !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
             gap: 8px !important;
             width: 100%;
           }
-          .fp-header-actions .fp-btn-full {
-            grid-column: 1 / -1 !important;
+          .fp-header-actions > * {
+            margin: 0 !important;
+            min-height: 44px;
+            font-size: 14px !important;
             justify-content: center !important;
-            min-height: 42px;
+            box-sizing: border-box;
           }
-          .fp-header-actions .btn,
-          .fp-header-actions input {
-            width: 100% !important;
-            justify-content: center !important;
-            min-height: 40px;
-            font-size: 13px !important;
+          .fp-header-actions .fp-mes {
+            order: 1;
+            flex: 1 1 0 !important;
+            min-width: 0 !important;
+            width: auto !important;
+          }
+          .fp-header-actions .fp-atualizar {
+            order: 2;
+            flex: 0 0 48px !important;
+            width: 48px !important;
+            padding: 0 !important;
+          }
+          .fp-header-actions .fp-novo {
+            order: 3;
+            flex: 1 1 100% !important;
+            min-height: 48px;
+            font-size: 15px !important;
+          }
+          .fp-header-actions .fp-mais-opcoes {
+            order: 4;
+            display: inline-flex !important;
+            flex: 1 1 100% !important;
+          }
+          .fp-header-actions .fp-acao-sec {
+            order: 5;
+            display: none !important;
+            flex: 1 1 calc(50% - 4px) !important;
+            min-width: 0 !important;
+            white-space: normal !important;
+            text-align: center;
+            line-height: 1.2;
+          }
+          .fp-header-actions.fp-acoes-abertas .fp-acao-sec {
+            display: inline-flex !important;
+          }
+          .fp-pizza-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+          .fp-pizza-grid > div:first-child {
+            max-width: 200px;
+            margin: 0 auto;
+          }
+          .fp-doc-pj-grid {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+          }
+          .fp-doc-pj-grid > :nth-child(2) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+          }
+          /* Rede de segurança: nada dentro do painel pode passar da largura da tela */
+          .fp-shell,
+          .fp-shell * {
+            max-width: 100%;
+            min-width: 0;
+          }
+          .fp-shell table,
+          .fp-shell table * {
+            max-width: none;
+          }
+          .fp-shell img,
+          .fp-shell svg,
+          .fp-shell canvas {
+            max-width: 100%;
+          }
+          .fp-shell h1,
+          .fp-shell h2,
+          .fp-shell h3,
+          .fp-shell p,
+          .fp-shell span,
+          .fp-shell em,
+          .fp-shell strong {
+            overflow-wrap: anywhere;
           }
           .fp-kpis {
             grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -693,20 +768,18 @@ export default function FinancasPessoaisPainel() {
             font-size: 18px !important;
           }
           .fp-tabs {
-            flex-wrap: nowrap !important;
-            overflow-x: auto !important;
-            -webkit-overflow-scrolling: touch;
-            padding-bottom: 6px;
-            margin-left: -4px;
-            margin-right: -4px;
-            padding-left: 4px;
-            padding-right: 4px;
+            display: none !important;
           }
-          .fp-tabs > button {
-            white-space: nowrap !important;
-            flex-shrink: 0 !important;
-            min-height: 40px;
-            font-size: 13px !important;
+          .fp-tabs-mobile {
+            display: flex !important;
+            flex-direction: column;
+            gap: 4px;
+            margin-bottom: 14px;
+            position: sticky;
+            top: 56px;
+            z-index: 20;
+            background: var(--bg-base, #f6f5f2);
+            padding: 6px 0;
           }
           .fp-shell input,
           .fp-shell select {
@@ -778,21 +851,40 @@ export default function FinancasPessoaisPainel() {
           </p>
         </div>
 
-        <div className="fp-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div
+          className={`fp-header-actions${acoesAbertas ? ' fp-acoes-abertas' : ''}`}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+        >
           <input
             type="month"
-            className="form-control"
+            className="form-control fp-mes"
             value={mes}
             onChange={(e) => setMes(e.target.value)}
             style={{ width: 165, fontWeight: 600 }}
+            aria-label="Mês"
           />
-          <button type="button" className="btn btn-secondary" onClick={() => carregar(mes)} style={{ borderRadius: 10 }}>
+          <button
+            type="button"
+            className="btn btn-secondary fp-atualizar"
+            onClick={() => carregar(mes)}
+            style={{ borderRadius: 10 }}
+            aria-label="Atualizar"
+          >
             <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary fp-mais-opcoes"
+            onClick={() => setAcoesAbertas((v) => !v)}
+            aria-expanded={acoesAbertas}
+            style={{ borderRadius: 10, fontWeight: 600, display: 'none', alignItems: 'center', gap: 6 }}
+          >
+            Mais opções <ChevronDown size={14} style={{ transform: acoesAbertas ? 'rotate(180deg)' : 'none' }} />
           </button>
           {isConsultor && (
             <button
               type="button"
-              className="btn fp-btn-full"
+              className="btn fp-acao-sec"
               onClick={() => setModalOpenFinance(true)}
               style={{
                 background: 'var(--text-primary, #141413)',
@@ -810,16 +902,16 @@ export default function FinancasPessoaisPainel() {
             </button>
           )}
           <label
-            className="btn btn-secondary fp-btn-full"
+            className="btn btn-secondary fp-acao-sec"
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', margin: 0 }}
             title="Importar e conciliar extrato bancário pessoal (PDF, OFX ou CSV) com IA sem duplicar"
           >
-            <Upload size={14} /> {importandoExtrato ? 'Analisando com IA...' : 'Conciliar Extrato IA (PDF/OFX/CSV)'}
+            <Upload size={14} /> {importandoExtrato ? 'Analisando com IA...' : 'Conciliar Extrato'}
             <input type="file" accept=".pdf,.ofx,.csv,.txt,application/pdf" onChange={handleImportarExtrato} style={{ display: 'none' }} disabled={importandoExtrato} />
           </label>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary fp-acao-sec"
             onClick={() => {
               setModalPix(true);
               setPixCobranca(null);
@@ -832,7 +924,7 @@ export default function FinancasPessoaisPainel() {
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary fp-acao-sec"
             onClick={() => window.open(`/api/financas-pessoais/relatorio-pdf?mes=${encodeURIComponent(mes)}`, '_blank')}
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             title="Baixar Relatório Mensal Completo em PDF"
@@ -841,7 +933,7 @@ export default function FinancasPessoaisPainel() {
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary fp-acao-sec"
             onClick={() => setModalMeta(true)}
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
@@ -850,7 +942,7 @@ export default function FinancasPessoaisPainel() {
           {!isStandaloneApp && (
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary fp-acao-sec"
               onClick={handleInstalarAppCelular}
               style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
               title="Adicionar atalho na tela inicial do celular como um aplicativo"
@@ -860,7 +952,7 @@ export default function FinancasPessoaisPainel() {
           )}
           <button
             type="button"
-            className="btn fp-btn-full"
+            className="btn fp-novo"
             onClick={() => setModalNovo(true)}
             style={{ background: 'var(--accent, #600000)', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
@@ -932,6 +1024,30 @@ export default function FinancasPessoaisPainel() {
           {whatsappVinculado ? `✓ WhatsApp sincronizado (${telefone})` : 'Cadastre seu telefone no perfil para sincronizar com o WhatsApp'}
         </span>
       </div>
+
+      {/* Abas no celular: seletor que mostra todas as seções de uma vez (a faixa rolável escondia a maioria) */}
+      <label className="fp-tabs-mobile" style={{ display: 'none' }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          Seção
+        </span>
+        <select
+          className="form-control"
+          value={aba}
+          onChange={(e) => setAba(e.target.value as typeof aba)}
+          style={{ fontWeight: 700, minHeight: 46, borderColor: 'var(--accent, #600000)' }}
+        >
+          <option value="geral">Gastos & Extrato ({lancamentos.length})</option>
+          <option value="cartoes">Cartões & Dívidas</option>
+          <option value="investimentos">Investimentos & Consórcios</option>
+          <option value="relatorios">Relatórios & Consultor IA</option>
+          <option value="irpf">Pasta IRPF ({dedutiveisIrpf.length})</option>
+          <option value="premium">Metas, Contas Fixas & IA</option>
+          <option value="assessor">Agenda, Cofre & Lista</option>
+          <option value="perfil">Perfil, Emprego & Casal</option>
+          <option value="indique">Indique e Ganhe</option>
+          {isConsultor && <option value="startup">Startup SaaS Metrics</option>}
+        </select>
+      </label>
 
       {/* Abas */}
       <div className="fp-tabs">
@@ -1149,7 +1265,7 @@ export default function FinancasPessoaisPainel() {
           />
 
           {/* Gráfico por Categoria + Termômetro de Metas */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginBottom: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, marginBottom: 20 }}>
             <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
               <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>Gastos por Categoria ({mes})</h3>
               {porCategoria.length === 0 ? (
@@ -1157,7 +1273,7 @@ export default function FinancasPessoaisPainel() {
                   Nenhuma despesa registrada neste mês ainda.
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 14, alignItems: 'center' }}>
+                <div className="fp-pizza-grid" style={{ display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr)', gap: 14, alignItems: 'center' }}>
                   <div style={{ width: '100%', height: 180 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>

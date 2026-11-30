@@ -505,7 +505,7 @@ export function CartoesDividasTab({
         {(wealth?.cartoes || []).length === 0 ? (
           <div style={{ padding: 20, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Nenhum cartão cadastrado ainda.</div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: 12 }}>
             {wealth!.cartoes.map((c) => (
               <div key={c.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, background: '#f8fafc' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -967,7 +967,7 @@ export function InvestimentosWealthTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Resumo Patrimonial + Day Trade DARF */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12 }}>
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Total em Investimentos & Consórcios</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d', marginTop: 4 }}>{fmt.currency(r?.totalAtivos || 0)}</div>
@@ -1281,7 +1281,7 @@ export function RelatoriosConsultorIaTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Relatório Semanal + Evolução 6 Meses */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
           <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
             <BarChart3 size={17} color="var(--accent, #600000)" /> Relatório Semanal (Últimos 7 dias)

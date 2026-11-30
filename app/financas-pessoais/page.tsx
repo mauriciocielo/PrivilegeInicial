@@ -236,6 +236,17 @@ export default function VendasFinancasPessoaisPage() {
           .pf-landing input {
             font-size: 16px !important;
           }
+          .pf-landing main {
+            padding: 20px 14px 48px !important;
+          }
+          .pf-landing form,
+          .pf-landing form > * {
+            max-width: 100%;
+            min-width: 0;
+          }
+          .pf-landing h1 {
+            overflow-wrap: anywhere;
+          }
         }
       `}</style>
 
@@ -739,7 +750,7 @@ export default function VendasFinancasPessoaisPage() {
             </h2>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 14 }}>
             {[
               {
                 q: 'Preciso baixar algum aplicativo?',

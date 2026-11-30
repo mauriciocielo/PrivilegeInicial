@@ -199,7 +199,7 @@ export default function FinancasPessoaisStartupTab() {
       </div>
 
       {/* 1. Receita Recorrente & Unit Economics (MRR, ARR, ARPU, LTV) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 12 }}>
         <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: 18 }}>
           <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase' }}>
             MRR (Receita Mensal Recorrente)
@@ -248,7 +248,7 @@ export default function FinancasPessoaisStartupTab() {
       </div>
 
       {/* 2. Engajamento Conversacional WhatsApp + Motor Híbrido IA + Pequeno Empresário */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: 14 }}>
         <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
           <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
             <MessageSquare size={17} color="#15803d" /> Tração Conversacional &amp; Pequeno Empresário
@@ -348,7 +348,7 @@ export default function FinancasPessoaisStartupTab() {
         <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Award size={18} color="#a88948" /> Benefícios Desbloqueados para Startups Aprovadas (Zero Custo de IA/Cloud)
         </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, fontSize: 13 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12, fontSize: 13 }}>
           <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}>
             <div style={{ fontWeight: 800, color: 'var(--accent, #600000)', marginBottom: 4 }}>
               1. Google for Startups Cloud Program
