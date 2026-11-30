@@ -184,6 +184,9 @@ export default function FinancasPessoaisPainel() {
   const [pixPlano, setPixPlano] = useState<'mensal' | 'anual'>('mensal');
   const [gerandoPix, setGerandoPix] = useState(false);
   const [verificandoPix, setVerificandoPix] = useState(false);
+  const [gerandoCartao, setGerandoCartao] = useState(false);
+  const [verificandoCartao, setVerificandoCartao] = useState(false);
+  const [cartaoPedido, setCartaoPedido] = useState<{ orderNsu: string; checkoutUrl: string } | null>(null);
   const [pixCobranca, setPixCobranca] = useState<{
     txid: string;
     brcode: string;
@@ -221,6 +224,64 @@ export default function FinancasPessoaisPainel() {
       setCarregando(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const orderNsuUrl = params.get('order_nsu');
+    if (params.get('pagamento') === 'infinitepay' && orderNsuUrl) {
+      fetch(`/api/financas-pessoais/cartao-infinitepay?orderNsu=${encodeURIComponent(orderNsuUrl)}`)
+        .then((r) => r.json().catch(() => ({})))
+        .then((d) => {
+          if (d?.pago) {
+            toast.success('Pagamento no cartão confirmado! Assinatura ativada.');
+            carregar(mes);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [carregar, mes]);
+
+  const handlePagarCartaoInfinitePay = async (plano: 'mensal' | 'anual') => {
+    setGerandoCartao(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/cartao-infinitepay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plano }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.checkoutUrl) {
+        toast.error(d.error || 'Não foi possível gerar o link de pagamento no cartão.');
+        return;
+      }
+      setCartaoPedido({ orderNsu: d.orderNsu, checkoutUrl: d.checkoutUrl });
+      window.open(d.checkoutUrl, '_blank', 'noopener,noreferrer');
+      toast.success('Checkout InfinitePay aberto! Assim que concluir o pagamento, sua assinatura será ativada.');
+    } catch {
+      toast.error('Erro de conexão ao gerar link de cartão.');
+    } finally {
+      setGerandoCartao(false);
+    }
+  };
+
+  const handleVerificarCartaoInfinitePay = async (orderNsu: string) => {
+    setVerificandoCartao(true);
+    try {
+      const res = await fetch(`/api/financas-pessoais/cartao-infinitepay?orderNsu=${encodeURIComponent(orderNsu)}`);
+      const d = await res.json().catch(() => ({}));
+      if (d?.pago) {
+        toast.success('Pagamento no cartão confirmado! Acesso liberado.');
+        setModalPix(false);
+        setCartaoPedido(null);
+        carregar(mes);
+      } else {
+        toast.info('Pagamento ainda não confirmado pela InfinitePay. Aguarde alguns segundos e tente novamente.');
+      }
+    } finally {
+      setVerificandoCartao(false);
+    }
+  };
 
   useEffect(() => {
     carregar(mes);
@@ -692,7 +753,7 @@ export default function FinancasPessoaisPainel() {
               cursor: 'pointer',
             }}
           >
-            {assinaturaPf.status === 'trial' ? 'Assinar via Pix Sicoob' : 'Renovar via Pix Sicoob'}
+            {assinaturaPf.status === 'trial' ? 'Assinar (Pix ou Cartão)' : 'Renovar (Pix ou Cartão)'}
           </button>
         </div>
       )}
@@ -1431,27 +1492,96 @@ export default function FinancasPessoaisPainel() {
               </div>
 
               {!pixCobranca ? (
-                <button
-                  type="button"
-                  disabled={gerandoPix}
-                  onClick={() => handleGerarPixSicoob(pixPlano)}
-                  className="btn"
-                  style={{
-                    width: '100%',
-                    padding: '12px 16px',
-                    background: 'var(--accent, #600000)',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: 10,
-                    fontWeight: 700,
-                    fontSize: 14.5,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {gerandoPix
-                    ? 'Gerando QR Code Pix no Sicoob...'
-                    : `Gerar QR Code Pix (${pixPlano === 'anual' ? `R$ ${(assinaturaPf?.valorAnual && assinaturaPf.valorAnual > 0 ? assinaturaPf.valorAnual : 358.8).toFixed(2).replace('.', ',')}` : 'R$ 39,90'})`}
-                </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <button
+                    type="button"
+                    disabled={gerandoPix}
+                    onClick={() => handleGerarPixSicoob(pixPlano)}
+                    className="btn"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      background: 'var(--accent, #600000)',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 10,
+                      fontWeight: 700,
+                      fontSize: 14.5,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {gerandoPix
+                      ? 'Gerando QR Code Pix no Sicoob...'
+                      : `Pagar via Pix Sicoob (${pixPlano === 'anual' ? `R$ ${(assinaturaPf?.valorAnual && assinaturaPf.valorAnual > 0 ? assinaturaPf.valorAnual : 358.8).toFixed(2).replace('.', ',')}` : 'R$ 39,90'})`}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={gerandoCartao}
+                    onClick={() => handlePagarCartaoInfinitePay(pixPlano)}
+                    className="btn"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      background: '#0f172a',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 10,
+                      fontWeight: 700,
+                      fontSize: 14,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                    }}
+                  >
+                    <CreditCard size={16} />
+                    {gerandoCartao
+                      ? 'Abrindo Checkout InfinitePay...'
+                      : pixPlano === 'anual'
+                      ? 'Pagar no Cartão (InfinitePay · até 12x)'
+                      : 'Pagar no Cartão de Crédito (InfinitePay)'}
+                  </button>
+
+                  {cartaoPedido && (
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 10,
+                        padding: 12,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5, color: '#334155', fontWeight: 600 }}>
+                        Checkout InfinitePay gerado! Finalize o pagamento na aba aberta e clique abaixo para confirmar na hora:
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <a
+                          href={cartaoPedido.checkoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-secondary"
+                          style={{ fontSize: 12.5, fontWeight: 700, textDecoration: 'none' }}
+                        >
+                          Abrir Checkout
+                        </a>
+                        <button
+                          type="button"
+                          disabled={verificandoCartao}
+                          onClick={() => handleVerificarCartaoInfinitePay(cartaoPedido.orderNsu)}
+                          className="btn"
+                          style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          {verificandoCartao ? 'Verificando...' : 'Já paguei — Verificar agora'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                   <img
