@@ -41,6 +41,17 @@ import {
   sincronizarContasFixasGoogleAgenda,
 } from './financas-pessoais-premium';
 import { ensureFinancasWealthTables } from './financas-pessoais-wealth';
+import {
+  CATEGORIAS_DEDUTIVEIS_IRPF,
+  avaliarDespesaDedutivelIrpf,
+  montarPedidoDocumentoIrpf,
+  pareceDocumentoFiscalParaAnexar,
+} from './financas-pessoais-irpf';
+import {
+  perguntaOnboardingPf,
+  proximaEtapaOnboardingPf,
+  type SituacaoParametrizacaoPf,
+} from './financas-pessoais-parametrizacao';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -59,7 +70,7 @@ export const CATEGORIAS_PF = [
   'Outros',
 ] as const;
 
-export const CATEGORIAS_DEDUTIVEIS_IRPF = new Set(['Saúde', 'Educação', 'Previdência']);
+export { CATEGORIAS_DEDUTIVEIS_IRPF };
 
 let tabelasPfGarantidas = false;
 
@@ -157,6 +168,39 @@ export async function resolverChavesFinancasUsuario(userId: string): Promise<{
   }
 
   return { primaryKey, allKeys: Array.from(keysSet), phone: user?.phone || null };
+}
+
+/**
+ * Lê o que o cliente já parametrizou (ocupação, renda, contas/cartões e contas fixas).
+ * `keys` são as owner_keys do cliente (phone:<ult8>, user:<id>).
+ */
+export async function obterSituacaoParametrizacaoPf(params: {
+  keys: string[];
+  empregoCargo?: string | null;
+  rendaMensal?: number | null;
+}): Promise<SituacaoParametrizacaoPf> {
+  const contar = async (sql: string) => {
+    try {
+      const rows = await db.$queryRawUnsafe<Array<{ qtd: number }>>(sql, params.keys);
+      return Number(rows[0]?.qtd || 0);
+    } catch {
+      return 0; // tabela ainda não criada neste ambiente
+    }
+  };
+  const [qtdContas, qtdCartoes, qtdContasFixas] = await Promise.all([
+    contar(`SELECT COUNT(*)::int AS qtd FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[])`),
+    contar(`SELECT COUNT(*)::int AS qtd FROM financas_pessoais_cartoes WHERE owner_key = ANY($1::text[])`),
+    contar(
+      `SELECT COUNT(*)::int AS qtd FROM financas_pessoais_recorrencias
+       WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND ativo = TRUE`
+    ),
+  ]);
+  return {
+    empregoCargo: String(params.empregoCargo || ''),
+    rendaMensal: Number(params.rendaMensal || 0),
+    qtdContasOuCartoes: qtdContas + qtdCartoes,
+    qtdContasFixas,
+  };
 }
 
 function fmtBRL(v: number): string {
@@ -318,9 +362,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (sufixoOnb.length === 8) {
     try {
       const onbRows = await db.$queryRawUnsafe<
-        Array<{ id: string; nome: string; onboarding_etapa: number }>
+        Array<{
+          id: string;
+          nome: string;
+          onboarding_etapa: number;
+          user_id: string | null;
+          emprego_cargo: string | null;
+          renda_mensal: number | null;
+        }>
       >(
-        `SELECT id, nome, COALESCE(onboarding_etapa, 0)::int AS onboarding_etapa
+        `SELECT id, nome, COALESCE(onboarding_etapa, 0)::int AS onboarding_etapa,
+                user_id, emprego_cargo, renda_mensal
          FROM financas_pessoais_assinaturas
          WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
          LIMIT 1`,
@@ -346,7 +398,25 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         const pareceComandoDireto =
           /\b(gastei|paguei|comprei|resumo|minhas?\s+contas?\s+fixas|o\s+que\s+falta\s+pagar|indique\s+e\s+ganhe|gera\s+um\s+or[cç]amento|quem\s+me\s+deve)\b/i.test(
             lower
-          ) || parseListaContasFixasTexto(limpo).itens.length >= 2;
+          ) ||
+          parseListaContasFixasTexto(limpo).itens.length >= 2 ||
+          // Mídia (foto/PDF) ou um gasto com valor ("Almoço 45 no pix") não é resposta de ocupação/contas
+          Boolean(params.mediaUrl) ||
+          (etapaAtual !== 2 && /\d/.test(lower) && !/\b(sou|trabalho|atuo|uso|conta|cart[aã]o)\b/i.test(lower));
+
+        // Próxima pergunta da entrevista, pulando o que o cliente já cadastrou
+        const keysOnb = [ownerKey, ...(onbRows[0].user_id ? [`user:${onbRows[0].user_id}`] : [])];
+        const calcularProximaEtapa = async (
+          aposEtapa: number,
+          atualizado: { empregoCargo?: string; rendaMensal?: number }
+        ) => {
+          const situacao = await obterSituacaoParametrizacaoPf({
+            keys: keysOnb,
+            empregoCargo: atualizado.empregoCargo ?? onbRows[0].emprego_cargo,
+            rendaMensal: atualizado.rendaMensal ?? onbRows[0].renda_mensal,
+          });
+          return proximaEtapaOnboardingPf(situacao, aposEtapa);
+        };
 
         if (!pareceComandoDireto) {
           // ETAPA 1: Ocupação / Emprego / Empresa
@@ -358,12 +428,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
                    emprego_cargo = $2,
                    emprego_empresa = $3,
                    nome_empresa_pj = CASE WHEN $1 = 'pj_socio' THEN $3 ELSE nome_empresa_pj END,
-                   onboarding_etapa = 2,
                    updated_at = NOW()
                WHERE id = $4`,
               ocup.empregoTipo,
               ocup.empregoCargo,
               ocup.empregoEmpresa,
+              onbRows[0].id
+            );
+            const proxEtapa1 = await calcularProximaEtapa(1, { empregoCargo: ocup.empregoCargo });
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_assinaturas SET onboarding_etapa = $1 WHERE id = $2`,
+              proxEtapa1,
               onbRows[0].id
             );
             await salvarMemoriaUsuarioIa(
@@ -380,8 +455,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
                   ? `🏢 _Como você tem empresa/MEI, já ativei também o Modo Pequeno Empresário para você separar gastos PF e PJ aqui na conversa!_`
                   : '',
                 ``,
-                `👉 *Pergunta 2 de 3:* Qual é a sua *renda mensal média* (salário ou pró-labore) e em qual *dia do mês* você costuma receber?`,
-                `_(Ex.: "Ganho 4.500 todo dia 5" ou "Meu pró-labore é 6 mil dia 10")_`,
+                proxEtapa1 < 4
+                  ? perguntaOnboardingPf(proxEtapa1)
+                  : `🎉 *Pronto, seu perfil está completo!* Pode me mandar seus gastos por texto, áudio ou foto.`,
               ]
                 .filter(Boolean)
                 .join('\n')
@@ -396,21 +472,43 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               await ensureFinancasPremiumTables();
               await db.$executeRawUnsafe(
                 `UPDATE financas_pessoais_assinaturas
-                 SET renda_mensal = $1, dia_pagamento = $2, onboarding_etapa = 3, updated_at = NOW()
+                 SET renda_mensal = $1, dia_pagamento = $2, updated_at = NOW()
                  WHERE id = $3`,
                 infoRenda.rendaMensal,
                 infoRenda.diaPagamento,
                 onbRows[0].id
               );
 
+              // Atualiza a receita fixa se já existir (o cron pode reabrir esta pergunta) para não duplicar
+              const salExistente = await db.$queryRawUnsafe<Array<{ id: string }>>(
+                `SELECT id FROM financas_pessoais_recorrencias
+                 WHERE owner_key = $1 AND tipo = 'receita' AND categoria = 'Salário / Pró-labore' AND ativo = TRUE LIMIT 1`,
+                ownerKey
+              );
+              if (salExistente[0]?.id) {
+                await db.$executeRawUnsafe(
+                  `UPDATE financas_pessoais_recorrencias SET valor = $1, dia_vencimento = $2 WHERE id = $3`,
+                  infoRenda.rendaMensal,
+                  infoRenda.diaPagamento,
+                  salExistente[0].id
+                );
+              } else {
+                await db.$executeRawUnsafe(
+                  `INSERT INTO financas_pessoais_recorrencias
+                    (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
+                   VALUES ($1, $2, 'receita', 'Salário / Pró-labore Mensal', $3, 'Salário / Pró-labore', 'PIX', $4, TRUE, NOW())`,
+                  crypto.randomUUID(),
+                  ownerKey,
+                  infoRenda.rendaMensal,
+                  infoRenda.diaPagamento
+                );
+              }
+
+              const proxEtapa2 = await calcularProximaEtapa(2, { rendaMensal: infoRenda.rendaMensal });
               await db.$executeRawUnsafe(
-                `INSERT INTO financas_pessoais_recorrencias
-                  (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
-                 VALUES ($1, $2, 'receita', 'Salário / Pró-labore Mensal', $3, 'Salário / Pró-labore', 'PIX', $4, TRUE, NOW())`,
-                crypto.randomUUID(),
-                ownerKey,
-                infoRenda.rendaMensal,
-                infoRenda.diaPagamento
+                `UPDATE financas_pessoais_assinaturas SET onboarding_etapa = $1 WHERE id = $2`,
+                proxEtapa2,
+                onbRows[0].id
               );
 
               await params.enviarMensagem(
@@ -418,8 +516,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
                 [
                   `💰 *Perfeito!* Renda de *${fmtBRL(infoRenda.rendaMensal)}* cadastrada para todo *dia ${String(infoRenda.diaPagamento).padStart(2, '0')}* (já criei sua receita recorrente automática para projetar sua sobra todo mês!).`,
                   ``,
-                  `👉 *Última pergunta (3 de 3):* Quais *Contas Correntes* e *Cartões de Crédito* você mais usa no dia a dia?`,
-                  `_(Ex.: "Uso Conta Cresol, Conta Sicredi e Cartão Bradesco" ou "Conta Nubank e Cartão Itaú")_`,
+                  proxEtapa2 < 4
+                    ? perguntaOnboardingPf(proxEtapa2)
+                    : `🎉 *Pronto, seu perfil está completo!* Pode me mandar seus gastos por texto, áudio ou foto.`,
                 ].join('\n')
               );
               return true;
@@ -2687,7 +2786,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (ehRespostaCategoria) {
     await ensureFinancasPessoaisTables();
     const pendCat = await db.$queryRawUnsafe<any[]>(
-      `SELECT id, descricao, valor, tipo FROM financas_pessoais_lancamentos
+      `SELECT id, descricao, valor, tipo, COALESCE(escopo, 'pf') AS escopo,
+              (comprovante_data IS NOT NULL) AS tem_comprovante
+       FROM financas_pessoais_lancamentos
        WHERE owner_key = $1 AND categoria = 'Outros' AND tipo = 'despesa'
          AND created_at >= NOW() - INTERVAL '10 minutes'
        ORDER BY created_at DESC LIMIT 1`,
@@ -2703,7 +2804,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         const encontrada = MENU_CATEGORIAS_RAPIDAS.find((c) => c.toLowerCase() === rawCat.toLowerCase());
         novaCat = encontrada || rawCat.charAt(0).toUpperCase() + rawCat.slice(1).slice(0, 35);
       }
-      const ehIrpf = CATEGORIAS_DEDUTIVEIS_IRPF.has(novaCat);
+      const avaliacaoCat = avaliarDespesaDedutivelIrpf(String(pendCat[0].descricao || ''), novaCat);
+      const ehIrpf = avaliacaoCat.dedutivel && String(pendCat[0].escopo) !== 'pj';
       await db.$executeRawUnsafe(
         `UPDATE financas_pessoais_lancamentos SET categoria = $1, dedutivel_irpf = $2 WHERE id = $3`,
         novaCat,
@@ -2738,7 +2840,18 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
       await params.enviarMensagem(
         params.sendJid,
-        `✅ *Categoria atualizada!*\n• *Lançamento:* ${pendCat[0].descricao} (${fmtBRL(Number(pendCat[0].valor))})\n• *Nova categoria:* *${novaCat}*${ehIrpf ? '\n📋 Marcado também na *Pasta IRPF*!' : ''}${linhaAprendizado}`
+        [
+          `✅ *Categoria atualizada!*\n• *Lançamento:* ${pendCat[0].descricao} (${fmtBRL(Number(pendCat[0].valor))})\n• *Nova categoria:* *${novaCat}*`,
+          ehIrpf
+            ? pendCat[0].tem_comprovante
+              ? '📋 Marcado também na *Pasta IRPF* (com o documento que você já enviou)!'
+              : montarPedidoDocumentoIrpf(avaliacaoCat, String(pendCat[0].descricao || ''))
+            : avaliacaoCat.motivoNaoDedutivel
+              ? `ℹ️ ${avaliacaoCat.motivoNaoDedutivel}`
+              : '',
+        ]
+          .filter(Boolean)
+          .join('\n') + linhaAprendizado
       );
       return true;
     }
@@ -2768,6 +2881,66 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         );
         return true;
       }
+    }
+  }
+
+  // 3.55 Anexar a NFS-e / NF-e / recibo enviado depois ao gasto dedutível que está esperando o documento
+  if (
+    params.mediaUrl &&
+    params.mediaUrl.length <= 4 * 1024 * 1024 &&
+    pareceDocumentoFiscalParaAnexar({ texto: limpo, mediaUrl: params.mediaUrl })
+  ) {
+    await ensureFinancasPessoaisTables();
+    const aguardando = await db.$queryRawUnsafe<
+      Array<{ id: string; descricao: string; valor: number; categoria: string }>
+    >(
+      `SELECT id, descricao, valor, categoria FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND dedutivel_irpf = TRUE AND tipo = 'despesa'
+         AND comprovante_data IS NULL
+         AND created_at >= NOW() - INTERVAL '7 days'
+       ORDER BY created_at DESC LIMIT 5`,
+      ownerKey
+    );
+    // Legenda digitada pelo cliente (sem a análise automática da imagem)
+    const legenda = limpo.replace(/\[Análise da imagem enviada pelo cliente:[\s\S]*$/i, '').trim();
+    const valorLegenda = /\d/.test(legenda.replace(/^📄.*$/, '')) ? parseValor(legenda) : 0;
+    const candidatos =
+      valorLegenda > 0
+        ? aguardando.filter((l) => Math.abs(Number(l.valor || 0) - valorLegenda) < 0.01)
+        : aguardando;
+    // Com valor na legenda que não bate com nenhum gasto esperando nota, é um lançamento novo
+    if (candidatos[0]) {
+      // Se a legenda citar outro gasto que espera nota ("nota do dentista"), usa esse
+      const alvo =
+        candidatos.find((l) => {
+          const termo = extrairTermoAprendizado(String(l.descricao || ''));
+          return termo && termo.length >= 3 && lower.includes(termo.toLowerCase());
+        }) || candidatos[0];
+      const hojeAnexo = new Date().toISOString().slice(0, 10);
+      const nomeAnexo =
+        params.fileName ||
+        (params.mediaUrl.startsWith('data:application/pdf')
+          ? `Nota_Fiscal_IRPF_${hojeAnexo}.pdf`
+          : `Nota_Fiscal_IRPF_${hojeAnexo}.jpg`);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_lancamentos SET comprovante_data = $1, comprovante_nome = $2 WHERE id = $3`,
+        params.mediaUrl,
+        nomeAnexo,
+        alvo.id
+      );
+      const restantes = aguardando.length - 1;
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `📋 *Documento fiscal anexado na Pasta IRPF!*`,
+          `• *Lançamento:* ${alvo.descricao} (${fmtBRL(Number(alvo.valor || 0))} · ${alvo.categoria})`,
+          `• *Arquivo:* ${nomeAnexo}`,
+          restantes > 0
+            ? `⏳ Ainda falta a nota de *${restantes}* gasto(s) dedutível(is) desta semana. Pode mandar que eu anexo.`
+            : `✅ Tudo certo, nenhum gasto dedutível sem nota por enquanto.`,
+        ].join('\n')
+      );
+      return true;
     }
   }
 
@@ -2911,7 +3084,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
       // 1) Procura lançamento pendente neste mês com essa descrição
       const pendRows = await db.$queryRawUnsafe<any[]>(
-        `SELECT id, descricao, valor, forma_pagamento, conta_ou_cartao
+        `SELECT id, descricao, valor, categoria, forma_pagamento, conta_ou_cartao
          FROM financas_pessoais_lancamentos
          WHERE owner_key = $1 AND tipo = 'despesa' AND status = 'pendente'
            AND data LIKE $2 AND LOWER(descricao) LIKE $3
@@ -2947,12 +3120,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
           await db.$executeRawUnsafe(
             `UPDATE financas_pessoais_lancamentos
-             SET status = 'pago', valor = $1, forma_pagamento = $2, conta_ou_cartao = $3
+             SET status = 'pago', valor = $1, forma_pagamento = $2, conta_ou_cartao = $3,
+                 dedutivel_irpf = (dedutivel_irpf OR $5)
              WHERE id = $4`,
             valorFinal,
             fpFinal,
             ccFinal,
-            pendRows[0].id
+            pendRows[0].id,
+            avaliarDespesaDedutivelIrpf(descFinal, String(pendRows[0].categoria || '')).dedutivel
           );
         }
 
@@ -2967,7 +3142,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             await db.$executeRawUnsafe(
               `INSERT INTO financas_pessoais_lancamentos
                 (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-               VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, $9, 'pago', FALSE, 'recorrencia', NOW())`,
+               VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, $9, 'pago', $10, 'recorrencia', NOW())`,
               crypto.randomUUID(),
               ownerKey,
               params.cleanPhone,
@@ -2976,7 +3151,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               fpFinal,
               ccFinal,
               descFinal,
-              hoje
+              hoje,
+              avaliarDespesaDedutivelIrpf(descFinal, String(r.categoria || '')).dedutivel
             );
           }
 
@@ -3005,6 +3181,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           }
         }
 
+        const catBaixa = String(recRows[0]?.categoria || pendRows[0]?.categoria || '');
+        const avBaixa = avaliarDespesaDedutivelIrpf(descFinal, catBaixa);
         await params.enviarMensagem(
           params.sendJid,
           [
@@ -3013,6 +3191,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             `• *Valor pago:* ${fmtBRL(valorFinal)} (${fpFinal}${ccFinal ? ` · ${ccFinal}` : ''})`,
             `• *Status em ${mesAtual}:* Pago ✅`,
             msgParcela,
+            avBaixa.dedutivel ? `\n${montarPedidoDocumentoIrpf(avBaixa, descFinal)}` : '',
           ]
             .filter(Boolean)
             .join('\n')
@@ -3060,11 +3239,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           const catBol = String(parsedBol.categoria || inferirCategoria(descBol, 'despesa'));
           const linhaDig = String(parsedBol.linhaDigitavel || '').trim();
           const ccBol = detectarContaOuCartaoNoTexto(limpo);
+          const avBol = avaliarDespesaDedutivelIrpf(`${descBol} ${limpo}`, catBol);
+          const irpfBol = avBol.dedutivel && detectarEscopoPfOuPj(limpo) === 'pf';
 
           await db.$executeRawUnsafe(
             `INSERT INTO financas_pessoais_lancamentos
               (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, linha_digitavel, descricao, data, status, dedutivel_irpf, origem, created_at)
-             VALUES ($1, $2, $3, 'despesa', $4, $5, 'Boleto', $6, $7, $8, $9, 'pendente', FALSE, 'whatsapp', NOW())`,
+             VALUES ($1, $2, $3, 'despesa', $4, $5, 'Boleto', $6, $7, $8, $9, 'pendente', $10, 'whatsapp', NOW())`,
             crypto.randomUUID(),
             ownerKey,
             params.cleanPhone,
@@ -3073,7 +3254,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             ccBol,
             linhaDig,
             descBol,
-            vencBol
+            vencBol,
+            irpfBol
           );
 
           await params.enviarMensagem(
@@ -3084,6 +3266,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               `• *Valor:* ${fmtBRL(valBol)}`,
               `• *Vencimento:* ${vencBol.split('-').reverse().join('/')}`,
               `• *Status:* Pendente ⏳ _(vou te lembrar no vencimento!)_`,
+              ...(irpfBol
+                ? [
+                    '',
+                    `📋 *Dedutível no IRPF!* Depois de pagar, me envie ${avBol.documentoDescricao} que eu anexo na sua Pasta IRPF.`,
+                  ]
+                : []),
               ...(linhaDig ? ['', `👇 *Código de barras (copia e cola) na mensagem abaixo:*`] : []),
             ].join('\n')
           );
@@ -3116,6 +3304,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 80) || 'Compra parcelada';
+      const avParc = avaliarDespesaDedutivelIrpf(limpo, catParc);
+      const irpfParc = avParc.dedutivel && detectarEscopoPfOuPj(limpo) === 'pf';
       const baseDate = new Date();
       for (let i = 0; i < qtdParcelas; i++) {
         const dt = new Date(baseDate.getFullYear(), baseDate.getMonth() + i, Math.min(28, baseDate.getDate()));
@@ -3134,12 +3324,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           `${descBase} (${i + 1}/${qtdParcelas})`,
           dataParc,
           i === 0 ? 'pago' : 'pendente',
-          CATEGORIAS_DEDUTIVEIS_IRPF.has(catParc)
+          irpfParc
         );
       }
       await params.enviarMensagem(
         params.sendJid,
-        `💳 *Compra parcelada lançada em ${qtdParcelas}x!*\n• *Item:* ${descBase}\n• *Parcela:* ${qtdParcelas}x de *${fmtBRL(valParcela)}* (Total: ${fmtBRL(valParcela * qtdParcelas)})\n• *Forma:* ${fpParc}${ccParc ? ` (${ccParc})` : ''}\n• *Categoria:* ${catParc}\n• Já projetado automaticamente nos próximos ${qtdParcelas} meses!`
+        `💳 *Compra parcelada lançada em ${qtdParcelas}x!*\n• *Item:* ${descBase}\n• *Parcela:* ${qtdParcelas}x de *${fmtBRL(valParcela)}* (Total: ${fmtBRL(valParcela * qtdParcelas)})\n• *Forma:* ${fpParc}${ccParc ? ` (${ccParc})` : ''}\n• *Categoria:* ${catParc}\n• Já projetado automaticamente nos próximos ${qtdParcelas} meses!` +
+          (irpfParc ? `\n\n${montarPedidoDocumentoIrpf(avParc, descBase)}` : '')
       );
       return true;
     }
@@ -3166,6 +3357,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           await ensureFinancasPessoaisTables();
           const hojeMulti = new Date().toISOString().slice(0, 10);
           const resumoLinhas: string[] = [];
+          const pedidosNotaMulti: string[] = [];
           let totalMulti = 0;
           for (const it of parsedMulti.itens.slice(0, 10)) {
             const vIt = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
@@ -3174,7 +3366,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             const cIt = String(it?.categoria || inferirCategoria(String(it?.descricao || ''), tIt));
             const fpIt = String(it?.formaPagamento || inferirFormaPagamento(limpo));
             const dIt = String(it?.descricao || cIt).trim().slice(0, 100);
-            const irpfIt = tIt === 'despesa' && CATEGORIAS_DEDUTIVEIS_IRPF.has(cIt);
+            const avIt = avaliarDespesaDedutivelIrpf(dIt, cIt);
+            const irpfIt = tIt === 'despesa' && avIt.dedutivel && detectarEscopoPfOuPj(limpo) === 'pf';
+            if (irpfIt) pedidosNotaMulti.push(`• *${dIt}:* ${avIt.documentoDescricao}`);
             await db.$executeRawUnsafe(
               `INSERT INTO financas_pessoais_lancamentos
                 (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
@@ -3196,7 +3390,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           if (resumoLinhas.length >= 2) {
             await params.enviarMensagem(
               params.sendJid,
-              `✅ *${resumoLinhas.length} lançamentos anotados de uma vez!*\n\n${resumoLinhas.join('\n')}\n\n💰 *Total:* ${fmtBRL(totalMulti)}`
+              `✅ *${resumoLinhas.length} lançamentos anotados de uma vez!*\n\n${resumoLinhas.join('\n')}\n\n💰 *Total:* ${fmtBRL(totalMulti)}` +
+                (pedidosNotaMulti.length > 0
+                  ? `\n\n📋 *Dedutíveis no IRPF:* para garantir a dedução, me envie (PDF ou foto, um por vez):\n${pedidosNotaMulti.join('\n')}`
+                  : '')
             );
             return true;
           }
@@ -3256,8 +3453,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   }
   const hoje = new Date().toISOString().slice(0, 10);
   const mesAtual = hoje.slice(0, 7);
+  const avaliacaoIrpf = avaliarDespesaDedutivelIrpf(`${limpo} ${descricao}`, categoria);
+  // Documento enviado com "irpf"/"recibo" na legenda conta como dedutível, salvo quando a regra diz que não é
   const dedutivelIrpf =
-    escopoLanc === 'pf' && tipo === 'despesa' && (CATEGORIAS_DEDUTIVEIS_IRPF.has(categoria) || ehDocIrpf);
+    escopoLanc === 'pf' &&
+    tipo === 'despesa' &&
+    (avaliacaoIrpf.dedutivel || (ehDocIrpf && !avaliacaoIrpf.motivoNaoDedutivel));
   const comprovanteData =
     params.mediaUrl && params.mediaUrl.startsWith('data:') && params.mediaUrl.length <= 4 * 1024 * 1024
       ? params.mediaUrl
@@ -3315,8 +3516,15 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   const linhaIrpf = dedutivelIrpf
     ? comprovanteData
       ? `\n📋 *Pasta IRPF:* Documento fiscal salvo (${comprovanteNome}) e pronto para download!`
-      : `\n📋 *Pasta IRPF:* Marcado automaticamente como despesa dedutível!`
-    : '';
+      : `\n${montarPedidoDocumentoIrpf(
+          avaliacaoIrpf.dedutivel
+            ? avaliacaoIrpf
+            : avaliarDespesaDedutivelIrpf(descricao, 'Saúde'),
+          descricao
+        )}`
+    : escopoLanc === 'pf' && tipo === 'despesa' && avaliacaoIrpf.motivoNaoDedutivel
+      ? `\nℹ️ ${avaliacaoIrpf.motivoNaoDedutivel}`
+      : '';
 
   const linhaPedirCategoria =
     tipo === 'despesa' && categoria === 'Outros'

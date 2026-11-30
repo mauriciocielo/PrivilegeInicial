@@ -91,6 +91,7 @@ export async function ensureFinancasAssinaturasTable() {
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS indicado_por_user_id TEXT`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS indicado_por_codigo TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS onboarding_etapa INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultimo_pedido_dados_data TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of colunasExtras) {
     await db.$executeRawUnsafe(sql);

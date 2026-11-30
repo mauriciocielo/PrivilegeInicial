@@ -2,7 +2,14 @@ import { NextResponse } from 'next/server';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import { ensureFinancasPessoaisTables } from '../../../../lib/financas-pessoais';
+import {
+  ensureFinancasPessoaisTables,
+  obterSituacaoParametrizacaoPf,
+} from '../../../../lib/financas-pessoais';
+import {
+  listarDadosIniciaisFaltantesPf,
+  montarPedidoDadosFaltantesPf,
+} from '../../../../lib/financas-pessoais-parametrizacao';
 import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
 import { ensureFinancasAssessorTables } from '../../../../lib/financas-pessoais-assessor';
 import {
@@ -105,6 +112,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
 
   let boasVindasReenviadas = 0;
   let lembretesEnviados = 0;
+  let dadosFaltantesSolicitados = 0;
   let alertasVencimentoEnviados = 0;
   let resumosSemanaisEnviados = 0;
   let cobrancasPixEnviadas = 0;
@@ -289,7 +297,43 @@ async function executarLembretesDiariosPf(appUrl: string) {
       }
     }
 
-    // 4. Verifica se enviou algum lançamento nas últimas 24 horas
+    // 4. Dados iniciais / parametrização que faltam + notas fiscais IRPF pendentes
+    //    (pede no máximo a cada 2 dias para não virar cobrança diária)
+    const ultPedidoDados = String(a.ultimo_pedido_dados_data || '');
+    const ultPedidoMs = ultPedidoDados ? Date.parse(`${ultPedidoDados}T12:00:00Z`) : 0;
+    const podePedirDados =
+      !ultPedidoMs || Date.parse(`${hoje}T12:00:00Z`) - ultPedidoMs >= 2 * 24 * 60 * 60 * 1000;
+    let blocoDados = '';
+    let etapaDados = 0;
+    let blocoNotasIrpf = '';
+    if (podePedirDados) {
+      try {
+        const situacao = await obterSituacaoParametrizacaoPf({
+          keys,
+          empregoCargo: a.emprego_cargo,
+          rendaMensal: a.renda_mensal,
+        });
+        const pedido = montarPedidoDadosFaltantesPf(listarDadosIniciaisFaltantesPf(situacao));
+        blocoDados = pedido.texto;
+        etapaDados = pedido.etapaOnboarding;
+
+        const semNota = await db.$queryRawUnsafe<Array<{ qtd: number }>>(
+          `SELECT COUNT(*)::int AS qtd FROM financas_pessoais_lancamentos
+           WHERE owner_key = ANY($1::text[]) AND dedutivel_irpf = TRUE AND tipo = 'despesa'
+             AND status = 'pago' AND comprovante_data IS NULL
+             AND created_at >= NOW() - INTERVAL '7 days'`,
+          keys
+        );
+        const qtdSemNota = Number(semNota[0]?.qtd || 0);
+        if (qtdSemNota > 0) {
+          blocoNotasIrpf = `📋 *Pasta IRPF:* ${qtdSemNota} gasto(s) dedutível(is) desta semana ainda sem *NFS-e / NF-e ou recibo*. Me envie o PDF ou a foto com a legenda _"nota do dentista"_ (por exemplo) que eu anexo.`;
+        }
+      } catch (err) {
+        console.warn('[CronPF] Falha ao verificar dados faltantes de', phoneNorm, err);
+      }
+    }
+
+    // 5. Verifica se houve alguma movimentação nas últimas 24 horas
     const recentes = await db.$queryRawUnsafe<Array<{ total: string | number }>>(
       `SELECT COUNT(*)::int AS total
        FROM financas_pessoais_lancamentos
@@ -298,7 +342,9 @@ async function executarLembretesDiariosPf(appUrl: string) {
       keys
     );
     const total24h = Number(recentes[0]?.total || 0);
-    if (total24h > 0) {
+    const extras = [blocoNotasIrpf, blocoDados].filter(Boolean);
+
+    if (total24h > 0 && extras.length === 0) {
       await db.$executeRawUnsafe(
         `UPDATE financas_pessoais_assinaturas SET ultimo_lembrete_data = $1 WHERE id = $2`,
         hoje,
@@ -308,26 +354,37 @@ async function executarLembretesDiariosPf(appUrl: string) {
       continue;
     }
 
-    const msg = [
-      `👋 *Oi, ${primeiroNome}! Passando para lembrar das suas finanças de hoje.*`,
-      ``,
-      `Faz 1 dia que não recebemos nenhum lançamento seu no *Minhas Finanças PF*.`,
-      `Teve algum gasto hoje (mercado, combustível, café, farmácia) ou algum recebimento?`,
-      ``,
-      `🎙️ É só mandar um *áudio*, *texto* ou *foto/PDF do recibo* aqui mesmo — leva 3 segundos!`,
-      `• _"Gastei 45 no almoço no pix"_`,
-      `• _"Resumo do mês"_`,
-    ].join('\n');
+    const msg =
+      total24h > 0
+        ? [`👋 *Oi, ${primeiroNome}! Vi que você já anotou suas movimentações hoje* 👏`, ``, extras.join('\n\n')].join(
+            '\n'
+          )
+        : [
+            `👋 *Oi, ${primeiroNome}! Hoje você ainda não registrou nenhuma movimentação no Minhas Finanças PF.*`,
+            ``,
+            `Teve algum gasto (mercado, combustível, café, farmácia) ou algum recebimento hoje?`,
+            `🎙️ É só mandar um *áudio*, *texto* ou *foto/PDF do recibo* aqui mesmo — leva 3 segundos!`,
+            `• _"Gastei 45 no almoço no pix"_`,
+            `• _"Resumo do mês"_`,
+            ...(extras.length > 0 ? [``, extras.join('\n\n')] : []),
+          ].join('\n');
 
     try {
       const resWa = await sendBaileysLiveMessage(phoneNorm, msg, undefined, ownerId);
       if (resWa?.sent) {
         await db.$executeRawUnsafe(
-          `UPDATE financas_pessoais_assinaturas SET ultimo_lembrete_data = $1 WHERE id = $2`,
+          `UPDATE financas_pessoais_assinaturas
+           SET ultimo_lembrete_data = $1,
+               ultimo_pedido_dados_data = CASE WHEN $3 THEN $1 ELSE ultimo_pedido_dados_data END,
+               onboarding_etapa = CASE WHEN $4 > 0 THEN $4 ELSE onboarding_etapa END
+           WHERE id = $2`,
           hoje,
-          String(a.id)
+          String(a.id),
+          extras.length > 0,
+          etapaDados
         );
-        lembretesEnviados++;
+        if (total24h > 0) dadosFaltantesSolicitados++;
+        else lembretesEnviados++;
       }
     } catch (err) {
       console.warn('Falha ao enviar lembrete diário PF para', phoneNorm, err);
@@ -339,6 +396,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
     totalElegiveis: assinantes.length,
     boasVindasReenviadas,
     lembretesEnviados,
+    dadosFaltantesSolicitados,
     lembretesAgendaEnviados,
     alertasVencimentoEnviados,
     resumosSemanaisEnviados,

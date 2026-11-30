@@ -13,6 +13,7 @@ import {
   ensureFinancasAssessorTables,
   obterGoogleCalendarAccessToken,
 } from './financas-pessoais-assessor';
+import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
 
 let tabelasPremiumGarantidas = false;
 
@@ -763,7 +764,7 @@ export async function materializarRecorrenciasDoMes(params: {
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_lancamentos
         (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, 'recorrencia', NOW())`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'recorrencia', NOW())`,
       crypto.randomUUID(),
       params.ownerKey,
       params.userId,
@@ -775,7 +776,10 @@ export async function materializarRecorrenciasDoMes(params: {
       String(r.conta_ou_cartao || ''),
       String(r.descricao || 'Conta Fixa'),
       dataLanc,
-      status
+      status,
+      r.tipo !== 'receita' &&
+        String(r.escopo || 'pf') !== 'pj' &&
+        avaliarDespesaDedutivelIrpf(String(r.descricao || ''), String(r.categoria || '')).dedutivel
     );
 
     const restAtual = Number(r.parcelas_restantes || 0);
