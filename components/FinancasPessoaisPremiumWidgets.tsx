@@ -4,8 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Brain,
+  Briefcase,
   Calendar,
   CheckCircle2,
+  Copy,
+  FileText,
   Landmark,
   Plus,
   Repeat,
@@ -43,6 +46,27 @@ export interface PremiumData {
     saldoInicial: number;
     saldoAtual: number;
     cor: string;
+  }>;
+  empresaInfo?: {
+    nomeEmpresa: string;
+    cnpjEmpresa: string;
+    chavePixEmpresa: string;
+    faturamentoPj: number;
+    despesasPj: number;
+    lucroOperacionalPj: number;
+    retiradasSocioPj: number;
+    faltaReceberPj: number;
+  };
+  recebiveisPj?: Array<{
+    id: string;
+    clienteNome: string;
+    clienteTelefone: string;
+    descricao: string;
+    valor: number;
+    dataVencimento: string;
+    status: 'pendente' | 'recebido';
+    contaOuCartao: string;
+    mensagemCobranca: string;
   }>;
   recorrencias: Array<{
     id: string;
@@ -318,6 +342,119 @@ export function FinancasPessoaisPremiumTab({
   const [contaSaldoIni, setContaSaldoIni] = useState('0');
   const [salvandoConta, setSalvandoConta] = useState(false);
 
+  // Form Pequeno Empresário (PJ / MEI)
+  const [cliNomePj, setCliNomePj] = useState('');
+  const [cliDescPj, setCliDescPj] = useState('');
+  const [cliValorPj, setCliValorPj] = useState('');
+  const [cliVencPj, setCliVencPj] = useState(() => new Date().toISOString().slice(0, 10));
+  const [salvandoRecPj, setSalvandoRecPj] = useState(false);
+
+  const [retiradaVal, setRetiradaVal] = useState('');
+  const [retiradaConta, setRetiradaConta] = useState('');
+  const [salvandoRetirada, setSalvandoRetirada] = useState(false);
+
+  const [docTipoPj, setDocTipoPj] = useState<'orcamento' | 'recibo'>('orcamento');
+  const [docClientePj, setDocClientePj] = useState('');
+  const [docServicoPj, setDocServicoPj] = useState('');
+  const [docValorPj, setDocValorPj] = useState('');
+  const [gerandoDocPj, setGerandoDocPj] = useState(false);
+
+  const handleAddRecebivelPj = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvandoRecPj(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'recebivel_pj',
+          clienteNome: cliNomePj,
+          descricao: cliDescPj || 'Venda / Serviço prestado',
+          valor: parseFloat(cliValorPj.replace(',', '.')) || 0,
+          dataVencimento: cliVencPj,
+        }),
+      });
+      if (!res.ok) {
+        toast.error('Erro ao salvar conta a receber.');
+        return;
+      }
+      toast.success('Conta a receber de cliente anotada!');
+      setCliNomePj('');
+      setCliDescPj('');
+      setCliValorPj('');
+      onAtualizado();
+    } finally {
+      setSalvandoRecPj(false);
+    }
+  };
+
+  const handleBaixarRecebivelPj = async (id: string, cliente: string) => {
+    const res = await fetch('/api/financas-pessoais/premium', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'baixar_recebivel_pj', id }),
+    });
+    if (res.ok) {
+      toast.success(`Recebimento de ${cliente} confirmado no Caixa da Empresa (PJ)!`);
+      onAtualizado();
+    }
+  };
+
+  const handleRetiradaSocio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(retiradaVal.replace(',', '.')) || 0;
+    if (val <= 0) return;
+    setSalvandoRetirada(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'retirada_socio', valor: val, contaOuCartao: retiradaConta }),
+      });
+      if (res.ok) {
+        toast.success('Retirada de Sócio (Saída PJ → Entrada PF) registrada sem misturar os caixas!');
+        setRetiradaVal('');
+        onAtualizado();
+      }
+    } finally {
+      setSalvandoRetirada(false);
+    }
+  };
+
+  const handleGerarDocPdfPj = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(docValorPj.replace(',', '.')) || 0;
+    if (!docClientePj || val <= 0) return;
+    setGerandoDocPj(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'gerar_orcamento_pdf',
+          tipoDoc: docTipoPj,
+          clienteNome: docClientePj,
+          descricaoServico: docServicoPj || 'Prestação de serviços',
+          valor: val,
+          emitenteNome: premium?.empresaInfo?.nomeEmpresa || 'Empresa / Prestador',
+          emitenteDocumento: premium?.empresaInfo?.cnpjEmpresa || '',
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.pdfDataUrl) {
+        const a = document.createElement('a');
+        a.href = d.pdfDataUrl;
+        a.download = `${docTipoPj === 'recibo' ? 'Recibo' : 'Orcamento'}_${docClientePj.replace(/\s+/g, '_')}.pdf`;
+        a.click();
+        toast.success(`${docTipoPj === 'recibo' ? 'Recibo' : 'Orçamento'} em PDF gerado!`);
+      } else {
+        toast.error(d.error || 'Erro ao gerar PDF.');
+      }
+    } finally {
+      setGerandoDocPj(false);
+    }
+  };
+
   // Form Conta Fixa
   const [recTipo, setRecTipo] = useState<'despesa' | 'receita'>('despesa');
   const [recDesc, setRecDesc] = useState('');
@@ -526,7 +663,7 @@ export function FinancasPessoaisPremiumTab({
     }
   };
 
-  const handleExcluir = async (tipo: 'recorrencia' | 'sonho' | 'regra' | 'conta_bancaria', id: string) => {
+  const handleExcluir = async (tipo: 'recorrencia' | 'sonho' | 'regra' | 'conta_bancaria' | 'recebivel_pj', id: string) => {
     await fetch(`/api/financas-pessoais/premium?tipo=${tipo}&id=${encodeURIComponent(id)}`, { method: 'DELETE' });
     toast.success('Removido.');
     onAtualizado();
@@ -907,6 +1044,223 @@ export function FinancasPessoaisPremiumTab({
                 </button>
               </span>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* 5. Modo Pequeno Empresário / MEI (Caixa PJ Separado, "Quem me deve", Retirada de Sócio e Orçamento/Recibo PDF) */}
+      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Briefcase size={18} color="#600000" /> Modo Pequeno Empresário &amp; MEI (PF + PJ no mesmo WhatsApp)
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+              Para quem trabalha sozinho: separe o caixa da empresa do pessoal, controle quem te deve com cobrança pronta e emita orçamentos ou recibos em PDF pelo WhatsApp em 10 segundos.
+            </p>
+          </div>
+        </div>
+
+        {/* KPIs Caixa da Empresa (PJ) */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10, marginBottom: 18 }}>
+          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Faturamento PJ (Mês)</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: '#15803d', marginTop: 2 }}>
+              {fmt.currency(premium?.empresaInfo?.faturamentoPj || 0)}
+            </div>
+          </div>
+          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Custos/Despesas PJ</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: '#b91c1c', marginTop: 2 }}>
+              {fmt.currency(premium?.empresaInfo?.despesasPj || 0)}
+            </div>
+          </div>
+          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Lucro Operacional PJ</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent, #600000)', marginTop: 2 }}>
+              {fmt.currency(premium?.empresaInfo?.lucroOperacionalPj || 0)}
+            </div>
+          </div>
+          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Retiradas p/ Pessoal (PF)</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 2 }}>
+              {fmt.currency(premium?.empresaInfo?.retiradasSocioPj || 0)}
+            </div>
+          </div>
+          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Falta Receber (Clientes)</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: '#b45309', marginTop: 2 }}>
+              {fmt.currency(premium?.empresaInfo?.faltaReceberPj || 0)}
+            </div>
+          </div>
+        </div>
+
+        {/* Bloco 1: Retirada de Sócio (PJ -> PF) + Orçamento/Recibo PDF em 10s */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginBottom: 18 }}>
+          <form
+            onSubmit={handleRetiradaSocio}
+            style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}
+          >
+            <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, #141413)', marginBottom: 4 }}>
+              🔀 Retirada de Sócio / Pró-labore (PJ → PF)
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginBottom: 10 }}>
+              Lança automaticamente a saída na Empresa (PJ) e a entrada no seu Pessoal (PF). No WhatsApp: <em>&quot;Tirei 3000 da empresa pra minha conta pessoal&quot;</em>.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
+              <input
+                className="form-control"
+                required
+                placeholder="Valor (R$)"
+                value={retiradaVal}
+                onChange={(e) => setRetiradaVal(e.target.value)}
+              />
+              <input
+                className="form-control"
+                placeholder="Conta (ex.: Conta Cresol)"
+                value={retiradaConta}
+                onChange={(e) => setRetiradaConta(e.target.value)}
+              />
+              <button type="submit" disabled={salvandoRetirada} className="btn btn-primary" style={{ fontWeight: 700 }}>
+                Transferir
+              </button>
+            </div>
+          </form>
+
+          <form
+            onSubmit={handleGerarDocPdfPj}
+            style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}
+          >
+            <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, #141413)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <FileText size={15} color="#600000" /> Gerador de Orçamento &amp; Recibo em PDF
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginBottom: 10 }}>
+              No WhatsApp basta mandar: <em>&quot;Gera um orçamento para Maria Silva de instalação no valor de 1450&quot;</em>.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 100px', gap: 6, marginBottom: 6 }}>
+              <select className="form-control" value={docTipoPj} onChange={(e) => setDocTipoPj(e.target.value === 'recibo' ? 'recibo' : 'orcamento')}>
+                <option value="orcamento">Orçamento</option>
+                <option value="recibo">Recibo</option>
+              </select>
+              <input
+                className="form-control"
+                required
+                placeholder="Nome do Cliente"
+                value={docClientePj}
+                onChange={(e) => setDocClientePj(e.target.value)}
+              />
+              <input
+                className="form-control"
+                required
+                placeholder="Valor R$"
+                value={docValorPj}
+                onChange={(e) => setDocValorPj(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6 }}>
+              <input
+                className="form-control"
+                placeholder="Serviço ou produto (ex.: Manutenção / Consultoria)"
+                value={docServicoPj}
+                onChange={(e) => setDocServicoPj(e.target.value)}
+              />
+              <button type="submit" disabled={gerandoDocPj} className="btn btn-primary" style={{ fontWeight: 700 }}>
+                {gerandoDocPj ? 'Gerando...' : 'Baixar PDF'}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Bloco 2: "Quem me deve" / Contas a Receber de Clientes com Mensagem de Cobrança */}
+        <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, #141413)', marginBottom: 8 }}>
+          🤝 Quem tem para me pagar (Contas a Receber de Clientes)
+        </div>
+        <form onSubmit={handleAddRecebivelPj} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 12 }}>
+          <input className="form-control" required placeholder="Cliente (ex.: Marcos)" value={cliNomePj} onChange={(e) => setCliNomePj(e.target.value)} />
+          <input className="form-control" placeholder="Referente a (ex.: Serviço / Venda)" value={cliDescPj} onChange={(e) => setCliDescPj(e.target.value)} />
+          <input className="form-control" required placeholder="Valor (R$)" value={cliValorPj} onChange={(e) => setCliValorPj(e.target.value)} />
+          <input className="form-control" type="date" required value={cliVencPj} onChange={(e) => setCliVencPj(e.target.value)} />
+          <button type="submit" disabled={salvandoRecPj} className="btn btn-primary" style={{ fontWeight: 700 }}>
+            <Plus size={14} /> Anotar a Receber
+          </button>
+        </form>
+
+        {(premium?.recebiveisPj || []).length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+            Nenhum cliente pendente. No WhatsApp você pode mandar: <em>&quot;Vendi 850 pro Marcos pra receber dia 15&quot;</em> e perguntar <em>&quot;Quem me deve?&quot;</em>.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Vencimento</th>
+                  <th>Cliente</th>
+                  <th>Referente a</th>
+                  <th style={{ textAlign: 'right' }}>Valor</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Cobrança / Baixa</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(premium?.recebiveisPj || []).map((rec) => (
+                  <tr key={rec.id}>
+                    <td style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{rec.dataVencimento}</td>
+                    <td style={{ fontWeight: 800, fontSize: 13.5 }}>{rec.clienteNome}</td>
+                    <td style={{ fontSize: 13 }}>{rec.descricao}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#15803d' }}>{fmt.currency(rec.valor)}</td>
+                    <td>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          padding: '2px 8px',
+                          borderRadius: 99,
+                          background: rec.status === 'recebido' ? '#dcfce7' : '#fef3c7',
+                          color: rec.status === 'recebido' ? '#15803d' : '#b45309',
+                        }}
+                      >
+                        {rec.status === 'recebido' ? 'Recebido ✅' : 'Pendente ⏳'}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        {rec.status === 'pendente' && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ fontSize: 11.5, padding: '4px 8px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              onClick={() => {
+                                navigator.clipboard.writeText(rec.mensagemCobranca);
+                                toast.success(`Mensagem de cobrança para ${rec.clienteNome} copiada! Basta colar no WhatsApp dele.`);
+                              }}
+                            >
+                              <Copy size={12} /> Copiar Cobrança
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: '#15803d', fontWeight: 700 }}
+                              onClick={() => handleBaixarRecebivelPj(rec.id, rec.clienteNome)}
+                            >
+                              Já Recebi ✅
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleExcluir('recebivel_pj', rec.id)}
+                          style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

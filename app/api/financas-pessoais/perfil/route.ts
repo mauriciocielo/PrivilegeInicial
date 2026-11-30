@@ -9,6 +9,8 @@ import {
   enviarBoasVindasPfWhatsApp,
   normalizarTelefoneBr,
 } from '../../../../lib/financas-pessoais-assinaturas';
+import { ensureFinancasPremiumTables } from '../../../../lib/financas-pessoais-premium';
+import { resolverChavesFinancasUsuario } from '../../../../lib/financas-pessoais';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,9 +23,45 @@ export async function GET(request: Request) {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
 
-    await ensureFinancasAssinaturasTable();
+    await Promise.all([ensureFinancasAssinaturasTable(), ensureFinancasPremiumTables()]);
     const user = await db.user.findUnique({ where: { id: auth.session.userId } });
     if (!user) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
+
+    const url = new URL(request.url);
+    if (url.searchParams.get('exportarLgpd') === '1') {
+      const { allKeys } = await resolverChavesFinancasUsuario(user.id);
+      const [assin, lancs, recs, contas, recebiveis] = await Promise.all([
+        db.$queryRawUnsafe<any[]>(`SELECT * FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`, user.id),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT id, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at
+           FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) ORDER BY data DESC`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[])`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[])`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT * FROM financas_pessoais_recebiveis_pj WHERE owner_key = ANY($1::text[])`,
+          allKeys
+        ),
+      ]);
+
+      return NextResponse.json({
+        lgpdPortabilidade: true,
+        exportadoEm: new Date().toISOString(),
+        titular: { id: user.id, nome: user.name, email: user.email, phone: user.phone },
+        assinatura: assin[0] || null,
+        contasBancarias: contas,
+        contasFixasRecorrentes: recs,
+        contasAReceberPj: recebiveis,
+        lancamentos: lancs,
+      });
+    }
 
     const rows = await db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,

@@ -98,10 +98,49 @@ export async function ensureFinancasPremiumTables() {
     `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS parcelas_restantes INTEGER NOT NULL DEFAULT 0`
   );
   await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS escopo TEXT NOT NULL DEFAULT 'pf'`
+  );
+  await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS conta_ou_cartao TEXT NOT NULL DEFAULT ''`
   );
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS linha_digitavel TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS escopo TEXT NOT NULL DEFAULT 'pf'`
+  );
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_recebiveis_pj (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      cliente_nome TEXT NOT NULL,
+      cliente_telefone TEXT NOT NULL DEFAULT '',
+      descricao TEXT NOT NULL DEFAULT 'Venda / Serviço',
+      valor DOUBLE PRECISION NOT NULL DEFAULT 0,
+      data_vencimento TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pendente',
+      forma_pagamento TEXT NOT NULL DEFAULT 'PIX',
+      conta_ou_cartao TEXT NOT NULL DEFAULT '',
+      chave_pix_cobranca TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_rec_pj_owner ON financas_pessoais_recebiveis_pj(owner_key, data_vencimento)`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultimo_nudge_trial_dia INTEGER NOT NULL DEFAULT 0`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS chave_pix_empresa TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS nome_empresa_pj TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS cnpj_empresa_pj TEXT NOT NULL DEFAULT ''`
   );
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_contas_bancarias (
@@ -203,6 +242,53 @@ export function detectarContaOuCartaoNoTexto(
   }
 
   return '';
+}
+
+/**
+ * Detecta se a mensagem do usuário refere-se ao caixa da Empresa (PJ/MEI) ou ao caixa Pessoal (PF).
+ * Ex.: "PJ: paguei 450 de fornecedor", "Vendi 1200 pro João", "Despesa da empresa 380 DAS" -> 'pj'
+ */
+export function detectarEscopoPfOuPj(texto: string): 'pf' | 'pj' {
+  const t = String(texto || '').toLowerCase();
+  if (/^\s*(?:pj|empresa|mei|loja|escrit[oó]rio)\s*[:\-–—]/i.test(t)) return 'pj';
+  if (
+    /\b(?:da\s+empresa|na\s+empresa|pela\s+empresa|caixa\s+da\s+empresa|conta\s+pj|pix\s+pj|cart[aã]o\s+pj|fornecedor|mercadoria|estoque|das\s+mei|imposto\s+da\s+empresa|aluguel\s+da\s+sala|aluguel\s+da\s+loja|contador|contabilidade|nota\s+fiscal|faturamento)\b/i.test(
+      t
+    )
+  ) {
+    return 'pj';
+  }
+  return 'pf';
+}
+
+export function montarMensagemCobrancaCliente(params: {
+  clienteNome: string;
+  valor: number;
+  descricao: string;
+  dataVencimento: string;
+  empresaNome?: string;
+  chavePix?: string;
+}): string {
+  const [ano, mes, dia] = String(params.dataVencimento || '').split('-');
+  const dataBr = dia && mes && ano ? `${dia}/${mes}/${ano}` : params.dataVencimento;
+  const hojeIso = new Date().toISOString().slice(0, 10);
+  const atrasado = params.dataVencimento < hojeIso;
+  const assinatura = params.empresaNome ? `\n\nAtenciosamente,\n*${params.empresaNome}*` : '';
+  const blocoPix = params.chavePix
+    ? `\n\n🔑 *Chave PIX para pagamento:* ${params.chavePix}\n_(Se já tiver efetuado o pagamento, por favor desconsidere e me envie o comprovante por aqui!)_`
+    : `\n\n_(Se precisar da chave PIX ou boleto atualizado, é só me avisar por aqui!)_`;
+
+  return [
+    `Olá, *${params.clienteNome}*! Tudo bem? 😊`,
+    ``,
+    atrasado
+      ? `Passando para lembrar do pagamento referente a *${params.descricao}*, no valor de *${fmtBRL(params.valor)}*, com vencimento em *${dataBr}*.`
+      : `Passando para lembrar que o pagamento referente a *${params.descricao}*, no valor de *${fmtBRL(params.valor)}*, vence em *${dataBr}*.`,
+    blocoPix,
+    assinatura,
+  ]
+    .filter(Boolean)
+    .join('');
 }
 
 export function extrairParcelasRestantesTexto(texto: string): number {

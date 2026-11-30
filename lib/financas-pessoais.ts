@@ -9,7 +9,11 @@ import crypto from 'crypto';
 import db from './prisma';
 import { apenasDigitos } from './nfse/dps';
 import { generateText, stripJsonFences } from './ai-provider';
-import { gerarPdfPastaIrpf, gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
+import {
+  gerarPdfOrcamentoOuReciboPj,
+  gerarPdfPastaIrpf,
+  gerarPdfResumoMensalPf,
+} from './financas-pessoais-pdf';
 import {
   DIAS_BONUS_INDICADO_PF,
   DIAS_BONUS_INDICADOR_PF,
@@ -19,10 +23,12 @@ import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import {
   aplicarRegrasPersonalizadasCategoria,
   detectarContaOuCartaoNoTexto,
+  detectarEscopoPfOuPj,
   ensureFinancasPremiumTables,
   extrairParcelasRestantesTexto,
   extrairTermoAprendizado,
   gerarDicaTempoRealPosGastoWhatsApp,
+  montarMensagemCobrancaCliente,
   parseListaContasFixasTexto,
   salvarMemoriaUsuarioIa,
   sincronizarContasFixasGoogleAgenda,
@@ -1024,6 +1030,389 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         '',
         `_Dica: para cadastrar mais contas ou transferir, mande ex.: "Cadastra Conta Sicoob com 1000" ou "Transferi 500 da Conta Sicredi pra Conta Cresol"._`,
       ].join('\n')
+    );
+    return true;
+  }
+
+  // =====================================================================
+  // 0.10A5 PACOTE PEQUENO EMPRESÁRIO (PJ / MEI NO MESMO WHATSAPP!)
+  // - Retirada de Sócio / Pró-labore automática (Saída PJ -> Entrada PF)
+  // - "Quem me deve?" / Contas a Receber + Mensagem de Cobrança pronta
+  // - Orçamento / Recibo em PDF timbrado em 10 segundos
+  // - "Quanto minha empresa lucrou esse mês?" / Resumo da Empresa (PJ)
+  // =====================================================================
+
+  // A) Retirada de Sócio / Pró-labore ("Tirei 3000 da empresa pra minha conta pessoal", "Retirada de sócio de 2500 da Conta Sicredi PJ pra Conta Cresol")
+  const mRetiradaSocio = limpo.match(
+    /\b(?:tirei|retirei|transferi|passei|paguei\s+meu\s+pr[oó]-?labore\s+de|retirada\s+de\s+s[oó]cio\s+de)\s*(?:r\$\s*)?(\d[\d.,]*)\s*(?:da\s+empresa|do\s+caixa\s+da\s+empresa|do\s+pj|da\s+conta\s+pj)/i
+  );
+  if (mRetiradaSocio) {
+    const valRet = parseValor(mRetiradaSocio[1]);
+    if (valRet > 0) {
+      await ensureFinancasPremiumTables();
+      const hoje = new Date().toISOString().slice(0, 10);
+      const contaDet = detectarContaOuCartaoNoTexto(limpo);
+      // 1) Saída no Caixa da Empresa (PJ)
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'despesa', $4, 'Salário / Pró-labore', 'PIX', $5, 'pj', 'Retirada de Sócio / Pró-labore para PF', $6, 'pago', FALSE, 'whatsapp', NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        params.cleanPhone,
+        valRet,
+        contaDet,
+        hoje
+      );
+      // 2) Entrada nas Finanças Pessoais (PF)
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'receita', $4, 'Salário / Pró-labore', 'PIX', $5, 'pf', 'Pró-labore / Retirada vinda da Empresa (PJ)', $6, 'pago', FALSE, 'whatsapp', NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        params.cleanPhone,
+        valRet,
+        contaDet,
+        hoje
+      );
+
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🔀 *Retirada de Sócio (PJ → PF) registrada sem misturar os caixas!*`,
+          `• *Valor:* ${fmtBRL(valRet)}${contaDet ? ` (${contaDet})` : ''}`,
+          `• 🏢 *Na Empresa (PJ):* Saída lançada como Pró-labore / Retirada`,
+          `• 👤 *No Pessoal (PF):* Entrada lançada na sua renda pessoal`,
+          ``,
+          `_Sua contabilidade e seu caixa empresarial continuam 100% separados!_`,
+        ].join('\n')
+      );
+      return true;
+    }
+  }
+
+  // B) Cadastrar "Quem me deve" / Venda a Prazo ("Vendi 850 pro Marcos pra receber dia 15", "O cliente Carlos me deve 1500 pro dia 20 referente a manutenção")
+  const mVendaPrazo =
+    limpo.match(
+      /\b(?:vendi|fiz\s+um\s+servi[cç]o\s+de)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:pro|para\s+o|pra|para\s+a|para)\s+([a-zA-ZÀ-ÿ\s]{2,35}?)\s+(?:pra\s+receber|para\s+receber|vencimento|pro|para\s+o)?\s*dia\s+(\d{1,2})(.*)$/i
+    ) ||
+    limpo.match(
+      /\b(?:o\s+cliente\s+|a\s+cliente\s+)?([a-zA-ZÀ-ÿ\s]{2,35}?)\s+me\s+deve\s+(?:r\$\s*)?(\d[\d.,]*)(?:.*?\bdia\s+(\d{1,2}))?(.*)$/i
+    );
+
+  if (mVendaPrazo) {
+    await ensureFinancasPremiumTables();
+    const ehFormatoDeve = /me\s+deve/i.test(limpo);
+    const clienteNome = (ehFormatoDeve ? mVendaPrazo[1] : mVendaPrazo[2])
+      .replace(/^(?:o|a|cliente)\s+/i, '')
+      .trim()
+      .slice(0, 60);
+    const valorRec = parseValor(ehFormatoDeve ? mVendaPrazo[2] : mVendaPrazo[1]);
+    const diaVenc = Math.min(31, Math.max(1, Number(mVendaPrazo[3]) || new Date().getDate() + 7));
+    const restoDesc = String(mVendaPrazo[4] || '')
+      .replace(/^\s*(?:referente\s+a|de|do|da|-)\s*/i, '')
+      .trim();
+    const descRec = restoDesc.length >= 2 ? restoDesc.slice(0, 80) : 'Venda / Serviço prestado';
+
+    if (clienteNome.length >= 2 && valorRec > 0) {
+      const agora = new Date();
+      const mesAtual = agora.toISOString().slice(0, 7);
+      const ultimoDia = new Date(agora.getFullYear(), agora.getMonth() + 1, 0).getDate();
+      const dataVenc = `${mesAtual}-${String(Math.min(ultimoDia, diaVenc)).padStart(2, '0')}`;
+      const contaDet = detectarContaOuCartaoNoTexto(limpo);
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_recebiveis_pj
+          (id, owner_key, cliente_nome, descricao, valor, data_vencimento, status, forma_pagamento, conta_ou_cartao, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'pendente', 'PIX', $7, NOW(), NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        clienteNome,
+        descRec,
+        valorRec,
+        dataVenc,
+        contaDet
+      );
+
+      const msgCobranca = montarMensagemCobrancaCliente({
+        clienteNome,
+        valor: valorRec,
+        descricao: descRec,
+        dataVencimento: dataVenc,
+      });
+
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🤝 *Conta a Receber (Empresa PJ) anotada!*`,
+          `• *Cliente:* ${clienteNome}`,
+          `• *Valor a receber:* ${fmtBRL(valorRec)}`,
+          `• *Vencimento:* ${dataVenc.split('-').reverse().join('/')}`,
+          `• *Referente a:* ${descRec}`,
+          ``,
+          `👇 *Mensagem de cobrança pronta (basta encaminhar para o cliente no vencimento):*`,
+        ].join('\n')
+      );
+      await params.enviarMensagem(params.sendJid, msgCobranca);
+      return true;
+    }
+  }
+
+  // C) Dar baixa em Cliente que pagou ("O Marcos me pagou", "O cliente Carlos me pagou na Conta Cresol", "Recebi do Marcos")
+  const mClientePagou = limpo.match(
+    /^(?:o\s+cliente\s+|a\s+cliente\s+|o\s+|a\s+)?([a-zA-ZÀ-ÿ\s]{2,35}?)\s+me\s+pagou(.*)$/i
+  );
+  if (mClientePagou) {
+    await ensureFinancasPremiumTables();
+    const clienteAlvo = mClientePagou[1].trim();
+    const recPend = await db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_recebiveis_pj
+       WHERE owner_key = $1 AND status = 'pendente' AND LOWER(cliente_nome) LIKE $2
+       ORDER BY data_vencimento ASC LIMIT 1`,
+      ownerKey,
+      `%${clienteAlvo.toLowerCase()}%`
+    );
+    if (recPend[0]) {
+      const r = recPend[0];
+      const contaDet = detectarContaOuCartaoNoTexto(limpo) || String(r.conta_ou_cartao || '');
+      const fpDet = inferirFormaPagamento(limpo, String(r.forma_pagamento || 'PIX'));
+      const valPago = parseValor(mClientePagou[2] || '') || Number(r.valor || 0);
+      const hoje = new Date().toISOString().slice(0, 10);
+
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_recebiveis_pj SET status = 'recebido', conta_ou_cartao = $1, updated_at = NOW() WHERE id = $2`,
+        contaDet,
+        r.id
+      );
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'receita', $4, 'Renda Extra', $5, $6, 'pj', $7, $8, 'pago', FALSE, 'whatsapp', NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        params.cleanPhone,
+        valPago,
+        fpDet,
+        contaDet,
+        `Recebido de ${r.cliente_nome} — ${r.descricao}`,
+        hoje
+      );
+
+      await params.enviarMensagem(
+        params.sendJid,
+        `🟢 *Recebimento de cliente confirmado no Caixa da Empresa (PJ)!*\n• *Cliente:* ${r.cliente_nome}\n• *Valor recebido:* ${fmtBRL(valPago)} (${fpDet}${contaDet ? ` · ${contaDet}` : ''})\n• *Status:* Quitado ✅`
+      );
+      return true;
+    }
+  }
+
+  // D) Consultar "Quem me deve?" / "Quem tem pra me pagar?" / "Contas a receber"
+  const pedeQuemMeDeve =
+    /\b(quem\s+me\s+deve|quem\s+tem\s+(pra|para)\s+me\s+pagar|quem\s+est[aá]\s+atrasado\s+comigo|contas?\s+a\s+receber|clientes?\s+pendentes?|o\s+que\s+tenho\s+(pra|para)\s+receber)\b/i.test(
+      lower
+    );
+
+  if (pedeQuemMeDeve) {
+    await ensureFinancasPremiumTables();
+    const pendentes = await db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_recebiveis_pj
+       WHERE owner_key = $1 AND status = 'pendente'
+       ORDER BY data_vencimento ASC`,
+      ownerKey
+    );
+
+    if (pendentes.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🤝 *Contas a Receber de Clientes (PJ)*`,
+          ``,
+          `Você não tem nenhum cliente pendente de pagamento no momento!`,
+          `💡 _Para anotar uma venda a prazo, mande ex.: "Vendi 850 pro Marcos pra receber dia 15" ou "Carlos me deve 1200 dia 20"._`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    const hojeIso = new Date().toISOString().slice(0, 10);
+    const totalReceber = pendentes.reduce((a, r) => a + Number(r.valor || 0), 0);
+    const linhas = pendentes.map((r) => {
+      const venc = String(r.data_vencimento || '');
+      const atrasado = venc < hojeIso;
+      const ico = atrasado ? '🚨 *ATRASADO*' : venc === hojeIso ? '🔔 *VENCE HOJE*' : '⏳';
+      return `• ${ico} (${venc.split('-').reverse().join('/')}) — *${r.cliente_nome}*: *${fmtBRL(Number(r.valor))}* _(${r.descricao})_`;
+    });
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🤝 *Quem tem para te pagar (${pendentes.length} cliente${pendentes.length === 1 ? '' : 's'}):*`,
+        '',
+        ...linhas,
+        '',
+        `💰 *Total a receber:* ${fmtBRL(totalReceber)}`,
+        `_Dica: quando o cliente pagar, mande *"O ${pendentes[0].cliente_nome} me pagou na Conta Cresol"* que eu dou baixa e somo no caixa da empresa!_`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // E) Gerar Orçamento ou Recibo Comercial em PDF pelo WhatsApp em 10 segundos!
+  // Ex.: "Gera um orçamento para Maria Silva de instalação elétrica no valor de 1450"
+  // Ex.: "Gera um recibo de 600 reais para Pedro referente a manutenção"
+  const pedeOrcamentoOuRecibo =
+    /\b(?:gera(?:r)?|faz(?:er)?|cria(?:r)?|emite|emitir|me\s+manda)\s+(?:um\s+)?(or[cç]amento|recibo)\b/i.test(lower);
+
+  if (pedeOrcamentoOuRecibo) {
+    const tipoDoc: 'orcamento' | 'recibo' = /\brecibo\b/i.test(lower) ? 'recibo' : 'orcamento';
+    let clienteNome = 'Cliente';
+    let descricaoServico = 'Prestação de serviços';
+    let valorDoc = parseValor(limpo);
+
+    // Tenta extrair via IA rápida ou regex determinística
+    try {
+      const aiDoc = await generateText({
+        jsonMode: true,
+        maxTokens: 220,
+        temperature: 0.1,
+        timeoutMs: 9000,
+        system:
+          `Extraia os dados para gerar um ${tipoDoc} em JSON:\n` +
+          `{"clienteNome": "Nome do cliente", "descricaoServico": "descrição clara do serviço ou produto", "valor": numero_float, "validadeDias": 7}`,
+        prompt: limpo,
+      });
+      if (aiDoc.text) {
+        const parsed = JSON.parse(stripJsonFences(aiDoc.text));
+        if (parsed?.clienteNome) clienteNome = String(parsed.clienteNome).trim();
+        if (parsed?.descricaoServico) descricaoServico = String(parsed.descricaoServico).trim();
+        if (Number(parsed?.valor) > 0) valorDoc = Math.round(Number(parsed.valor) * 100) / 100;
+      }
+    } catch {
+      const mPara = limpo.match(/\b(?:para|pro|pra)\s+([a-zA-ZÀ-ÿ\s]{2,35}?)(?:\s+de\s+|\s+referente\s+a\s+|\s+no\s+valor)/i);
+      if (mPara) clienteNome = mPara[1].trim();
+      const mRef = limpo.match(/\b(?:referente\s+a|de)\s+([a-zA-ZÀ-ÿ0-9\s]{3,60}?)(?:\s+no\s+valor|\s+de\s+r\$|$)/i);
+      if (mRef) descricaoServico = mRef[1].trim();
+    }
+
+    if (valorDoc <= 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `🧾 Para eu gerar o *${tipoDoc === 'recibo' ? 'Recibo' : 'Orçamento'} em PDF*, me diga o nome do cliente, o serviço e o valor!\nExemplo: _"Gera um ${tipoDoc} para Maria Silva de instalação elétrica no valor de 1450"_`
+      );
+      return true;
+    }
+
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const assinRow =
+      sufixoTel.length === 8
+        ? await db.$queryRawUnsafe<Array<{ nome: string; cpf: string; nome_empresa_pj: string; cnpj_empresa_pj: string }>>(
+            `SELECT nome, cpf, nome_empresa_pj, cnpj_empresa_pj FROM financas_pessoais_assinaturas
+             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          ).catch(() => [])
+        : [];
+    const emitenteNome = assinRow[0]?.nome_empresa_pj || assinRow[0]?.nome || 'Prestador de Serviços';
+    const emitenteDoc = assinRow[0]?.cnpj_empresa_pj || assinRow[0]?.cpf || '';
+
+    const pdfUrl = gerarPdfOrcamentoOuReciboPj({
+      tipoDoc,
+      emitenteNome,
+      emitenteDocumento: emitenteDoc,
+      emitenteTelefone: params.cleanPhone,
+      clienteNome,
+      descricaoServico,
+      valor: valorDoc,
+    });
+
+    const nomeArquivo = `${tipoDoc === 'recibo' ? 'Recibo' : 'Orcamento'}_${clienteNome.replace(/\s+/g, '_')}.pdf`;
+    await params.enviarMensagem(
+      params.sendJid,
+      `🧾 Aqui está o *${tipoDoc === 'recibo' ? 'Recibo de Pagamento' : 'Orçamento Comercial'} em PDF* para *${clienteNome}* (${fmtBRL(valorDoc)}) — pronto para encaminhar!`,
+      {
+        mediaType: 'document',
+        mediaUrl: pdfUrl,
+        fileName: nomeArquivo,
+        mimeType: 'application/pdf',
+      }
+    );
+    return true;
+  }
+
+  // F) Consultar "Quanto minha empresa lucrou esse mês?" / "Resumo da empresa" / "Caixa da empresa"
+  const pedeResumoEmpresa =
+    /\b(resumo\s+da\s+empresa|caixa\s+da\s+empresa|quanto\s+(minha\s+)?empresa\s+lucrou|lucro\s+da\s+empresa|quanto\s+sobrou\s+na\s+empresa|fechamento\s+da\s+empresa|faturamento\s+da\s+empresa|resumo\s+pj)\b/i.test(
+      lower
+    );
+
+  if (pedeResumoEmpresa) {
+    await ensureFinancasPremiumTables();
+    const mesAtual = new Date().toISOString().slice(0, 7);
+    const [lancsPj, recPendPj] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(
+        `SELECT tipo, valor, status, categoria, descricao FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND escopo = 'pj' AND data LIKE $2`,
+        ownerKey,
+        `${mesAtual}%`
+      ),
+      db.$queryRawUnsafe<Array<{ total: number; qtd: number }>>(
+        `SELECT COALESCE(SUM(valor), 0)::float AS total, COUNT(*)::int AS qtd
+         FROM financas_pessoais_recebiveis_pj
+         WHERE owner_key = $1 AND status = 'pendente'`,
+        ownerKey
+      ),
+    ]);
+
+    let faturamentoRecebido = 0;
+    let despesasEmpresaPagas = 0;
+    let despesasEmpresaPendentes = 0;
+    let retiradasSocio = 0;
+
+    for (const l of lancsPj) {
+      const v = Number(l.valor || 0);
+      if (l.tipo === 'receita') {
+        faturamentoRecebido += v;
+      } else {
+        if (/retirada\s+de\s+s[oó]cio|pr[oó]-?labore/i.test(String(l.descricao || ''))) {
+          retiradasSocio += v;
+        } else if (l.status === 'pendente') {
+          despesasEmpresaPendentes += v;
+        } else {
+          despesasEmpresaPagas += v;
+        }
+      }
+    }
+
+    const lucroOperacional = faturamentoRecebido - despesasEmpresaPagas;
+    const saldoCaixaPj = lucroOperacional - retiradasSocio;
+    const faltaReceber = Number(recPendPj[0]?.total || 0);
+    const qtdClientesPend = Number(recPendPj[0]?.qtd || 0);
+
+    const alertaRetirada =
+      retiradasSocio > lucroOperacional && lucroOperacional >= 0
+        ? `\n🚨 *Alerta Consultivo:* você retirou para a pessoa física (${fmtBRL(retiradasSocio)}) mais do que o lucro operacional da empresa (${fmtBRL(lucroOperacional)}). Cuidado para não descapitalizar o giro do negócio!`
+        : '';
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🏢 *Resumo Financeiro da Empresa (PJ/MEI — ${mesAtual})*`,
+        ``,
+        `🟢 *Faturamento recebido:* ${fmtBRL(faturamentoRecebido)}`,
+        `🔴 *Custos/Despesas da empresa:* ${fmtBRL(despesasEmpresaPagas)}${despesasEmpresaPendentes > 0 ? ` _(+$${fmtBRL(despesasEmpresaPendentes)} a vencer)_` : ''}`,
+        `📈 *Lucro Operacional da Empresa:* *${fmtBRL(lucroOperacional)}*`,
+        `🔀 *Retiradas de Sócio / Pró-labore (PJ → PF):* ${fmtBRL(retiradasSocio)}`,
+        `💰 *Saldo Líquido Retido na Empresa:* *${fmtBRL(saldoCaixaPj)}*`,
+        ...(faltaReceber > 0
+          ? [`🤝 *Falta receber de clientes:* ${fmtBRL(faltaReceber)} (${qtdClientesPend} cliente${qtdClientesPend === 1 ? '' : 's'})`]
+          : []),
+        alertaRetirada,
+        ``,
+        `_Dica: para lançar no caixa da empresa, comece com *"PJ:"* ou diga *"na empresa"* (ex.: "PJ: paguei 450 de fornecedor pela Conta Sicredi")._`,
+      ]
+        .filter(Boolean)
+        .join('\n')
     );
     return true;
   }
@@ -2307,13 +2696,15 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (!descricao) descricao = `${categoria} (${formaPagamento})`;
 
   await ensureFinancasPremiumTables();
+  const escopoLanc = detectarEscopoPfOuPj(limpo);
   const contaOuCartao = detectarContaOuCartaoNoTexto(limpo);
   if (/^cart[aã]o\s+/i.test(contaOuCartao) && formaPagamento === 'PIX' && !/\bpix\b/i.test(lower)) {
     formaPagamento = 'Cartão de Crédito';
   }
   const hoje = new Date().toISOString().slice(0, 10);
   const mesAtual = hoje.slice(0, 7);
-  const dedutivelIrpf = tipo === 'despesa' && (CATEGORIAS_DEDUTIVEIS_IRPF.has(categoria) || ehDocIrpf);
+  const dedutivelIrpf =
+    escopoLanc === 'pf' && tipo === 'despesa' && (CATEGORIAS_DEDUTIVEIS_IRPF.has(categoria) || ehDocIrpf);
   const comprovanteData =
     params.mediaUrl && params.mediaUrl.startsWith('data:') && params.mediaUrl.length <= 4 * 1024 * 1024
       ? params.mediaUrl
@@ -2324,8 +2715,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   await db.$executeRawUnsafe(
     `INSERT INTO financas_pessoais_lancamentos
-      (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pago', $11, 'whatsapp', $12, $13, NOW())`,
+      (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pago', $12, 'whatsapp', $13, $14, NOW())`,
     crypto.randomUUID(),
     ownerKey,
     params.cleanPhone,
@@ -2334,6 +2725,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     categoria,
     formaPagamento,
     contaOuCartao,
+    escopoLanc,
     descricao,
     hoje,
     dedutivelIrpf,
@@ -2392,8 +2784,15 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   await params.enviarMensagem(
     params.sendJid,
     [
-      tipo === 'receita' ? `🟢 *Receita pessoal anotada!*` : `✅ *Gasto pessoal anotado!*`,
+      tipo === 'receita'
+        ? escopoLanc === 'pj'
+          ? `🏢🟢 *Receita da Empresa (PJ) anotada!*`
+          : `🟢 *Receita pessoal anotada!*`
+        : escopoLanc === 'pj'
+          ? `🏢✅ *Despesa da Empresa (PJ) anotada!*`
+          : `✅ *Gasto pessoal anotado!*`,
       `• *Valor:* ${fmtBRL(valor)} (${formaPagamento}${contaOuCartao ? ` · ${contaOuCartao}` : ''})`,
+      `• *Caixa:* ${escopoLanc === 'pj' ? 'Empresa (PJ / MEI)' : 'Pessoal (PF)'}`,
       `• *Categoria:* ${categoria}`,
       `• *Descrição:* ${descricao}`,
       linhaMeta,

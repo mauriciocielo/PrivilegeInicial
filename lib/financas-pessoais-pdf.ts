@@ -128,3 +128,105 @@ export function gerarPdfPastaIrpf(params: {
   const arrBuf = doc.output('arraybuffer');
   return `data:application/pdf;base64,${Buffer.from(arrBuf).toString('base64')}`;
 }
+
+export function gerarPdfOrcamentoOuReciboPj(params: {
+  tipoDoc: 'orcamento' | 'recibo';
+  numero?: string;
+  emitenteNome: string;
+  emitenteDocumento?: string;
+  emitenteTelefone?: string;
+  clienteNome: string;
+  descricaoServico: string;
+  valor: number;
+  formaPagamento?: string;
+  validadeDias?: number;
+  dataIso?: string;
+}): string {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const dataRef = params.dataIso || new Date().toISOString().slice(0, 10);
+  const [ano, mes, dia] = dataRef.split('-');
+  const dataBr = dia && mes && ano ? `${dia}/${mes}/${ano}` : dataRef;
+  const numDoc = params.numero || `${ano || '2026'}${String(Date.now()).slice(-4)}`;
+  const ehRecibo = params.tipoDoc === 'recibo';
+
+  // Cabeçalho Editorial Privilege
+  doc.setFillColor(96, 0, 0);
+  doc.rect(0, 0, 595, 84, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(20);
+  doc.text(ehRecibo ? `RECIBO DE PAGAMENTO #${numDoc}` : `ORCAMENTO COMERCIAL #${numDoc}`, 40, 38);
+  doc.setFontSize(11);
+  doc.text(
+    limparAscii(
+      `${params.emitenteNome || 'Empresa / Prestador'}${params.emitenteDocumento ? ` | CPF/CNPJ: ${params.emitenteDocumento}` : ''} | Emitido em ${dataBr}`
+    ),
+    40,
+    60
+  );
+
+  let y = 120;
+  // Quadro Cliente & Valor
+  doc.setFillColor(246, 245, 242);
+  doc.rect(40, y, 515, 74, 'F');
+  doc.setTextColor(20, 20, 19);
+  doc.setFontSize(11);
+  doc.text(ehRecibo ? 'RECEBEMOS DE:' : 'CLIENTE / DESTINATARIO:', 56, y + 24);
+  doc.setFontSize(14);
+  doc.text(limparAscii(params.clienteNome || 'Cliente'), 56, y + 46);
+
+  doc.setFontSize(11);
+  doc.text('VALOR TOTAL:', 410, y + 24);
+  doc.setFontSize(18);
+  doc.setTextColor(96, 0, 0);
+  doc.text(fmtBRL(params.valor), 410, y + 48);
+
+  y += 105;
+  doc.setTextColor(96, 0, 0);
+  doc.setFontSize(13);
+  doc.text(ehRecibo ? 'Referente a / Descricao do Servico ou Produto' : 'Escopo do Orcamento / Servicos Inclusos', 40, y);
+
+  y += 20;
+  doc.setTextColor(35, 35, 35);
+  doc.setFontSize(11.5);
+  const linhasDesc = doc.splitTextToSize(limparAscii(params.descricaoServico || 'Servicos prestados'), 510);
+  doc.text(linhasDesc, 40, y);
+  y += Math.max(40, linhasDesc.length * 16 + 20);
+
+  // Condições
+  doc.setDrawColor(230, 228, 222);
+  doc.line(40, y, 555, y);
+  y += 24;
+  doc.setFontSize(10.5);
+  doc.setTextColor(74, 73, 69);
+  doc.text(`Forma de Pagamento: ${limparAscii(params.formaPagamento || 'PIX / A combinar')}`, 40, y);
+  y += 18;
+  if (!ehRecibo) {
+    doc.text(`Validade desta proposta: ${params.validadeDias || 7} dias a partir de ${dataBr}.`, 40, y);
+    y += 18;
+  } else {
+    doc.text(
+      `Declaramos para os devidos fins que recebemos a importancia de ${fmtBRL(params.valor)} dando plena quitacao.`,
+      40,
+      y
+    );
+    y += 18;
+  }
+  if (params.emitenteTelefone) {
+    doc.text(`Contato / WhatsApp: ${limparAscii(params.emitenteTelefone)}`, 40, y);
+    y += 18;
+  }
+
+  // Assinatura
+  y += 70;
+  doc.setDrawColor(120, 120, 120);
+  doc.line(170, y, 425, y);
+  doc.setFontSize(11);
+  doc.setTextColor(20, 20, 19);
+  doc.text(limparAscii(params.emitenteNome || 'Responsavel'), 297, y + 18, { align: 'center' });
+  doc.setFontSize(9);
+  doc.setTextColor(110, 108, 102);
+  doc.text('Documento gerado digitalmente via Privilege Financas & Gestao', 297, y + 34, { align: 'center' });
+
+  const arrBuf = doc.output('arraybuffer');
+  return `data:application/pdf;base64,${Buffer.from(arrBuf).toString('base64')}`;
+}

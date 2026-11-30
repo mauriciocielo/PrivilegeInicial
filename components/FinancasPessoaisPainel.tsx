@@ -41,6 +41,7 @@ import {
 import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
 import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
+import FinancasPessoaisStartupTab from './FinancasPessoaisStartupTab';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
 import {
@@ -138,7 +139,7 @@ interface PreviewExtratoState {
 
 export default function FinancasPessoaisPainel() {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
-  const [aba, setAba] = useState<'geral' | 'premium' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil' | 'indique'>('geral');
+  const [aba, setAba] = useState<'geral' | 'premium' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil' | 'indique' | 'startup'>('geral');
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
@@ -1105,6 +1106,27 @@ export default function FinancasPessoaisPainel() {
         >
           <Gift size={15} /> Indique e Ganhe
         </button>
+        {isConsultor && (
+          <button
+            type="button"
+            onClick={() => setAba('startup')}
+            style={{
+              padding: '8px 16px',
+              borderRadius: 10,
+              border: aba === 'startup' ? 'none' : '1px solid var(--gold, #a88948)',
+              cursor: 'pointer',
+              fontWeight: 800,
+              fontSize: 13.5,
+              background: aba === 'startup' ? 'var(--text-primary, #141413)' : '#fffdf7',
+              color: aba === 'startup' ? '#e5c985' : 'var(--accent, #600000)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            🚀 Startup SaaS Metrics
+          </button>
+        )}
       </div>
 
       {aba === 'geral' ? (
@@ -1322,6 +1344,8 @@ export default function FinancasPessoaisPainel() {
         />
       ) : aba === 'indique' ? (
         <FinancasPessoaisIndiqueTab />
+      ) : aba === 'startup' && isConsultor ? (
+        <FinancasPessoaisStartupTab />
       ) : (
         /* Pasta Dedutíveis IRPF */
         <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>

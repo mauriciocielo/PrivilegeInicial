@@ -10,8 +10,10 @@ import {
   ensureFinancasPremiumTables,
   gerarSugestoesTempoReal,
   materializarRecorrenciasDoMes,
+  montarMensagemCobrancaCliente,
   sincronizarContasFixasGoogleAgenda,
 } from '../../../../lib/financas-pessoais-premium';
+import { gerarPdfOrcamentoOuReciboPj } from '../../../../lib/financas-pessoais-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,54 +40,72 @@ export async function GET(request: Request) {
       }).catch(() => {});
     }
 
-    const [lancsMes, metasRaw, recsRaw, sonhosRaw, regrasRaw, patRaw, divRaw, assinRaw, contasRaw, movContasRaw] =
-      await Promise.all([
-        db.$queryRawUnsafe<any[]>(
-          `SELECT tipo, valor, categoria, status, conta_ou_cartao FROM financas_pessoais_lancamentos
-           WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
-          allKeys,
-          `${mes}%`
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT categoria, limite_mensal FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT * FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[]) ORDER BY dia_vencimento ASC`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT * FROM financas_pessoais_sonhos WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT * FROM financas_pessoais_regras_cat WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT valor_atual FROM financas_pessoais_patrimonio WHERE owner_key = ANY($1::text[]) AND classe <> 'day_trade'`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT saldo_devedor FROM financas_pessoais_dividas WHERE owner_key = ANY($1::text[])`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT resumo_matinal_ativo, resumo_matinal_hora FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
-          auth.session.userId
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT * FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[]) ORDER BY created_at ASC`,
-          allKeys
-        ),
-        db.$queryRawUnsafe<any[]>(
-          `SELECT conta_ou_cartao, tipo, COALESCE(SUM(valor), 0) AS total
-           FROM financas_pessoais_lancamentos
-           WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND conta_ou_cartao <> ''
-           GROUP BY conta_ou_cartao, tipo`,
-          allKeys
-        ),
-      ]);
+    const [
+      lancsMes,
+      metasRaw,
+      recsRaw,
+      sonhosRaw,
+      regrasRaw,
+      patRaw,
+      divRaw,
+      assinRaw,
+      contasRaw,
+      movContasRaw,
+      recebiveisPjRaw,
+    ] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(
+        `SELECT tipo, valor, categoria, status, conta_ou_cartao, escopo, descricao FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        allKeys,
+        `${mes}%`
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT categoria, limite_mensal FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[]) ORDER BY dia_vencimento ASC`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_sonhos WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_regras_cat WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT valor_atual FROM financas_pessoais_patrimonio WHERE owner_key = ANY($1::text[]) AND classe <> 'day_trade'`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT saldo_devedor FROM financas_pessoais_dividas WHERE owner_key = ANY($1::text[])`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT resumo_matinal_ativo, resumo_matinal_hora, nome, cpf, nome_empresa_pj, cnpj_empresa_pj, chave_pix_empresa
+         FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+        auth.session.userId
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[]) ORDER BY created_at ASC`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT conta_ou_cartao, tipo, COALESCE(SUM(valor), 0) AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND conta_ou_cartao <> ''
+         GROUP BY conta_ou_cartao, tipo`,
+        allKeys
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_recebiveis_pj
+         WHERE owner_key = ANY($1::text[])
+         ORDER BY CASE WHEN status = 'pendente' THEN 0 ELSE 1 END, data_vencimento ASC`,
+        allKeys
+      ),
+    ]);
 
     let entrou = 0;
     let saiu = 0;
@@ -199,11 +219,59 @@ export async function GET(request: Request) {
       };
     });
 
+    let faturamentoPj = 0;
+    let despesasPj = 0;
+    let retiradasSocioPj = 0;
+    for (const l of lancsMes) {
+      if (String(l.escopo || 'pf') === 'pj') {
+        const v = Number(l.valor || 0);
+        if (l.tipo === 'receita') faturamentoPj += v;
+        else if (/retirada\s+de\s+s[oó]cio|pr[oó]-?labore/i.test(String(l.descricao || ''))) retiradasSocioPj += v;
+        else despesasPj += v;
+      }
+    }
+
+    const empresaInfo = {
+      nomeEmpresa: String(assinRaw[0]?.nome_empresa_pj || assinRaw[0]?.nome || ''),
+      cnpjEmpresa: String(assinRaw[0]?.cnpj_empresa_pj || assinRaw[0]?.cpf || ''),
+      chavePixEmpresa: String(assinRaw[0]?.chave_pix_empresa || ''),
+      faturamentoPj: Math.round(faturamentoPj * 100) / 100,
+      despesasPj: Math.round(despesasPj * 100) / 100,
+      lucroOperacionalPj: Math.round((faturamentoPj - despesasPj) * 100) / 100,
+      retiradasSocioPj: Math.round(retiradasSocioPj * 100) / 100,
+      faltaReceberPj: Math.round(
+        recebiveisPjRaw
+          .filter((r) => r.status === 'pendente')
+          .reduce((a, r) => a + Number(r.valor || 0), 0) * 100
+      ) / 100,
+    };
+
+    const recebiveisPj = recebiveisPjRaw.map((r) => ({
+      id: String(r.id),
+      clienteNome: String(r.cliente_nome || ''),
+      clienteTelefone: String(r.cliente_telefone || ''),
+      descricao: String(r.descricao || ''),
+      valor: Number(r.valor || 0),
+      dataVencimento: String(r.data_vencimento || ''),
+      status: String(r.status || 'pendente') as 'pendente' | 'recebido',
+      contaOuCartao: String(r.conta_ou_cartao || ''),
+      mensagemCobranca: montarMensagemCobrancaCliente({
+        clienteNome: String(r.cliente_nome || ''),
+        valor: Number(r.valor || 0),
+        descricao: String(r.descricao || 'Serviço'),
+        dataVencimento: String(r.data_vencimento || ''),
+        empresaNome: empresaInfo.nomeEmpresa,
+        chavePix: empresaInfo.chavePixEmpresa,
+      }),
+    }));
+
     return NextResponse.json({
       mes,
       scoreInfo,
       sugestoesTempoReal,
       contasBancarias,
+      empresaInfo,
+      recebiveisPj,
       recorrencias: recsRaw.map((r) => ({
         id: String(r.id),
         tipo: r.tipo === 'receita' ? 'receita' : 'despesa',
@@ -391,6 +459,128 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...resSync });
     }
 
+    if (acao === 'recebivel_pj') {
+      const clienteNome = String(body?.clienteNome || '').trim().slice(0, 80);
+      const clienteTelefone = String(body?.clienteTelefone || '').trim().slice(0, 30);
+      const descricao = String(body?.descricao || 'Venda / Serviço').trim().slice(0, 100);
+      const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
+      const dataVencimento = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.dataVencimento || ''))
+        ? String(body.dataVencimento)
+        : new Date().toISOString().slice(0, 10);
+      const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
+
+      if (!clienteNome || valor <= 0) {
+        return NextResponse.json({ error: 'Informe o nome do cliente e o valor a receber.' }, { status: 400 });
+      }
+
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_recebiveis_pj
+          (id, owner_key, user_id, cliente_nome, cliente_telefone, descricao, valor, data_vencimento, status, conta_ou_cartao, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pendente', $9, NOW(), NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        clienteNome,
+        clienteTelefone,
+        descricao,
+        valor,
+        dataVencimento,
+        contaOuCartao
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'baixar_recebivel_pj') {
+      const id = String(body?.id || '').trim();
+      const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
+      const rows = await db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_recebiveis_pj WHERE id = $1 AND owner_key = ANY($2::text[]) LIMIT 1`,
+        id,
+        allKeys
+      );
+      if (!rows[0]) {
+        return NextResponse.json({ error: 'Conta a receber não encontrada.' }, { status: 404 });
+      }
+      const r = rows[0];
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_recebiveis_pj SET status = 'recebido', conta_ou_cartao = CASE WHEN $1 <> '' THEN $1 ELSE conta_ou_cartao END, updated_at = NOW() WHERE id = $2`,
+        contaOuCartao,
+        id
+      );
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'receita', $5, 'Renda Extra', 'PIX', $6, 'pj', $7, $8, 'pago', FALSE, 'web', NOW())`,
+        crypto.randomUUID(),
+        primaryKey,
+        auth.session.userId,
+        phone,
+        Number(r.valor || 0),
+        contaOuCartao || String(r.conta_ou_cartao || ''),
+        `Recebido de ${r.cliente_nome} — ${r.descricao}`,
+        new Date().toISOString().slice(0, 10)
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'retirada_socio') {
+      const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
+      const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
+      if (valor <= 0) {
+        return NextResponse.json({ error: 'Informe um valor de retirada maior que zero.' }, { status: 400 });
+      }
+      const hoje = new Date().toISOString().slice(0, 10);
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Salário / Pró-labore', 'PIX', $6, 'pj', 'Retirada de Sócio / Pró-labore para PF', $7, 'pago', FALSE, 'web', NOW())`,
+        crypto.randomUUID(),
+        primaryKey,
+        auth.session.userId,
+        phone,
+        valor,
+        contaOuCartao,
+        hoje
+      );
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'receita', $5, 'Salário / Pró-labore', 'PIX', $6, 'pf', 'Pró-labore / Retirada vinda da Empresa (PJ)', $7, 'pago', FALSE, 'web', NOW())`,
+        crypto.randomUUID(),
+        primaryKey,
+        auth.session.userId,
+        phone,
+        valor,
+        contaOuCartao,
+        hoje
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'gerar_orcamento_pdf') {
+      const tipoDoc: 'orcamento' | 'recibo' = body?.tipoDoc === 'recibo' ? 'recibo' : 'orcamento';
+      const clienteNome = String(body?.clienteNome || 'Cliente').trim().slice(0, 80);
+      const descricaoServico = String(body?.descricaoServico || 'Prestação de serviços').trim().slice(0, 260);
+      const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
+      const emitenteNome = String(body?.emitenteNome || 'Prestador de Serviços').trim().slice(0, 80);
+      const emitenteDocumento = String(body?.emitenteDocumento || '').trim().slice(0, 30);
+
+      if (valor <= 0) {
+        return NextResponse.json({ error: 'Informe o valor do documento.' }, { status: 400 });
+      }
+      const pdfDataUrl = gerarPdfOrcamentoOuReciboPj({
+        tipoDoc,
+        emitenteNome,
+        emitenteDocumento,
+        emitenteTelefone: phone || '',
+        clienteNome,
+        descricaoServico,
+        valor,
+      });
+      return NextResponse.json({ ok: true, pdfDataUrl });
+    }
+
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais/premium:', error);
@@ -473,6 +663,12 @@ export async function DELETE(request: Request) {
     } else if (tipo === 'conta_bancaria') {
       await db.$executeRawUnsafe(
         `DELETE FROM financas_pessoais_contas_bancarias WHERE id = $1 AND owner_key = ANY($2::text[])`,
+        id,
+        allKeys
+      );
+    } else if (tipo === 'recebivel_pj') {
+      await db.$executeRawUnsafe(
+        `DELETE FROM financas_pessoais_recebiveis_pj WHERE id = $1 AND owner_key = ANY($2::text[])`,
         id,
         allKeys
       );

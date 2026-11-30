@@ -12,9 +12,11 @@ import { inferirCategoria } from './financas-pessoais';
 import {
   calcularScoreSaudeEPrevisao,
   detectarContaOuCartaoNoTexto,
+  detectarEscopoPfOuPj,
   extrairParcelasRestantesTexto,
   extrairTermoAprendizado,
   gerarSugestoesTempoReal,
+  montarMensagemCobrancaCliente,
   parseListaContasFixasTexto,
 } from './financas-pessoais-premium';
 import { cleanTextForSpeech } from './voice-assistant';
@@ -22,7 +24,7 @@ import {
   WHATSAPP_COMERCIAL_PRIVILEGE,
   montarLinkWhatsAppComercial,
 } from './oportunidades-privilege';
-import { gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
+import { gerarPdfOrcamentoOuReciboPj, gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
 
 describe('Rotas públicas (sem login)', () => {
   it('libera /financas-pessoais sem pedir login e protege áreas internas', () => {
@@ -235,5 +237,34 @@ describe('Parser de lista de Contas Fixas com vencimento (caso real WhatsApp)', 
       formaPagamento: 'Cartão de Crédito',
       contaOuCartao: 'Cartão Itaú',
     });
+  });
+
+  it('separa automaticamente gastos Pessoais (PF) vs. Empresa (PJ/MEI), monta mensagem de cobrança e gera PDF de Orçamento/Recibo', () => {
+    expect(detectarEscopoPfOuPj('Mercado de casa 180 no Cartão Bradesco')).toBe('pf');
+    expect(detectarEscopoPfOuPj('PJ: paguei 450 de fornecedor pela Conta Sicredi')).toBe('pj');
+    expect(detectarEscopoPfOuPj('Paguei 380 de DAS MEI da empresa')).toBe('pj');
+
+    const msgCob = montarMensagemCobrancaCliente({
+      clienteNome: 'Marcos',
+      valor: 850,
+      descricao: 'Manutenção elétrica',
+      dataVencimento: '2026-12-15',
+      empresaNome: 'Elétrica Silva',
+      chavePix: '46999800010',
+    });
+    expect(msgCob).toContain('Marcos');
+    expect(msgCob).toContain('850,00');
+    expect(msgCob).toContain('15/12/2026');
+    expect(msgCob).toContain('46999800010');
+
+    const pdfOrc = gerarPdfOrcamentoOuReciboPj({
+      tipoDoc: 'orcamento',
+      emitenteNome: 'Elétrica Silva',
+      clienteNome: 'Maria Silva',
+      descricaoServico: 'Instalação elétrica completa',
+      valor: 1450,
+    });
+    expect(pdfOrc.startsWith('data:application/pdf;base64,')).toBe(true);
+    expect(pdfOrc.length).toBeGreaterThan(500);
   });
 });

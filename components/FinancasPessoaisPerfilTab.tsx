@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Briefcase, Heart, MapPin, Save, Trash2, UserCheck, Users } from 'lucide-react';
+import { Briefcase, Download, Heart, MapPin, Save, ShieldCheck, Trash2, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAsync } from './ConfirmProvider';
 
@@ -299,6 +299,41 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
           </div>
         </div>
       </form>
+
+      {/* Conformidade LGPD & Portabilidade de Dados (Startup Governance) */}
+      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={18} color="#15803d" /> Privacidade, Governança &amp; Portabilidade LGPD (Lei nº 13.709/2018)
+          </h3>
+          <p style={{ margin: 0, fontSize: 13, color: '#6e6c66' }}>
+            Seus dados financeiros (PF e PJ) são isolados com criptografia multi-tenant. Você pode exportar uma cópia integral estruturada (JSON) a qualquer momento.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ fontWeight: 700, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          onClick={async () => {
+            const res = await fetch('/api/financas-pessoais/perfil?exportarLgpd=1');
+            const d = await res.json().catch(() => null);
+            if (!res.ok || !d) {
+              toast.error('Erro ao exportar dados LGPD.');
+              return;
+            }
+            const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Portabilidade_LGPD_Privilege_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast.success('Arquivo de portabilidade LGPD exportado com sucesso!');
+          }}
+        >
+          <Download size={14} /> Baixar Meus Dados (Portabilidade LGPD)
+        </button>
+      </div>
     </div>
   );
 }

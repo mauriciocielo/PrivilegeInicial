@@ -277,21 +277,19 @@ export async function enviarBoasVindasPfWhatsApp(params: {
       : `🔑 Use a senha que você cadastrou no acesso.\n`;
 
     const texto = [
-      `🎉 *Bem-vindo(a) ao Minhas Finanças PF, ${primeiroNome}!*`,
+      `🎉 *Bem-vindo(a) ao Privilege Finanças (PF & Pequeno Empresário), ${primeiroNome}!*`,
       ``,
-      `Seu acesso ao controle financeiro pessoal integrado ao WhatsApp já está liberado (${params.planoNome} · válido até ${params.validoAte}).`,
+      `Seu acesso com Inteligência Artificial no WhatsApp já está liberado (${params.planoNome} · válido até ${params.validoAte}).`,
       ``,
       `🌐 *Painel Web / Celular:* ${baseUrl}/login`,
       `📧 *E-mail:* ${params.email}`,
       blocoSenha.trimEnd(),
       ``,
-      `💬 *Comece agora mesmo por aqui no WhatsApp!*`,
-      `Você pode mandar texto, áudio ou foto/PDF de recibo:`,
-      `• _"Gastei 85 no mercado no pix"_`,
-      `• _"Recebi 3500 de salário"_`,
-      `• _"Paguei 250 de consulta médica"_ (já vai pra Pasta IRPF!)`,
-      `• _"Resumo do mês"_`,
-      `• _"Indique e ganhe"_ (receba seu link para ganhar +1 mês grátis por amigo!)`,
+      `⚡ *TESTE AGORA EM 10 SEGUNDOS (responda esta mensagem com texto ou áudio):*`,
+      `1️⃣ *Suas Contas Fixas:* mande todas de uma vez (ex.: _"Moto - 370 boleto 8x, Internet - 99 pix Conta Cresol, todos dia 10"_) que eu ordeno por vencimento!`,
+      `2️⃣ *Gasto ou Receita:* _"Gastei 85 no mercado no Cartão Bradesco"_ ou _"Recebi 3500 na Conta Sicredi"_`,
+      `3️⃣ *Se você tem Empresa / MEI:* _"PJ: paguei 450 de fornecedor"_, _"Vendi 850 pro Marcos pra receber dia 15"_ ou _"Gera um orçamento para Maria de 1450"_`,
+      `4️⃣ *Foto de Boleto ou Recibo IRPF:* me mande a foto do boleto que eu separo o código copia-e-cola e te lembro no vencimento!`,
     ].join('\n');
 
     const resWa = await sendBaileysLiveMessage(phoneNorm, texto, undefined, ownerId);
@@ -786,4 +784,96 @@ export async function obterResumoIndicacoesPorTelefone(cleanPhone: string): Prom
     totalConvertidos,
     diasGanhos,
   };
+}
+
+/**
+ * Régua Automática de Retenção e Conversão de Trial (Padrão Startup SaaS):
+ * - D+3 (faltando 4 dias para acabar o trial): envia dica prática de ativação ("Aha! Moment") se o usuário tiver poucos lançamentos.
+ * - D+6 / Véspera do vencimento (faltando 1 ou 0 dias): envia balanço do que a IA já organizou + link direto de assinatura (R$ 39,90/mês ou R$ 29,90/mês no Anual).
+ */
+export async function processarReguaAutomaticaConversaoTrialPf(): Promise<{
+  verificados: number;
+  enviadosD3: number;
+  enviadosVespera: number;
+}> {
+  await ensureFinancasAssinaturasTable();
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultimo_nudge_trial_dia INTEGER NOT NULL DEFAULT 0`
+  );
+
+  const ownerId = await encontrarSessaoAdminPorNumero();
+  if (!ownerId) {
+    return { verificados: 0, enviadosD3: 0, enviadosVespera: 0 };
+  }
+
+  const trials = await db.$queryRawUnsafe<any[]>(
+    `SELECT id, user_id, nome, phone, valido_ate, ultimo_nudge_trial_dia
+     FROM financas_pessoais_assinaturas
+     WHERE status = 'trial' AND COALESCE(phone, '') <> ''`
+  );
+
+  const hojeMs = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
+  let enviadosD3 = 0;
+  let enviadosVespera = 0;
+
+  for (const t of trials) {
+    const validMs = t.valido_ate ? Date.parse(`${t.valido_ate}T12:00:00Z`) : hojeMs;
+    const diasRestantes = Math.ceil((validMs - hojeMs) / (24 * 60 * 60 * 1000));
+    const ultimoNudge = Number(t.ultimo_nudge_trial_dia || 0);
+    const phoneNorm = normalizarTelefoneBr(String(t.phone || ''));
+    if (phoneNorm.length < 10) continue;
+    const primeiroNome = String(t.nome || '').trim().split(/\s+/)[0] || 'Cliente';
+
+    // Nudge 1: Meio do Trial (faltam 3 ou 4 dias) e ainda não recebeu nudge
+    if ((diasRestantes === 3 || diasRestantes === 4) && ultimoNudge < 3) {
+      const msgD3 = [
+        `Oi, *${primeiroNome}*! Tudo bem? Aqui é o *Léo*, seu assistente financeiro da Privilege. 🤖`,
+        ``,
+        `Passando para te dar *3 atalhos rápidos* para aproveitar ao máximo seu teste grátis aqui no WhatsApp:`,
+        `1️⃣ *Mande suas contas fixas de uma vez:* _"Moto - 370 boleto, Internet - 99 pix Conta Cresol, todos dia 10"_`,
+        `2️⃣ *Separe suas contas e cartões:* _"Minhas contas: Conta Cresol, Conta Sicredi e Cartão Bradesco"_`,
+        `3️⃣ *Tem empresa / MEI?* Comece com *"PJ:"* ou mande _"Vendi 800 pro Marcos pra receber dia 15"_ ou _"Gera um orçamento para Maria de 1200"_!`,
+        ``,
+        `Qualquer dúvida, é só me mandar um áudio agora mesmo! 🎤`,
+      ].join('\n');
+
+      const resWa = await sendBaileysLiveMessage(phoneNorm, msgD3, undefined, ownerId).catch(() => null);
+      if (resWa?.sent) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET ultimo_nudge_trial_dia = 3, updated_at = NOW() WHERE id = $1`,
+          t.id
+        );
+        enviadosD3++;
+      }
+    }
+
+    // Nudge 2: Véspera / Último dia do Trial (faltam 0 ou 1 dia)
+    if ((diasRestantes === 1 || diasRestantes === 0) && ultimoNudge < 6) {
+      const msgVespera = [
+        `⏳ *${primeiroNome}, seu período de teste grátis do Privilege Finanças encerra ${diasRestantes === 0 ? 'HOJE' : 'AMANHÃ'}!*`,
+        ``,
+        `Para continuar anotando gastos por áudio e foto, controlando suas Contas Correntes (Cresol, Sicredi...), Cartões, Google Agenda e Caixa da Empresa sem interrupção:`,
+        ``,
+        `🔥 *Plano Anual (25% OFF):* apenas *R$ 29,90/mês* (R$ 358,80/ano no Pix ou Cartão)`,
+        `💳 *Plano Mensal:* R$ 39,90/mês`,
+        ``,
+        `👉 *Ative em 1 clique no painel (Pix Sicoob ou Cartão InfinitePay):*`,
+        `${baseUrl}/cliente/financas-pessoais`,
+        ``,
+        `🎁 _Ou responda *"Indique e ganhe"* aqui para convidar amigos e ganhar +30 dias grátis por cada amigo que assinar!_`,
+      ].join('\n');
+
+      const resWa = await sendBaileysLiveMessage(phoneNorm, msgVespera, undefined, ownerId).catch(() => null);
+      if (resWa?.sent) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET ultimo_nudge_trial_dia = 6, updated_at = NOW() WHERE id = $1`,
+          t.id
+        );
+        enviadosVespera++;
+      }
+    }
+  }
+
+  return { verificados: trials.length, enviadosD3, enviadosVespera };
 }
