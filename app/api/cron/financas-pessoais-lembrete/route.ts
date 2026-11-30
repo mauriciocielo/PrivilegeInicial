@@ -201,7 +201,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
 
       if (deveCobrar && !jaCobrouRecente) {
         try {
-          const valorCob = Number(a.valor_renovacao || 0) > 0 ? Number(a.valor_renovacao) : 29.9;
+          const valorCob = 39.9;
           const cob = await criarCobrancaPixSicoob({
             valor: valorCob,
             descricao: `Renovacao Privilege Financas PF (${String(a.email || '')})`,

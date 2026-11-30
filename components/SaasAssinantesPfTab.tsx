@@ -295,8 +295,8 @@ export default function SaasAssinantesPfTab() {
             <input className="form-control" type="email" required placeholder="E-mail de acesso" value={email} onChange={(e) => setEmail(e.target.value)} />
             <input className="form-control" required placeholder="WhatsApp com DDD (ex.: 46999990000)" value={phone} onChange={(e) => setPhone(e.target.value)} />
             <select className="form-control" value={plano} onChange={(e) => setPlano(e.target.value)}>
-              <option value="mensal">Mensal PF — R$ 29,90/mês (30d)</option>
-              <option value="anual">Anual PF — R$ 297,00/ano (365d)</option>
+              <option value="mensal">Mensal PF — R$ 39,90/mês (30d)</option>
+              <option value="anual">Anual PF — R$ 29,90/mês · R$ 358,80/ano (365d)</option>
               <option value="trial_7d">Teste Grátis — 7 dias</option>
               <option value="cortesia">Cortesia / VIP (365d)</option>
             </select>
@@ -324,7 +324,7 @@ export default function SaasAssinantesPfTab() {
             🏷️ Cupons de Desconto — Página de Vendas (/financas-pessoais)
           </h3>
           <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-            Crie cupons em % ou R$ (e dias grátis extras). Você também pode divulgar já aplicado no link: <code>/financas-pessoais?cupom=SEUCODIGO</code>.
+            Crie cupons em % ou R$ (e dias grátis extras). Os descontos de cupom aplicam-se <strong>exclusivamente no Plano Anual (R$ 358,80/ano)</strong>. Você também pode divulgar já aplicado no link: <code>/financas-pessoais?cupom=SEUCODIGO</code>.
           </p>
         </div>
 

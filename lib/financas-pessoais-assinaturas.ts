@@ -11,13 +11,17 @@ import { sendBaileysLiveMessage } from './baileys-manager';
 
 let tabelaAssinaturasGarantida = false;
 
+export const PRECO_MENSAL_PF = 39.9;
+export const PRECO_ANUAL_MENSAL_PF = 29.9;
+export const PRECO_ANUAL_TOTAL_PF = 358.8; // 12 x R$ 29,90
+
 export const PLANOS_PF: Record<
   string,
   { id: string; nome: string; valorMensal: number; dias: number; statusInicial: 'trial' | 'ativo' }
 > = {
   trial_7d: { id: 'trial_7d', nome: 'Teste Grátis (7 dias)', valorMensal: 0, dias: 7, statusInicial: 'trial' },
-  mensal: { id: 'mensal', nome: 'Mensal PF', valorMensal: 29.9, dias: 30, statusInicial: 'ativo' },
-  anual: { id: 'anual', nome: 'Anual PF', valorMensal: 24.75, dias: 365, statusInicial: 'ativo' },
+  mensal: { id: 'mensal', nome: 'Mensal PF', valorMensal: PRECO_MENSAL_PF, dias: 30, statusInicial: 'ativo' },
+  anual: { id: 'anual', nome: 'Anual PF', valorMensal: PRECO_ANUAL_MENSAL_PF, dias: 365, statusInicial: 'ativo' },
   cortesia: { id: 'cortesia', nome: 'Cortesia / VIP', valorMensal: 0, dias: 365, statusInicial: 'ativo' },
 };
 
@@ -104,8 +108,9 @@ export async function ensureFinancasAssinaturasTable() {
   tabelaAssinaturasGarantida = true;
 }
 
-export async function validarCupomPf(codigoRaw: string, valorBase = 29.9): Promise<{
+export async function validarCupomPf(codigoRaw: string, valorBase = PRECO_ANUAL_TOTAL_PF): Promise<{
   valido: boolean;
+  apenasAnual: boolean;
   erro?: string;
   codigo?: string;
   tipo?: 'percentual' | 'fixo';
@@ -113,12 +118,22 @@ export async function validarCupomPf(codigoRaw: string, valorBase = 29.9): Promi
   valorOriginal: number;
   desconto: number;
   valorFinal: number;
+  valorMensalEquivalente: number;
   diasTrialExtra: number;
 }> {
   await ensureFinancasAssinaturasTable();
   const codigo = String(codigoRaw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   if (!codigo) {
-    return { valido: false, erro: 'Informe um código de cupom.', valorOriginal: valorBase, desconto: 0, valorFinal: valorBase, diasTrialExtra: 0 };
+    return {
+      valido: false,
+      apenasAnual: true,
+      erro: 'Informe um código de cupom.',
+      valorOriginal: valorBase,
+      desconto: 0,
+      valorFinal: valorBase,
+      valorMensalEquivalente: Math.round((valorBase / 12) * 100) / 100,
+      diasTrialExtra: 0,
+    };
   }
 
   const rows = await db.$queryRawUnsafe<any[]>(
@@ -127,15 +142,42 @@ export async function validarCupomPf(codigoRaw: string, valorBase = 29.9): Promi
   );
   const c = rows[0];
   if (!c || !c.ativo) {
-    return { valido: false, erro: 'Cupom inválido ou inativo.', valorOriginal: valorBase, desconto: 0, valorFinal: valorBase, diasTrialExtra: 0 };
+    return {
+      valido: false,
+      apenasAnual: true,
+      erro: 'Cupom inválido ou inativo.',
+      valorOriginal: valorBase,
+      desconto: 0,
+      valorFinal: valorBase,
+      valorMensalEquivalente: Math.round((valorBase / 12) * 100) / 100,
+      diasTrialExtra: 0,
+    };
   }
 
   const hoje = new Date().toISOString().slice(0, 10);
   if (c.valido_ate && String(c.valido_ate) < hoje) {
-    return { valido: false, erro: 'Este cupom já expirou.', valorOriginal: valorBase, desconto: 0, valorFinal: valorBase, diasTrialExtra: 0 };
+    return {
+      valido: false,
+      apenasAnual: true,
+      erro: 'Este cupom já expirou.',
+      valorOriginal: valorBase,
+      desconto: 0,
+      valorFinal: valorBase,
+      valorMensalEquivalente: Math.round((valorBase / 12) * 100) / 100,
+      diasTrialExtra: 0,
+    };
   }
   if (c.limite_usos !== null && c.limite_usos !== undefined && Number(c.usos_atuais || 0) >= Number(c.limite_usos)) {
-    return { valido: false, erro: 'Este cupom atingiu o limite de usos.', valorOriginal: valorBase, desconto: 0, valorFinal: valorBase, diasTrialExtra: 0 };
+    return {
+      valido: false,
+      apenasAnual: true,
+      erro: 'Este cupom atingiu o limite de usos.',
+      valorOriginal: valorBase,
+      desconto: 0,
+      valorFinal: valorBase,
+      valorMensalEquivalente: Math.round((valorBase / 12) * 100) / 100,
+      diasTrialExtra: 0,
+    };
   }
 
   const tipo: 'percentual' | 'fixo' = c.tipo === 'fixo' ? 'fixo' : 'percentual';
@@ -143,16 +185,19 @@ export async function validarCupomPf(codigoRaw: string, valorBase = 29.9): Promi
   const descontoBruto = tipo === 'percentual' ? valorBase * (Math.min(100, valCfg) / 100) : valCfg;
   const desconto = Math.round(Math.min(valorBase, descontoBruto) * 100) / 100;
   const valorFinal = Math.max(0, Math.round((valorBase - desconto) * 100) / 100);
+  const valorMensalEquivalente = Math.round((valorFinal / 12) * 100) / 100;
   const diasTrialExtra = Math.max(0, Number(c.dias_trial_extra || 0));
 
   return {
     valido: true,
+    apenasAnual: true,
     codigo,
     tipo,
     valorDescontoConfig: valCfg,
     valorOriginal: valorBase,
     desconto,
     valorFinal,
+    valorMensalEquivalente,
     diasTrialExtra,
   };
 }

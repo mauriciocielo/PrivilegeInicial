@@ -4,6 +4,7 @@ import { checkRateLimit, getClientKey } from '../../../../../lib/rate-limit';
 import { createSessionToken, extractWhatsAppScopeFromRoutes, sessionCookieHeader } from '../../../../../lib/session';
 import { captureError } from '../../../../../lib/sentry-helper';
 import {
+  PRECO_ANUAL_TOTAL_PF,
   consumirCupomPf,
   criarOuAtivarAssinantePf,
   validarCupomPf,
@@ -63,16 +64,16 @@ export async function POST(request: Request) {
     }
 
     let cupomAplicado = '';
-    let valorRenovacao = 29.9;
+    let valorRenovacao = PRECO_ANUAL_TOTAL_PF;
     let diasTrial = 7;
 
     if (cupomRaw) {
-      const check = await validarCupomPf(cupomRaw, 29.9);
+      const check = await validarCupomPf(cupomRaw, PRECO_ANUAL_TOTAL_PF);
       if (!check.valido) {
         return NextResponse.json({ error: check.erro || 'Cupom de desconto inválido.' }, { status: 400 });
       }
       cupomAplicado = check.codigo || '';
-      valorRenovacao = check.valorFinal;
+      valorRenovacao = check.valorFinal; // Desconto exclusivo no Plano Anual
       diasTrial = 7 + check.diasTrialExtra;
     }
 

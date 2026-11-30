@@ -51,7 +51,7 @@ export async function GET(request: Request) {
         `${ano}%`
       ),
       db.$queryRawUnsafe<any[]>(
-        `SELECT status, plano, valido_ate FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+        `SELECT status, plano, valido_ate, cupom_codigo, valor_renovacao FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
         auth.session.userId
       ),
     ]);
@@ -62,6 +62,8 @@ export async function GET(request: Request) {
       validoAte: string;
       diasRestantes: number;
       checkoutUrl: string;
+      cupomCodigo: string;
+      valorAnual: number;
     } | null = null;
 
     if (assinRows[0]) {
@@ -71,14 +73,19 @@ export async function GET(request: Request) {
       const validMs = validoAte ? Date.parse(`${validoAte}T12:00:00Z`) : hojeMs;
       const diasRestantes = Math.ceil((validMs - hojeMs) / (24 * 60 * 60 * 1000));
       const expirado = (st === 'trial' || st === 'ativo') && diasRestantes < 0;
+      const cupomCodigo = String(assinRows[0].cupom_codigo || '');
+      const vr = Number(assinRows[0].valor_renovacao || 0);
+      const valorAnual = cupomCodigo && vr > 0 && vr < 358.8 ? Math.round(vr * 100) / 100 : 358.8;
       assinatura = {
         status: expirado ? 'expirado' : st,
         plano: String(assinRows[0].plano || 'trial_7d'),
         validoAte,
         diasRestantes,
+        cupomCodigo,
+        valorAnual,
         checkoutUrl:
           process.env.NEXT_PUBLIC_PF_CHECKOUT_URL ||
-          'https://wa.me/5546999800010?text=Ol%C3%A1!%20Quero%20ativar%20minha%20assinatura%20do%20Minhas%20Finan%C3%A7as%20PF%20(R%24%2029%2C90%2Fm%C3%AAs).',
+          'https://wa.me/5546999800010?text=Ol%C3%A1!%20Quero%20ativar%20minha%20assinatura%20do%20Minhas%20Finan%C3%A7as%20PF.',
       };
     }
 

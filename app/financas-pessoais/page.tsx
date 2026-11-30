@@ -40,6 +40,7 @@ export default function VendasFinancasPessoaisPage() {
     valorOriginal: number;
     desconto: number;
     valorFinal: number;
+    valorMensalEquivalente?: number;
     diasTrialExtra: number;
   } | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -61,9 +62,10 @@ export default function VendasFinancasPessoaisPage() {
         valorOriginal: d.valorOriginal,
         desconto: d.desconto,
         valorFinal: d.valorFinal,
+        valorMensalEquivalente: d.valorMensalEquivalente,
         diasTrialExtra: d.diasTrialExtra || 0,
       });
-      if (!silencioso) toast.success(`Cupom ${d.codigo} aplicado!`);
+      if (!silencioso) toast.success(`Cupom ${d.codigo} aplicado no Plano Anual!`);
     } catch {
       if (!silencioso) toast.error('Erro ao validar cupom.');
     } finally {
@@ -407,27 +409,54 @@ export default function VendasFinancasPessoaisPage() {
                 background: 'var(--bg-card2, #f3f2ee)',
                 border: '1px solid var(--border, #e6e4de)',
                 display: 'flex',
-                alignItems: 'baseline',
-                justifyContent: 'space-between',
+                flexDirection: 'column',
                 gap: 8,
               }}
             >
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>
-                  Após os {7 + (cupomAplicado?.diasTrialExtra || 0)} dias grátis
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>Cancele quando quiser</div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                {cupomAplicado && (
-                  <div style={{ fontSize: 12.5, color: '#6e6c66', textDecoration: 'line-through' }}>
-                    R$ {cupomAplicado.valorOriginal.toFixed(2).replace('.', ',')}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                <div>
+                  <div style={{ fontSize: 12, color: '#15803d', fontWeight: 700 }}>
+                    Plano Anual · 25% OFF {cupomAplicado ? `+ Cupom ${cupomAplicado.codigo}` : ''}
                   </div>
-                )}
-                <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--accent, #600000)' }}>
-                  R$ {(cupomAplicado ? cupomAplicado.valorFinal : 29.9).toFixed(2).replace('.', ',')}
-                </span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>/mês</span>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                    Após os {7 + (cupomAplicado?.diasTrialExtra || 0)} dias grátis ·{' '}
+                    {cupomAplicado ? (
+                      <>
+                        <span style={{ textDecoration: 'line-through' }}>R$ 358,80</span>{' '}
+                        <strong style={{ color: '#15803d' }}>
+                          R$ {cupomAplicado.valorFinal.toFixed(2).replace('.', ',')}/ano
+                        </strong>
+                      </>
+                    ) : (
+                      'R$ 358,80/ano'
+                    )}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  {cupomAplicado && (
+                    <div style={{ fontSize: 12, color: '#6e6c66', textDecoration: 'line-through' }}>
+                      R$ 29,90/mês
+                    </div>
+                  )}
+                  <span style={{ fontSize: 25, fontWeight: 800, color: 'var(--accent, #600000)' }}>
+                    R$ {(cupomAplicado ? (cupomAplicado.valorMensalEquivalente ?? cupomAplicado.valorFinal / 12) : 29.9).toFixed(2).replace('.', ',')}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>/mês</span>
+                </div>
+              </div>
+              <div
+                style={{
+                  borderTop: '1px dashed var(--border-dark, #d3d0c8)',
+                  paddingTop: 7,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--text-muted, #6e6c66)',
+                }}
+              >
+                <span>Plano Mensal (cancele quando quiser)</span>
+                <strong style={{ color: 'var(--text-primary, #141413)' }}>R$ 39,90/mês</strong>
               </div>
             </div>
 
@@ -599,7 +628,7 @@ export default function VendasFinancasPessoaisPage() {
 
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                  Cupom de desconto (opcional)
+                  Cupom de desconto (opcional · válido somente no Plano Anual)
                 </label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
@@ -631,7 +660,7 @@ export default function VendasFinancasPessoaisPage() {
                 {cupomAplicado && (
                   <div style={{ marginTop: 6, fontSize: 12.5, fontWeight: 700, color: '#15803d', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>
-                      ✓ Cupom {cupomAplicado.codigo} aplicado (economia de R$ {cupomAplicado.desconto.toFixed(2).replace('.', ',')}
+                      ✓ Cupom {cupomAplicado.codigo} aplicado no Plano Anual (economia de R$ {cupomAplicado.desconto.toFixed(2).replace('.', ',')}/ano
                       {cupomAplicado.diasTrialExtra > 0 ? ` + ${cupomAplicado.diasTrialExtra} dias grátis` : ''})
                     </span>
                     <button
@@ -710,7 +739,7 @@ export default function VendasFinancasPessoaisPage() {
               },
               {
                 q: 'Como funciona o teste grátis de 7 dias?',
-                a: 'Você cria sua conta agora sem cadastrar cartão de crédito e usa tudo liberado por 7 dias. Depois, se gostar, ativa por R$ 29,90/mês direto via Pix.',
+                a: 'Você cria sua conta agora sem cadastrar cartão de crédito e usa tudo liberado por 7 dias. Depois, se gostar, ativa direto via Pix por R$ 39,90/mês no plano mensal ou R$ 29,90/mês no plano anual (R$ 358,80/ano).',
               },
               {
                 q: 'Posso compartilhar com meu marido ou esposa?',

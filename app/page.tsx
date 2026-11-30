@@ -313,7 +313,7 @@ export default function HomePage() {
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                 <span className="hub-tag" style={{ marginBottom: 0 }}>Novo · Pessoa Física (PF)</span>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 10px', borderRadius: 99, background: 'rgba(21,128,61,0.09)', color: '#15803d' }}>
-                  7 dias grátis · R$ 29,90/mês
+                  7 dias grátis · a partir de R$ 29,90/mês (anual) ou R$ 39,90/mês
                 </span>
               </div>
               <h3 style={{ fontSize: 24, margin: '0 0 8px', color: '#111113' }}>

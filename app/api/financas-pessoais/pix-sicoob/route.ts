@@ -8,6 +8,8 @@ import {
   ensureFinancasPixTable,
 } from '../../../../lib/sicoob-pix';
 import {
+  PRECO_ANUAL_TOTAL_PF,
+  PRECO_MENSAL_PF,
   criarOuAtivarAssinantePf,
   ensureFinancasAssinaturasTable,
 } from '../../../../lib/financas-pessoais-assinaturas';
@@ -41,16 +43,19 @@ export async function POST(request: Request) {
     ]);
     if (!user) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
 
-    const valorMensalCliente =
-      assinRows[0]?.valor_renovacao && Number(assinRows[0].valor_renovacao) > 0
+    // Cupom de desconto aplica-se SOMENTE ao Plano Anual (R$ 358,80 base = 12x R$ 29,90).
+    // Plano Mensal é sempre R$ 39,90.
+    const temCupom = Boolean(assinRows[0]?.cupom_codigo);
+    const valorAnualCliente =
+      temCupom && assinRows[0]?.valor_renovacao && Number(assinRows[0].valor_renovacao) > 0 && Number(assinRows[0].valor_renovacao) < PRECO_ANUAL_TOTAL_PF
         ? Math.round(Number(assinRows[0].valor_renovacao) * 100) / 100
-        : 29.9;
-    const valor = plano === 'anual' ? Math.round(valorMensalCliente * 10 * 100) / 100 : valorMensalCliente;
+        : PRECO_ANUAL_TOTAL_PF;
+    const valor = plano === 'anual' ? valorAnualCliente : PRECO_MENSAL_PF;
 
     const descricao =
       plano === 'anual'
-        ? `Privilege Finanças PF — Plano Anual (${user.email})`
-        : `Privilege Finanças PF — Mensalidade R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`;
+        ? `Privilege Finanças PF — Plano Anual R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`
+        : `Privilege Finanças PF — Mensalidade R$ ${PRECO_MENSAL_PF.toFixed(2).replace('.', ',')} (${user.email})`;
 
     const cob = await criarCobrancaPixSicoob({
       valor,
