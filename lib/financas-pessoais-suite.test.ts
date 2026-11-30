@@ -10,13 +10,17 @@ import {
 } from './financas-pessoais-assinaturas';
 import { inferirCategoria } from './financas-pessoais';
 import {
+  TETO_MEI_2026,
+  TETO_MEI_PROXIMO_ANO,
   calcularScoreSaudeEPrevisao,
   detectarContaOuCartaoNoTexto,
   detectarEscopoPfOuPj,
   extrairParcelasRestantesTexto,
   extrairTermoAprendizado,
+  gerarPayloadPixEmvCopiaECola,
   gerarSugestoesTempoReal,
   montarMensagemCobrancaCliente,
+  obterTetoMeiPorAno,
   parseListaContasFixasTexto,
 } from './financas-pessoais-premium';
 import { cleanTextForSpeech } from './voice-assistant';
@@ -24,7 +28,11 @@ import {
   WHATSAPP_COMERCIAL_PRIVILEGE,
   montarLinkWhatsAppComercial,
 } from './oportunidades-privilege';
-import { gerarPdfOrcamentoOuReciboPj, gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
+import {
+  gerarPdfDossieContabilPj,
+  gerarPdfOrcamentoOuReciboPj,
+  gerarPdfResumoMensalPf,
+} from './financas-pessoais-pdf';
 
 describe('Rotas públicas (sem login)', () => {
   it('libera /financas-pessoais sem pedir login e protege áreas internas', () => {
@@ -266,5 +274,61 @@ describe('Parser de lista de Contas Fixas com vencimento (caso real WhatsApp)', 
     });
     expect(pdfOrc.startsWith('data:application/pdf;base64,')).toBe(true);
     expect(pdfOrc.length).toBeGreaterThan(500);
+  });
+
+  it('valida Termômetro do Teto MEI (2026 R$ 81.000 + Próximo Ano Super MEI R$ 144.913,41 ajustado), Pix Copia e Cola EMV e Dossiê Contábil PDF', () => {
+    const t2026 = obterTetoMeiPorAno(2026);
+    expect(t2026.tetoAnual).toBe(81000);
+    expect(t2026.mediaMensalMaxima).toBe(6750);
+    expect(t2026.tetoProximoAno).toBe(144913.41);
+
+    const t2027 = obterTetoMeiPorAno(2027);
+    expect(t2027.tetoAnual).toBe(144913.41);
+    expect(TETO_MEI_2026).toBe(81000);
+    expect(TETO_MEI_PROXIMO_ANO).toBe(144913.41);
+
+    const pixEmv = gerarPayloadPixEmvCopiaECola({
+      chavePix: '46999800010',
+      beneficiarioNome: 'Privilege Contabilidade',
+      cidade: 'Beltrao',
+      valor: 850,
+    });
+    expect(pixEmv).toContain('000201');
+    expect(pixEmv).toContain('br.gov.bcb.pix');
+    expect(pixEmv).toContain('46999800010');
+    expect(pixEmv).toContain('850.00');
+    expect(pixEmv).toMatch(/6304[0-9A-F]{4}$/);
+
+    const pdfDossie = gerarPdfDossieContabilPj({
+      mes: '2026-11',
+      empresaNome: 'Elétrica Silva MEI',
+      faturamentoMes: 9200,
+      despesasPjMes: 2100,
+      lucroOperacional: 7100,
+      retiradasSocio: 3500,
+      faturamentoAcumuladoAno: 64000,
+      tetoMeiAno: TETO_MEI_2026,
+      tetoMeiProximoAno: TETO_MEI_PROXIMO_ANO,
+      lancamentosPj: [
+        {
+          data: '2026-11-10',
+          tipo: 'receita',
+          categoria: 'Renda Extra',
+          formaPagamento: 'PIX',
+          contaOuCartao: 'Conta Cresol',
+          descricao: 'Serviço instalação',
+          valor: 9200,
+        },
+      ],
+      recebiveisPendentes: [
+        {
+          clienteNome: 'Marcos',
+          descricao: 'Manutenção',
+          dataVencimento: '2026-11-25',
+          valor: 850,
+        },
+      ],
+    });
+    expect(pdfDossie.startsWith('data:application/pdf;base64,')).toBe(true);
   });
 });

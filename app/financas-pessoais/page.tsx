@@ -127,6 +127,8 @@ export default function VendasFinancasPessoaisPage() {
     e.preventDefault();
     setEnviando(true);
     try {
+      const searchParams =
+        typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
       const res = await fetch('/api/public/financas-pessoais/cadastro', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -145,6 +147,9 @@ export default function VendasFinancasPessoaisPage() {
           senha,
           cupom: cupomAplicado?.codigo || '',
           codigoIndicacao: indicacaoAplicada?.codigo || '',
+          utmSource: searchParams.get('utm_source') || '',
+          utmMedium: searchParams.get('utm_medium') || '',
+          utmCampaign: searchParams.get('utm_campaign') || '',
         }),
       });
       const d = await res.json().catch(() => ({}));

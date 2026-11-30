@@ -31,6 +31,15 @@ interface StartupMetricsData {
   expiradosOuCancelados: number;
   taxaConversaoTrialPct: number;
   churnRatePct: number;
+  nps?: {
+    score: number;
+    media: number;
+    respostas: number;
+  };
+  canaisAquisicao?: Array<{
+    canal: string;
+    total: number;
+  }>;
   engajamento: {
     usuariosAtivos30d: number;
     totalLancamentos: number;
@@ -299,7 +308,38 @@ export default function FinancasPessoaisStartupTab() {
               <span style={{ color: 'var(--text-secondary, #4a4945)' }}>Coeficiente Viral (K-Factor):</span>
               <strong>{data.viralidade.kFactor}</strong>
             </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary, #4a4945)' }}>NPS (Satisfação no WhatsApp):</span>
+              <strong style={{ color: '#15803d' }}>
+                Score {data.nps?.score ?? 100} (Média {data.nps?.media ?? 10}/10 · {data.nps?.respostas ?? 0} aval.)
+              </strong>
+            </div>
           </div>
+          {(data.canaisAquisicao || []).length > 0 && (
+            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border, #e6e4de)' }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted, #6e6c66)', marginBottom: 6, textTransform: 'uppercase' }}>
+                Canais de Aquisição (UTM / Origem dos Assinantes)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {(data.canaisAquisicao || []).map((c) => (
+                  <span
+                    key={c.canal}
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      background: 'var(--bg-card2, #f3f2ee)',
+                      border: '1px solid var(--border, #e6e4de)',
+                      borderRadius: 99,
+                      padding: '3px 10px',
+                      color: 'var(--text-primary, #141413)',
+                    }}
+                  >
+                    {c.canal}: <strong>{c.total}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

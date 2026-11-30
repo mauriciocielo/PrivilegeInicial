@@ -230,3 +230,108 @@ export function gerarPdfOrcamentoOuReciboPj(params: {
   const arrBuf = doc.output('arraybuffer');
   return `data:application/pdf;base64,${Buffer.from(arrBuf).toString('base64')}`;
 }
+
+export function gerarPdfDossieContabilPj(params: {
+  mes: string;
+  empresaNome: string;
+  cnpj?: string;
+  faturamentoMes: number;
+  despesasPjMes: number;
+  lucroOperacional: number;
+  retiradasSocio: number;
+  faturamentoAcumuladoAno: number;
+  tetoMeiAno: number;
+  tetoMeiProximoAno: number;
+  lancamentosPj: Array<{ data: string; tipo: string; categoria: string; formaPagamento: string; contaOuCartao?: string; descricao: string; valor: number }>;
+  recebiveisPendentes: Array<{ clienteNome: string; descricao: string; dataVencimento: string; valor: number }>;
+}): string {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pctMei = params.tetoMeiAno > 0 ? Math.round((params.faturamentoAcumuladoAno / params.tetoMeiAno) * 100) : 0;
+
+  doc.setFillColor(96, 0, 0);
+  doc.rect(0, 0, 595, 82, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(18);
+  doc.text(`DOSSIE CONTABIL MENSAL (PJ / MEI) - ${params.mes}`, 40, 34);
+  doc.setFontSize(11);
+  doc.text(
+    limparAscii(`${params.empresaNome || 'Empresa'}${params.cnpj ? ` | CNPJ: ${params.cnpj}` : ''} | Privilege Contabilidade`),
+    40,
+    56
+  );
+
+  let y = 112;
+  doc.setTextColor(20, 20, 19);
+  doc.setFontSize(11.5);
+  doc.text(`Faturamento Recebido no Mes: ${fmtBRL(params.faturamentoMes)}`, 40, y);
+  doc.text(`Despesas da Empresa (PJ): ${fmtBRL(params.despesasPjMes)}`, 310, y);
+  y += 18;
+  doc.text(`Lucro Operacional: ${fmtBRL(params.lucroOperacional)}`, 40, y);
+  doc.text(`Retiradas Socio / Pro-labore (PJ->PF): ${fmtBRL(params.retiradasSocio)}`, 310, y);
+
+  y += 26;
+  doc.setFillColor(246, 245, 242);
+  doc.rect(40, y, 515, 48, 'F');
+  doc.setFontSize(10.5);
+  doc.setTextColor(96, 0, 0);
+  doc.text(
+    `Termometro Anual MEI: ${fmtBRL(params.faturamentoAcumuladoAno)} de ${fmtBRL(params.tetoMeiAno)} (${pctMei}% utilizado)`,
+    52,
+    y + 18
+  );
+  doc.setTextColor(74, 73, 69);
+  doc.text(
+    `Teto ajustado para o Proximo Ano (Super MEI): ${fmtBRL(params.tetoMeiProximoAno)}/ano (${fmtBRL(params.tetoMeiProximoAno / 12)}/mes)`,
+    52,
+    y + 36
+  );
+
+  y += 72;
+  doc.setFontSize(13);
+  doc.setTextColor(96, 0, 0);
+  doc.text(`Movimentacoes do Caixa da Empresa em ${params.mes} (${params.lancamentosPj.length})`, 40, y);
+  y += 18;
+  doc.setFontSize(9.5);
+  doc.setTextColor(35, 35, 35);
+
+  if (params.lancamentosPj.length === 0) {
+    doc.text('Nenhuma movimentacao PJ registrada neste mes.', 40, y);
+    y += 16;
+  } else {
+    for (const l of params.lancamentosPj.slice(0, 65)) {
+      if (y > 770) {
+        doc.addPage();
+        y = 48;
+      }
+      const sinal = l.tipo === 'receita' ? '+' : '-';
+      const cc = l.contaOuCartao ? ` [${limparAscii(l.contaOuCartao)}]` : '';
+      doc.text(String(l.data || ''), 40, y);
+      doc.text(limparAscii(`${l.descricao}${cc}`).slice(0, 52), 110, y);
+      doc.text(`${sinal} ${fmtBRL(l.valor)}`, 555, y, { align: 'right' });
+      y += 14;
+    }
+  }
+
+  if (params.recebiveisPendentes.length > 0) {
+    y += 18;
+    if (y > 740) {
+      doc.addPage();
+      y = 48;
+    }
+    doc.setFontSize(12.5);
+    doc.setTextColor(96, 0, 0);
+    doc.text(`Contas a Receber de Clientes em Aberto (${params.recebiveisPendentes.length})`, 40, y);
+    y += 16;
+    doc.setFontSize(9.5);
+    doc.setTextColor(40, 40, 40);
+    for (const r of params.recebiveisPendentes.slice(0, 25)) {
+      doc.text(String(r.dataVencimento || ''), 40, y);
+      doc.text(limparAscii(`${r.clienteNome} - ${r.descricao}`).slice(0, 50), 110, y);
+      doc.text(fmtBRL(r.valor), 555, y, { align: 'right' });
+      y += 14;
+    }
+  }
+
+  const arrBuf = doc.output('arraybuffer');
+  return `data:application/pdf;base64,${Buffer.from(arrBuf).toString('base64')}`;
+}

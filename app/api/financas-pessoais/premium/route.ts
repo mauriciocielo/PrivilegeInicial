@@ -6,14 +6,18 @@ import { captureError } from '../../../../lib/sentry-helper';
 import { resolverChavesFinancasUsuario } from '../../../../lib/financas-pessoais';
 import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
 import {
+  TETO_MEI_2026,
+  TETO_MEI_PROXIMO_ANO,
   calcularScoreSaudeEPrevisao,
   ensureFinancasPremiumTables,
+  gerarPayloadPixEmvCopiaECola,
   gerarSugestoesTempoReal,
   materializarRecorrenciasDoMes,
   montarMensagemCobrancaCliente,
+  obterTetoMeiPorAno,
   sincronizarContasFixasGoogleAgenda,
 } from '../../../../lib/financas-pessoais-premium';
-import { gerarPdfOrcamentoOuReciboPj } from '../../../../lib/financas-pessoais-pdf';
+import { gerarPdfDossieContabilPj, gerarPdfOrcamentoOuReciboPj } from '../../../../lib/financas-pessoais-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,7 +88,7 @@ export async function GET(request: Request) {
         allKeys
       ),
       db.$queryRawUnsafe<any[]>(
-        `SELECT resumo_matinal_ativo, resumo_matinal_hora, nome, cpf, nome_empresa_pj, cnpj_empresa_pj, chave_pix_empresa
+        `SELECT resumo_matinal_ativo, resumo_matinal_hora, nome, cpf, nome_empresa_pj, cnpj_empresa_pj, chave_pix_empresa, teto_mei_anual
          FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
         auth.session.userId
       ),
@@ -231,6 +235,18 @@ export async function GET(request: Request) {
       }
     }
 
+    const anoRef = Number(mes.slice(0, 4)) || new Date().getFullYear();
+    const fatAnoRows = await db.$queryRawUnsafe<Array<{ total: number }>>(
+      `SELECT COALESCE(SUM(valor), 0)::float AS total
+       FROM financas_pessoais_lancamentos
+       WHERE owner_key = ANY($1::text[]) AND escopo = 'pj' AND tipo = 'receita' AND data LIKE $2`,
+      allKeys,
+      `${anoRef}%`
+    );
+    const faturamentoAcumuladoAnoPj = Math.round(Number(fatAnoRows[0]?.total || 0) * 100) / 100;
+    const tetoPersonalizado = Number(assinRaw[0]?.teto_mei_anual || 0);
+    const infoTetoMei = obterTetoMeiPorAno(anoRef, tetoPersonalizado);
+
     const empresaInfo = {
       nomeEmpresa: String(assinRaw[0]?.nome_empresa_pj || assinRaw[0]?.nome || ''),
       cnpjEmpresa: String(assinRaw[0]?.cnpj_empresa_pj || assinRaw[0]?.cpf || ''),
@@ -244,26 +260,43 @@ export async function GET(request: Request) {
           .filter((r) => r.status === 'pendente')
           .reduce((a, r) => a + Number(r.valor || 0), 0) * 100
       ) / 100,
+      faturamentoAcumuladoAnoPj,
+      tetoMeiVigente: infoTetoMei.tetoAnual,
+      tetoMei2026: TETO_MEI_2026,
+      tetoMeiProximoAno: TETO_MEI_PROXIMO_ANO,
+      percentualMeiVigente:
+        infoTetoMei.tetoAnual > 0 ? Math.min(100, Math.round((faturamentoAcumuladoAnoPj / infoTetoMei.tetoAnual) * 100)) : 0,
+      percentualMeiProximoAno: Math.min(100, Math.round((faturamentoAcumuladoAnoPj / TETO_MEI_PROXIMO_ANO) * 100)),
     };
 
-    const recebiveisPj = recebiveisPjRaw.map((r) => ({
-      id: String(r.id),
-      clienteNome: String(r.cliente_nome || ''),
-      clienteTelefone: String(r.cliente_telefone || ''),
-      descricao: String(r.descricao || ''),
-      valor: Number(r.valor || 0),
-      dataVencimento: String(r.data_vencimento || ''),
-      status: String(r.status || 'pendente') as 'pendente' | 'recebido',
-      contaOuCartao: String(r.conta_ou_cartao || ''),
-      mensagemCobranca: montarMensagemCobrancaCliente({
+    const recebiveisPj = recebiveisPjRaw.map((r) => {
+      const val = Number(r.valor || 0);
+      return {
+        id: String(r.id),
         clienteNome: String(r.cliente_nome || ''),
-        valor: Number(r.valor || 0),
-        descricao: String(r.descricao || 'Serviço'),
+        clienteTelefone: String(r.cliente_telefone || ''),
+        descricao: String(r.descricao || ''),
+        valor: val,
         dataVencimento: String(r.data_vencimento || ''),
-        empresaNome: empresaInfo.nomeEmpresa,
-        chavePix: empresaInfo.chavePixEmpresa,
-      }),
-    }));
+        status: String(r.status || 'pendente') as 'pendente' | 'recebido',
+        contaOuCartao: String(r.conta_ou_cartao || ''),
+        pixCopiaECola: empresaInfo.chavePixEmpresa
+          ? gerarPayloadPixEmvCopiaECola({
+              chavePix: empresaInfo.chavePixEmpresa,
+              beneficiarioNome: empresaInfo.nomeEmpresa || 'EMPRESA',
+              valor: val,
+            })
+          : '',
+        mensagemCobranca: montarMensagemCobrancaCliente({
+          clienteNome: String(r.cliente_nome || ''),
+          valor: val,
+          descricao: String(r.descricao || 'Serviço'),
+          dataVencimento: String(r.data_vencimento || ''),
+          empresaNome: empresaInfo.nomeEmpresa,
+          chavePix: empresaInfo.chavePixEmpresa,
+        }),
+      };
+    });
 
     return NextResponse.json({
       mes,
@@ -578,6 +611,98 @@ export async function POST(request: Request) {
         descricaoServico,
         valor,
       });
+      return NextResponse.json({ ok: true, pdfDataUrl });
+    }
+
+    if (acao === 'salvar_config_empresa_pj') {
+      const chavePixEmpresa = String(body?.chavePixEmpresa || '').trim().slice(0, 80);
+      const tetoMeiAnual = Math.max(0, Number(body?.tetoMeiAnual) || 0);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas
+         SET chave_pix_empresa = $1, teto_mei_anual = $2, updated_at = NOW()
+         WHERE user_id = $3`,
+        chavePixEmpresa,
+        tetoMeiAnual,
+        auth.session.userId
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'gerar_dossie_contabil_pdf') {
+      const mesAlvo = /^\d{4}-\d{2}$/.test(String(body?.mes || ''))
+        ? String(body.mes)
+        : new Date().toISOString().slice(0, 7);
+      const anoAlvo = Number(mesAlvo.slice(0, 4)) || new Date().getFullYear();
+
+      const [lancsPjMes, fatAnoRows, recPendRows, assinRows] = await Promise.all([
+        db.$queryRawUnsafe<any[]>(
+          `SELECT data, tipo, categoria, forma_pagamento, conta_ou_cartao, descricao, valor
+           FROM financas_pessoais_lancamentos
+           WHERE owner_key = ANY($1::text[]) AND escopo = 'pj' AND data LIKE $2
+           ORDER BY data ASC`,
+          allKeys,
+          `${mesAlvo}%`
+        ),
+        db.$queryRawUnsafe<Array<{ total: number }>>(
+          `SELECT COALESCE(SUM(valor), 0)::float AS total
+           FROM financas_pessoais_lancamentos
+           WHERE owner_key = ANY($1::text[]) AND escopo = 'pj' AND tipo = 'receita' AND data LIKE $2`,
+          allKeys,
+          `${anoAlvo}%`
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT cliente_nome, descricao, data_vencimento, valor
+           FROM financas_pessoais_recebiveis_pj
+           WHERE owner_key = ANY($1::text[]) AND status = 'pendente'
+           ORDER BY data_vencimento ASC`,
+          allKeys
+        ),
+        db.$queryRawUnsafe<any[]>(
+          `SELECT nome, cpf, nome_empresa_pj, cnpj_empresa_pj, teto_mei_anual
+           FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+          auth.session.userId
+        ),
+      ]);
+
+      let fatMes = 0;
+      let despMes = 0;
+      let retSocio = 0;
+      for (const l of lancsPjMes) {
+        const v = Number(l.valor || 0);
+        if (l.tipo === 'receita') fatMes += v;
+        else if (/retirada\s+de\s+s[oó]cio|pr[oó]-?labore/i.test(String(l.descricao || ''))) retSocio += v;
+        else despMes += v;
+      }
+
+      const infoTeto = obterTetoMeiPorAno(anoAlvo, Number(assinRows[0]?.teto_mei_anual || 0));
+      const pdfDataUrl = gerarPdfDossieContabilPj({
+        mes: mesAlvo,
+        empresaNome: String(assinRows[0]?.nome_empresa_pj || assinRows[0]?.nome || 'Empresa / MEI'),
+        cnpj: String(assinRows[0]?.cnpj_empresa_pj || assinRows[0]?.cpf || ''),
+        faturamentoMes: fatMes,
+        despesasPjMes: despMes,
+        lucroOperacional: fatMes - despMes,
+        retiradasSocio: retSocio,
+        faturamentoAcumuladoAno: Number(fatAnoRows[0]?.total || 0),
+        tetoMeiAno: infoTeto.tetoAnual,
+        tetoMeiProximoAno: TETO_MEI_PROXIMO_ANO,
+        lancamentosPj: lancsPjMes.map((l) => ({
+          data: String(l.data || ''),
+          tipo: String(l.tipo || 'despesa'),
+          categoria: String(l.categoria || ''),
+          formaPagamento: String(l.forma_pagamento || 'PIX'),
+          contaOuCartao: String(l.conta_ou_cartao || ''),
+          descricao: String(l.descricao || ''),
+          valor: Number(l.valor || 0),
+        })),
+        recebiveisPendentes: recPendRows.map((r) => ({
+          clienteNome: String(r.cliente_nome || ''),
+          descricao: String(r.descricao || ''),
+          dataVencimento: String(r.data_vencimento || ''),
+          valor: Number(r.valor || 0),
+        })),
+      });
+
       return NextResponse.json({ ok: true, pdfDataUrl });
     }
 

@@ -10,6 +10,7 @@ import db from './prisma';
 import { apenasDigitos } from './nfse/dps';
 import { generateText, stripJsonFences } from './ai-provider';
 import {
+  gerarPdfDossieContabilPj,
   gerarPdfOrcamentoOuReciboPj,
   gerarPdfPastaIrpf,
   gerarPdfResumoMensalPf,
@@ -21,6 +22,8 @@ import {
 } from './financas-pessoais-assinaturas';
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import {
+  TETO_MEI_2026,
+  TETO_MEI_PROXIMO_ANO,
   aplicarRegrasPersonalizadasCategoria,
   detectarContaOuCartaoNoTexto,
   detectarEscopoPfOuPj,
@@ -28,7 +31,9 @@ import {
   extrairParcelasRestantesTexto,
   extrairTermoAprendizado,
   gerarDicaTempoRealPosGastoWhatsApp,
+  gerarPayloadPixEmvCopiaECola,
   montarMensagemCobrancaCliente,
+  obterTetoMeiPorAno,
   parseListaContasFixasTexto,
   salvarMemoriaUsuarioIa,
   sincronizarContasFixasGoogleAgenda,
@@ -1307,14 +1312,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
     const assinRow =
       sufixoTel.length === 8
-        ? await db.$queryRawUnsafe<Array<{ nome: string; cpf: string; nome_empresa_pj: string; cnpj_empresa_pj: string }>>(
-            `SELECT nome, cpf, nome_empresa_pj, cnpj_empresa_pj FROM financas_pessoais_assinaturas
+        ? await db.$queryRawUnsafe<
+            Array<{ nome: string; cpf: string; nome_empresa_pj: string; cnpj_empresa_pj: string; chave_pix_empresa: string }>
+          >(
+            `SELECT nome, cpf, nome_empresa_pj, cnpj_empresa_pj, chave_pix_empresa FROM financas_pessoais_assinaturas
              WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
             sufixoTel
           ).catch(() => [])
         : [];
     const emitenteNome = assinRow[0]?.nome_empresa_pj || assinRow[0]?.nome || 'Prestador de Serviços';
     const emitenteDoc = assinRow[0]?.cnpj_empresa_pj || assinRow[0]?.cpf || '';
+    const chavePixEmp = String(assinRow[0]?.chave_pix_empresa || '').trim();
 
     const pdfUrl = gerarPdfOrcamentoOuReciboPj({
       tipoDoc,
@@ -1324,6 +1332,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       clienteNome,
       descricaoServico,
       valor: valorDoc,
+      formaPagamento: chavePixEmp ? `PIX (Chave: ${chavePixEmp})` : 'PIX / A combinar',
     });
 
     const nomeArquivo = `${tipoDoc === 'recibo' ? 'Recibo' : 'Orcamento'}_${clienteNome.replace(/\s+/g, '_')}.pdf`;
@@ -1337,7 +1346,281 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         mimeType: 'application/pdf',
       }
     );
+
+    if (chavePixEmp && tipoDoc === 'orcamento') {
+      const payloadEmv = gerarPayloadPixEmvCopiaECola({
+        chavePix: chavePixEmp,
+        beneficiarioNome: emitenteNome,
+        valor: valorDoc,
+      });
+      if (payloadEmv) {
+        await params.enviarMensagem(
+          params.sendJid,
+          `👇 *Pix Copia e Cola de ${fmtBRL(valorDoc)} (basta encaminhar junto com o PDF para ${clienteNome} pagar na hora):*`
+        );
+        await params.enviarMensagem(params.sendJid, payloadEmv);
+      }
+    }
     return true;
+  }
+
+  // E.2) Configurar Chave PIX da Empresa ("Minha chave pix da empresa é 46999999999")
+  const mChavePixEmp = limpo.match(
+    /\b(?:minha\s+)?chave\s+pix\s+(?:da\s+empresa|do\s+mei|pj)\s+[eé:]\s*([^\s,]{4,80})/i
+  );
+  if (mChavePixEmp) {
+    await ensureFinancasPremiumTables();
+    const novaChave = mChavePixEmp[1].trim();
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    if (sufixoTel.length === 8) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas
+         SET chave_pix_empresa = $1, updated_at = NOW()
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2`,
+        novaChave,
+        sufixoTel
+      );
+    }
+    await params.enviarMensagem(
+      params.sendJid,
+      `🔑 *Chave PIX da Empresa cadastrada:* \`${novaChave}\`\n\nAgora sempre que você gerar um orçamento ou cobrança de cliente por aqui, já vou gerar o *código Pix Copia e Cola oficial com o valor exato* pronto para você encaminhar!`
+    );
+    return true;
+  }
+
+  // E.3) Termômetro do Limite MEI (2026: R$ 81.000/ano + Próximo Ano Super MEI: R$ 144.913,41/ano ajustado!)
+  const pedeLimiteMei =
+    /\b(limite\s+(do\s+)?mei|teto\s+(do\s+)?mei|term[oô]metro\s+(do\s+)?mei|como\s+est[aá]\s+meu\s+mei|quanto\s+falta\s+pro\s+limite\s+do\s+mei|estourei\s+o\s+mei|super\s+mei)\b/i.test(
+      lower
+    );
+
+  if (pedeLimiteMei) {
+    await ensureFinancasPremiumTables();
+    const anoNum = new Date().getFullYear();
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const [fatRows, assinRows] = await Promise.all([
+      db.$queryRawUnsafe<Array<{ total: number }>>(
+        `SELECT COALESCE(SUM(valor), 0)::float AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND escopo = 'pj' AND tipo = 'receita' AND data LIKE $2`,
+        ownerKey,
+        `${anoNum}%`
+      ),
+      sufixoTel.length === 8
+        ? db.$queryRawUnsafe<Array<{ id: string; user_id: string; nome: string; email: string; teto_mei_anual: number }>>(
+            `SELECT id, user_id, nome, email, teto_mei_anual FROM financas_pessoais_assinaturas
+             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          )
+        : Promise.resolve([]),
+    ]);
+
+    // Permite ajustar o teto se o usuário informou um valor na frase ("Ajusta meu teto MEI para 144913")
+    const valNovoTeto = /\b(ajusta|muda|define|configura)\b/i.test(lower) ? parseValor(limpo) : 0;
+    let tetoPersonalizado = Number(assinRows[0]?.teto_mei_anual || 0);
+    if (valNovoTeto >= 50000 && assinRows[0]?.id) {
+      tetoPersonalizado = valNovoTeto;
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas SET teto_mei_anual = $1, updated_at = NOW() WHERE id = $2`,
+        tetoPersonalizado,
+        assinRows[0].id
+      );
+    }
+
+    const infoTeto = obterTetoMeiPorAno(anoNum, tetoPersonalizado);
+    const faturadoAno = Number(fatRows[0]?.total || 0);
+    const pctAtual = Math.round((faturadoAno / infoTeto.tetoAnual) * 100);
+    const restanteAtual = Math.max(0, infoTeto.tetoAnual - faturadoAno);
+    const pctProxAno = Math.round((faturadoAno / TETO_MEI_PROXIMO_ANO) * 100);
+
+    // Gatilho comercial automático para a Contabilidade Privilege se atingir >= 75% do teto!
+    let msgDesenquadramento = '';
+    if (pctAtual >= 75) {
+      const lead = await registrarInteresseOportunidade({
+        userId: assinRows[0]?.user_id || '',
+        origem: 'pf_whatsapp',
+        tipo: 'capital_giro',
+        nome: assinRows[0]?.nome || 'Empresário MEI',
+        email: assinRows[0]?.email || '',
+        phone: params.cleanPhone,
+        valorInteresse: faturadoAno,
+        modalidade: 'Planejamento Tributário: Migração MEI → Simples Nacional (ME)',
+        motivoGatilho: `Termômetro MEI atingiu ${pctAtual}% (${fmtBRL(faturadoAno)} de ${fmtBRL(infoTeto.tetoAnual)})`,
+        contextoResumo: `Faturamento PJ acumulado em ${anoNum}: ${fmtBRL(faturadoAno)} (${pctAtual}% do teto)`,
+      }).catch(() => null);
+
+      msgDesenquadramento = [
+        ``,
+        `🚨 *Alerta Tributário Privilege:* você já atingiu *${pctAtual}%* do teto anual!`,
+        `Para não sofrer desenquadramento retroativo com multa da Receita Federal, nossa equipe contábil já foi avisada para simular sua transição segura para *Microempresa (ME)* ou enquadramento no *Super MEI*.`,
+        ...(lead?.whatsappUrl ? [`👉 Falar agora com o contador especialista: ${lead.whatsappUrl}`] : []),
+      ].join('\n');
+    }
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `📊 *Termômetro do Limite MEI (${anoNum} + Próximo Ano Ajustado)*`,
+        ``,
+        `🟢 *Faturamento PJ acumulado em ${anoNum}:* *${fmtBRL(faturadoAno)}*`,
+        ``,
+        `📌 *1. Teto Vigente (${anoNum} — ${fmtBRL(infoTeto.tetoAnual)}/ano):*`,
+        `• Utilizado: *${pctAtual}%* (Média máx.: ${fmtBRL(infoTeto.mediaMensalMaxima)}/mês)`,
+        `• Margem restante em ${anoNum}: *${fmtBRL(restanteAtual)}*`,
+        ``,
+        `🚀 *2. Teto Próximo Ano Ajustado (Super MEI ${anoNum + 1} — ${fmtBRL(TETO_MEI_PROXIMO_ANO)}/ano):*`,
+        `• Equivalente a *${fmtBRL(TETO_MEI_PROXIMO_ANO / 12)}/mês* (${pctProxAno}% no novo teto)`,
+        `• Margem no novo teto: *${fmtBRL(Math.max(0, TETO_MEI_PROXIMO_ANO - faturadoAno))}*`,
+        msgDesenquadramento,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  // E.4) Fechamento Mensal Automático para o Contador ("Fechar mês da empresa", "Dossiê contábil", "Relatório pro contador")
+  const pedeFechamentoContador =
+    /\b(fechar\s+(o\s+)?m[eê]s\s+da\s+empresa|dossi[eê]\s+cont[aá]bil|relat[oó]rio\s+(pro|para\s+o)\s+contador|enviar\s+(pro|para\s+o)\s+contador|fechamento\s+cont[aá]bil\s+pj)\b/i.test(
+      lower
+    );
+
+  if (pedeFechamentoContador) {
+    await ensureFinancasPremiumTables();
+    const agora = new Date();
+    const mesAtual = agora.toISOString().slice(0, 7);
+    const anoAtual = agora.getFullYear();
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+
+    const [lancsPjMes, fatAnoRows, recPendRows, assinRows] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(
+        `SELECT data, tipo, categoria, forma_pagamento, conta_ou_cartao, descricao, valor
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND escopo = 'pj' AND data LIKE $2
+         ORDER BY data ASC`,
+        ownerKey,
+        `${mesAtual}%`
+      ),
+      db.$queryRawUnsafe<Array<{ total: number }>>(
+        `SELECT COALESCE(SUM(valor), 0)::float AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND escopo = 'pj' AND tipo = 'receita' AND data LIKE $2`,
+        ownerKey,
+        `${anoAtual}%`
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT cliente_nome, descricao, data_vencimento, valor
+         FROM financas_pessoais_recebiveis_pj
+         WHERE owner_key = $1 AND status = 'pendente'
+         ORDER BY data_vencimento ASC`,
+        ownerKey
+      ),
+      sufixoTel.length === 8
+        ? db.$queryRawUnsafe<Array<{ nome: string; cpf: string; nome_empresa_pj: string; cnpj_empresa_pj: string; teto_mei_anual: number }>>(
+            `SELECT nome, cpf, nome_empresa_pj, cnpj_empresa_pj, teto_mei_anual FROM financas_pessoais_assinaturas
+             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            sufixoTel
+          )
+        : Promise.resolve([]),
+    ]);
+
+    let fatMes = 0;
+    let despMes = 0;
+    let retSocio = 0;
+    for (const l of lancsPjMes) {
+      const v = Number(l.valor || 0);
+      if (l.tipo === 'receita') fatMes += v;
+      else if (/retirada\s+de\s+s[oó]cio|pr[oó]-?labore/i.test(String(l.descricao || ''))) retSocio += v;
+      else despMes += v;
+    }
+
+    const infoTeto = obterTetoMeiPorAno(anoAtual, Number(assinRows[0]?.teto_mei_anual || 0));
+    const empNome = assinRows[0]?.nome_empresa_pj || assinRows[0]?.nome || 'Empresa / MEI';
+    const empCnpj = assinRows[0]?.cnpj_empresa_pj || assinRows[0]?.cpf || '';
+
+    const pdfDossie = gerarPdfDossieContabilPj({
+      mes: mesAtual,
+      empresaNome: empNome,
+      cnpj: empCnpj,
+      faturamentoMes: fatMes,
+      despesasPjMes: despMes,
+      lucroOperacional: fatMes - despMes,
+      retiradasSocio: retSocio,
+      faturamentoAcumuladoAno: Number(fatAnoRows[0]?.total || 0),
+      tetoMeiAno: infoTeto.tetoAnual,
+      tetoMeiProximoAno: TETO_MEI_PROXIMO_ANO,
+      lancamentosPj: lancsPjMes.map((l) => ({
+        data: String(l.data || ''),
+        tipo: String(l.tipo || 'despesa'),
+        categoria: String(l.categoria || ''),
+        formaPagamento: String(l.forma_pagamento || 'PIX'),
+        contaOuCartao: String(l.conta_ou_cartao || ''),
+        descricao: String(l.descricao || ''),
+        valor: Number(l.valor || 0),
+      })),
+      recebiveisPendentes: recPendRows.map((r) => ({
+        clienteNome: String(r.cliente_nome || ''),
+        descricao: String(r.descricao || ''),
+        dataVencimento: String(r.data_vencimento || ''),
+        valor: Number(r.valor || 0),
+      })),
+    });
+
+    await params.enviarMensagem(
+      params.sendJid,
+      `📑 Aqui está o seu *Dossiê Contábil Mensal PJ/MEI (${mesAtual})* em PDF — com faturamento, despesas separadas das pessoais, pró-labore e termômetro do teto MEI (${anoAtual} e ${anoAtual + 1}) pronto para a contabilidade!`,
+      {
+        mediaType: 'document',
+        mediaUrl: pdfDossie,
+        fileName: `Dossie_Contabil_PJ_${mesAtual}.pdf`,
+        mimeType: 'application/pdf',
+      }
+    );
+    return true;
+  }
+
+  // E.5) Resposta de Pesquisa de NPS no WhatsApp ("Nota 10", "Dou 10", "Nota 9")
+  const mRespostaNps = limpo.match(/^(?:nota\s+|dou\s+(?:nota\s+)?)?(10|[0-9])(?:\s*!\s*|\s*)$/i);
+  if (mRespostaNps) {
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    if (sufixoTel.length === 8) {
+      await ensureFinancasPremiumTables();
+      const npsPend = await db.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_assinaturas
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+           AND nps_perguntado_em IS NOT NULL
+           AND nps_nota IS NULL
+         LIMIT 1`,
+        sufixoTel
+      );
+      if (npsPend[0]) {
+        const nota = Number(mRespostaNps[1]);
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET nps_nota = $1, updated_at = NOW() WHERE id = $2`,
+          nota,
+          npsPend[0].id
+        );
+        if (nota >= 9) {
+          const infoInd = await obterResumoIndicacoesPorTelefone(params.cleanPhone);
+          await params.enviarMensagem(
+            params.sendJid,
+            [
+              `🤩 *Muito obrigado pela nota ${nota}!* Ficamos felizes demais em saber que o Léo está facilitando sua rotina financeira!`,
+              ``,
+              `🎁 *Aproveite seu entusiasmo para ganhar meses grátis:*`,
+              `Cada amigo que entrar pelo seu link ganha *14 dias grátis* e, quando assinar, você ganha *+30 dias grátis* na sua assinatura:`,
+              infoInd.linkIndicacao || 'Responda *"Indique e ganhe"* para pegar seu link!',
+            ].join('\n')
+          );
+        } else {
+          await params.enviarMensagem(
+            params.sendJid,
+            `🙏 *Obrigado pela sua avaliação (nota ${nota})!* Se tiver qualquer sugestão do que podemos melhorar para chegar na nota 10, pode me escrever por aqui que nosso time de produto lê todas!`
+          );
+        }
+        return true;
+      }
+    }
   }
 
   // F) Consultar "Quanto minha empresa lucrou esse mês?" / "Resumo da empresa" / "Caixa da empresa"
@@ -2803,5 +3086,36 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       .filter(Boolean)
       .join('\n')
   );
+
+  // Pesquisa automática de NPS ao completar 15 lançamentos pelo WhatsApp (apenas 1 vez por usuário!)
+  try {
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    if (sufixoTel.length === 8) {
+      const [qtdRows, assinNps] = await Promise.all([
+        db.$queryRawUnsafe<Array<{ qtd: number }>>(
+          `SELECT COUNT(*)::int AS qtd FROM financas_pessoais_lancamentos WHERE owner_key = $1`,
+          ownerKey
+        ),
+        db.$queryRawUnsafe<Array<{ id: string; nps_perguntado_em: any }>>(
+          `SELECT id, nps_perguntado_em FROM financas_pessoais_assinaturas
+           WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+          sufixoTel
+        ),
+      ]);
+      if (Number(qtdRows[0]?.qtd || 0) >= 15 && assinNps[0] && !assinNps[0].nps_perguntado_em) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET nps_perguntado_em = NOW() WHERE id = $1`,
+          assinNps[0].id
+        );
+        await params.enviarMensagem(
+          params.sendJid,
+          `⭐ *Pergunta rápida (leva 2 segundos):* você já fez 15 lançamentos comigo! De *0 a 10*, o quanto o *Privilege Finanças* está facilitando sua organização financeira? _(Responda apenas a nota, ex.: 10)_`
+        );
+      }
+    }
+  } catch {
+    // não interrompe o fluxo principal
+  }
+
   return true;
 }

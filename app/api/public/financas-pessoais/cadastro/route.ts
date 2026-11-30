@@ -44,6 +44,9 @@ export async function POST(request: Request) {
     const empregoEmpresa = String(body?.empregoEmpresa || '').trim();
     const empregoCargo = String(body?.empregoCargo || '').trim();
     const empregoTipo = String(body?.empregoTipo || 'clt').trim();
+    const utmSource = String(body?.utmSource || '').trim().slice(0, 60);
+    const utmMedium = String(body?.utmMedium || '').trim().slice(0, 60);
+    const utmCampaign = String(body?.utmCampaign || '').trim().slice(0, 80);
 
     if (!nome || nome.length < 2) {
       return NextResponse.json({ error: 'Informe seu nome completo.' }, { status: 400 });
@@ -92,9 +95,11 @@ export async function POST(request: Request) {
     const origin = new URL(request.url).origin;
     const origemCadastro = indicacaoValida
       ? `indicacao:${indicacaoValida.codigo}`
-      : cupomAplicado
-        ? `pagina_vendas:${cupomAplicado}`
-        : 'pagina_vendas';
+      : utmSource
+        ? `utm:${utmSource}${utmCampaign ? `:${utmCampaign}` : ''}`
+        : cupomAplicado
+          ? `pagina_vendas:${cupomAplicado}`
+          : 'pagina_vendas';
 
     const res = await criarOuAtivarAssinantePf({
       nome,
@@ -117,6 +122,20 @@ export async function POST(request: Request) {
       enviarWhatsapp: true,
       appUrl: origin,
     });
+
+    if (utmSource || utmMedium || utmCampaign) {
+      await db
+        .$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas
+           SET utm_source = $1, utm_medium = $2, utm_campaign = $3
+           WHERE user_id = $4`,
+          utmSource,
+          utmMedium,
+          utmCampaign,
+          res.user.id
+        )
+        .catch(() => {});
+    }
 
     if (cupomAplicado) {
       await consumirCupomPf(cupomAplicado).catch(() => { });

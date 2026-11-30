@@ -56,6 +56,12 @@ export interface PremiumData {
     lucroOperacionalPj: number;
     retiradasSocioPj: number;
     faltaReceberPj: number;
+    faturamentoAcumuladoAnoPj?: number;
+    tetoMeiVigente?: number;
+    tetoMei2026?: number;
+    tetoMeiProximoAno?: number;
+    percentualMeiVigente?: number;
+    percentualMeiProximoAno?: number;
   };
   recebiveisPj?: Array<{
     id: string;
@@ -66,6 +72,7 @@ export interface PremiumData {
     dataVencimento: string;
     status: 'pendente' | 'recebido';
     contaOuCartao: string;
+    pixCopiaECola?: string;
     mensagemCobranca: string;
   }>;
   recorrencias: Array<{
@@ -358,6 +365,70 @@ export function FinancasPessoaisPremiumTab({
   const [docServicoPj, setDocServicoPj] = useState('');
   const [docValorPj, setDocValorPj] = useState('');
   const [gerandoDocPj, setGerandoDocPj] = useState(false);
+
+  const [chavePixEmp, setChavePixEmp] = useState(premium?.empresaInfo?.chavePixEmpresa || '');
+  const [tetoMeiSelect, setTetoMeiSelect] = useState<string>(
+    String(premium?.empresaInfo?.tetoMeiVigente || 81000)
+  );
+  const [salvandoCfgPj, setSalvandoCfgPj] = useState(false);
+  const [gerandoDossiePj, setGerandoDossiePj] = useState(false);
+
+  useEffect(() => {
+    if (premium?.empresaInfo) {
+      setChavePixEmp(premium.empresaInfo.chavePixEmpresa || '');
+      if (premium.empresaInfo.tetoMeiVigente) {
+        setTetoMeiSelect(String(premium.empresaInfo.tetoMeiVigente));
+      }
+    }
+  }, [premium?.empresaInfo]);
+
+  const handleSalvarCfgPj = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvandoCfgPj(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_config_empresa_pj',
+          chavePixEmpresa: chavePixEmp,
+          tetoMeiAnual: Number(tetoMeiSelect) || 81000,
+        }),
+      });
+      if (res.ok) {
+        toast.success('Chave PIX da Empresa e Teto MEI atualizados!');
+        onAtualizado();
+      }
+    } finally {
+      setSalvandoCfgPj(false);
+    }
+  };
+
+  const handleBaixarDossieContabilPj = async () => {
+    setGerandoDossiePj(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'gerar_dossie_contabil_pdf',
+          mes: premium?.mes,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.pdfDataUrl) {
+        const a = document.createElement('a');
+        a.href = d.pdfDataUrl;
+        a.download = `Dossie_Contabil_PJ_${premium?.mes || 'mes'}.pdf`;
+        a.click();
+        toast.success('Dossiê Contábil Mensal PJ gerado em PDF!');
+      } else {
+        toast.error(d.error || 'Erro ao gerar Dossiê Contábil.');
+      }
+    } finally {
+      setGerandoDossiePj(false);
+    }
+  };
 
   const handleAddRecebivelPj = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1056,9 +1127,110 @@ export function FinancasPessoaisPremiumTab({
               <Briefcase size={18} color="#600000" /> Modo Pequeno Empresário &amp; MEI (PF + PJ no mesmo WhatsApp)
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
-              Para quem trabalha sozinho: separe o caixa da empresa do pessoal, controle quem te deve com cobrança pronta e emita orçamentos ou recibos em PDF pelo WhatsApp em 10 segundos.
+              Para quem trabalha sozinho: separe o caixa da empresa do pessoal, acompanhe o Termômetro do Teto MEI (2026 + Próximo Ano Super MEI já ajustado), gere Pix Copia e Cola e feche o mês para a contabilidade em 1 clique.
             </p>
           </div>
+          <button
+            type="button"
+            disabled={gerandoDossiePj}
+            onClick={handleBaixarDossieContabilPj}
+            className="btn"
+            style={{
+              background: 'var(--accent, #600000)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              fontWeight: 700,
+              fontSize: 12.5,
+              padding: '8px 14px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              cursor: 'pointer',
+            }}
+          >
+            <FileText size={14} /> {gerandoDossiePj ? 'Gerando PDF...' : 'Fechar Mês p/ Contador (Dossiê PDF)'}
+          </button>
+        </div>
+
+        {/* Termômetro do Limite MEI (2026: R$ 81.000/ano + Próximo Ano Super MEI: R$ 144.913,41/ano ajustado) */}
+        <div
+          style={{
+            background: 'var(--bg-card2, #f3f2ee)',
+            border: '1px solid var(--border, #e6e4de)',
+            borderRadius: 14,
+            padding: '14px 16px',
+            marginBottom: 16,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, #141413)' }}>
+                📊 Termômetro Anual do Limite MEI — Faturado no Ano:{' '}
+                <span style={{ color: 'var(--accent, #600000)' }}>
+                  {fmt.currency(premium?.empresaInfo?.faturamentoAcumuladoAnoPj || 0)}
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary, #4a4945)', marginTop: 2 }}>
+                Teto Vigente: <strong>{fmt.currency(premium?.empresaInfo?.tetoMeiVigente || 81000)}/ano</strong> ({premium?.empresaInfo?.percentualMeiVigente || 0}% usado) ·{' '}
+                Próximo Ano Ajustado (Super MEI): <strong>{fmt.currency(premium?.empresaInfo?.tetoMeiProximoAno || 144913.41)}/ano</strong> ({premium?.empresaInfo?.percentualMeiProximoAno || 0}%)
+              </div>
+            </div>
+            <span
+              style={{
+                fontSize: 11.5,
+                fontWeight: 800,
+                padding: '3px 10px',
+                borderRadius: 99,
+                background:
+                  (premium?.empresaInfo?.percentualMeiVigente || 0) >= 75
+                    ? '#fecaca'
+                    : '#dcfce7',
+                color:
+                  (premium?.empresaInfo?.percentualMeiVigente || 0) >= 75
+                    ? '#b91c1c'
+                    : '#15803d',
+              }}
+            >
+              {(premium?.empresaInfo?.percentualMeiVigente || 0) >= 75
+                ? '🚨 Atenção: Planejar Migração ME / Super MEI'
+                : '✅ Dentro do Limite MEI'}
+            </span>
+          </div>
+
+          <div style={{ height: 9, background: 'var(--border, #e6e4de)', borderRadius: 99, overflow: 'hidden', marginBottom: 10 }}>
+            <div
+              style={{
+                width: `${Math.min(100, premium?.empresaInfo?.percentualMeiVigente || 0)}%`,
+                height: '100%',
+                background:
+                  (premium?.empresaInfo?.percentualMeiVigente || 0) >= 80
+                    ? '#b91c1c'
+                    : (premium?.empresaInfo?.percentualMeiVigente || 0) >= 65
+                      ? '#b45309'
+                      : '#15803d',
+                borderRadius: 99,
+              }}
+            />
+          </div>
+
+          <form onSubmit={handleSalvarCfgPj} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+            <input
+              className="form-control"
+              placeholder="Chave PIX da Empresa (p/ gerar Copia e Cola nas cobranças)"
+              value={chavePixEmp}
+              onChange={(e) => setChavePixEmp(e.target.value)}
+            />
+            <select className="form-control" value={tetoMeiSelect} onChange={(e) => setTetoMeiSelect(e.target.value)}>
+              <option value="81000">Teto MEI Atual (R$ 81.000,00 / ano — R$ 6.750/mês)</option>
+              <option value="144913.41">Novo Teto Super MEI Próximo Ano (R$ 144.913,41 / ano — R$ 12.076/mês)</option>
+              <option value="130000">Teto Transição MEI (R$ 130.000,00 / ano)</option>
+              <option value="251600">MEI Caminhoneiro (R$ 251.600,00 / ano)</option>
+            </select>
+            <button type="submit" disabled={salvandoCfgPj} className="btn btn-secondary" style={{ fontWeight: 700, fontSize: 12.5 }}>
+              {salvandoCfgPj ? 'Salvando...' : 'Salvar Chave Pix & Teto MEI'}
+            </button>
+          </form>
         </div>
 
         {/* KPIs Caixa da Empresa (PJ) */}
@@ -1238,6 +1410,19 @@ export function FinancasPessoaisPremiumTab({
                             >
                               <Copy size={12} /> Copiar Cobrança
                             </button>
+                            {rec.pixCopiaECola && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--accent, #600000)', fontWeight: 700 }}
+                                onClick={() => {
+                                  navigator.clipboard.writeText(rec.pixCopiaECola || '');
+                                  toast.success(`Código Pix Copia e Cola de ${fmt.currency(rec.valor)} copiado!`);
+                                }}
+                              >
+                                Pix Copia e Cola
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="btn btn-secondary"

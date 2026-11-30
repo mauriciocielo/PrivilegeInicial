@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 
     const [assinaturas, lancsStats, indicacoesStats, regrasCount, memCount, recebiveisPjCount] = await Promise.all([
       db.$queryRawUnsafe<any[]>(
-        `SELECT id, status, plano, valor_mensal, valor_renovacao, valido_ate, origem, created_at
+        `SELECT id, status, plano, valor_mensal, valor_renovacao, valido_ate, origem, utm_source, nps_nota, created_at
          FROM financas_pessoais_assinaturas
          ORDER BY created_at DESC`
       ),
@@ -132,6 +132,38 @@ export async function GET(request: Request) {
     const interacoesDeterministicas = Math.round(Number(stLanc.via_whatsapp || 0) * 0.78);
     const economiaTokensBrl = Math.round(interacoesDeterministicas * 0.015 * 100) / 100;
 
+    // Cálculo de NPS (Net Promoter Score: % Promotores [9-10] - % Detratores [0-6]) e Canais de Aquisição (UTM / Origem)
+    const notasNps = assinaturas
+      .map((a) => (a.nps_nota !== null && a.nps_nota !== undefined ? Number(a.nps_nota) : null))
+      .filter((n): n is number => n !== null && Number.isFinite(n));
+    const promotores = notasNps.filter((n) => n >= 9).length;
+    const detratores = notasNps.filter((n) => n <= 6).length;
+    const npsScore =
+      notasNps.length > 0 ? Math.round(((promotores - detratores) / notasNps.length) * 100) : 100;
+    const npsMedia =
+      notasNps.length > 0
+        ? Math.round((notasNps.reduce((a, b) => a + b, 0) / notasNps.length) * 10) / 10
+        : 10;
+
+    const canaisMap = new Map<string, number>();
+    for (const a of assinaturas) {
+      const utm = String(a.utm_source || '').trim();
+      const orig = String(a.origem || 'direto').trim();
+      const canal = utm
+        ? `UTM: ${utm}`
+        : orig.startsWith('indicacao:') || orig.startsWith('google_indicacao:')
+          ? 'Indique e Ganhe (Viral)'
+          : orig.startsWith('google_')
+            ? 'Login 1-Clique Google'
+            : orig.startsWith('pagina_vendas')
+              ? 'Landing Page /financas-pessoais'
+              : 'Painel / Consultor';
+      canaisMap.set(canal, (canaisMap.get(canal) || 0) + 1);
+    }
+    const canaisAquisicao = Array.from(canaisMap.entries())
+      .map(([canal, total]) => ({ canal, total }))
+      .sort((a, b) => b.total - a.total);
+
     return NextResponse.json({
       mrr,
       arr,
@@ -143,6 +175,12 @@ export async function GET(request: Request) {
       expiradosOuCancelados,
       taxaConversaoTrialPct,
       churnRatePct,
+      nps: {
+        score: npsScore,
+        media: npsMedia,
+        respostas: notasNps.length,
+      },
+      canaisAquisicao,
       engajamento: {
         usuariosAtivos30d: Number(stLanc.usuarios_ativos_30d || 0),
         totalLancamentos: Number(stLanc.total_lancamentos || 0),

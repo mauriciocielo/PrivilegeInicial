@@ -142,6 +142,24 @@ export async function ensureFinancasPremiumTables() {
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS cnpj_empresa_pj TEXT NOT NULL DEFAULT ''`
   );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS teto_mei_anual DOUBLE PRECISION NOT NULL DEFAULT 0`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS nps_nota INTEGER`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS nps_perguntado_em TIMESTAMP`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS utm_source TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS utm_medium TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS utm_campaign TEXT NOT NULL DEFAULT ''`
+  );
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_contas_bancarias (
       id TEXT PRIMARY KEY,
@@ -289,6 +307,107 @@ export function montarMensagemCobrancaCliente(params: {
   ]
     .filter(Boolean)
     .join('');
+}
+
+/**
+ * Teto Anual do MEI:
+ * - 2026: R$ 81.000,00 (LC 123/2006 atual — R$ 6.750/mês)
+ * - 2027 em diante (Novo Teto / Super MEI — PLP 108 / Reforma do MEI): R$ 144.913,41 (padrão ajustável pelo usuário ou para R$ 130.000 / R$ 140.000 / R$ 251.600 Caminhoneiro)
+ */
+export const TETO_MEI_2026 = 81000;
+export const TETO_MEI_PROXIMO_ANO = 144913.41;
+
+export function obterTetoMeiPorAno(ano: number, tetoPersonalizado = 0): {
+  ano: number;
+  tetoAnual: number;
+  mediaMensalMaxima: number;
+  tetoProximoAno: number;
+  regraLabel: string;
+} {
+  if (tetoPersonalizado > 0) {
+    return {
+      ano,
+      tetoAnual: tetoPersonalizado,
+      mediaMensalMaxima: Math.round((tetoPersonalizado / 12) * 100) / 100,
+      tetoProximoAno: TETO_MEI_PROXIMO_ANO,
+      regraLabel: `Teto configurado (${fmtBRL(tetoPersonalizado)}/ano)`,
+    };
+  }
+  const tetoAnual = ano >= 2027 ? TETO_MEI_PROXIMO_ANO : TETO_MEI_2026;
+  return {
+    ano,
+    tetoAnual,
+    mediaMensalMaxima: Math.round((tetoAnual / 12) * 100) / 100,
+    tetoProximoAno: TETO_MEI_PROXIMO_ANO,
+    regraLabel:
+      ano >= 2027
+        ? `Novo Teto Super MEI ${ano} (${fmtBRL(TETO_MEI_PROXIMO_ANO)}/ano)`
+        : `Teto MEI ${ano} (${fmtBRL(TETO_MEI_2026)}/ano · Próximo ano ${ano + 1} ajustado: ${fmtBRL(TETO_MEI_PROXIMO_ANO)}/ano)`,
+  };
+}
+
+/**
+ * Gera código Pix "Copia e Cola" oficial (Padrão EMV QRCPS-MPM do Banco Central do Brasil + CRC16-CCITT)
+ * para qualquer chave Pix informada pelo pequeno empresário!
+ */
+export function gerarPayloadPixEmvCopiaECola(params: {
+  chavePix: string;
+  beneficiarioNome: string;
+  cidade?: string;
+  valor?: number;
+  txid?: string;
+}): string {
+  const chave = String(params.chavePix || '').trim();
+  if (!chave) return '';
+
+  const limparEmv = (s: string, max: number) =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9 ]/g, '')
+      .trim()
+      .slice(0, max)
+      .toUpperCase();
+
+  const campo = (id: string, val: string) => `${id}${String(val.length).padStart(2, '0')}${val}`;
+
+  const gui = campo('00', 'br.gov.bcb.pix');
+  const keyField = campo('01', chave);
+  const merchantAccountInfo = campo('26', `${gui}${keyField}`);
+
+  const nomeLimpo = limparEmv(params.beneficiarioNome || 'EMPRESA', 25) || 'EMPRESA';
+  const cidadeLimpa = limparEmv(params.cidade || 'BRASIL', 15) || 'BRASIL';
+  const txidLimpo = limparEmv(params.txid || 'PRIVILEGE', 25).replace(/\s+/g, '') || '***';
+
+  const valorStr = params.valor && params.valor > 0 ? campo('54', params.valor.toFixed(2)) : '';
+  const addData = campo('62', campo('05', txidLimpo));
+
+  const payloadSemCrc =
+    campo('00', '01') +
+    merchantAccountInfo +
+    campo('52', '0000') +
+    campo('53', '986') +
+    valorStr +
+    campo('58', 'BR') +
+    campo('59', nomeLimpo) +
+    campo('60', cidadeLimpa) +
+    addData +
+    '6304';
+
+  // Cálculo CRC16-CCITT (0x1021, init 0xFFFF)
+  let crc = 0xffff;
+  for (let i = 0; i < payloadSemCrc.length; i++) {
+    crc ^= payloadSemCrc.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  const crcHex = crc.toString(16).toUpperCase().padStart(4, '0');
+  return `${payloadSemCrc}${crcHex}`;
 }
 
 export function extrairParcelasRestantesTexto(texto: string): number {
