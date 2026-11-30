@@ -158,7 +158,13 @@ export default function FinancasPessoaisPainel() {
     checkoutUrl: string;
     cupomCodigo?: string;
     valorAnual?: number;
+    valorMensal?: number;
   } | null>(null);
+  // Preços com o cupom do cliente (a API já calcula; aqui só formata)
+  const valorMensalPf = assinaturaPf?.valorMensal && assinaturaPf.valorMensal > 0 ? assinaturaPf.valorMensal : 39.9;
+  const valorAnualPf = assinaturaPf?.valorAnual && assinaturaPf.valorAnual > 0 ? assinaturaPf.valorAnual : 358.8;
+  const mensalComCupom = valorMensalPf < 39.9;
+  const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;
   const [resumo, setResumo] = useState({ entrou: 0, saiu: 0, saldo: 0, totalDedutivelAno: 0 });
   const [porCategoria, setPorCategoria] = useState<Array<{ categoria: string; total: number }>>([]);
   const [metas, setMetas] = useState<MetaPf[]>([]);
@@ -810,8 +816,8 @@ export default function FinancasPessoaisPainel() {
         >
           <div style={{ fontSize: 13.5, color: assinaturaPf.status === 'trial' ? '#1e3a8a' : '#991b1b', fontWeight: 600 }}>
             {assinaturaPf.status === 'trial'
-              ? `🎁 Você está no Teste Grátis de 7 dias (${Math.max(0, assinaturaPf.diasRestantes)} dia(s) restante(s) · até ${assinaturaPf.validoAte}). Garanta seu acesso por R$ 39,90/mês ou R$ 29,90/mês no plano anual.`
-              : `⚠️ Sua assinatura do Privilege Léo expirou em ${assinaturaPf.validoAte}. Renove por R$ 39,90/mês (ou R$ 29,90/mês no anual) para continuar lançando pelo WhatsApp e painel.`}
+              ? `🎁 Você está no Teste Grátis de 7 dias (${Math.max(0, assinaturaPf.diasRestantes)} dia(s) restante(s) · até ${assinaturaPf.validoAte}). Garanta seu acesso por ${brl(valorMensalPf)}/mês ou ${brl(valorAnualPf / 12)}/mês no plano anual.`
+              : `⚠️ Sua assinatura do Privilege Léo expirou em ${assinaturaPf.validoAte}. Renove por ${brl(valorMensalPf)}/mês (ou ${brl(valorAnualPf / 12)}/mês no anual) para continuar lançando pelo WhatsApp e painel.`}
           </div>
           <button
             type="button"
@@ -1638,8 +1644,15 @@ export default function FinancasPessoaisPainel() {
                     textAlign: 'left',
                   }}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#6e6c66' }}>Plano Mensal</div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, #600000)', marginTop: 2 }}>R$ 39,90</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: mensalComCupom ? '#15803d' : '#6e6c66' }}>
+                    {mensalComCupom ? `Plano Mensal · Cupom ${assinaturaPf?.cupomCodigo || ''}` : 'Plano Mensal'}
+                  </div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, #600000)', marginTop: 2 }}>
+                    {mensalComCupom && (
+                      <span style={{ fontSize: 13, fontWeight: 600, color: '#6e6c66', textDecoration: 'line-through', marginRight: 6 }}>R$ 39,90</span>
+                    )}
+                    {brl(valorMensalPf)}
+                  </div>
                   <div style={{ fontSize: 11.5, color: '#6e6c66' }}>30 dias de acesso</div>
                 </button>
                 <button
@@ -1659,13 +1672,13 @@ export default function FinancasPessoaisPainel() {
                   }}
                 >
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>
-                    {assinaturaPf?.cupomCodigo ? `Plano Anual · Cupom ${assinaturaPf.cupomCodigo}` : 'Plano Anual · 25% OFF'}
+                    {assinaturaPf?.cupomCodigo && valorAnualPf < 358.8 ? `Plano Anual · Cupom ${assinaturaPf.cupomCodigo}` : 'Plano Anual · 25% OFF'}
                   </div>
                   <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, #600000)', marginTop: 2 }}>
-                    R$ {(assinaturaPf?.valorAnual && assinaturaPf.valorAnual > 0 ? assinaturaPf.valorAnual : 358.8).toFixed(2).replace('.', ',')}
+                    {brl(valorAnualPf)}
                   </div>
                   <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
-                    R$ {((assinaturaPf?.valorAnual && assinaturaPf.valorAnual > 0 ? assinaturaPf.valorAnual : 358.8) / 12).toFixed(2).replace('.', ',')}/mês · 365 dias
+                    {brl(valorAnualPf / 12)}/mês · 365 dias
                   </div>
                 </button>
               </div>
@@ -1691,7 +1704,7 @@ export default function FinancasPessoaisPainel() {
                   >
                     {gerandoPix
                       ? 'Gerando QR Code Pix no Sicoob...'
-                      : `Pagar via Pix Sicoob (${pixPlano === 'anual' ? `R$ ${(assinaturaPf?.valorAnual && assinaturaPf.valorAnual > 0 ? assinaturaPf.valorAnual : 358.8).toFixed(2).replace('.', ',')}` : 'R$ 39,90'})`}
+                      : `Pagar via Pix Sicoob (${brl(pixPlano === 'anual' ? valorAnualPf : valorMensalPf)})`}
                   </button>
 
                   <button

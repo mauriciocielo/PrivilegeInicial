@@ -13,6 +13,27 @@ import {
   proximaEtapaOnboardingPf,
 } from './financas-pessoais-parametrizacao';
 import { interpretarEdicaoUltimoLancamento, limparDescricaoLancamento } from './financas-pessoais';
+import { aplicarDescontoCupom, precosAssinaturaPf } from './financas-pessoais-assinaturas';
+
+describe('Cupom no plano mensal', () => {
+  it('calcula desconto percentual e fixo por cobrança', () => {
+    expect(aplicarDescontoCupom(39.9, 'percentual', 20)).toEqual({ desconto: 7.98, valorFinal: 31.92 });
+    expect(aplicarDescontoCupom(39.9, 'fixo', 10)).toEqual({ desconto: 10, valorFinal: 29.9 });
+    expect(aplicarDescontoCupom(39.9, 'fixo', 100)).toEqual({ desconto: 39.9, valorFinal: 0 });
+  });
+
+  it('cobra a mensalidade com cupom só de quem tem cupom no mensal', () => {
+    expect(precosAssinaturaPf(null)).toEqual({ valorMensal: 39.9, valorAnual: 358.8 });
+    expect(
+      precosAssinaturaPf({ cupom_codigo: 'LEO20', valor_renovacao: 358.8, valor_mensal_cupom: 31.92 })
+    ).toEqual({ valorMensal: 31.92, valorAnual: 358.8 });
+    expect(
+      precosAssinaturaPf({ cupom_codigo: 'ANUAL10', valor_renovacao: 322.92, valor_mensal_cupom: 0 })
+    ).toEqual({ valorMensal: 39.9, valorAnual: 322.92 });
+    // Sem código de cupom, valores gravados não dão desconto
+    expect(precosAssinaturaPf({ cupom_codigo: '', valor_mensal_cupom: 10 })).toEqual({ valorMensal: 39.9, valorAnual: 358.8 });
+  });
+});
 
 describe('Entrevista de boas-vindas não engole outros pedidos', () => {
   it('pedido de edição não vira ocupação (caso real da Claudete)', () => {

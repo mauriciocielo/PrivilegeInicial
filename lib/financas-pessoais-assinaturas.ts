@@ -130,13 +130,60 @@ export async function ensureFinancasAssinaturasTable() {
       created_at TIMESTAMP NOT NULL DEFAULT NOW()
     )
   `);
+  // Em qual plano o cupom vale: 'anual' (padrão dos cupons antigos), 'mensal' ou 'ambos'
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_cupons ADD COLUMN IF NOT EXISTS aplica_em TEXT NOT NULL DEFAULT 'anual'`
+  );
+  // Mensalidade com desconto de cupom (0 = sem desconto, cobra PRECO_MENSAL_PF)
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS valor_mensal_cupom DOUBLE PRECISION NOT NULL DEFAULT 0`
+  );
 
   tabelaAssinaturasGarantida = true;
+}
+
+export type AplicaEmCupom = 'anual' | 'mensal' | 'ambos';
+
+export function normalizarAplicaEmCupom(v: unknown): AplicaEmCupom {
+  return v === 'mensal' || v === 'ambos' ? v : 'anual';
+}
+
+/**
+ * Desconto de um cupom sobre um valor. Percentual vale sobre o valor; fixo é abatido de cada cobrança.
+ * Função pura (usada pela validação e pelos testes).
+ */
+export function aplicarDescontoCupom(valorBase: number, tipo: 'percentual' | 'fixo', valorCfg: number) {
+  const cfg = Math.max(0, Number(valorCfg || 0));
+  const bruto = tipo === 'percentual' ? valorBase * (Math.min(100, cfg) / 100) : cfg;
+  const desconto = Math.round(Math.min(valorBase, bruto) * 100) / 100;
+  return { desconto, valorFinal: Math.max(0, Math.round((valorBase - desconto) * 100) / 100) };
+}
+
+/**
+ * Preço que este assinante paga em cada plano, já com o cupom que ele usou no cadastro.
+ * Única fonte do preço para Pix Sicoob, InfinitePay, renovação automática e painel.
+ */
+export function precosAssinaturaPf(reg?: {
+  cupom_codigo?: string | null;
+  valor_renovacao?: number | string | null;
+  valor_mensal_cupom?: number | string | null;
+} | null): { valorMensal: number; valorAnual: number } {
+  const temCupom = Boolean(String(reg?.cupom_codigo || '').trim());
+  const vr = Number(reg?.valor_renovacao || 0);
+  const vm = Number(reg?.valor_mensal_cupom || 0);
+  return {
+    valorAnual: temCupom && vr > 0 && vr < PRECO_ANUAL_TOTAL_PF ? Math.round(vr * 100) / 100 : PRECO_ANUAL_TOTAL_PF,
+    valorMensal: temCupom && vm > 0 && vm < PRECO_MENSAL_PF ? Math.round(vm * 100) / 100 : PRECO_MENSAL_PF,
+  };
 }
 
 export async function validarCupomPf(codigoRaw: string, valorBase = PRECO_ANUAL_TOTAL_PF): Promise<{
   valido: boolean;
   apenasAnual: boolean;
+  aplicaEm?: AplicaEmCupom;
+  valorMensalOriginal?: number;
+  descontoMensal?: number;
+  valorMensalFinal?: number;
   erro?: string;
   codigo?: string;
   tipo?: 'percentual' | 'fixo';
@@ -208,22 +255,30 @@ export async function validarCupomPf(codigoRaw: string, valorBase = PRECO_ANUAL_
 
   const tipo: 'percentual' | 'fixo' = c.tipo === 'fixo' ? 'fixo' : 'percentual';
   const valCfg = Math.max(0, Number(c.valor || 0));
-  const descontoBruto = tipo === 'percentual' ? valorBase * (Math.min(100, valCfg) / 100) : valCfg;
-  const desconto = Math.round(Math.min(valorBase, descontoBruto) * 100) / 100;
-  const valorFinal = Math.max(0, Math.round((valorBase - desconto) * 100) / 100);
-  const valorMensalEquivalente = Math.round((valorFinal / 12) * 100) / 100;
+  const aplicaEm = normalizarAplicaEmCupom(c.aplica_em);
+  const valeAnual = aplicaEm !== 'mensal';
+  const valeMensal = aplicaEm !== 'anual';
+
+  const anual = valeAnual ? aplicarDescontoCupom(valorBase, tipo, valCfg) : { desconto: 0, valorFinal: valorBase };
+  const mensal = valeMensal
+    ? aplicarDescontoCupom(PRECO_MENSAL_PF, tipo, valCfg)
+    : { desconto: 0, valorFinal: PRECO_MENSAL_PF };
   const diasTrialExtra = Math.max(0, Number(c.dias_trial_extra || 0));
 
   return {
     valido: true,
-    apenasAnual: true,
+    apenasAnual: aplicaEm === 'anual',
+    aplicaEm,
     codigo,
     tipo,
     valorDescontoConfig: valCfg,
     valorOriginal: valorBase,
-    desconto,
-    valorFinal,
-    valorMensalEquivalente,
+    desconto: anual.desconto,
+    valorFinal: anual.valorFinal,
+    valorMensalEquivalente: Math.round((anual.valorFinal / 12) * 100) / 100,
+    valorMensalOriginal: PRECO_MENSAL_PF,
+    descontoMensal: mensal.desconto,
+    valorMensalFinal: mensal.valorFinal,
     diasTrialExtra,
   };
 }
@@ -333,6 +388,8 @@ export async function criarOuAtivarAssinantePf(params: {
   externalId?: string;
   cupomCodigo?: string;
   valorRenovacao?: number;
+  /** Mensalidade com desconto do cupom (só quando o cupom vale no mensal) */
+  valorMensalCupom?: number;
   cpf?: string;
   cep?: string;
   endereco?: string;
@@ -416,6 +473,10 @@ export async function criarOuAtivarAssinantePf(params: {
     typeof params.valorRenovacao === 'number' && Number.isFinite(params.valorRenovacao)
       ? Math.max(0, params.valorRenovacao)
       : PLANOS_PF.mensal.valorMensal;
+  const valorMensalCupom =
+    typeof params.valorMensalCupom === 'number' && Number.isFinite(params.valorMensalCupom)
+      ? Math.max(0, Math.round(params.valorMensalCupom * 100) / 100)
+      : 0;
 
   if (assinaturaId) {
     await db.$executeRawUnsafe(
@@ -435,6 +496,7 @@ export async function criarOuAtivarAssinantePf(params: {
            emprego_tipo = COALESCE(NULLIF($18, ''), emprego_tipo),
            renda_mensal = CASE WHEN $19 > 0 THEN $19 ELSE renda_mensal END,
            dia_pagamento = CASE WHEN $20 > 0 THEN $20 ELSE dia_pagamento END,
+           valor_mensal_cupom = CASE WHEN $22 >= 0 THEN $22 ELSE valor_mensal_cupom END,
            updated_at = NOW()
        WHERE id = $21`,
       nome || user.name,
@@ -457,7 +519,8 @@ export async function criarOuAtivarAssinantePf(params: {
       String(params.empregoTipo || '').trim(),
       Number(params.rendaMensal || 0),
       Number(params.diaPagamento || 0),
-      assinaturaId
+      assinaturaId,
+      typeof params.valorMensalCupom === 'number' ? valorMensalCupom : -1
     );
   } else {
     assinaturaId = crypto.randomUUID();
@@ -465,8 +528,9 @@ export async function criarOuAtivarAssinantePf(params: {
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_assinaturas
         (id, user_id, nome, email, phone, plano, valor_mensal, status, valido_ate, origem, gateway, external_id, cupom_codigo, valor_renovacao,
-         cpf, cep, endereco, cidade, uf, emprego_empresa, emprego_cargo, emprego_tipo, renda_mensal, dia_pagamento, codigo_indicacao, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW(), NOW())`,
+         cpf, cep, endereco, cidade, uf, emprego_empresa, emprego_cargo, emprego_tipo, renda_mensal, dia_pagamento, codigo_indicacao,
+         valor_mensal_cupom, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, NOW(), NOW())`,
       assinaturaId,
       user.id,
       nome || user.name,
@@ -491,7 +555,8 @@ export async function criarOuAtivarAssinantePf(params: {
       String(params.empregoTipo || 'clt').trim(),
       Math.max(0, Number(params.rendaMensal || 0)),
       Math.min(31, Math.max(1, Number(params.diaPagamento || 5))),
-      codigoIndicacaoNovo
+      codigoIndicacaoNovo,
+      valorMensalCupom
     );
   }
 

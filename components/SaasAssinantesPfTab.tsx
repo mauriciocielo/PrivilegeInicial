@@ -41,7 +41,14 @@ interface CupomPf {
   usosAtuais: number;
   validoAte: string | null;
   ativo: boolean;
+  aplicaEm: 'anual' | 'mensal' | 'ambos';
 }
+
+const ROTULO_APLICA_EM: Record<CupomPf['aplicaEm'], string> = {
+  anual: 'no Anual',
+  mensal: 'no Mensal',
+  ambos: 'no Mensal e no Anual',
+};
 
 export default function SaasAssinantesPfTab() {
   const [carregando, setCarregando] = useState(true);
@@ -56,6 +63,7 @@ export default function SaasAssinantesPfTab() {
   const [cupomDiasExtra, setCupomDiasExtra] = useState('0');
   const [cupomLimite, setCupomLimite] = useState('');
   const [cupomValidade, setCupomValidade] = useState('');
+  const [cupomAplicaEm, setCupomAplicaEm] = useState<CupomPf['aplicaEm']>('anual');
   const [salvandoCupom, setSalvandoCupom] = useState(false);
   const [disparandoLembretes, setDisparandoLembretes] = useState(false);
 
@@ -122,6 +130,7 @@ export default function SaasAssinantesPfTab() {
           diasTrialExtra: Number(cupomDiasExtra) || 0,
           limiteUsos: cupomLimite ? Number(cupomLimite) : null,
           validoAte: cupomValidade || null,
+          aplicaEm: cupomAplicaEm,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -324,7 +333,7 @@ export default function SaasAssinantesPfTab() {
             🏷️ Cupons de Desconto — Página de Vendas (/financas-pessoais)
           </h3>
           <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-            Crie cupons em % ou R$ (e dias grátis extras). Os descontos de cupom aplicam-se <strong>exclusivamente no Plano Anual (R$ 358,80/ano)</strong>. Você também pode divulgar já aplicado no link: <code>/financas-pessoais?cupom=SEUCODIGO</code>.
+            Crie cupons em % ou R$ (e dias grátis extras) e escolha se valem no <strong>Plano Anual (R$ 358,80)</strong>, no <strong>Mensal (R$ 39,90)</strong> ou nos dois. No mensal, o desconto vale em todas as mensalidades do cliente; o desconto fixo em R$ é abatido de cada cobrança. Você também pode divulgar já aplicado no link: <code>/financas-pessoais?cupom=SEUCODIGO</code>.
           </p>
         </div>
 
@@ -339,6 +348,18 @@ export default function SaasAssinantesPfTab() {
           <select className="form-control" value={cupomTipo} onChange={(e) => setCupomTipo(e.target.value === 'fixo' ? 'fixo' : 'percentual')}>
             <option value="percentual">Desconto em %</option>
             <option value="fixo">Desconto fixo (R$)</option>
+          </select>
+          <select
+            className="form-control"
+            value={cupomAplicaEm}
+            title="Em qual plano o cupom dá desconto"
+            onChange={(e) =>
+              setCupomAplicaEm(e.target.value === 'mensal' || e.target.value === 'ambos' ? e.target.value : 'anual')
+            }
+          >
+            <option value="anual">Vale no Anual</option>
+            <option value="mensal">Vale no Mensal</option>
+            <option value="ambos">Vale nos dois</option>
           </select>
           <input
             className="form-control"
@@ -394,7 +415,8 @@ export default function SaasAssinantesPfTab() {
                   <tr key={c.id}>
                     <td style={{ fontWeight: 800, fontFamily: 'monospace', fontSize: 13.5 }}>{c.codigo}</td>
                     <td style={{ fontSize: 13 }}>
-                      <strong>{c.tipo === 'percentual' ? `${c.valor}% OFF` : `${fmt.currency(c.valor)} OFF`}</strong>
+                      <strong>{c.tipo === 'percentual' ? `${c.valor}% OFF` : `${fmt.currency(c.valor)} OFF`}</strong>{' '}
+                      {ROTULO_APLICA_EM[c.aplicaEm] || ROTULO_APLICA_EM.anual}
                       {c.diasTrialExtra > 0 ? ` + ${c.diasTrialExtra}d grátis` : ''}
                     </td>
                     <td style={{ fontSize: 13 }}>

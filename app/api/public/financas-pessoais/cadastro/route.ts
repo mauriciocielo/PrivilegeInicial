@@ -71,6 +71,7 @@ export async function POST(request: Request) {
 
     let cupomAplicado = '';
     let valorRenovacao = PRECO_ANUAL_TOTAL_PF;
+    let valorMensalCupom: number | undefined;
     let diasTrial = 7;
 
     if (cupomRaw) {
@@ -79,7 +80,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: check.erro || 'Cupom de desconto inválido.' }, { status: 400 });
       }
       cupomAplicado = check.codigo || '';
-      valorRenovacao = check.valorFinal; // Desconto exclusivo no Plano Anual
+      valorRenovacao = check.valorFinal; // Anual com desconto (ou cheio, se o cupom for só do mensal)
+      if (check.aplicaEm !== 'anual') valorMensalCupom = check.valorMensalFinal;
       diasTrial += check.diasTrialExtra;
     }
 
@@ -110,6 +112,7 @@ export async function POST(request: Request) {
       diasValidade: diasTrial,
       cupomCodigo: cupomAplicado,
       valorRenovacao,
+      valorMensalCupom,
       cpf,
       cep,
       endereco,

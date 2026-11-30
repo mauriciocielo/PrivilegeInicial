@@ -44,7 +44,14 @@ export default function VendasFinancasPessoaisPage() {
     valorFinal: number;
     valorMensalEquivalente?: number;
     diasTrialExtra: number;
+    aplicaEm: 'anual' | 'mensal' | 'ambos';
+    descontoMensal: number;
+    valorMensalFinal: number;
   } | null>(null);
+  // O cupom pode dar desconto no anual, no mensal ou nos dois
+  const cupomNoAnual = Boolean(cupomAplicado && cupomAplicado.desconto > 0);
+  const cupomNoMensal = Boolean(cupomAplicado && cupomAplicado.descontoMensal > 0);
+  const textoOndeCupomVale = cupomNoAnual && cupomNoMensal ? 'nos planos Mensal e Anual' : cupomNoMensal ? 'no Plano Mensal' : 'no Plano Anual';
   const [indicacaoAplicada, setIndicacaoAplicada] = useState<{
     codigo: string;
     indicadorNome: string;
@@ -71,8 +78,14 @@ export default function VendasFinancasPessoaisPage() {
         valorFinal: d.valorFinal,
         valorMensalEquivalente: d.valorMensalEquivalente,
         diasTrialExtra: d.diasTrialExtra || 0,
+        aplicaEm: d.aplicaEm === 'mensal' || d.aplicaEm === 'ambos' ? d.aplicaEm : 'anual',
+        descontoMensal: Number(d.descontoMensal || 0),
+        valorMensalFinal: Number(d.valorMensalFinal || 39.9),
       });
-      if (!silencioso) toast.success(`Cupom ${d.codigo} aplicado no Plano Anual!`);
+      if (!silencioso) {
+        const onde = d.aplicaEm === 'ambos' ? 'nos planos Mensal e Anual' : d.aplicaEm === 'mensal' ? 'no Plano Mensal' : 'no Plano Anual';
+        toast.success(`Cupom ${d.codigo} aplicado ${onde}!`);
+      }
     } catch {
       if (!silencioso) toast.error('Erro ao validar cupom.');
     } finally {
@@ -507,11 +520,11 @@ export default function VendasFinancasPessoaisPage() {
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
                 <div>
                   <div style={{ fontSize: 12, color: '#15803d', fontWeight: 700 }}>
-                    Plano Anual · 25% OFF {cupomAplicado ? `+ Cupom ${cupomAplicado.codigo}` : ''}
+                    Plano Anual · 25% OFF {cupomAplicado && cupomNoAnual ? `+ Cupom ${cupomAplicado.codigo}` : ''}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
                     Após os {7 + (cupomAplicado?.diasTrialExtra || 0) + (indicacaoAplicada?.diasBonusIndicado || 0)} dias grátis ·{' '}
-                    {cupomAplicado ? (
+                    {cupomAplicado && cupomNoAnual ? (
                       <>
                         <span style={{ textDecoration: 'line-through' }}>R$ 358,80</span>{' '}
                         <strong style={{ color: '#15803d' }}>
@@ -524,13 +537,13 @@ export default function VendasFinancasPessoaisPage() {
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  {cupomAplicado && (
+                  {cupomAplicado && cupomNoAnual && (
                     <div style={{ fontSize: 12, color: '#6e6c66', textDecoration: 'line-through' }}>
                       R$ 29,90/mês
                     </div>
                   )}
                   <span style={{ fontSize: 25, fontWeight: 800, color: 'var(--accent, #600000)' }}>
-                    R$ {(cupomAplicado ? (cupomAplicado.valorMensalEquivalente ?? cupomAplicado.valorFinal / 12) : 29.9).toFixed(2).replace('.', ',')}
+                    R$ {(cupomAplicado && cupomNoAnual ? (cupomAplicado.valorMensalEquivalente ?? cupomAplicado.valorFinal / 12) : 29.9).toFixed(2).replace('.', ',')}
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>/mês</span>
                 </div>
@@ -546,8 +559,19 @@ export default function VendasFinancasPessoaisPage() {
                   color: 'var(--text-muted, #6e6c66)',
                 }}
               >
-                <span>Plano Mensal (cancele quando quiser)</span>
-                <strong style={{ color: 'var(--text-primary, #141413)' }}>R$ 39,90/mês</strong>
+                <span>
+                  Plano Mensal (cancele quando quiser){cupomAplicado && cupomNoMensal ? ` · Cupom ${cupomAplicado.codigo}` : ''}
+                </span>
+                {cupomAplicado && cupomNoMensal ? (
+                  <span>
+                    <span style={{ textDecoration: 'line-through', marginRight: 6 }}>R$ 39,90</span>
+                    <strong style={{ color: '#15803d' }}>
+                      R$ {cupomAplicado.valorMensalFinal.toFixed(2).replace('.', ',')}/mês
+                    </strong>
+                  </span>
+                ) : (
+                  <strong style={{ color: 'var(--text-primary, #141413)' }}>R$ 39,90/mês</strong>
+                )}
               </div>
             </div>
 
@@ -642,7 +666,7 @@ export default function VendasFinancasPessoaisPage() {
 
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', display: 'block', marginBottom: 4 }}>
-                  Cupom de desconto (opcional · válido somente no Plano Anual)
+                  Cupom de desconto (opcional)
                 </label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
@@ -674,8 +698,15 @@ export default function VendasFinancasPessoaisPage() {
                 {cupomAplicado && (
                   <div style={{ marginTop: 6, fontSize: 12.5, fontWeight: 700, color: '#15803d', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>
-                      ✓ Cupom {cupomAplicado.codigo} aplicado no Plano Anual (economia de R$ {cupomAplicado.desconto.toFixed(2).replace('.', ',')}/ano
-                      {cupomAplicado.diasTrialExtra > 0 ? ` + ${cupomAplicado.diasTrialExtra} dias grátis` : ''})
+                      ✓ Cupom {cupomAplicado.codigo} aplicado {textoOndeCupomVale} (
+                      {[
+                        cupomNoMensal ? `economia de R$ ${cupomAplicado.descontoMensal.toFixed(2).replace('.', ',')}/mês` : '',
+                        cupomNoAnual ? `economia de R$ ${cupomAplicado.desconto.toFixed(2).replace('.', ',')}/ano` : '',
+                        cupomAplicado.diasTrialExtra > 0 ? `+ ${cupomAplicado.diasTrialExtra} dias grátis` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      )
                     </span>
                     <button
                       type="button"

@@ -22,6 +22,7 @@ import {
   ensureFinancasAssinaturasTable,
   enviarBoasVindasPfWhatsApp,
   normalizarTelefoneBr,
+  precosAssinaturaPf,
 } from '../../../../lib/financas-pessoais-assinaturas';
 import { encontrarSessaoAdminPorNumero } from '../../../../lib/nfse/enviar-whatsapp-nfse';
 import { sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
@@ -214,7 +215,8 @@ async function executarLembretesDiariosPf(appUrl: string) {
 
       if (deveCobrar && !jaCobrouRecente) {
         try {
-          const valorCob = 39.9;
+          // Mensalidade com o cupom do cliente, se o cupom dele vale no mensal
+          const valorCob = precosAssinaturaPf(a).valorMensal;
           const cob = await criarCobrancaPixSicoob({
             valor: valorCob,
             descricao: `Renovacao Privilege Leo (${String(a.email || '')})`,

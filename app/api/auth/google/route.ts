@@ -75,6 +75,7 @@ export async function POST(request: Request) {
     if (autoCreatePf && (!user || !ehUsuarioPfExistente)) {
       let cupomAplicado = '';
       let valorRenovacao = PRECO_ANUAL_TOTAL_PF;
+      let valorMensalCupom: number | undefined;
       let diasTrial = 7;
 
       if (cupom) {
@@ -82,6 +83,7 @@ export async function POST(request: Request) {
         if (checkCup.valido) {
           cupomAplicado = checkCup.codigo || '';
           valorRenovacao = checkCup.valorFinal;
+          if (checkCup.aplicaEm !== 'anual') valorMensalCupom = checkCup.valorMensalFinal;
           diasTrial += checkCup.diasTrialExtra;
         }
       }
@@ -103,6 +105,7 @@ export async function POST(request: Request) {
         diasValidade: diasTrial,
         cupomCodigo: cupomAplicado,
         valorRenovacao,
+        valorMensalCupom,
         origem: indicacaoValida ? `google_indicacao:${indicacaoValida.codigo}` : 'google_pagina_vendas',
         enviarWhatsapp: Boolean(phone),
         appUrl: new URL(request.url).origin,

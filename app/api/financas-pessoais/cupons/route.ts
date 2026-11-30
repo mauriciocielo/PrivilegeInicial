@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import { ensureFinancasAssinaturasTable } from '../../../../lib/financas-pessoais-assinaturas';
+import { ensureFinancasAssinaturasTable, normalizarAplicaEmCupom } from '../../../../lib/financas-pessoais-assinaturas';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +35,7 @@ export async function GET(request: Request) {
       usosAtuais: Number(r.usos_atuais || 0),
       validoAte: r.valido_ate ? String(r.valido_ate) : null,
       ativo: Boolean(r.ativo),
+      aplicaEm: normalizarAplicaEmCupom(r.aplica_em),
     }));
 
     return NextResponse.json({ cupons });
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
         ? Math.max(1, Math.floor(Number(body.limiteUsos)))
         : null;
     const validoAte = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.validoAte || '')) ? String(body.validoAte) : null;
+    const aplicaEm = normalizarAplicaEmCupom(body?.aplicaEm);
 
     if (!codigo || codigo.length < 3) {
       return NextResponse.json({ error: 'Informe um código com pelo menos 3 caracteres (ex.: PRIVILEGE20).' }, { status: 400 });
@@ -75,15 +77,16 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_cupons
-        (id, codigo, tipo, valor, dias_trial_extra, limite_usos, usos_atuais, valido_ate, ativo, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, $7, TRUE, NOW())`,
+        (id, codigo, tipo, valor, dias_trial_extra, limite_usos, usos_atuais, valido_ate, ativo, aplica_em, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 0, $7, TRUE, $8, NOW())`,
       id,
       codigo,
       tipo,
       valor,
       diasTrialExtra,
       limiteUsos,
-      validoAte
+      validoAte,
+      aplicaEm
     );
 
     return NextResponse.json({ ok: true, id, codigo });

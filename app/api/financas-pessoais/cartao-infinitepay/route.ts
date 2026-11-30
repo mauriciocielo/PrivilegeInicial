@@ -4,10 +4,9 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import {
-  PRECO_ANUAL_TOTAL_PF,
-  PRECO_MENSAL_PF,
   criarOuAtivarAssinantePf,
   ensureFinancasAssinaturasTable,
+  precosAssinaturaPf,
 } from '../../../../lib/financas-pessoais-assinaturas';
 import {
   criarLinkCheckoutInfinitePay,
@@ -41,23 +40,16 @@ export async function POST(request: Request) {
 
     const [user, assinRows] = await Promise.all([
       db.user.findUnique({ where: { id: auth.session.userId } }),
-      db.$queryRawUnsafe<Array<{ valor_renovacao: number; cupom_codigo: string }>>(
-        `SELECT valor_renovacao, cupom_codigo FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+      db.$queryRawUnsafe<Array<{ valor_renovacao: number; cupom_codigo: string; valor_mensal_cupom: number }>>(
+        `SELECT valor_renovacao, cupom_codigo, valor_mensal_cupom FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
         auth.session.userId
       ),
     ]);
     if (!user) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
 
-    // Cupom de desconto aplica-se SOMENTE ao Plano Anual (R$ 358,80 base). Mensal é sempre R$ 39,90.
-    const temCupom = Boolean(assinRows[0]?.cupom_codigo);
-    const valorAnualCliente =
-      temCupom &&
-      assinRows[0]?.valor_renovacao &&
-      Number(assinRows[0].valor_renovacao) > 0 &&
-      Number(assinRows[0].valor_renovacao) < PRECO_ANUAL_TOTAL_PF
-        ? Math.round(Number(assinRows[0].valor_renovacao) * 100) / 100
-        : PRECO_ANUAL_TOTAL_PF;
-    const valor = plano === 'anual' ? valorAnualCliente : PRECO_MENSAL_PF;
+    // Preço com o cupom do cliente (o cupom pode valer no anual, no mensal ou nos dois)
+    const precos = precosAssinaturaPf(assinRows[0]);
+    const valor = plano === 'anual' ? precos.valorAnual : precos.valorMensal;
 
     const orderNsu = `pf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin || '').replace(/\/$/, '');

@@ -8,7 +8,7 @@ import {
   ensureFinancasPessoaisTables,
   resolverChavesFinancasUsuario,
 } from '../../../lib/financas-pessoais';
-import { ensureFinancasAssinaturasTable } from '../../../lib/financas-pessoais-assinaturas';
+import { ensureFinancasAssinaturasTable, precosAssinaturaPf } from '../../../lib/financas-pessoais-assinaturas';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
         `${ano}%`
       ),
       db.$queryRawUnsafe<any[]>(
-        `SELECT status, plano, valido_ate, cupom_codigo, valor_renovacao FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+        `SELECT status, plano, valido_ate, cupom_codigo, valor_renovacao, valor_mensal_cupom FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
         auth.session.userId
       ),
     ]);
@@ -64,6 +64,7 @@ export async function GET(request: Request) {
       checkoutUrl: string;
       cupomCodigo: string;
       valorAnual: number;
+      valorMensal: number;
     } | null = null;
 
     if (assinRows[0]) {
@@ -74,9 +75,9 @@ export async function GET(request: Request) {
       const diasRestantes = Math.ceil((validMs - hojeMs) / (24 * 60 * 60 * 1000));
       const expirado = (st === 'trial' || st === 'ativo') && diasRestantes < 0;
       const cupomCodigo = String(assinRows[0].cupom_codigo || '');
-      const vr = Number(assinRows[0].valor_renovacao || 0);
-      const valorAnual = cupomCodigo && vr > 0 && vr < 358.8 ? Math.round(vr * 100) / 100 : 358.8;
+      const { valorAnual, valorMensal } = precosAssinaturaPf(assinRows[0]);
       assinatura = {
+        valorMensal,
         status: expirado ? 'expirado' : st,
         plano: String(assinRows[0].plano || 'trial_7d'),
         validoAte,
@@ -85,7 +86,7 @@ export async function GET(request: Request) {
         valorAnual,
         checkoutUrl:
           process.env.NEXT_PUBLIC_PF_CHECKOUT_URL ||
-          'https://wa.me/5546999800010?text=Ol%C3%A1!%20Quero%20ativar%20minha%20assinatura%20do%20Minhas%20Finan%C3%A7as%20PF.',
+          'https://wa.me/5546999800010?text=Ol%C3%A1!%20Quero%20ativar%20minha%20assinatura%20do%20Privilege%20L%C3%A9o.',
       };
     }
 
