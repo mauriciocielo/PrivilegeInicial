@@ -294,6 +294,48 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  // 3.2 Corrigir valor do último lançamento ("corrige o último, o valor é 92" / "o almoço foi 45, não 54")
+  if (/(?:corrig[ei]r?|alter[ae]r?|mud[ae]r?)\s+(?:o\s+)?[uú]ltimo/i.test(lower)) {
+    const valCorrigido = parseValor(limpo);
+    if (valCorrigido > 0) {
+      await ensureFinancasPessoaisTables();
+      const ult = await db.$queryRawUnsafe<any[]>(
+        `SELECT id, descricao, valor FROM financas_pessoais_lancamentos WHERE owner_key = $1 ORDER BY created_at DESC LIMIT 1`,
+        ownerKey
+      );
+      if (ult[0]) {
+        await db.$executeRawUnsafe(`UPDATE financas_pessoais_lancamentos SET valor = $1 WHERE id = $2`, valCorrigido, ult[0].id);
+        await params.enviarMensagem(
+          params.sendJid,
+          `✏️ *Último lançamento corrigido!*\n• *Descrição:* ${ult[0].descricao}\n• *De:* ${fmtBRL(Number(ult[0].valor))} → *Para:* ${fmtBRL(valCorrigido)}`
+        );
+        return true;
+      }
+    }
+  }
+
+  // 3.3 Maiores gastos do mês ("quais foram meus 3 maiores gastos do mês?")
+  if (/(?:maiores?\s+gastos?|top\s+\d*\s*gastos?)/i.test(lower)) {
+    await ensureFinancasPessoaisTables();
+    const mesAtual = new Date().toISOString().slice(0, 7);
+    const tops = await db.$queryRawUnsafe<any[]>(
+      `SELECT descricao, categoria, valor, data FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2
+       ORDER BY valor DESC LIMIT 5`,
+      ownerKey,
+      `${mesAtual}%`
+    );
+    if (tops.length === 0) {
+      await params.enviarMensagem(params.sendJid, `Você ainda não registrou despesas em ${mesAtual}.`);
+      return true;
+    }
+    const lista = tops
+      .map((t, i) => `${i + 1}. *${t.descricao}* (${t.categoria}) — *${fmtBRL(Number(t.valor))}*`)
+      .join('\n');
+    await params.enviarMensagem(params.sendJid, `🏆 *Seus maiores gastos em ${mesAtual}:*\n\n${lista}`);
+    return true;
+  }
+
   // 3.5 Atualizar valor de um documento IRPF recém-guardado com valor 0 ("valor 250" / "250 reais")
   if (/^(?:valor\s*(?:de\s*)?(?:r\$\s*)?|r\$\s*)?\d+(?:[.,]\d{1,2})?(?:\s*reais?)?$/i.test(lower)) {
     const valNovo = parseValor(limpo);
