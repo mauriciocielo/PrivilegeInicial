@@ -134,19 +134,22 @@ function fmtBRL(v: number): string {
 function inferirCategoria(texto: string, tipo: 'despesa' | 'receita'): string {
   const t = texto.toLowerCase();
   if (tipo === 'receita') {
-    if (/(sal[aá]rio|pr[oó]-?labore|holerite|pagamento\s+mensal)/i.test(t)) return 'Salário / Pró-labore';
+    if (/\b(sal[aá]rio|pr[oó]-?labore|holerite|pagamento\s+mensal)\b/i.test(t)) return 'Salário / Pró-labore';
+    if (/\b(dividendo|rendimento|jcp|provento|fii|cdb|tesouro)\b/i.test(t)) return 'Investimentos';
     return 'Renda Extra';
   }
-  if (/(mercado|supermercado|a[cç]ougue|padaria|restaurante|lanche|ifood|pizza|almo[cç]o|jantar|caf[eé]|comida)/i.test(t)) return 'Alimentação';
-  if (/(aluguel|condom[ií]nio|iptu|energia|luz|[aá]gua|g[aá]s|internet|casa|apartamento)/i.test(t)) return 'Moradia';
-  if (/(gasolina|etanol|diesel|posto|uber|99|estacionamento|ped[aá]gio|oficina|mec[aâ]nico|ipva|carro|moto)/i.test(t)) return 'Transporte';
-  if (/(m[eé]dico|consulta|dentista|cl[ií]nica|hospital|exame|farm[aá]cia|rem[eé]dio|plano\s+de\s+sa[uú]de|unimed|psic[oó]logo|fisio)/i.test(t)) return 'Saúde';
-  if (/(escola|faculdade|curso|mensalidade\s+escolar|col[eé]gio|p[oó]s|ingl[eê]s|livro)/i.test(t)) return 'Educação';
-  if (/(previd[eê]ncia|pgbl|vgbl)/i.test(t)) return 'Previdência';
-  if (/(cinema|viagem|hotel|bar|festa|show|netflix|spotify|lazer|passeio)/i.test(t)) return 'Lazer';
-  if (/(fatura|cart[aã]o)/i.test(t)) return 'Cartão de Crédito';
-  if (/(investi|cdb|tesouro|a[cç][oõ]es|fii|poupan[cç]a)/i.test(t)) return 'Investimentos';
-  if (/(roupa|sapato|shopping|amazon|mercado\s+livre|loja|compra)/i.test(t)) return 'Compras';
+  // 1. Nome explícito da categoria tem prioridade máxima
+  if (/\b(alimenta[cç][aã]o|comida|mercado|supermercado|a[cç]ougue|padaria|restaurante|lanche|ifood|pizza|almo[cç]o|jantar|caf[eé]|hortifruti|feira|bebida)\b/i.test(t)) return 'Alimentação';
+  if (/\b(moradia|aluguel|condom[ií]nio|iptu|energia|luz|[aá]gua|g[aá]s\s+de\s+cozinha|botij[aã]o|\bg[aá]s\b|internet|apartamento|casa)\b/i.test(t)) return 'Moradia';
+  if (/\b(transporte|gasolina|etanol|diesel|combust[ií]vel|posto|abasteci|uber|\b99\b|estacionamento|ped[aá]gio|oficina|mec[aâ]nico|ipva|carro|moto|[oô]nibus)\b/i.test(t)) return 'Transporte';
+  if (/\b(sa[uú]de|m[eé]dic[oa]?|consulta|dentista|cl[ií]nica|hospital|exame|farm[aá]cia|drogaria|rem[eé]dio|plano\s+de\s+sa[uú]de|unimed|psic[oó]log[oa]?|fisio|laborat[oó]rio)\b/i.test(t)) return 'Saúde';
+  if (/\b(educa[cç][aã]o|escola|faculdade|universidade|curso|mensalidade\s+escolar|col[eé]gio|p[oó]s-?grad|ingl[eê]s|livro|material\s+escolar)\b/i.test(t)) return 'Educação';
+  if (/\b(previd[eê]ncia|pgbl|vgbl)\b/i.test(t)) return 'Previdência';
+  if (/\b(lazer|cinema|viagem|hotel|\bbar\b|festa|show|netflix|spotify|disney|passeio|streaming|academia)\b/i.test(t)) return 'Lazer';
+  if (/\b(contas?\s+fixas?|celular|telefone|vivo|claro|tim)\b/i.test(t)) return 'Contas Fixas';
+  if (/\b(fatura|cart[aã]o\s+de\s+cr[eé]dito)\b/i.test(t) && !/\bno\s+cart[aã]o\b/i.test(t)) return 'Cartão de Crédito';
+  if (/\b(investimento|investi|aporte|cdb|tesouro|a[cç][oõ]es|fii|poupan[cç]a)\b/i.test(t)) return 'Investimentos';
+  if (/\b(compras|roupa|sapato|t[eê]nis|shopping|amazon|mercado\s+livre|loja|presente)\b/i.test(t)) return 'Compras';
   return 'Outros';
 }
 
@@ -334,6 +337,57 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       .join('\n');
     await params.enviarMensagem(params.sendJid, `🏆 *Seus maiores gastos em ${mesAtual}:*\n\n${lista}`);
     return true;
+  }
+
+  // 3.4 Responder categoria de um lançamento recém-anotado que ficou sem categoria ("1" / "Alimentação" / "Pets")
+  const MENU_CATEGORIAS_RAPIDAS = [
+    'Alimentação',
+    'Moradia',
+    'Transporte',
+    'Saúde',
+    'Educação',
+    'Lazer',
+    'Compras',
+    'Contas Fixas',
+    'Outros',
+  ];
+  const ehRespostaCategoria =
+    /^[1-9]$/.test(lower) ||
+    MENU_CATEGORIAS_RAPIDAS.some((c) => c.toLowerCase() === lower) ||
+    /^categoria[:\s]+(.+)$/i.test(lower);
+
+  if (ehRespostaCategoria) {
+    await ensureFinancasPessoaisTables();
+    const pendCat = await db.$queryRawUnsafe<any[]>(
+      `SELECT id, descricao, valor, tipo FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND categoria = 'Outros' AND tipo = 'despesa'
+         AND created_at >= NOW() - INTERVAL '10 minutes'
+       ORDER BY created_at DESC LIMIT 1`,
+      ownerKey
+    );
+    if (pendCat[0]) {
+      let novaCat = '';
+      if (/^[1-9]$/.test(lower)) {
+        novaCat = MENU_CATEGORIAS_RAPIDAS[Number(lower) - 1] || 'Outros';
+      } else {
+        const mCat = limpo.match(/^categoria[:\s]+(.+)$/i);
+        const rawCat = (mCat ? mCat[1] : limpo).trim();
+        const encontrada = MENU_CATEGORIAS_RAPIDAS.find((c) => c.toLowerCase() === rawCat.toLowerCase());
+        novaCat = encontrada || rawCat.charAt(0).toUpperCase() + rawCat.slice(1).slice(0, 35);
+      }
+      const ehIrpf = CATEGORIAS_DEDUTIVEIS_IRPF.has(novaCat);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_lancamentos SET categoria = $1, dedutivel_irpf = $2 WHERE id = $3`,
+        novaCat,
+        ehIrpf,
+        pendCat[0].id
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `✅ *Categoria atualizada!*\n• *Lançamento:* ${pendCat[0].descricao} (${fmtBRL(Number(pendCat[0].valor))})\n• *Nova categoria:* *${novaCat}*${ehIrpf ? '\n📋 Marcado também na *Pasta IRPF*!' : ''}`
+      );
+      return true;
+    }
   }
 
   // 3.5 Atualizar valor de um documento IRPF recém-guardado com valor 0 ("valor 250" / "250 reais")
@@ -586,6 +640,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       : `\n📋 *Pasta IRPF:* Marcado automaticamente como despesa dedutível!`
     : '';
 
+  const linhaPedirCategoria =
+    tipo === 'despesa' && categoria === 'Outros'
+      ? `\n\n❓ *Não identifiquei a categoria.* Responda o número ou o nome para classificar:\n1️⃣ Alimentação · 2️⃣ Moradia · 3️⃣ Transporte\n4️⃣ Saúde · 5️⃣ Educação · 6️⃣ Lazer\n7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Outros`
+      : '';
+
   await params.enviarMensagem(
     params.sendJid,
     [
@@ -595,6 +654,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       `• *Descrição:* ${descricao}`,
       linhaMeta,
       linhaIrpf,
+      linhaPedirCategoria,
     ]
       .filter(Boolean)
       .join('\n')
