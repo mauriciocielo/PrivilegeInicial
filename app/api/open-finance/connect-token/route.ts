@@ -9,14 +9,19 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const ROLES_CONSULTOR = new Set(['consultor', 'admin', 'administrador']);
+
 /**
  * POST /api/open-finance/connect-token
- * Gera o Connect Token do Pluggy para abrir o widget oficial do Open Finance Brasil (PF ou PJ).
+ * Gera o Connect Token do Pluggy para abrir o widget oficial do Open Finance Brasil (uso exclusivo de consultores).
  */
 export async function POST(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!ROLES_CONSULTOR.has(String(auth.session.role || '').toLowerCase())) {
+      return NextResponse.json({ error: 'Open Finance disponível exclusivamente para consultores.' }, { status: 403 });
+    }
 
     if (!isPluggyConfigured()) {
       return NextResponse.json(

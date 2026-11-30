@@ -337,6 +337,22 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     );
 
   if (pedeSaldoBanco || pedeConectarBanco) {
+    // Open Finance disponível exclusivamente para consultores / administradores
+    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
+    const consultorRows =
+      sufixoTel.length === 8
+        ? await db.$queryRawUnsafe<Array<{ role: string }>>(
+            `SELECT role FROM "User"
+             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+               AND LOWER(COALESCE(role, '')) IN ('consultor', 'admin', 'administrador')
+             LIMIT 1`,
+            sufixoTel
+          )
+        : [];
+    if (consultorRows.length === 0) {
+      return false;
+    }
+
     const { dispararAtualizacaoItemPluggy, obterSaldosOpenFinancePorTelefone } = await import('./open-finance-pluggy');
     const ofInfo = await obterSaldosOpenFinancePorTelefone(params.cleanPhone);
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');

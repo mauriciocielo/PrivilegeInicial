@@ -144,6 +144,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       mes,
       ano,
+      isConsultor: ['consultor', 'admin', 'administrador'].includes(String(auth.session.role || '').toLowerCase()),
       whatsappVinculado: Boolean(phone),
       telefone: phone,
       assinatura,

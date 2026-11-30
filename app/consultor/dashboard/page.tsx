@@ -7,7 +7,8 @@ import GeminiTips from '../../../components/GeminiTips';
 import AnimatedCounter from '../../../components/AnimatedCounter';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
-import { TrendingUp, TrendingDown, Activity, Scale, Printer, Plus, LogOut, ShieldCheck } from 'lucide-react';
+import OpenFinanceModal from '../../../components/OpenFinanceModal';
+import { TrendingUp, TrendingDown, Activity, Scale, Printer, Plus, LogOut, ShieldCheck, Landmark } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
@@ -41,6 +42,7 @@ export default function ConsultorDashboard() {
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
   });
   const [userName, setUserName] = useState('');
+  const [modalOpenFinance, setModalOpenFinance] = useState(false);
 
   useEffect(() => {
     const u = store.getCurrentUser();
@@ -290,6 +292,14 @@ export default function ConsultorDashboard() {
               return <option key={m} value={m}>{d.toLocaleString('pt-BR', { month: 'long', year: 'numeric' })}</option>;
             })}
           </select>
+          <button
+            type="button"
+            onClick={() => setModalOpenFinance(true)}
+            className="btn btn-secondary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', color: '#fff', borderColor: '#0f172a', fontWeight: 600 }}
+          >
+            <Landmark size={14} /> Open Finance
+          </button>
           <a 
             href="/consultor/dashboard2" 
             className="btn btn-secondary"
@@ -307,6 +317,12 @@ export default function ConsultorDashboard() {
       </div>
 
       <div className="page-body">
+        <OpenFinanceModal
+          aberto={modalOpenFinance}
+          onFechar={() => setModalOpenFinance(false)}
+          escopo="pj"
+          empresaId={empresaId}
+        />
         <DailyAiBriefing empresaId={empresaId} />
         {/* Card Editorial Principal (Padrão Home: #0a0a0a + Card Claro) */}
         <div style={{

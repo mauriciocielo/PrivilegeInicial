@@ -10,8 +10,7 @@ import HealthScore from '../../../components/HealthScore';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
 import OportunidadePrivilegeCard from '../../../components/OportunidadePrivilegeCard';
-import OpenFinanceModal from '../../../components/OpenFinanceModal';
-import { TrendingUp, TrendingDown, Activity, Percent, Scale, CalendarDays, ShieldCheck, ReceiptText, UploadCloud, MessageSquare, Clock, Landmark } from 'lucide-react';
+import { TrendingUp, TrendingDown, Activity, Percent, Scale, CalendarDays, ShieldCheck, ReceiptText, UploadCloud, MessageSquare, Clock } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
@@ -36,7 +35,6 @@ export default function ClienteDashboard() {
   const [agendasSemana, setAgendasSemana] = useState<any[]>([]);
   const [contasSemana, setContasSemana] = useState<{ qtd: number; valor: number }>({ qtd: 0, valor: 0 });
   const [userName, setUserName] = useState('');
-  const [modalOpenFinancePj, setModalOpenFinancePj] = useState(false);
   
   const [mesSelecionado, setMesSelecionado] = useState(() => {
     const hoje = new Date();
@@ -333,14 +331,6 @@ export default function ClienteDashboard() {
               href: '/cliente/lancamentos',
             },
             {
-              titulo: 'Open Finance PJ',
-              sub: 'Conectar bancos da empresa',
-              icon: Landmark,
-              bg: '#f1f5f9',
-              color: '#0f172a',
-              href: '#open-finance-pj',
-            },
-            {
               titulo: 'Falar com Consultor',
               sub: 'Atendimento Privilege',
               icon: MessageSquare,
@@ -355,9 +345,7 @@ export default function ClienteDashboard() {
                 key={card.titulo}
                 type="button"
                 onClick={() => {
-                  if (card.href === '#open-finance-pj') {
-                    setModalOpenFinancePj(true);
-                  } else if (card.href.startsWith('http')) {
+                  if (card.href.startsWith('http')) {
                     window.open(card.href, '_blank', 'noopener,noreferrer');
                   } else {
                     router.push(card.href);
@@ -566,13 +554,6 @@ export default function ClienteDashboard() {
             />
           </div>
         )}
-
-        <OpenFinanceModal
-          aberto={modalOpenFinancePj}
-          onFechar={() => setModalOpenFinancePj(false)}
-          escopo="pj"
-          empresaId={empresaId}
-        />
 
         <div className="stat-grid" style={{ marginBottom: 28 }}>
           <div className="stat-card" style={{ opacity: carregado ? 1 : 0.4, transition: 'opacity .3s' }}>

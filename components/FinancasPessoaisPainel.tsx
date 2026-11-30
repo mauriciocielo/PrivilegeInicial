@@ -157,6 +157,7 @@ export default function FinancasPessoaisPainel() {
 
   // Modal Novo Lançamento
   const [modalNovo, setModalNovo] = useState(false);
+  const [isConsultor, setIsConsultor] = useState(false);
   const [modalOpenFinance, setModalOpenFinance] = useState(false);
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
   const [valor, setValor] = useState('');
@@ -199,6 +200,7 @@ export default function FinancasPessoaisPainel() {
         return;
       }
       setWhatsappVinculado(Boolean(d.whatsappVinculado));
+      setIsConsultor(Boolean(d.isConsultor));
       setTelefone(d.telefone || null);
       setAssinaturaPf(d.assinatura || null);
       setResumo(d.resumo || { entrou: 0, saiu: 0, saldo: 0, totalDedutivelAno: 0 });
@@ -713,24 +715,26 @@ export default function FinancasPessoaisPainel() {
           <button type="button" className="btn btn-secondary" onClick={() => carregar(mes)} style={{ borderRadius: 10 }}>
             <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
           </button>
-          <button
-            type="button"
-            className="btn fp-btn-full"
-            onClick={() => setModalOpenFinance(true)}
-            style={{
-              background: '#0f172a',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 10,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-            title="Conecte seus bancos e cartões automaticamente via Open Finance Brasil"
-          >
-            <Landmark size={14} /> Open Finance
-          </button>
+          {isConsultor && (
+            <button
+              type="button"
+              className="btn fp-btn-full"
+              onClick={() => setModalOpenFinance(true)}
+              style={{
+                background: '#0f172a',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 10,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+              title="Conecte seus bancos e cartões automaticamente via Open Finance Brasil (Consultor)"
+            >
+              <Landmark size={14} /> Open Finance
+            </button>
+          )}
           <label
             className="btn btn-secondary fp-btn-full"
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', margin: 0 }}
@@ -1821,16 +1825,18 @@ export default function FinancasPessoaisPainel() {
           </div>
         </div>
       )}
-      {/* Modal Open Finance Brasil (Pluggy) */}
-      <OpenFinanceModal
-        aberto={modalOpenFinance}
-        onFechar={() => setModalOpenFinance(false)}
-        escopo="pf"
-        onSincronizado={() => {
-          carregar(mes);
-          recarregarWealth();
-        }}
-      />
+      {/* Modal Open Finance Brasil (Pluggy — exclusivo consultores) */}
+      {isConsultor && (
+        <OpenFinanceModal
+          aberto={modalOpenFinance}
+          onFechar={() => setModalOpenFinance(false)}
+          escopo="pf"
+          onSincronizado={() => {
+            carregar(mes);
+            recarregarWealth();
+          }}
+        />
+      )}
     </div>
   );
 }

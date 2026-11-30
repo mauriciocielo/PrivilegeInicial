@@ -13,14 +13,22 @@ import { resolverChavesFinancasUsuario } from '../../../../lib/financas-pessoais
 
 export const dynamic = 'force-dynamic';
 
+const ROLES_CONSULTOR = new Set(['consultor', 'admin', 'administrador']);
+function isConsultorRole(role?: string | null): boolean {
+  return ROLES_CONSULTOR.has(String(role || '').toLowerCase());
+}
+
 /**
  * GET /api/open-finance/conexoes?escopo=pf|pj&empresaId=...
- * Lista bancos conectados, saldos e limites via Open Finance Brasil.
+ * Lista bancos conectados, saldos e limites via Open Finance Brasil (exclusivo consultores).
  */
 export async function GET(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!isConsultorRole(auth.session.role)) {
+      return NextResponse.json({ error: 'Open Finance disponível exclusivamente para consultores.' }, { status: 403 });
+    }
 
     await ensureOpenFinanceTables();
     const url = new URL(request.url);
@@ -110,6 +118,9 @@ export async function POST(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!isConsultorRole(auth.session.role)) {
+      return NextResponse.json({ error: 'Open Finance disponível exclusivamente para consultores.' }, { status: 403 });
+    }
 
     const body = await request.json().catch(() => ({}));
     const itemId = String(body?.itemId || '').trim();
@@ -147,6 +158,9 @@ export async function PATCH(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!isConsultorRole(auth.session.role)) {
+      return NextResponse.json({ error: 'Open Finance disponível exclusivamente para consultores.' }, { status: 403 });
+    }
 
     const body = await request.json().catch(() => ({}));
     const itemId = String(body?.itemId || '').trim();
@@ -185,6 +199,9 @@ export async function DELETE(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!isConsultorRole(auth.session.role)) {
+      return NextResponse.json({ error: 'Open Finance disponível exclusivamente para consultores.' }, { status: 403 });
+    }
 
     const itemId = (new URL(request.url).searchParams.get('itemId') || '').trim();
     if (!itemId) return NextResponse.json({ error: 'itemId obrigatório.' }, { status: 400 });
