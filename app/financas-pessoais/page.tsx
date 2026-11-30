@@ -681,11 +681,163 @@ export default function VendasFinancasPessoaisPage() {
                 <CheckCircle2 size={14} color="#15803d" /> Layout otimizado para celular e computador
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <CheckCircle2 size={14} color="#15803d" /> Compartilhe com seu cônjuge sem custo extra
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <CheckCircle2 size={14} color="#15803d" /> Tecnologia Privilege Contabilidade e Consultoria
               </div>
             </div>
           </div>
         </div>
+
+        {/* SEÇÃO 2: Simulação Real do WhatsApp (inspirado no Meu Assessor) */}
+        <section style={{ marginTop: 56, paddingTop: 48, borderTop: '1px solid var(--border, #e6e4de)' }}>
+          <div style={{ textAlign: 'center', maxWidth: 720, margin: '0 auto 30px' }}>
+            <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.09em', textTransform: 'uppercase', color: 'var(--accent, #600000)' }}>
+              Sem planilhas, sem complicação
+            </div>
+            <h2 style={{ margin: '6px 0 10px', fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 400 }}>
+              Converse no WhatsApp como você já faz todos os dias
+            </h2>
+            <p style={{ margin: 0, fontSize: 15, color: 'var(--text-secondary, #4a4945)' }}>
+              Mande áudio, texto, foto de cupom ou PDF. Sua equipe de assessores de IA entende, lança, confere e responde em segundos.
+            </p>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18 }}>
+            {/* Exemplo 1: Gasto por áudio */}
+            <div style={{ background: '#ffffff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold, #a88948)', textTransform: 'uppercase' }}>1. Lançamento por Áudio ou Texto</div>
+              <div style={{ alignSelf: 'flex-end', background: '#dcfce7', color: '#14532d', padding: '9px 12px', borderRadius: '12px 12px 2px 12px', fontSize: 13.5, maxWidth: '88%' }}>
+                🎙️ &ldquo;Gastei 185 no mercado no crédito&rdquo;
+              </div>
+              <div style={{ alignSelf: 'flex-start', background: '#f6f5f2', border: '1px solid #e6e4de', color: '#141413', padding: '10px 12px', borderRadius: '12px 12px 12px 2px', fontSize: 13, lineHeight: 1.5, maxWidth: '92%' }}>
+                <strong>✅ Gasto pessoal anotado!</strong><br />
+                • Valor: <strong>R$ 185,00</strong> (Cartão de Crédito)<br />
+                • Categoria: Alimentação<br />
+                • 🎯 Meta Alimentação: R$ 685 de R$ 1.200 (57%)
+              </div>
+            </div>
+
+            {/* Exemplo 2: Pasta IRPF com PDF */}
+            <div style={{ background: '#ffffff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold, #a88948)', textTransform: 'uppercase' }}>2. Recibo & PDF direto pra Pasta IRPF</div>
+              <div style={{ alignSelf: 'flex-end', background: '#dcfce7', color: '#14532d', padding: '9px 12px', borderRadius: '12px 12px 2px 12px', fontSize: 13.5, maxWidth: '88%' }}>
+                📄 <em>Recibo_Consulta_Medica.pdf</em><br />
+                &ldquo;Guardar para IRPF&rdquo;
+              </div>
+              <div style={{ alignSelf: 'flex-start', background: '#f6f5f2', border: '1px solid #e6e4de', color: '#141413', padding: '10px 12px', borderRadius: '12px 12px 12px 2px', fontSize: 13, lineHeight: 1.5, maxWidth: '92%' }}>
+                <strong>📋 Documento guardado na sua Pasta IRPF!</strong><br />
+                • Arquivo: Recibo_Consulta_Medica.pdf<br />
+                • Categoria: Saúde (Dedutível)<br />
+                • Pronto para download na aba Pasta IRPF!
+              </div>
+            </div>
+
+            {/* Exemplo 3: Resumo instantâneo */}
+            <div style={{ background: '#ffffff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold, #a88948)', textTransform: 'uppercase' }}>3. Resumo & Lembrete Diário</div>
+              <div style={{ alignSelf: 'flex-end', background: '#dcfce7', color: '#14532d', padding: '9px 12px', borderRadius: '12px 12px 2px 12px', fontSize: 13.5, maxWidth: '88%' }}>
+                &ldquo;Quanto gastei este mês?&rdquo;
+              </div>
+              <div style={{ alignSelf: 'flex-start', background: '#f6f5f2', border: '1px solid #e6e4de', color: '#141413', padding: '10px 12px', borderRadius: '12px 12px 12px 2px', fontSize: 13, lineHeight: 1.5, maxWidth: '92%' }}>
+                <strong>📊 Resumo Pessoal do Mês</strong><br />
+                • Entrou: R$ 8.500,00 · Saiu: R$ 4.120,00<br />
+                • Saldo livre: <strong>R$ 4.380,00</strong><br />
+                • Top gastos: Moradia, Alimentação, Transporte
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SEÇÃO 3: Sua Equipe de Assessores de IA (estilo Meu Assessor) */}
+        <section style={{ marginTop: 56, paddingTop: 48, borderTop: '1px solid var(--border, #e6e4de)' }}>
+          <div style={{ textAlign: 'center', maxWidth: 720, margin: '0 auto 30px' }}>
+            <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.09em', textTransform: 'uppercase', color: 'var(--accent, #600000)' }}>
+              Muito além de um bloco de gastos
+            </div>
+            <h2 style={{ margin: '6px 0 10px', fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 400 }}>
+              Uma equipe completa cuidando do seu dinheiro 24h
+            </h2>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
+            {[
+              {
+                tag: 'Assessor Financeiro',
+                title: 'Extrato + Fatura PDF com IA',
+                desc: 'Suba o extrato bancário (PDF/OFX/CSV) e a fatura do cartão em PDF: a IA identifica o que já foi lançado, aprende com seu histórico e detecta assinaturas recorrentes.',
+              },
+              {
+                tag: 'Consultor de Patrimônio',
+                title: 'Investimentos, Rendimentos & Dívidas',
+                desc: 'Controle CDB, Tesouro, Bolsa, Day Trade (DARF 20%), Consórcios e rendimentos por ativo — com IA montando plano prático para eliminar juros caros.',
+              },
+              {
+                tag: 'Guardião Fiscal (IRPF)',
+                title: 'Pasta do Imposto de Renda Pronta',
+                desc: 'Todo recibo de Saúde, Educação e Previdência enviado no WhatsApp fica guardado com o PDF original pronto para baixar e enviar ao contador.',
+              },
+              {
+                tag: 'Modo Casal / Família',
+                title: 'Compartilhe com seu Cônjuge',
+                desc: 'Inclua seu cônjuge na mesma assinatura sem pagar nada a mais. Os dois lançam pelo próprio WhatsApp e acompanham o orçamento da casa unificado.',
+              },
+            ].map((card) => (
+              <div
+                key={card.title}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderTop: '3px solid var(--accent, #600000)',
+                  borderRadius: 14,
+                  padding: 20,
+                }}
+              >
+                <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--gold, #a88948)', marginBottom: 6 }}>
+                  {card.tag}
+                </div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: '#141413', marginBottom: 6 }}>{card.title}</div>
+                <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.55 }}>{card.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* SEÇÃO 4: Perguntas Frequentes (FAQ) */}
+        <section style={{ marginTop: 56, paddingTop: 48, borderTop: '1px solid var(--border, #e6e4de)' }}>
+          <div style={{ textAlign: 'center', maxWidth: 680, margin: '0 auto 26px' }}>
+            <h2 style={{ margin: 0, fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 'clamp(28px, 4vw, 38px)', fontWeight: 400 }}>
+              Dúvidas frequentes
+            </h2>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
+            {[
+              {
+                q: 'Preciso baixar algum aplicativo?',
+                a: 'Não! Você lança direto no seu WhatsApp (áudio, texto, foto ou PDF) e acessa o painel completo direto no navegador do celular ou computador.',
+              },
+              {
+                q: 'Como funciona o teste grátis de 7 dias?',
+                a: 'Você cria sua conta agora sem cadastrar cartão de crédito e usa tudo liberado por 7 dias. Depois, se gostar, ativa por R$ 29,90/mês direto via Pix.',
+              },
+              {
+                q: 'Posso compartilhar com meu marido ou esposa?',
+                a: 'Sim! Dentro da aba "Perfil, Emprego & Casal" você cadastra o WhatsApp e e-mail do seu cônjuge sem custo adicional e escolhe se quer unificar os lançamentos.',
+              },
+              {
+                q: 'Meus dados financeiros ficam privados?',
+                a: '100% privados. Cada conta tem isolamento total dos dados e documentos fiscais, com a segurança da Privilege Contabilidade e Consultoria.',
+              },
+            ].map((faq) => (
+              <div key={faq.q} style={{ background: '#ffffff', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: 18 }}>
+                <div style={{ fontWeight: 700, fontSize: 14.5, color: '#141413', marginBottom: 6 }}>{faq.q}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.55 }}>{faq.a}</div>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
 
       {/* Rodapé Institucional */}
