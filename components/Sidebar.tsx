@@ -621,10 +621,27 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
 
     if (role === 'cliente') {
       const allowedClient = user?.allowedRoutes || [];
+      const somenteFinancasPf =
+        allowedClient.length > 0 &&
+        allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+
+      if (somenteFinancasPf) {
+        return [
+          {
+            section: 'Finanças Pessoais',
+            items: [
+              { label: 'Dashboard 3 (Finanças Pessoais)', href: '/cliente/dashboard3', icon: LayoutDashboard },
+              { label: 'Minhas Finanças (PF)', href: '/cliente/financas-pessoais', icon: Wallet },
+            ],
+          },
+        ];
+      }
+
       const temNfseNoUsuario = allowedClient.length === 0 || allowedClient.some(r => r.includes('nfse'));
       const itensVisaoGeral: NavItem[] = [
         { label: 'Dashboard 2 (Fiscal & CNDs)', href: '/cliente/dashboard2', icon: ShieldCheck },
         { label: 'Dashboard Financeiro', href: '/cliente/dashboard', icon: LayoutDashboard },
+        { label: 'Dashboard 3 (Finanças Pessoais)', href: '/cliente/dashboard3', icon: Wallet },
         ...(acessoNfse.liberado || temNfseNoUsuario ? [
           { label: 'NFS-e / Emissão', href: '/cliente/nfse', icon: ReceiptText },
           { label: 'Comparador de SPED', href: '/cliente/comparador-sped', icon: FileSearch },
@@ -743,19 +760,28 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
           padding: '0 16px 0 0',
           flexShrink: 0,
         }}
-        onClick={() => router.push(
-          ehContadorTerceiro
-            ? '/consultor/nfse'
-            : somenteWhatsApp
-            ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
-            : role === 'administrador'
-            ? '/consultor/dashboard'
-            : role === 'cliente'
-            ? '/cliente/dashboard2'
-            : (!somenteFiscal && (user?.allowedRoutes || []).includes('/consultor/dashboard'))
-            ? '/consultor/dashboard'
-            : '/consultor/dashboard2'
-        )}
+        onClick={() => {
+          const allowedLogo = user?.allowedRoutes || [];
+          const ehSomentePf =
+            role === 'cliente' &&
+            allowedLogo.length > 0 &&
+            allowedLogo.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+          router.push(
+            ehContadorTerceiro
+              ? '/consultor/nfse'
+              : somenteWhatsApp
+              ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
+              : ehSomentePf
+              ? '/cliente/dashboard3'
+              : role === 'administrador'
+              ? '/consultor/dashboard'
+              : role === 'cliente'
+              ? '/cliente/dashboard2'
+              : (!somenteFiscal && (user?.allowedRoutes || []).includes('/consultor/dashboard'))
+              ? '/consultor/dashboard'
+              : '/consultor/dashboard2'
+          );
+        }}
       >
         {branding?.logoData ? (
           <img

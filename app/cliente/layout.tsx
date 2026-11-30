@@ -48,6 +48,20 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       return;
     }
 
+    const allowedRoutesList = user.allowedRoutes || [];
+    const somenteFinancasPf =
+      allowedRoutesList.length > 0 &&
+      allowedRoutesList.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+
+    if (somenteFinancasPf) {
+      if (!pathname.startsWith('/cliente/financas-pessoais') && !pathname.startsWith('/cliente/dashboard3')) {
+        router.replace('/cliente/dashboard3');
+        return;
+      }
+      setAuthorized(true);
+      return;
+    }
+
     // Cliente com procuração para o escritório: permite acesso tanto à NFS-e quanto ao WhatsApp, Dashboards e Comparador SPED
     if (acessoNfse.liberado) {
       if (pathname === ROTA_NFSE || isDashboard2 || isDashboard || isComparadorSped || isWhatsApp) {

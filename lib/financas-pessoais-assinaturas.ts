@@ -360,12 +360,15 @@ export async function criarOuAtivarAssinantePf(params: {
         password: hashPassword(senhaFinal),
         role: 'cliente',
         empresaIds: [],
-        allowedRoutes: ['/cliente/financas-pessoais'],
+        allowedRoutes: ['/cliente/dashboard3', '/cliente/financas-pessoais'],
         phone: phone || null,
       },
     });
   } else {
     const rotas = Array.isArray(user.allowedRoutes) ? [...user.allowedRoutes] : [];
+    if (!rotas.includes('/cliente/dashboard3')) {
+      rotas.push('/cliente/dashboard3');
+    }
     if (!rotas.includes('/cliente/financas-pessoais')) {
       rotas.push('/cliente/financas-pessoais');
     }
