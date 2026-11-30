@@ -8,7 +8,8 @@
 import crypto from 'crypto';
 import db from './prisma';
 import { apenasDigitos } from './nfse/dps';
-import { generateText } from './ai-provider';
+import { generateText, stripJsonFences } from './ai-provider';
+import { gerarPdfPastaIrpf, gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -183,7 +184,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   text: string;
   mediaUrl?: string | null;
   fileName?: string | null;
-  enviarMensagem: (jid: string, texto: string) => Promise<any>;
+  enviarMensagem: (
+    jid: string,
+    texto: string,
+    media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
+  ) => Promise<any>;
 }): Promise<boolean> {
   const limpo = params.text.replace(/^\[[^\]]+\]:\s*/, '').trim();
   if (!limpo) return false;
@@ -191,6 +196,99 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (!ownerKey) return false;
 
   const lower = limpo.toLowerCase();
+
+  // 0. Relatório Mensal ou Pasta IRPF em PDF direto no WhatsApp!
+  if (
+    /\bpdf\b/i.test(lower) &&
+    /\b(gastos?|relat[oó]rio|resumo|extrato|m[eê]s|irpf|imposto\s+de\s+renda|pasta\s+irpf|dedut[ií]ve)/i.test(lower) &&
+    !/\b(nfs-?e|nota\s+fiscal)\b/i.test(lower)
+  ) {
+    await ensureFinancasPessoaisTables();
+    const hoje = new Date().toISOString().slice(0, 10);
+    const mesAtual = hoje.slice(0, 7);
+    const anoAtual = hoje.slice(0, 4);
+
+    if (/\b(irpf|imposto\s+de\s+renda|dedut[ií]ve)\b/i.test(lower)) {
+      const irpfRows = await db.$queryRawUnsafe<any[]>(
+        `SELECT data, categoria, descricao, valor, (comprovante_data IS NOT NULL) AS tem_comp
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND dedutivel_irpf = TRUE AND data LIKE $2
+         ORDER BY data DESC`,
+        ownerKey,
+        `${anoAtual}%`
+      );
+      const pdfUrl = gerarPdfPastaIrpf({
+        ano: anoAtual,
+        itens: irpfRows.map((r) => ({
+          data: String(r.data || ''),
+          categoria: String(r.categoria || ''),
+          descricao: String(r.descricao || ''),
+          valor: Number(r.valor || 0),
+          temComprovante: Boolean(r.tem_comp),
+        })),
+      });
+      await params.enviarMensagem(
+        params.sendJid,
+        `📋 Segue o PDF da sua *Pasta IRPF (${anoAtual})* com ${irpfRows.length} item(ns) dedutível(is)!`,
+        {
+          mediaType: 'document',
+          mediaUrl: pdfUrl,
+          fileName: `Pasta_IRPF_${anoAtual}.pdf`,
+          mimeType: 'application/pdf',
+        }
+      );
+      return true;
+    }
+
+    const rows = await db.$queryRawUnsafe<any[]>(
+      `SELECT data, tipo, categoria, forma_pagamento, descricao, valor
+       FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND data LIKE $2
+       ORDER BY data DESC`,
+      ownerKey,
+      `${mesAtual}%`
+    );
+    let entrou = 0;
+    let saiu = 0;
+    const catMap = new Map<string, number>();
+    for (const r of rows) {
+      const v = Number(r.valor || 0);
+      if (r.tipo === 'receita') entrou += v;
+      else {
+        saiu += v;
+        catMap.set(r.categoria, (catMap.get(r.categoria) || 0) + v);
+      }
+    }
+    const porCategoria = Array.from(catMap.entries())
+      .map(([categoria, total]) => ({ categoria, total }))
+      .sort((a, b) => b.total - a.total);
+    const pdfUrl = gerarPdfResumoMensalPf({
+      mes: mesAtual,
+      entrou,
+      saiu,
+      saldo: entrou - saiu,
+      porCategoria,
+      lancamentos: rows.map((r) => ({
+        data: String(r.data || ''),
+        tipo: String(r.tipo || 'despesa'),
+        categoria: String(r.categoria || 'Outros'),
+        formaPagamento: String(r.forma_pagamento || 'PIX'),
+        descricao: String(r.descricao || ''),
+        valor: Number(r.valor || 0),
+      })),
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      `📊 Segue o *Relatório Mensal em PDF (${mesAtual})* com todos os seus lançamentos!`,
+      {
+        mediaType: 'document',
+        mediaUrl: pdfUrl,
+        fileName: `Relatorio_Financas_${mesAtual}.pdf`,
+        mimeType: 'application/pdf',
+      }
+    );
+    return true;
+  }
 
   // 1. Consulta de Resumo Pessoal do Mês
   const pedeResumo =
@@ -536,6 +634,110 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // Não confundir com pedido de emissão de NFS-e
   if (/\b(emitir|emite|tirar|fazer)\s+(uma\s+)?(nfse|nfs-e|nota\s+fiscal)\b/i.test(lower)) {
     return false;
+  }
+
+  // 4.1 Compra Parcelada ("Comprei uma cadeira em 6x de 95" / "TV 10x de 250 no cartão")
+  const mParc = limpo.match(/\b(\d{1,2})\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\b/i);
+  if (mParc) {
+    const qtdParcelas = Math.min(36, Math.max(2, Number(mParc[1])));
+    const valParcela = parseFloat(mParc[2].replace(',', '.')) || 0;
+    if (valParcela > 0) {
+      await ensureFinancasPessoaisTables();
+      const catParc = inferirCategoria(limpo, 'despesa');
+      const descBase = limpo
+        .replace(/\b(?:comprei|gastei|paguei|passei)\b/gi, '')
+        .replace(/\b\d{1,2}\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?\d{1,4}(?:[.,]\d{1,2})?\b/gi, '')
+        .replace(/\bno\s+cart[aã]o(?:\s+de\s+cr[eé]dito)?\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80) || 'Compra parcelada';
+      const baseDate = new Date();
+      for (let i = 0; i < qtdParcelas; i++) {
+        const dt = new Date(baseDate.getFullYear(), baseDate.getMonth() + i, Math.min(28, baseDate.getDate()));
+        const dataParc = dt.toISOString().slice(0, 10);
+        await db.$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_lancamentos
+            (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+           VALUES ($1, $2, $3, 'despesa', $4, $5, 'Cartão de Crédito', $6, $7, $8, $9, 'whatsapp', NOW())`,
+          crypto.randomUUID(),
+          ownerKey,
+          params.cleanPhone,
+          Math.round(valParcela * 100) / 100,
+          catParc,
+          `${descBase} (${i + 1}/${qtdParcelas})`,
+          dataParc,
+          i === 0 ? 'pago' : 'pendente',
+          CATEGORIAS_DEDUTIVEIS_IRPF.has(catParc)
+        );
+      }
+      await params.enviarMensagem(
+        params.sendJid,
+        `💳 *Compra parcelada lançada em ${qtdParcelas}x!*\n• *Item:* ${descBase}\n• *Parcela:* ${qtdParcelas}x de *${fmtBRL(valParcela)}* (Total: ${fmtBRL(valParcela * qtdParcelas)})\n• *Categoria:* ${catParc}\n• Já projetado automaticamente nos próximos ${qtdParcelas} meses!`
+      );
+      return true;
+    }
+  }
+
+  // 4.2 Múltiplos gastos na mesma mensagem ("Paguei hoje: 50 mercado, 30 farmácia e 20 de uber")
+  const numerosEncontrados = limpo.match(/\b\d+(?:[.,]\d{1,2})?\b/g) || [];
+  if (numerosEncontrados.length >= 2 && (limpo.includes(',') || /\be\b/i.test(limpo)) && !ehFotoComprovante) {
+    try {
+      const aiMulti = await generateText({
+        jsonMode: true,
+        maxTokens: 450,
+        temperature: 0.1,
+        timeoutMs: 12000,
+        system:
+          `Se a mensagem listar 2 ou mais gastos/receitas separados, extraia todos em JSON:\n` +
+          `{"multiplos": true, "itens": [{"tipo": "despesa"|"receita", "valor": 50.0, "categoria": uma de [${CATEGORIAS_PF.join(', ')}], "formaPagamento": "PIX"|"Cartão de Crédito"|"Débito"|"Dinheiro"|"Boleto", "descricao": "Mercado"}]}\n` +
+          `Se for apenas 1 lançamento único, retorne {"multiplos": false}.`,
+        prompt: limpo,
+      });
+      if (aiMulti.text) {
+        const parsedMulti = JSON.parse(stripJsonFences(aiMulti.text));
+        if (parsedMulti?.multiplos && Array.isArray(parsedMulti.itens) && parsedMulti.itens.length >= 2) {
+          await ensureFinancasPessoaisTables();
+          const hojeMulti = new Date().toISOString().slice(0, 10);
+          const resumoLinhas: string[] = [];
+          let totalMulti = 0;
+          for (const it of parsedMulti.itens.slice(0, 10)) {
+            const vIt = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
+            if (vIt <= 0) continue;
+            const tIt: 'despesa' | 'receita' = it?.tipo === 'receita' ? 'receita' : 'despesa';
+            const cIt = String(it?.categoria || inferirCategoria(String(it?.descricao || ''), tIt));
+            const fpIt = String(it?.formaPagamento || inferirFormaPagamento(limpo));
+            const dIt = String(it?.descricao || cIt).trim().slice(0, 100);
+            const irpfIt = tIt === 'despesa' && CATEGORIAS_DEDUTIVEIS_IRPF.has(cIt);
+            await db.$executeRawUnsafe(
+              `INSERT INTO financas_pessoais_lancamentos
+                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pago', $10, 'whatsapp', NOW())`,
+              crypto.randomUUID(),
+              ownerKey,
+              params.cleanPhone,
+              tIt,
+              vIt,
+              cIt,
+              fpIt,
+              dIt,
+              hojeMulti,
+              irpfIt
+            );
+            totalMulti += vIt;
+            resumoLinhas.push(`• *${dIt}:* ${fmtBRL(vIt)} (${cIt})${irpfIt ? ' · IRPF' : ''}`);
+          }
+          if (resumoLinhas.length >= 2) {
+            await params.enviarMensagem(
+              params.sendJid,
+              `✅ *${resumoLinhas.length} lançamentos anotados de uma vez!*\n\n${resumoLinhas.join('\n')}\n\n💰 *Total:* ${fmtBRL(totalMulti)}`
+            );
+            return true;
+          }
+        }
+      }
+    } catch {
+      // segue para lançamento único
+    }
   }
 
   let tipo: 'despesa' | 'receita' = gatilhoReceita.test(lower) && !gatilhoGasto.test(lower) ? 'receita' : 'despesa';

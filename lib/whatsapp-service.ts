@@ -2027,14 +2027,18 @@ export async function processIncomingMessage(params: {
           text: cleanText,
           mediaUrl: params.mediaUrl || null,
           fileName: params.fileName || null,
-          enviarMensagem: async (_jid, msg) => {
-            await dispatchBotReply({
-              chatId: params.chatId,
-              text: msg,
-              config,
-              isIncomingAudio,
-              ownerId,
-            });
+          enviarMensagem: async (_jid, msg, media) => {
+            if (media?.mediaUrl) {
+              await sendBaileysLiveMessage(sendTarget, msg, media, ownerId);
+            } else {
+              await dispatchBotReply({
+                chatId: params.chatId,
+                text: msg,
+                config,
+                isIncomingAudio,
+                ownerId,
+              });
+            }
           },
         });
         if (tratadoPf) {

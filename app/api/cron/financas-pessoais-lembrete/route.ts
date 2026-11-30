@@ -5,6 +5,7 @@ import { captureError } from '../../../../lib/sentry-helper';
 import { ensureFinancasPessoaisTables } from '../../../../lib/financas-pessoais';
 import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
 import { ensureFinancasAssessorTables } from '../../../../lib/financas-pessoais-assessor';
+import { criarCobrancaPixSicoob, ensureFinancasPixTable } from '../../../../lib/sicoob-pix';
 import {
   PLANOS_PF,
   ensureFinancasAssinaturasTable,
@@ -22,6 +23,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
     ensureFinancasWealthTables(),
     ensureFinancasAssessorTables(),
     ensureFinancasAssinaturasTable(),
+    ensureFinancasPixTable(),
   ]);
 
   const ownerId = await encontrarSessaoAdminPorNumero();
@@ -101,6 +103,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
   let lembretesEnviados = 0;
   let alertasVencimentoEnviados = 0;
   let resumosSemanaisEnviados = 0;
+  let cobrancasPixEnviadas = 0;
   let ignoradosAtivos = 0;
 
   for (const a of assinantes) {
@@ -181,6 +184,66 @@ async function executarLembretesDiariosPf(appUrl: string) {
       }
     } catch {
       // ignora
+    }
+
+    // 2.5 Régua Automática de Renovação Pix Sicoob (Trial faltando <= 1 dia ou Mensal faltando <= 3 dias)
+    const planoAtual = String(a.plano || '');
+    if (planoAtual !== 'cortesia' && planoAtual !== 'conjuge_incluso') {
+      const valMs = Date.parse(`${String(a.valido_ate || '')}T12:00:00Z`);
+      const hojeMs = Date.parse(`${hoje}T12:00:00Z`);
+      const diasRest = Number.isFinite(valMs) ? Math.ceil((valMs - hojeMs) / (24 * 60 * 60 * 1000)) : 99;
+      const deveCobrar =
+        (String(a.status) === 'trial' && diasRest >= 0 && diasRest <= 1) ||
+        (String(a.status) === 'ativo' && diasRest >= 0 && diasRest <= 3);
+      const ultCobStr = String(a.ultima_cobranca_pix_data || '');
+      const ultCobMs = ultCobStr ? Date.parse(`${ultCobStr}T12:00:00Z`) : 0;
+      const jaCobrouRecente = ultCobMs && hojeMs - ultCobMs < 3 * 24 * 60 * 60 * 1000;
+
+      if (deveCobrar && !jaCobrouRecente) {
+        try {
+          const valorCob = Number(a.valor_renovacao || 0) > 0 ? Number(a.valor_renovacao) : 29.9;
+          const cob = await criarCobrancaPixSicoob({
+            valor: valorCob,
+            descricao: `Renovacao Privilege Financas PF (${String(a.email || '')})`,
+            pagadorNome: String(a.nome || 'Assinante PF'),
+            expiracaoSegundos: 86400 * 3,
+          });
+          await db.$executeRawUnsafe(
+            `INSERT INTO financas_pessoais_cobrancas_pix
+              (txid, user_id, email, nome, phone, plano, valor, brcode, status, created_at)
+             VALUES ($1, $2, $3, $4, $5, 'mensal', $6, $7, 'ATIVA', NOW())`,
+            cob.txid,
+            String(a.user_id),
+            String(a.email || ''),
+            String(a.nome || ''),
+            phoneNorm,
+            valorCob,
+            cob.brcode
+          );
+          const tituloCob =
+            String(a.status) === 'trial'
+              ? `🎁 *Oi, ${primeiroNome}! Seu teste grátis de 7 dias termina ${diasRest === 0 ? 'hoje' : 'amanhã'}!*`
+              : `💳 *Oi, ${primeiroNome}! Sua assinatura do Minhas Finanças PF vence em ${diasRest === 0 ? 'hoje' : `${diasRest} dia(s)`}.*`;
+
+          const resPixWa = await sendBaileysLiveMessage(
+            phoneNorm,
+            `${tituloCob}\n\nPara continuar usando sua Equipe Privilege IA no WhatsApp + painel sem interrupção, é só pagar o *Pix Copia e Cola* abaixo (*R$ ${valorCob.toFixed(2).replace('.', ',')}* · libera automaticamente +30 dias):\n\n${cob.brcode}`,
+            undefined,
+            ownerId
+          ).catch(() => null);
+
+          if (resPixWa?.sent) {
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_assinaturas SET ultima_cobranca_pix_data = $1 WHERE id = $2`,
+              hoje,
+              String(a.id)
+            );
+            cobrancasPixEnviadas++;
+          }
+        } catch (err) {
+          console.warn('[CronPF] Falha ao gerar régua Pix Sicoob para', phoneNorm, err);
+        }
+      }
     }
 
     // 3. Resumo Semanal Automático (todo domingo!)
@@ -275,6 +338,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
     lembretesAgendaEnviados,
     alertasVencimentoEnviados,
     resumosSemanaisEnviados,
+    cobrancasPixEnviadas,
     ignoradosAtivos,
   };
 }

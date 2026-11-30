@@ -80,6 +80,7 @@ export async function ensureFinancasAssinaturasTable() {
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS conjuge_email TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS conjuge_phone TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS compartilhar_financas BOOLEAN NOT NULL DEFAULT TRUE`,
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultima_cobranca_pix_data TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of colunasExtras) {
     await db.$executeRawUnsafe(sql);

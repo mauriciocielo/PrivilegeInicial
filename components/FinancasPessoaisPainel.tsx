@@ -163,6 +163,8 @@ export default function FinancasPessoaisPainel() {
 
   // Modal Pagamento Pix Sicoob
   const [modalPix, setModalPix] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(false);
   const [pixPlano, setPixPlano] = useState<'mensal' | 'anual'>('mensal');
   const [gerandoPix, setGerandoPix] = useState(false);
   const [verificandoPix, setVerificandoPix] = useState(false);
@@ -206,6 +208,36 @@ export default function FinancasPessoaisPainel() {
   useEffect(() => {
     carregar(mes);
   }, [mes, carregar]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+    setIsStandaloneApp(Boolean(standalone));
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstalarAppCelular = async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => {});
+      setDeferredInstallPrompt(null);
+      return;
+    }
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    toast.info(
+      isIos
+        ? 'No iPhone: toque no ícone Compartilhar (quadrado com seta) e depois em "Adicionar à Tela de Início".'
+        : 'No navegador do celular: toque no menu (⋮) e escolha "Adicionar à tela inicial" ou "Instalar app".',
+      { duration: 7000 }
+    );
+  };
 
   const handleGerarPixSicoob = async (planoSel: 'mensal' | 'anual') => {
     setGerandoPix(true);
@@ -689,6 +721,17 @@ export default function FinancasPessoaisPainel() {
           >
             <Target size={14} /> Definir Meta
           </button>
+          {!isStandaloneApp && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleInstalarAppCelular}
+              style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title="Adicionar atalho na tela inicial do celular como um aplicativo"
+            >
+              <Download size={14} /> Instalar App
+            </button>
+          )}
           <button
             type="button"
             className="btn fp-btn-full"

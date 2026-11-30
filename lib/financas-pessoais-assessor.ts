@@ -65,6 +65,22 @@ export async function ensureFinancasAssessorTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_compras_owner ON financas_pessoais_lista_compras(owner_key, concluido, created_at DESC)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_emprestimos_pessoais (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      pessoa TEXT NOT NULL,
+      valor DOUBLE PRECISION NOT NULL DEFAULT 0,
+      descricao TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      pago BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_emp_pess_owner ON financas_pessoais_emprestimos_pessoais(owner_key, pago)`
+  );
+
   tabelasAssessorGarantidas = true;
 }
 
@@ -218,6 +234,115 @@ export async function processarComandoAssessorPfWhatsApp(params: {
   if (!ownerKey) return false;
 
   const lower = limpo.toLowerCase();
+
+  // =========================================================================
+  // 0. QUEM ME DEVE / EMPRESTEI (Empréstimos pessoais a receber)
+  // =========================================================================
+  // 0a. Consultar quem está devendo
+  if (/\b(?:quem\s+(?:t[aá]|est[aá])?\s*me\s+dev(?:e|endo)|meus?\s+empr[eé]stimos?\s+a\s+receber|quem\s+tem\s+que\s+me\s+pagar)\b/i.test(lower)) {
+    await ensureFinancasAssessorTables();
+    const pendentes = await db.$queryRawUnsafe<Array<{ pessoa: string; valor: number; descricao: string; data: string }>>(
+      `SELECT pessoa, valor, descricao, data FROM financas_pessoais_emprestimos_pessoais WHERE owner_key = $1 AND pago = FALSE ORDER BY created_at DESC`,
+      ownerKey
+    );
+    if (pendentes.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `✅ Ninguém está registrado te devendo no momento!\nPara anotar, diga: _"Emprestei 200 pro Lucas"_.`
+      );
+      return true;
+    }
+    const total = pendentes.reduce((acc, p) => acc + Number(p.valor || 0), 0);
+    const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+    const linhas = pendentes.map(
+      (p) => `• *${p.pessoa}* — *${fmtBRL(Number(p.valor))}*${p.descricao ? ` (${p.descricao})` : ''} · ${p.data}`
+    );
+    await params.enviarMensagem(
+      params.sendJid,
+      `💸 *Quem está te devendo (${pendentes.length}):*\n\n${linhas.join('\n')}\n\n💰 *Total a receber:* ${fmtBRL(total)}\n_Para dar baixa, diga: "Recebi do ${pendentes[0].pessoa}" ou "Me ajuda a cobrar o ${pendentes[0].pessoa}"._`
+    );
+    return true;
+  }
+
+  // 0b. Registrar empréstimo ("Emprestei 200 pro Lucas" / "Lucas está me devendo 150 do churrasco")
+  const mEmprestei = limpo.match(
+    /\bemprestei\s+(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(?:reais\s+)?(?:para\s+o?|pro|pra)\s+([a-zA-ZÀ-ÿ\s]{2,35})(?:\s+(?:de|do|da|para)\s+(.+))?/i
+  );
+  if (mEmprestei) {
+    const valEmp = parseFloat(mEmprestei[1].replace(',', '.')) || 0;
+    const pessoa = mEmprestei[2].trim().replace(/[,.!?;:]+$/, '');
+    const descEmp = (mEmprestei[3] || '').trim().slice(0, 80);
+    if (valEmp > 0 && pessoa.length >= 2) {
+      await ensureFinancasAssessorTables();
+      const hoje = new Date().toISOString().slice(0, 10);
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_emprestimos_pessoais (id, owner_key, pessoa, valor, descricao, data, pago, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, FALSE, NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        pessoa,
+        Math.round(valEmp * 100) / 100,
+        descEmp,
+        hoje
+      );
+      const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+      await params.enviarMensagem(
+        params.sendJid,
+        `📝 *Anotado em "Quem me deve"!*\n• *Pessoa:* ${pessoa}\n• *Valor:* ${fmtBRL(valEmp)}${descEmp ? `\n• *Motivo:* ${descEmp}` : ''}\n\n_Quando receber, diga: "Recebi do ${pessoa}"._`
+      );
+      return true;
+    }
+  }
+
+  // 0c. Dar baixa ("Recebi os 200 do Lucas" / "Lucas me pagou" / "Dá baixa no Lucas")
+  const mBaixa = limpo.match(
+    /(?:d[aá]\s+baixa\s+(?:no|na|do|da)\s+|recebi\s+(?:os?\s+)?(?:\d+(?:[.,]\d{1,2})?\s+)?(?:do|da|de)\s+)([a-zA-ZÀ-ÿ]{2,25})/i
+  );
+  if (mBaixa) {
+    await ensureFinancasAssessorTables();
+    const nomeBusca = mBaixa[1].trim().toLowerCase();
+    const encontrados = await db.$queryRawUnsafe<Array<{ id: string; pessoa: string; valor: number }>>(
+      `SELECT id, pessoa, valor FROM financas_pessoais_emprestimos_pessoais
+       WHERE owner_key = $1 AND pago = FALSE AND LOWER(pessoa) LIKE $2
+       ORDER BY created_at DESC LIMIT 1`,
+      ownerKey,
+      `%${nomeBusca}%`
+    );
+    if (encontrados[0]) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_emprestimos_pessoais SET pago = TRUE WHERE id = $1`,
+        encontrados[0].id
+      );
+      const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+      await params.enviarMensagem(
+        params.sendJid,
+        `✅ *Baixa confirmada!*\n*${encontrados[0].pessoa}* (${fmtBRL(Number(encontrados[0].valor))}) foi marcado como pago!`
+      );
+      return true;
+    }
+  }
+
+  // 0d. Mensagem pronta de cobrança educada ("Me ajuda a cobrar o Lucas")
+  const mCobrar = limpo.match(/(?:ajuda\s+a\s+cobrar|mensagem\s+(?:pra|para)\s+cobrar)\s+(?:o|a)?\s*([a-zA-ZÀ-ÿ]{2,25})/i);
+  if (mCobrar) {
+    await ensureFinancasAssessorTables();
+    const nomeBusca = mCobrar[1].trim().toLowerCase();
+    const encontrados = await db.$queryRawUnsafe<Array<{ pessoa: string; valor: number; descricao: string }>>(
+      `SELECT pessoa, valor, descricao FROM financas_pessoais_emprestimos_pessoais
+       WHERE owner_key = $1 AND pago = FALSE AND LOWER(pessoa) LIKE $2
+       ORDER BY created_at DESC LIMIT 1`,
+      ownerKey,
+      `%${nomeBusca}%`
+    );
+    if (encontrados[0]) {
+      const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+      await params.enviarMensagem(
+        params.sendJid,
+        `💬 *Sugestão de mensagem educada para encaminhar para ${encontrados[0].pessoa}:*\n\n_"Oi ${encontrados[0].pessoa}, tudo bem? Passando só para lembrar daqueles ${fmtBRL(Number(encontrados[0].valor))}${encontrados[0].descricao ? ` (${encontrados[0].descricao})` : ''}. Quando conseguir me mandar no Pix, me avisa! Valeu 😊"_`
+      );
+      return true;
+    }
+  }
 
   // =========================================================================
   // 1. LISTA DE COMPRAS / MERCADO
