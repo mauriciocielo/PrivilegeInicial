@@ -5,6 +5,10 @@ import { captureError } from '../../../../lib/sentry-helper';
 import { ensureFinancasPessoaisTables } from '../../../../lib/financas-pessoais';
 import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
 import { ensureFinancasAssessorTables } from '../../../../lib/financas-pessoais-assessor';
+import {
+  ensureFinancasPremiumTables,
+  materializarRecorrenciasDoMes,
+} from '../../../../lib/financas-pessoais-premium';
 import { criarCobrancaPixSicoob, ensureFinancasPixTable } from '../../../../lib/sicoob-pix';
 import {
   PLANOS_PF,
@@ -343,9 +347,126 @@ async function executarLembretesDiariosPf(appUrl: string) {
   };
 }
 
+async function executarResumoMatinalPf() {
+  await Promise.all([
+    ensureFinancasPessoaisTables(),
+    ensureFinancasAssessorTables(),
+    ensureFinancasAssinaturasTable(),
+    ensureFinancasPremiumTables(),
+  ]);
+
+  const ownerId = await encontrarSessaoAdminPorNumero();
+  if (!ownerId) return { ok: false, error: 'Nenhuma sessão WhatsApp conectada.', enviados: 0 };
+
+  const agoraBrt = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const hoje = agoraBrt.toISOString().slice(0, 10);
+  const mesAtual = hoje.slice(0, 7);
+  const diaHoje = agoraBrt.getUTCDate();
+  const diaAmanha = new Date(agoraBrt.getTime() + 86400000).getUTCDate();
+
+  const assinantes = await db.$queryRawUnsafe<any[]>(
+    `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data
+     FROM financas_pessoais_assinaturas
+     WHERE status IN ('trial', 'ativo')
+       AND valido_ate >= $1
+       AND COALESCE(phone, '') <> ''
+       AND COALESCE(resumo_matinal_ativo, TRUE) = TRUE
+       AND COALESCE(ultimo_resumo_matinal_data, '') <> $1`,
+    hoje
+  );
+
+  let enviados = 0;
+  const fmtV = (n: number) => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
+
+  for (const a of assinantes) {
+    const phoneNorm = normalizarTelefoneBr(String(a.phone || ''));
+    if (!phoneNorm || phoneNorm.length < 10) continue;
+    const ownerKey = `wa:${phoneNorm.slice(-11)}`;
+    const keys = [ownerKey, `user:${a.user_id}`];
+    const primeiroNome = String(a.nome || 'Cliente').trim().split(/\s+/)[0];
+
+    // Auto-materializa contas fixas do mês
+    await materializarRecorrenciasDoMes({
+      ownerKey,
+      allKeys: keys,
+      userId: String(a.user_id),
+      phone: phoneNorm,
+      mes: mesAtual,
+    }).catch(() => {});
+
+    const [agendaHoje, recsProx, lancsMes] = await Promise.all([
+      db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string }>>(
+        `SELECT titulo, data_hora_iso FROM financas_pessoais_lembretes
+         WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso LIKE $2
+         ORDER BY data_hora_iso ASC LIMIT 5`,
+        keys,
+        `${hoje}%`
+      ),
+      db.$queryRawUnsafe<Array<{ descricao: string; valor: number; dia_vencimento: number; tipo: string }>>(
+        `SELECT descricao, valor, dia_vencimento, tipo FROM financas_pessoais_recorrencias
+         WHERE owner_key = ANY($1::text[]) AND ativo = TRUE AND tipo = 'despesa' AND dia_vencimento IN ($2, $3)`,
+        keys,
+        diaHoje,
+        diaAmanha
+      ),
+      db.$queryRawUnsafe<Array<{ tipo: string; valor: number }>>(
+        `SELECT tipo, valor FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        keys,
+        `${mesAtual}%`
+      ),
+    ]);
+
+    let entrou = 0;
+    let saiu = 0;
+    for (const l of lancsMes) {
+      if (l.tipo === 'receita') entrou += Number(l.valor || 0);
+      else saiu += Number(l.valor || 0);
+    }
+
+    const blocos: string[] = [
+      `☀️ *Bom dia, ${primeiroNome}! Seu resumo matinal Privilege:*`,
+      '',
+      `💰 *Finanças de ${mesAtual}:* Entrou ${fmtV(entrou)} · Saiu ${fmtV(saiu)} · Saldo *${fmtV(entrou - saiu)}*`,
+    ];
+
+    if (recsProx.length > 0) {
+      blocos.push(
+        '',
+        `🔔 *Contas fixas vencendo:*`,
+        ...recsProx.map(
+          (r) => `• ${r.descricao} (${fmtV(r.valor)}) — vence ${r.dia_vencimento === diaHoje ? '*HOJE*' : 'amanhã'}`
+        )
+      );
+    }
+    if (agendaHoje.length > 0) {
+      blocos.push(
+        '',
+        `📅 *Sua agenda hoje:*`,
+        ...agendaHoje.map((ag) => `• ${String(ag.data_hora_iso).slice(11, 16) || 'Dia todo'} — ${ag.titulo}`)
+      );
+    }
+    blocos.push('', `_Se quiser pausar ou mudar o horário, mande "Manda o resumo do dia às 8h" ou "Para de mandar resumo matinal"._`);
+
+    const resWa = await sendBaileysLiveMessage(phoneNorm, blocos.join('\n'), undefined, ownerId).catch(() => null);
+    if (resWa?.sent) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas SET ultimo_resumo_matinal_data = $1 WHERE id = $2`,
+        hoje,
+        String(a.id)
+      );
+      enviados++;
+    }
+  }
+
+  return { ok: true, modo: 'matinal', totalElegiveis: assinantes.length, enviados };
+}
+
 /**
  * GET /api/cron/financas-pessoais-lembrete
- * Executado automaticamente pelo Vercel Cron todo dia às 20h BRT (23h UTC).
+ * Executado automaticamente pelo Vercel Cron:
+ * - `?modo=matinal`: 07h BRT (10h UTC) -> Resumo matinal (agenda + contas vencendo + saldo)
+ * - padrão: 20h BRT (23h UTC) -> Lembretes, régua Pix, alertas de vencimento e resumo semanal
  */
 export async function GET(request: Request) {
   try {
@@ -357,7 +478,13 @@ export async function GET(request: Request) {
       }
     }
 
-    const res = await executarLembretesDiariosPf(new URL(request.url).origin);
+    const url = new URL(request.url);
+    if (url.searchParams.get('modo') === 'matinal') {
+      const resMatinal = await executarResumoMatinalPf();
+      return NextResponse.json(resMatinal);
+    }
+
+    const res = await executarLembretesDiariosPf(url.origin);
     return NextResponse.json(res);
   } catch (error) {
     console.error('Erro em GET /api/cron/financas-pessoais-lembrete:', error);

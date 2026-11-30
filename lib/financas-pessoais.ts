@@ -16,6 +16,11 @@ import {
   obterResumoIndicacoesPorTelefone,
 } from './financas-pessoais-assinaturas';
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
+import {
+  aplicarRegrasPersonalizadasCategoria,
+  ensureFinancasPremiumTables,
+  gerarDicaTempoRealPosGastoWhatsApp,
+} from './financas-pessoais-premium';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -399,6 +404,145 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           ? `🔄 _Atualização solicitada agora nos seus bancos conectados!_`
           : `_Dica: mande "Atualiza meu banco" ou gerencie suas conexões em ${baseUrl}/cliente/financas-pessoais._`,
       ].join('\n')
+    );
+    return true;
+  }
+
+  // 0.09 Ensinar Categoria ("Guincho é sempre Manutenção do Carro" / "Sempre que vier Michelle coloca em Lavanderia")
+  const mEnsinarCat =
+    limpo.match(/^(.{2,45}?)\s+[eé]\s+sempre\s+(?:categoria\s+)?([a-zA-ZÀ-ÿ\s/]{3,35})$/i) ||
+    limpo.match(/^sempre\s+que\s+(?:vier|tiver|for)\s+(.{2,45}?)\s+(?:coloca|p[oõ]e|categoriza|muda)\s+(?:em|para|pra)\s+([a-zA-ZÀ-ÿ\s/]{3,35})$/i);
+  if (mEnsinarCat) {
+    const termo = mEnsinarCat[1].trim().replace(/^["']|["']$/g, '').toLowerCase();
+    const catEnsinada = mEnsinarCat[2].trim().replace(/[.!?]+$/, '');
+    if (termo.length >= 2 && catEnsinada.length >= 3) {
+      await ensureFinancasPremiumTables();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_regras_cat (id, owner_key, termo, categoria, created_at)
+         VALUES ($1, $2, $3, $4, NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        termo,
+        catEnsinada
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `🧠 *Regra aprendida!* A partir de agora, sempre que aparecer *"${termo}"* nos seus gastos ou extratos, vou classificar automaticamente em *${catEnsinada}*!`
+      );
+      return true;
+    }
+  }
+
+  // 0.10 Cadastrar Conta Fixa / Recorrência ("Todo dia 5 tem 1200 de aluguel" / "Todo mês dia 10 pago 150 de internet")
+  const mRec = limpo.match(
+    /\b(?:todo\s+m[eê]s\s+dia|todo\s+dia)\s+(\d{1,2})\s+(?:tem|pago|paga|vence|recebo|entra)?\s*(?:r\$\s*)?(\d[\d.,]*)\s+(?:de\s+|do\s+|da\s+)?(.{2,60})/i
+  );
+  if (mRec) {
+    const diaVenc = Math.min(31, Math.max(1, Number(mRec[1]) || 5));
+    const valorRec = parseValor(mRec[2]);
+    const descRec = mRec[3].trim().replace(/[.!?]+$/, '');
+    if (valorRec > 0 && descRec.length >= 2) {
+      await ensureFinancasPremiumTables();
+      const ehRec = /\b(recebo|entra|sal[aá]rio|pr[oó]-?labore)\b/i.test(lower);
+      const catRec = ehRec ? 'Salário / Pró-labore' : inferirCategoria(descRec, 'despesa');
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_recorrencias
+          (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'PIX', $7, TRUE, NOW())`,
+        crypto.randomUUID(),
+        ownerKey,
+        ehRec ? 'receita' : 'despesa',
+        descRec.slice(0, 90),
+        valorRec,
+        catRec,
+        diaVenc
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `🔁 *${ehRec ? 'Receita' : 'Conta'} fixa cadastrada!*\n• *Descrição:* ${descRec}\n• *Valor:* ${fmtBRL(valorRec)}\n• *Todo dia:* ${diaVenc}\n• *Categoria:* ${catRec}\n\nVou lançar automaticamente todo mês e te lembrar antes de vencer!`
+      );
+      return true;
+    }
+  }
+
+  // 0.11 Comparativo Mês a Mês ("Compara meu gasto desse mês com o mês passado")
+  if (/\b(compara|comparativo|diferen[cç]a)\b/i.test(lower) && /\b(m[eê]s\s+passado|m[eê]s\s+anterior|mensal|gastos?)\b/i.test(lower)) {
+    await ensureFinancasPessoaisTables();
+    const agora = new Date();
+    const mesAtual = agora.toISOString().slice(0, 7);
+    const dAnt = new Date(agora.getFullYear(), agora.getMonth() - 1, 1);
+    const mesAnterior = `${dAnt.getFullYear()}-${String(dAnt.getMonth() + 1).padStart(2, '0')}`;
+
+    const [atualRows, antRows] = await Promise.all([
+      db.$queryRawUnsafe<Array<{ categoria: string; valor: number }>>(
+        `SELECT categoria, valor FROM financas_pessoais_lancamentos WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2`,
+        ownerKey,
+        `${mesAtual}%`
+      ),
+      db.$queryRawUnsafe<Array<{ categoria: string; valor: number }>>(
+        `SELECT categoria, valor FROM financas_pessoais_lancamentos WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2`,
+        ownerKey,
+        `${mesAnterior}%`
+      ),
+    ]);
+
+    const totalAtual = atualRows.reduce((a, r) => a + Number(r.valor || 0), 0);
+    const totalAnt = antRows.reduce((a, r) => a + Number(r.valor || 0), 0);
+    const diff = totalAtual - totalAnt;
+    const pct = totalAnt > 0 ? Math.round((diff / totalAnt) * 100) : 0;
+
+    const catAtual = new Map<string, number>();
+    const catAnt = new Map<string, number>();
+    for (const r of atualRows) catAtual.set(r.categoria, (catAtual.get(r.categoria) || 0) + Number(r.valor || 0));
+    for (const r of antRows) catAnt.set(r.categoria, (catAnt.get(r.categoria) || 0) + Number(r.valor || 0));
+
+    const todasCats = Array.from(new Set([...catAtual.keys(), ...catAnt.keys()]))
+      .map((c) => ({ c, a: catAtual.get(c) || 0, b: catAnt.get(c) || 0, d: (catAtual.get(c) || 0) - (catAnt.get(c) || 0) }))
+      .sort((x, y) => Math.abs(y.d) - Math.abs(x.d))
+      .slice(0, 4);
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `📊 *Comparativo Mensal (${mesAtual} vs ${mesAnterior})*`,
+        ``,
+        `• *Este mês:* ${fmtBRL(totalAtual)}`,
+        `• *Mês passado:* ${fmtBRL(totalAnt)}`,
+        `• *Variação:* ${diff >= 0 ? '📈 +' : '📉 '}${fmtBRL(diff)}${totalAnt > 0 ? ` (${pct >= 0 ? '+' : ''}${pct}%)` : ''}`,
+        ...(todasCats.length > 0
+          ? [
+              '',
+              '*Principais variações por categoria:*',
+              ...todasCats.map((x) => `• *${x.c}:* ${fmtBRL(x.a)} (${x.d >= 0 ? '+' : ''}${fmtBRL(x.d)})`),
+            ]
+          : []),
+      ].join('\n')
+    );
+    return true;
+  }
+
+  // 0.12 Configurar Resumo Matinal no WhatsApp ("Manda o resumo do dia às 8h" / "Para de mandar resumo diário")
+  if (/\b(resumo\s+(do\s+dia|di[aá]rio|matinal))\b/i.test(lower) && /\b(para|desativa|desliga|manda|ativa|[aà]s\s+\d{1,2})\b/i.test(lower)) {
+    await ensureFinancasPremiumTables();
+    const desativar = /\b(para|desativa|desliga|n[aã]o\s+mand)\b/i.test(lower);
+    const mHora = lower.match(/[aà]s\s+(\d{1,2})/);
+    const hora = mHora ? Math.min(11, Math.max(5, Number(mHora[1]) || 7)) : 7;
+    const sufixo = apenasDigitos(params.cleanPhone).slice(-8);
+    if (sufixo.length === 8) {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas
+         SET resumo_matinal_ativo = $1, resumo_matinal_hora = $2, updated_at = NOW()
+         WHERE RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) = $3`,
+        !desativar,
+        hora,
+        sufixo
+      );
+    }
+    await params.enviarMensagem(
+      params.sendJid,
+      desativar
+        ? `🔕 *Resumo matinal pausado!* Quando quiser reativar, é só me pedir *"Ativa o resumo do dia às 7h"*.`
+        : `☀️ *Resumo matinal configurado!* Todo dia por volta das *${hora}h* vou te mandar sua agenda do dia, contas que vencem e saldo do mês.`
     );
     return true;
   }
@@ -956,7 +1100,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   let tipo: 'despesa' | 'receita' = gatilhoReceita.test(lower) && !gatilhoGasto.test(lower) ? 'receita' : 'despesa';
   let valor = parseValor(limpo);
-  let categoria = inferirCategoria(limpo, tipo);
+  const categoriaPorRegra = await aplicarRegrasPersonalizadasCategoria([ownerKey], limpo).catch(() => null);
+  let categoria = categoriaPorRegra || inferirCategoria(limpo, tipo);
   let formaPagamento = inferirFormaPagamento(limpo);
   let descricao = limpo
     .replace(/\[Análise da imagem enviada pelo cliente:[\s\S]*$/i, '')
@@ -1061,6 +1206,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       ? `\n\n❓ *Não identifiquei a categoria.* Responda o número ou o nome para classificar:\n1️⃣ Alimentação · 2️⃣ Moradia · 3️⃣ Transporte\n4️⃣ Saúde · 5️⃣ Educação · 6️⃣ Lazer\n7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Outros`
       : '';
 
+  // IA Ativa em Tempo Real: insight proativo imediato pós-gasto
+  const dicaTempoReal =
+    tipo === 'despesa' && categoria !== 'Outros'
+      ? await gerarDicaTempoRealPosGastoWhatsApp({
+          ownerKey,
+          categoria,
+          valorGasto: valor,
+          mes: mesAtual,
+        }).catch(() => null)
+      : null;
+
   await params.enviarMensagem(
     params.sendJid,
     [
@@ -1070,6 +1226,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       `• *Descrição:* ${descricao}`,
       linhaMeta,
       linhaIrpf,
+      dicaTempoReal ? `\n${dicaTempoReal}` : '',
       linhaPedirCategoria,
     ]
       .filter(Boolean)

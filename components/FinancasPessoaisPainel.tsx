@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Target,
   Trash2,
   TrendingUp,
@@ -42,6 +43,11 @@ import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
+import {
+  FinancasPessoaisPremiumTab,
+  ScoreESugestoesIaBar,
+  useFinancasPremium,
+} from './FinancasPessoaisPremiumWidgets';
 
 const CATEGORIAS = [
   'Alimentação',
@@ -130,12 +136,13 @@ interface PreviewExtratoState {
 
 export default function FinancasPessoaisPainel() {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
-  const [aba, setAba] = useState<'geral' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil' | 'indique'>('geral');
+  const [aba, setAba] = useState<'geral' | 'premium' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil' | 'indique'>('geral');
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
   const [confirmandoExtrato, setConfirmandoExtrato] = useState(false);
   const { data: wealthData, recarregar: recarregarWealth } = useWealthData(mes);
+  const { data: premiumData, recarregar: recarregarPremium } = useFinancasPremium(mes);
   const [carregando, setCarregando] = useState(true);
   const [whatsappVinculado, setWhatsappVinculado] = useState(false);
   const [telefone, setTelefone] = useState<string | null>(null);
@@ -746,6 +753,15 @@ export default function FinancasPessoaisPainel() {
           <button
             type="button"
             className="btn btn-secondary"
+            onClick={() => window.open(`/api/financas-pessoais/relatorio-pdf?mes=${encodeURIComponent(mes)}`, '_blank')}
+            style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            title="Baixar Relatório Mensal Completo em PDF"
+          >
+            <Download size={14} /> PDF do Mês
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
             onClick={() => setModalMeta(true)}
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
@@ -936,6 +952,25 @@ export default function FinancasPessoaisPainel() {
         </button>
         <button
           type="button"
+          onClick={() => setAba('premium')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: 10,
+            border: 'none',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: 13.5,
+            background: aba === 'premium' ? 'var(--accent, #600000)' : '#e2e8f0',
+            color: aba === 'premium' ? '#fff' : '#334155',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Sparkles size={15} /> Metas, Fixas & IA
+        </button>
+        <button
+          type="button"
           onClick={() => setAba('assessor')}
           style={{
             padding: '8px 16px',
@@ -995,6 +1030,9 @@ export default function FinancasPessoaisPainel() {
 
       {aba === 'geral' ? (
         <>
+          {/* Score de Saúde Financeira (0-100) + Previsão Fim do Mês + IA Ativa em Tempo Real */}
+          <ScoreESugestoesIaBar premium={premiumData} onIrParaPremium={() => setAba('premium')} />
+
           {/* Card Consultivo Inteligente: Capital de Giro & Consórcio de Alavancagem Patrimonial */}
           <OportunidadePrivilegeCard
             origem="pf_painel"
@@ -1160,6 +1198,15 @@ export default function FinancasPessoaisPainel() {
             )}
           </div>
         </>
+      ) : aba === 'premium' ? (
+        <FinancasPessoaisPremiumTab
+          premium={premiumData}
+          onAtualizado={() => {
+            carregar(mes);
+            recarregarWealth();
+            recarregarPremium();
+          }}
+        />
       ) : aba === 'cartoes' ? (
         <CartoesDividasTab wealth={wealthData} onAtualizado={recarregarWealth} />
       ) : aba === 'investimentos' ? (

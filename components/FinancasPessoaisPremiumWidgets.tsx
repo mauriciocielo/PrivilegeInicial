@@ -1,0 +1,689 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Brain,
+  CheckCircle2,
+  Plus,
+  Repeat,
+  Sparkles,
+  Sun,
+  Target,
+  Trash2,
+  TrendingUp,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { fmt } from '../lib/reports';
+
+export interface PremiumData {
+  mes: string;
+  scoreInfo: {
+    score: number;
+    nivel: 'Excelente' | 'Saudável' | 'Atenção' | 'Crítico';
+    cor: string;
+    taxaPoupancaPct: number;
+    previsaoFimMes: number;
+    despesasFixasPendentes: number;
+    receitasFixasPendentes: number;
+  };
+  sugestoesTempoReal: Array<{
+    id: string;
+    severidade: 'alerta' | 'dica' | 'oportunidade' | 'sucesso';
+    titulo: string;
+    mensagem: string;
+  }>;
+  recorrencias: Array<{
+    id: string;
+    tipo: 'despesa' | 'receita';
+    descricao: string;
+    valor: number;
+    categoria: string;
+    formaPagamento: string;
+    diaVencimento: number;
+    ativo: boolean;
+    ultimoMesLancado: string;
+  }>;
+  sonhos: Array<{
+    id: string;
+    titulo: string;
+    emoji: string;
+    valorAlvo: number;
+    valorAtual: number;
+    percentual: number;
+    prazoData: string;
+    aporteMensalNecessario: number;
+  }>;
+  regras: Array<{
+    id: string;
+    termo: string;
+    categoria: string;
+  }>;
+  resumoMatinal: {
+    ativo: boolean;
+    hora: number;
+  };
+}
+
+export function useFinancasPremium(mes: string) {
+  const [data, setData] = useState<PremiumData | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const recarregar = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/financas-pessoais/premium?mes=${encodeURIComponent(mes)}`);
+      const d = await res.json().catch(() => null);
+      if (res.ok && d) setData(d);
+    } finally {
+      setLoading(false);
+    }
+  }, [mes]);
+
+  useEffect(() => {
+    recarregar();
+  }, [recarregar]);
+
+  return { data, loading, recarregar };
+}
+
+/**
+ * Painel compacto no topo da aba Visão Geral:
+ * Score de Saúde Financeira (0-100) + Previsão de Fim de Mês + Sugestões Proativas da IA em Tempo Real.
+ */
+export function ScoreESugestoesIaBar({
+  premium,
+  onIrParaPremium,
+}: {
+  premium: PremiumData | null;
+  onIrParaPremium: () => void;
+}) {
+  if (!premium) return null;
+  const { scoreInfo, sugestoesTempoReal } = premium;
+
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+        gap: 14,
+        marginBottom: 20,
+      }}
+    >
+      {/* Score de Saúde Financeira + Previsão de Fim de Mês */}
+      <div
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 16,
+          padding: '18px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#64748b' }}>
+              Score de Saúde Financeira
+            </div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
+              <span style={{ fontSize: 32, fontWeight: 900, color: scoreInfo.cor, lineHeight: 1 }}>
+                {scoreInfo.score}
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#64748b' }}>/ 100</span>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 800,
+                  padding: '2px 9px',
+                  borderRadius: 99,
+                  background: `${scoreInfo.cor}15`,
+                  color: scoreInfo.cor,
+                }}
+              >
+                {scoreInfo.nivel}
+              </span>
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Previsão Fim do Mês</div>
+            <div
+              style={{
+                fontSize: 19,
+                fontWeight: 900,
+                color: scoreInfo.previsaoFimMes >= 0 ? '#15803d' : '#b91c1c',
+                marginTop: 2,
+              }}
+            >
+              {fmt.currency(scoreInfo.previsaoFimMes)}
+            </div>
+            <div style={{ fontSize: 11, color: '#64748b' }}>
+              Taxa de poupança: <strong>{scoreInfo.taxaPoupancaPct}%</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* Barra de progresso do Score */}
+        <div style={{ height: 8, borderRadius: 99, background: '#f1f5f9', overflow: 'hidden' }}>
+          <div
+            style={{
+              width: `${scoreInfo.score}%`,
+              height: '100%',
+              background: scoreInfo.cor,
+              borderRadius: 99,
+              transition: 'width 0.4s ease',
+            }}
+          />
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#64748b', flexWrap: 'wrap', gap: 6 }}>
+          <span>
+            Fixas pendentes: <strong>{fmt.currency(scoreInfo.despesasFixasPendentes)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={onIrParaPremium}
+            style={{ background: 'transparent', border: 'none', color: '#600000', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
+          >
+            Gerenciar Fixas, Sonhos & Regras →
+          </button>
+        </div>
+      </div>
+
+      {/* IA Ativa em Tempo Real */}
+      <div
+        style={{
+          background: 'linear-gradient(135deg, #fffdf9 0%, #fef2f2 100%)',
+          border: '1px solid rgba(96, 0, 0, 0.16)',
+          borderRadius: 16,
+          padding: '16px 18px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
+          <Sparkles size={16} color="#600000" />
+          <span style={{ fontSize: 13.5, fontWeight: 800, color: '#600000' }}>
+            IA Ativa em Tempo Real — Sugestões para Agora
+          </span>
+        </div>
+
+        {sugestoesTempoReal.length === 0 ? (
+          <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+            <CheckCircle2 size={14} color="#15803d" style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            Suas finanças estão equilibradas neste momento. Continue registrando seus gastos pelo WhatsApp para receber alertas proativos!
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {sugestoesTempoReal.slice(0, 3).map((s) => (
+              <div
+                key={s.id}
+                style={{
+                  background: '#ffffff',
+                  border: `1px solid ${
+                    s.severidade === 'alerta'
+                      ? '#fecaca'
+                      : s.severidade === 'sucesso'
+                      ? '#bbf7d0'
+                      : '#e2e8f0'
+                  }`,
+                  borderRadius: 10,
+                  padding: '9px 11px',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    color:
+                      s.severidade === 'alerta'
+                        ? '#b91c1c'
+                        : s.severidade === 'sucesso'
+                        ? '#15803d'
+                        : '#0f172a',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  {s.severidade === 'alerta' ? (
+                    <AlertTriangle size={13} />
+                  ) : s.severidade === 'sucesso' ? (
+                    <TrendingUp size={13} />
+                  ) : (
+                    <Brain size={13} color="#600000" />
+                  )}
+                  {s.titulo}
+                </div>
+                <div style={{ fontSize: 12, color: '#475569', marginTop: 2, lineHeight: 1.45 }}>
+                  {s.mensagem}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const CATEGORIAS_OPCOES = [
+  'Alimentação',
+  'Moradia',
+  'Transporte',
+  'Saúde',
+  'Educação',
+  'Lazer',
+  'Cartão de Crédito',
+  'Compras',
+  'Contas Fixas',
+  'Investimentos',
+  'Previdência',
+  'Salário / Pró-labore',
+  'Renda Extra',
+  'Outros',
+];
+
+/**
+ * Aba completa "Metas, Fixas & IA":
+ * - Contas Fixas & Recorrentes Automáticas
+ * - Metas de Sonhos / Caixinhas
+ * - Regras Personalizadas da IA ("Ensinar Categorias")
+ * - Configuração do Resumo Matinal no WhatsApp
+ */
+export function FinancasPessoaisPremiumTab({
+  premium,
+  onAtualizado,
+}: {
+  premium: PremiumData | null;
+  onAtualizado: () => void;
+}) {
+  // Form Conta Fixa
+  const [recTipo, setRecTipo] = useState<'despesa' | 'receita'>('despesa');
+  const [recDesc, setRecDesc] = useState('');
+  const [recValor, setRecValor] = useState('');
+  const [recCat, setRecCat] = useState('Contas Fixas');
+  const [recDia, setRecDia] = useState('5');
+  const [salvandoRec, setSalvandoRec] = useState(false);
+
+  // Form Sonho / Caixinha
+  const [sonhoTitulo, setSonhoTitulo] = useState('');
+  const [sonhoAlvo, setSonhoAlvo] = useState('');
+  const [sonhoAtual, setSonhoAtual] = useState('0');
+  const [sonhoPrazo, setSonhoPrazo] = useState('');
+  const [salvandoSonho, setSalvandoSonho] = useState(false);
+
+  // Form Regra IA
+  const [regraTermo, setRegraTermo] = useState('');
+  const [regraCat, setRegraCat] = useState('Alimentação');
+  const [salvandoRegra, setSalvandoRegra] = useState(false);
+
+  // Resumo Matinal
+  const [matinalAtivo, setMatinalAtivo] = useState(premium?.resumoMatinal?.ativo ?? true);
+  const [matinalHora, setMatinalHora] = useState(String(premium?.resumoMatinal?.hora || 7));
+
+  useEffect(() => {
+    if (premium?.resumoMatinal) {
+      setMatinalAtivo(premium.resumoMatinal.ativo);
+      setMatinalHora(String(premium.resumoMatinal.hora || 7));
+    }
+  }, [premium?.resumoMatinal]);
+
+  const handleAddRec = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvandoRec(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'recorrencia',
+          tipo: recTipo,
+          descricao: recDesc,
+          valor: parseFloat(recValor.replace(',', '.')) || 0,
+          categoria: recCat,
+          diaVencimento: Number(recDia) || 5,
+          lancarMesAtual: true,
+        }),
+      });
+      if (!res.ok) {
+        toast.error('Erro ao salvar conta fixa.');
+        return;
+      }
+      toast.success('Conta fixa cadastrada e lançada para este mês!');
+      setRecDesc('');
+      setRecValor('');
+      onAtualizado();
+    } finally {
+      setSalvandoRec(false);
+    }
+  };
+
+  const handleAddSonho = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvandoSonho(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'sonho',
+          titulo: sonhoTitulo,
+          valorAlvo: parseFloat(sonhoAlvo.replace(',', '.')) || 0,
+          valorAtual: parseFloat(sonhoAtual.replace(',', '.')) || 0,
+          prazoData: sonhoPrazo,
+        }),
+      });
+      if (!res.ok) {
+        toast.error('Erro ao criar meta de sonho.');
+        return;
+      }
+      toast.success('Meta de sonho criada!');
+      setSonhoTitulo('');
+      setSonhoAlvo('');
+      setSonhoAtual('0');
+      setSonhoPrazo('');
+      onAtualizado();
+    } finally {
+      setSalvandoSonho(false);
+    }
+  };
+
+  const handleAportarSonho = async (id: string, titulo: string) => {
+    const valStr = window.prompt(`Quanto deseja adicionar à meta "${titulo}"? (ex.: 250)`);
+    if (!valStr) return;
+    const val = parseFloat(valStr.replace(',', '.'));
+    if (!val || val <= 0) return;
+    const res = await fetch('/api/financas-pessoais/premium', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'aportar_sonho', id, valor: val }),
+    });
+    if (res.ok) {
+      toast.success(`Aporte de ${fmt.currency(val)} registrado em "${titulo}"!`);
+      onAtualizado();
+    }
+  };
+
+  const handleAddRegra = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvandoRegra(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'regra', termo: regraTermo, categoria: regraCat }),
+      });
+      if (!res.ok) {
+        toast.error('Erro ao ensinar regra.');
+        return;
+      }
+      toast.success(`IA ensinada: "${regraTermo}" → ${regraCat}`);
+      setRegraTermo('');
+      onAtualizado();
+    } finally {
+      setSalvandoRegra(false);
+    }
+  };
+
+  const handleSalvarMatinal = async (ativo: boolean, hora: number) => {
+    setMatinalAtivo(ativo);
+    setMatinalHora(String(hora));
+    const res = await fetch('/api/financas-pessoais/premium', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'resumo_matinal', ativo, hora }),
+    });
+    if (res.ok) {
+      toast.success(ativo ? `Resumo matinal ativado às ${hora}h no WhatsApp!` : 'Resumo matinal pausado.');
+      onAtualizado();
+    }
+  };
+
+  const handleExcluir = async (tipo: 'recorrencia' | 'sonho' | 'regra', id: string) => {
+    await fetch(`/api/financas-pessoais/premium?tipo=${tipo}&id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    toast.success('Removido.');
+    onAtualizado();
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* 1. Resumo Matinal no WhatsApp */}
+      <div
+        style={{
+          background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+          border: '1px solid #fde68a',
+          borderRadius: 16,
+          padding: '16px 20px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Sun size={22} color="#b45309" />
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 15, color: '#78350f' }}>
+              Resumo Matinal Automático no WhatsApp
+            </div>
+            <div style={{ fontSize: 12.5, color: '#92400e' }}>
+              Receba toda manhã sua agenda do dia, contas fixas que vencem e saldo atualizado do mês.
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <select
+            className="form-control"
+            value={matinalHora}
+            onChange={(e) => handleSalvarMatinal(matinalAtivo, Number(e.target.value))}
+            style={{ width: 95, background: '#fff' }}
+          >
+            {[6, 7, 8, 9, 10].map((h) => (
+              <option key={h} value={h}>
+                {h}:00h
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => handleSalvarMatinal(!matinalAtivo, Number(matinalHora))}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 10,
+              border: 'none',
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: 'pointer',
+              background: matinalAtivo ? '#15803d' : '#64748b',
+              color: '#fff',
+            }}
+          >
+            {matinalAtivo ? 'Ativado' : 'Pausado'}
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Metas de Sonhos / Caixinhas */}
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Target size={18} color="#600000" /> Metas de Sonhos & Caixinhas (Reserva, Viagem, Imóvel)
+        </h3>
+        <form onSubmit={handleAddSonho} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 14 }}>
+          <input className="form-control" required placeholder="Nome (ex.: Reserva de Emergência)" value={sonhoTitulo} onChange={(e) => setSonhoTitulo(e.target.value)} />
+          <input className="form-control" required placeholder="Valor Alvo (R$)" value={sonhoAlvo} onChange={(e) => setSonhoAlvo(e.target.value)} />
+          <input className="form-control" placeholder="Já guardado (R$)" value={sonhoAtual} onChange={(e) => setSonhoAtual(e.target.value)} />
+          <input className="form-control" type="date" title="Data alvo (opcional)" value={sonhoPrazo} onChange={(e) => setSonhoPrazo(e.target.value)} />
+          <button type="submit" disabled={salvandoSonho} className="btn btn-primary" style={{ fontWeight: 700 }}>
+            <Plus size={14} /> {salvandoSonho ? 'Criando...' : 'Criar Meta'}
+          </button>
+        </form>
+
+        {(premium?.sonhos || []).length === 0 ? (
+          <div style={{ fontSize: 13, color: '#64748b', padding: '12px 0' }}>
+            Nenhuma meta de sonho criada ainda. Crie sua Reserva de Emergência ou próximo objetivo acima!
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            {(premium?.sonhos || []).map((s) => (
+              <div key={s.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, background: '#f8fafc' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a' }}>
+                    {s.emoji} {s.titulo}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleExcluir('sonho', s.id)}
+                    style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+                <div style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
+                  <strong>{fmt.currency(s.valorAtual)}</strong> de {fmt.currency(s.valorAlvo)} ({s.percentual}%)
+                </div>
+                <div style={{ height: 8, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden', margin: '8px 0' }}>
+                  <div style={{ width: `${s.percentual}%`, height: '100%', background: s.percentual >= 100 ? '#15803d' : '#600000' }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}>
+                  <span>
+                    {s.aporteMensalNecessario > 0
+                      ? `Guardar ${fmt.currency(s.aporteMensalNecessario)}/mês`
+                      : s.prazoData
+                      ? `Prazo: ${s.prazoData}`
+                      : 'Sem prazo fixo'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleAportarSonho(s.id, s.titulo)}
+                    style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 7, padding: '4px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    + Aportar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Contas Fixas & Recorrentes */}
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Repeat size={18} color="#600000" /> Contas Fixas & Receitas Recorrentes (Lançamento Automático)
+        </h3>
+        <form onSubmit={handleAddRec} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, marginBottom: 14 }}>
+          <select className="form-control" value={recTipo} onChange={(e) => setRecTipo(e.target.value === 'receita' ? 'receita' : 'despesa')}>
+            <option value="despesa">Conta Fixa (Despesa)</option>
+            <option value="receita">Receita Fixa (Salário)</option>
+          </select>
+          <input className="form-control" required placeholder="Descrição (ex.: Aluguel)" value={recDesc} onChange={(e) => setRecDesc(e.target.value)} />
+          <input className="form-control" required placeholder="Valor (R$)" value={recValor} onChange={(e) => setRecValor(e.target.value)} />
+          <select className="form-control" value={recCat} onChange={(e) => setRecCat(e.target.value)}>
+            {CATEGORIAS_OPCOES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <input className="form-control" type="number" min={1} max={31} placeholder="Dia (1-31)" value={recDia} onChange={(e) => setRecDia(e.target.value)} />
+          <button type="submit" disabled={salvandoRec} className="btn btn-primary" style={{ fontWeight: 700 }}>
+            <Plus size={14} /> {salvandoRec ? 'Salvando...' : 'Adicionar'}
+          </button>
+        </form>
+
+        {(premium?.recorrencias || []).length === 0 ? (
+          <div style={{ fontSize: 13, color: '#64748b' }}>
+            Nenhuma conta fixa cadastrada. Você também pode mandar no WhatsApp: <em>&quot;Todo dia 5 tem 1200 de aluguel&quot;</em>.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Descrição</th>
+                  <th>Categoria</th>
+                  <th>Dia</th>
+                  <th style={{ textAlign: 'right' }}>Valor</th>
+                  <th style={{ textAlign: 'right' }}>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(premium?.recorrencias || []).map((r) => (
+                  <tr key={r.id}>
+                    <td style={{ fontWeight: 700, fontSize: 13.5 }}>{r.descricao}</td>
+                    <td style={{ fontSize: 13 }}>{r.categoria}</td>
+                    <td style={{ fontSize: 13 }}>Todo dia {r.diaVencimento}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: r.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
+                      {r.tipo === 'receita' ? '+' : '-'}{fmt.currency(r.valor)}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleExcluir('recorrencia', r.id)}
+                        style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* 4. Regras Personalizadas da IA ("Ensinar Categorias") */}
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Brain size={18} color="#600000" /> Ensinar Categorias para a IA
+        </h3>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>
+          Diga palavras-chave que a IA deve classificar sempre na mesma categoria (também funciona no WhatsApp: <em>&quot;Guincho é sempre Transporte&quot;</em>).
+        </p>
+        <form onSubmit={handleAddRegra} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 12 }}>
+          <input className="form-control" required placeholder="Quando aparecer (ex.: guincho, michelle, padaria)" value={regraTermo} onChange={(e) => setRegraTermo(e.target.value)} />
+          <select className="form-control" value={regraCat} onChange={(e) => setRegraCat(e.target.value)}>
+            {CATEGORIAS_OPCOES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <button type="submit" disabled={salvandoRegra} className="btn btn-primary" style={{ fontWeight: 700 }}>
+            <Plus size={14} /> Ensinar
+          </button>
+        </form>
+
+        {(premium?.regras || []).length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {(premium?.regras || []).map((rg) => (
+              <span
+                key={rg.id}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: '#f1f5f9',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 99,
+                  padding: '5px 12px',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: '#0f172a',
+                }}
+              >
+                &quot;{rg.termo}&quot; → <span style={{ color: '#600000' }}>{rg.categoria}</span>
+                <button
+                  type="button"
+                  onClick={() => handleExcluir('regra', rg.id)}
+                  style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

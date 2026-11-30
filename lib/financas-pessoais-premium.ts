@@ -1,0 +1,422 @@
+// ============================================================
+// MOTOR PREMIUM FINANÇAS PESSOAIS (PF)
+// Score de Saúde (0-100), Previsão de Fim de Mês, Contas Fixas,
+// Metas de Sonhos (Caixinhas), Regras da IA e Sugestões em Tempo Real
+// ============================================================
+
+import crypto from 'crypto';
+import db from './prisma';
+import { ensureFinancasPessoaisTables } from './financas-pessoais';
+import { ensureFinancasAssinaturasTable } from './financas-pessoais-assinaturas';
+
+let tabelasPremiumGarantidas = false;
+
+export async function ensureFinancasPremiumTables() {
+  if (tabelasPremiumGarantidas) return;
+  await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasAssinaturasTable()]);
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_recorrencias (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      tipo TEXT NOT NULL DEFAULT 'despesa',
+      descricao TEXT NOT NULL,
+      valor DOUBLE PRECISION NOT NULL DEFAULT 0,
+      categoria TEXT NOT NULL DEFAULT 'Contas Fixas',
+      forma_pagamento TEXT NOT NULL DEFAULT 'PIX',
+      dia_vencimento INTEGER NOT NULL DEFAULT 5,
+      ativo BOOLEAN NOT NULL DEFAULT TRUE,
+      ultimo_mes_lancado TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_rec_owner ON financas_pessoais_recorrencias(owner_key)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_sonhos (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      titulo TEXT NOT NULL,
+      emoji TEXT NOT NULL DEFAULT '🎯',
+      valor_alvo DOUBLE PRECISION NOT NULL DEFAULT 0,
+      valor_atual DOUBLE PRECISION NOT NULL DEFAULT 0,
+      prazo_data TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_sonhos_owner ON financas_pessoais_sonhos(owner_key)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_regras_cat (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      termo TEXT NOT NULL,
+      categoria TEXT NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_regras_owner ON financas_pessoais_regras_cat(owner_key)`
+  );
+
+  // Preferências de Resumo Matinal no WhatsApp
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS resumo_matinal_ativo BOOLEAN NOT NULL DEFAULT TRUE`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS resumo_matinal_hora INTEGER NOT NULL DEFAULT 7`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultimo_resumo_matinal_data TEXT NOT NULL DEFAULT ''`
+  );
+
+  tabelasPremiumGarantidas = true;
+}
+
+/**
+ * Verifica se o usuário ensinou alguma regra personalizada de categorização
+ * (ex.: "guincho" -> "Manutenção do Carro", "michelle" -> "Lavanderia").
+ */
+export async function aplicarRegrasPersonalizadasCategoria(
+  ownerKeys: string[],
+  texto: string
+): Promise<string | null> {
+  if (!ownerKeys.length || !texto) return null;
+  await ensureFinancasPremiumTables();
+  const rows = await db.$queryRawUnsafe<Array<{ termo: string; categoria: string }>>(
+    `SELECT termo, categoria FROM financas_pessoais_regras_cat
+     WHERE owner_key = ANY($1::text[])
+     ORDER BY LENGTH(termo) DESC`,
+    ownerKeys
+  );
+  const lower = texto.toLowerCase();
+  for (const r of rows) {
+    const t = String(r.termo || '').trim().toLowerCase();
+    if (t.length >= 2 && lower.includes(t)) {
+      return String(r.categoria);
+    }
+  }
+  return null;
+}
+
+/**
+ * Materializa automaticamente as contas fixas / receitas recorrentes do mês (idempotente).
+ */
+export async function materializarRecorrenciasDoMes(params: {
+  ownerKey: string;
+  allKeys: string[];
+  userId: string;
+  phone?: string | null;
+  mes: string;
+}): Promise<number> {
+  await ensureFinancasPremiumTables();
+  const recs = await db.$queryRawUnsafe<any[]>(
+    `SELECT * FROM financas_pessoais_recorrencias
+     WHERE owner_key = ANY($1::text[]) AND ativo = TRUE AND ultimo_mes_lancado <> $2`,
+    params.allKeys,
+    params.mes
+  );
+  if (recs.length === 0) return 0;
+
+  let criados = 0;
+  const [ano, mesNum] = params.mes.split('-').map(Number);
+  const ultimoDiaMes = new Date(ano, mesNum, 0).getDate();
+
+  for (const r of recs) {
+    const dia = Math.min(ultimoDiaMes, Math.max(1, Number(r.dia_vencimento || 5)));
+    const dataLanc = `${params.mes}-${String(dia).padStart(2, '0')}`;
+    const hoje = new Date().toISOString().slice(0, 10);
+    const status = dataLanc <= hoje ? 'pago' : 'pendente';
+
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_lancamentos
+        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE, 'recorrencia', NOW())`,
+      crypto.randomUUID(),
+      params.ownerKey,
+      params.userId,
+      params.phone || null,
+      r.tipo === 'receita' ? 'receita' : 'despesa',
+      Number(r.valor || 0),
+      String(r.categoria || 'Contas Fixas'),
+      String(r.forma_pagamento || 'PIX'),
+      String(r.descricao || 'Conta Fixa'),
+      dataLanc,
+      status
+    );
+
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_recorrencias SET ultimo_mes_lancado = $1 WHERE id = $2`,
+      params.mes,
+      r.id
+    );
+    criados++;
+  }
+
+  return criados;
+}
+
+export interface ScoreSaudeResult {
+  score: number;
+  nivel: 'Excelente' | 'Saudável' | 'Atenção' | 'Crítico';
+  cor: string;
+  taxaPoupancaPct: number;
+  previsaoFimMes: number;
+  despesasFixasPendentes: number;
+  receitasFixasPendentes: number;
+}
+
+export function calcularScoreSaudeEPrevisao(params: {
+  entrou: number;
+  saiu: number;
+  totalAtivos: number;
+  totalDividas: number;
+  metasEstouradas: number;
+  recorrenciasPendentes: Array<{ tipo: string; valor: number }>;
+}): ScoreSaudeResult {
+  const saldoAtual = params.entrou - params.saiu;
+  const receitasFixasPendentes = params.recorrenciasPendentes
+    .filter((r) => r.tipo === 'receita')
+    .reduce((acc, r) => acc + Number(r.valor || 0), 0);
+  const despesasFixasPendentes = params.recorrenciasPendentes
+    .filter((r) => r.tipo !== 'receita')
+    .reduce((acc, r) => acc + Number(r.valor || 0), 0);
+
+  const previsaoFimMes = Math.round((saldoAtual + receitasFixasPendentes - despesasFixasPendentes) * 100) / 100;
+  const taxaPoupancaPct =
+    params.entrou > 0 ? Math.round(((params.entrou - params.saiu) / params.entrou) * 100) : 0;
+
+  let score = 55;
+  // 1. Taxa de poupança (+/- 25 pts)
+  if (params.entrou > 0) {
+    if (taxaPoupancaPct >= 25) score += 25;
+    else if (taxaPoupancaPct >= 15) score += 18;
+    else if (taxaPoupancaPct >= 5) score += 10;
+    else if (taxaPoupancaPct < 0) score -= 22;
+  } else if (params.saiu > 0) {
+    score -= 10;
+  }
+
+  // 2. Relação Patrimônio x Dívidas (+/- 20 pts)
+  if (params.totalAtivos > 0 && params.totalDividas === 0) {
+    score += 15;
+  } else if (params.totalAtivos > params.totalDividas * 2) {
+    score += 10;
+  } else if (params.totalDividas > params.totalAtivos && params.totalDividas > 0) {
+    score -= 15;
+  }
+
+  // 3. Metas estouradas (-5 pts cada, máx -15)
+  score -= Math.min(15, params.metasEstouradas * 5);
+
+  // 4. Previsão de fim de mês negativa
+  if (previsaoFimMes < 0) score -= 10;
+  else if (previsaoFimMes >= 500) score += 5;
+
+  score = Math.max(10, Math.min(100, Math.round(score)));
+
+  const nivel: ScoreSaudeResult['nivel'] =
+    score >= 80 ? 'Excelente' : score >= 60 ? 'Saudável' : score >= 40 ? 'Atenção' : 'Crítico';
+  const cor =
+    score >= 80 ? '#15803d' : score >= 60 ? '#0284c7' : score >= 40 ? '#b45309' : '#b91c1c';
+
+  return {
+    score,
+    nivel,
+    cor,
+    taxaPoupancaPct,
+    previsaoFimMes,
+    despesasFixasPendentes: Math.round(despesasFixasPendentes * 100) / 100,
+    receitasFixasPendentes: Math.round(receitasFixasPendentes * 100) / 100,
+  };
+}
+
+export interface SugestaoTempoReal {
+  id: string;
+  severidade: 'alerta' | 'dica' | 'oportunidade' | 'sucesso';
+  titulo: string;
+  mensagem: string;
+  acaoSugerida?: string;
+}
+
+function fmtBRL(v: number): string {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0));
+}
+
+/**
+ * Motor de IA Ativa em Tempo Real:
+ * Analisa gastos, ritmo diário, metas, contas fixas, sonhos e patrimônio para entregar
+ * recomendações práticas imediatas no painel e no WhatsApp.
+ */
+export function gerarSugestoesTempoReal(params: {
+  mes: string;
+  entrou: number;
+  saiu: number;
+  porCategoria: Array<{ categoria: string; total: number }>;
+  metas: Array<{ categoria: string; limiteMensal: number; gastoAtual: number; percentual: number }>;
+  scoreInfo: ScoreSaudeResult;
+  sonhos: Array<{ titulo: string; valorAlvo: number; valorAtual: number; prazoData: string }>;
+  totalAtivos: number;
+  totalDividas: number;
+}): SugestaoTempoReal[] {
+  const sugestoes: SugestaoTempoReal[] = [];
+  const hoje = new Date();
+  const [ano, mesNum] = params.mes.split('-').map(Number);
+  const diasNoMes = new Date(ano, mesNum, 0).getDate();
+  const diaAtual = params.mes === hoje.toISOString().slice(0, 7) ? hoje.getDate() : diasNoMes;
+  const diasRestantes = Math.max(1, diasNoMes - diaAtual);
+
+  // 1. Alerta de metas críticas (>= 80%) com cálculo de limite diário
+  for (const m of params.metas) {
+    if (m.percentual >= 100) {
+      sugestoes.push({
+        id: `meta-estourada-${m.categoria}`,
+        severidade: 'alerta',
+        titulo: `Meta de ${m.categoria} ultrapassada (${m.percentual}%)`,
+        mensagem: `Você já gastou ${fmtBRL(m.gastoAtual)} de ${fmtBRL(m.limiteMensal)}. Evite novos gastos nessa categoria nos próximos ${diasRestantes} dia(s) para não comprometer o fechamento do mês.`,
+      });
+    } else if (m.percentual >= 80) {
+      const sobra = Math.max(0, m.limiteMensal - m.gastoAtual);
+      const limiteDia = sobra / diasRestantes;
+      sugestoes.push({
+        id: `meta-quase-${m.categoria}`,
+        severidade: 'alerta',
+        titulo: `${m.categoria} já atingiu ${m.percentual}% da meta`,
+        mensagem: `Restam ${fmtBRL(sobra)} para os próximos ${diasRestantes} dias — mantenha o teto de ${fmtBRL(limiteDia)}/dia para fechar dentro do orçamento.`,
+      });
+    }
+  }
+
+  // 2. Previsão de fechamento negativa
+  if (params.scoreInfo.previsaoFimMes < 0) {
+    sugestoes.push({
+      id: 'previsao-negativa',
+      severidade: 'alerta',
+      titulo: `Atenção: projeção de fechamento em ${fmtBRL(params.scoreInfo.previsaoFimMes)}`,
+      mensagem: `Somando suas contas fixas pendentes (${fmtBRL(params.scoreInfo.despesasFixasPendentes)}), o mês tende a fechar no vermelho. Revise os gastos de ${params.porCategoria[0]?.categoria || 'maior peso'} ou avalie reestruturação de crédito com a Privilege.`,
+    });
+  }
+
+  // 3. Concentração excessiva em uma única categoria (> 40% das despesas)
+  if (params.saiu > 200 && params.porCategoria[0]) {
+    const top = params.porCategoria[0];
+    const pctTop = Math.round((top.total / params.saiu) * 100);
+    if (pctTop >= 42) {
+      sugestoes.push({
+        id: `concentracao-${top.categoria}`,
+        severidade: 'dica',
+        titulo: `${top.categoria} concentra ${pctTop}% dos seus gastos`,
+        mensagem: `Somente em ${top.categoria} foram ${fmtBRL(top.total)} neste mês. Reduzir 15% nessa categoria libera ${fmtBRL(top.total * 0.15)} extras todo mês.`,
+      });
+    }
+  }
+
+  // 4. Oportunidade de aporte em Sonhos / Caixinhas ou Alavancagem Patrimonial
+  if (params.scoreInfo.previsaoFimMes >= 400) {
+    const sonhoPendente = params.sonhos.find((s) => s.valorAtual < s.valorAlvo);
+    if (sonhoPendente) {
+      const falta = Math.max(0, sonhoPendente.valorAlvo - sonhoPendente.valorAtual);
+      const aporteSugerido = Math.min(falta, Math.round(params.scoreInfo.previsaoFimMes * 0.35));
+      sugestoes.push({
+        id: `aporte-sonho-${sonhoPendente.titulo}`,
+        severidade: 'oportunidade',
+        titulo: `Acelere sua meta "${sonhoPendente.titulo}"`,
+        mensagem: `Com sua sobra projetada de ${fmtBRL(params.scoreInfo.previsaoFimMes)}, você pode aportar ${fmtBRL(aporteSugerido)} agora e reduzir o tempo até bater ${fmtBRL(sonhoPendente.valorAlvo)}.`,
+      });
+    } else if (params.scoreInfo.previsaoFimMes >= 600) {
+      sugestoes.push({
+        id: 'sobra-investir',
+        severidade: 'sucesso',
+        titulo: `Sobra projetada de ${fmtBRL(params.scoreInfo.previsaoFimMes)} no mês!`,
+        mensagem: `Excelente ritmo! Destine pelo menos ${fmtBRL(params.scoreInfo.previsaoFimMes * 0.3)} para sua Reserva de Emergência, investimentos ou um Consórcio de Alavancagem Patrimonial.`,
+      });
+    }
+  }
+
+  // 5. Alerta de ausência de reserva se há renda mas zero ativos
+  if (params.entrou > 0 && params.totalAtivos === 0 && sugestoes.length < 4) {
+    sugestoes.push({
+      id: 'criar-reserva',
+      severidade: 'dica',
+      titulo: 'Monte sua Reserva de Emergência (6 meses de custo)',
+      mensagem: `Seu custo mensal atual está em ${fmtBRL(params.saiu)}. Crie uma meta de Reserva na aba "Metas, Fixas & IA" para acompanhar seu progresso automaticamente.`,
+    });
+  }
+
+  return sugestoes.slice(0, 4);
+}
+
+/**
+ * Dica proativa instantânea enviada no WhatsApp logo após o cliente anotar um gasto!
+ */
+export async function gerarDicaTempoRealPosGastoWhatsApp(params: {
+  ownerKey: string;
+  categoria: string;
+  valorGasto: number;
+  mes: string;
+}): Promise<string | null> {
+  await ensureFinancasPremiumTables();
+
+  const [metaRows, gastoCatRows, mesTotalRows] = await Promise.all([
+    db.$queryRawUnsafe<Array<{ limite_mensal: number }>>(
+      `SELECT limite_mensal FROM financas_pessoais_metas WHERE owner_key = $1 AND LOWER(categoria) = LOWER($2) LIMIT 1`,
+      params.ownerKey,
+      params.categoria
+    ),
+    db.$queryRawUnsafe<Array<{ total: number }>>(
+      `SELECT COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND tipo = 'despesa' AND LOWER(categoria) = LOWER($2) AND data LIKE $3`,
+      params.ownerKey,
+      params.categoria,
+      `${params.mes}%`
+    ),
+    db.$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
+      `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND data LIKE $2 GROUP BY tipo`,
+      params.ownerKey,
+      `${params.mes}%`
+    ),
+  ]);
+
+  const gastoCat = Number(gastoCatRows[0]?.total || 0);
+  const limite = Number(metaRows[0]?.limite_mensal || 0);
+
+  if (limite > 0) {
+    const pct = Math.round((gastoCat / limite) * 100);
+    const hoje = new Date();
+    const [ano, m] = params.mes.split('-').map(Number);
+    const diasRestantes = Math.max(1, new Date(ano, m, 0).getDate() - hoje.getDate());
+
+    if (pct >= 100) {
+      return `⚡ *IA Ativa:* sua meta de *${params.categoria}* (${fmtBRL(limite)}) passou para *${pct}%* (${fmtBRL(gastoCat)}). Recomendo segurar novos gastos nessa categoria até virar o mês.`;
+    }
+    if (pct >= 80) {
+      const sobra = Math.max(0, limite - gastoCat);
+      return `⚡ *IA Ativa:* você já usou *${pct}%* da meta de *${params.categoria}*. Restam ${fmtBRL(sobra)} (~${fmtBRL(sobra / diasRestantes)}/dia pelos próximos ${diasRestantes} dias).`;
+    }
+  }
+
+  let entrou = 0;
+  let saiu = 0;
+  for (const r of mesTotalRows) {
+    if (r.tipo === 'receita') entrou += Number(r.total || 0);
+    else saiu += Number(r.total || 0);
+  }
+
+  if (entrou > 0 && saiu > entrou) {
+    return `⚡ *IA Ativa:* suas despesas do mês (${fmtBRL(saiu)}) passaram suas receitas (${fmtBRL(entrou)}). Quer revisar onde cortar? Mande *"Resumo do mês"*.`;
+  }
+
+  if (params.valorGasto >= 350 && !['Moradia', 'Contas Fixas', 'Saúde', 'Educação'].includes(params.categoria)) {
+    return `💡 *IA Ativa:* gasto relevante em *${params.categoria}* (total no mês: ${fmtBRL(gastoCat)}). Se quiser controlar esse item, mande *"Meta de ${params.categoria} 500"*.`;
+  }
+
+  return null;
+}
