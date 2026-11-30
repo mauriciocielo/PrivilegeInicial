@@ -16,6 +16,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { GoogleLogin } from '@react-oauth/google';
+import { store } from '../../lib/store';
 import BrandLogo from '../../components/BrandLogo';
 import EquipeAssessoresDemo from '../../components/EquipeAssessoresDemo';
 
@@ -152,9 +154,39 @@ export default function VendasFinancasPessoaisPage() {
       }
       const totalDias = 7 + (cupomAplicado?.diasTrialExtra || 0) + (indicacaoAplicada?.diasBonusIndicado || 0);
       toast.success(`Conta criada! ${totalDias} dias grátis liberados — redirecionando...`);
-      router.push(d.redirectTo || '/cliente/financas-pessoais');
+      router.push(d.redirectTo || '/cliente/dashboard3');
     } catch {
       toast.error('Erro de conexão. Tente novamente.');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const handleGooglePfSuccess = async (credentialResponse: any) => {
+    if (!credentialResponse?.credential) return;
+    setEnviando(true);
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          credential: credentialResponse.credential,
+          autoCreatePf: true,
+          cupom: cupomAplicado?.codigo || '',
+          codigoIndicacao: indicacaoAplicada?.codigo || '',
+          phone,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.user) {
+        toast.error(d.error || 'Não foi possível entrar com o Google.');
+        return;
+      }
+      store.setCurrentUser(d.user);
+      toast.success('Acesso liberado com Google! Redirecionando para o seu painel...');
+      router.push('/cliente/dashboard3');
+    } catch {
+      toast.error('Erro de conexão ao autenticar com o Google.');
     } finally {
       setEnviando(false);
     }
@@ -502,6 +534,24 @@ export default function VendasFinancasPessoaisPage() {
                 <strong style={{ color: 'var(--text-primary, #141413)' }}>R$ 39,90/mês</strong>
               </div>
             </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+                <GoogleLogin
+                  onSuccess={handleGooglePfSuccess}
+                  onError={() => toast.error('Não foi possível conectar com o Google.')}
+                  theme="outline"
+                  size="large"
+                  text="continue_with"
+                  shape="rectangular"
+                  width="320"
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
+                <div style={{ flex: 1, height: 1, background: 'var(--border, #e6e4de)' }} />
+                <span>ou cadastre com seu e-mail</span>
+                <div style={{ flex: 1, height: 1, background: 'var(--border, #e6e4de)' }} />
+              </div>
 
             <form onSubmit={handleCadastrar} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>

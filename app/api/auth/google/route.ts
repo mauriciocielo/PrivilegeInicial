@@ -7,6 +7,14 @@ import { checkRateLimit, getClientKey } from '../../../../lib/rate-limit';
 import { captureError } from '../../../../lib/sentry-helper';
 import { TIPO_EMPRESA_SO_EMISSOR } from '../../../../lib/nfse/emissor';
 import { createSessionToken, createTwoFactorPendingToken, extractWhatsAppScopeFromRoutes, sessionCookieHeader } from '../../../../lib/session';
+import {
+  PRECO_ANUAL_TOTAL_PF,
+  consumirCupomPf,
+  criarOuAtivarAssinantePf,
+  registrarIndicacaoPf,
+  validarCodigoIndicacaoPf,
+  validarCupomPf,
+} from '../../../../lib/financas-pessoais-assinaturas';
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const client = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
@@ -30,7 +38,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const { credential, cnpj } = await request.json();
+    const body = await request.json().catch(() => ({}));
+    const { credential, cnpj, autoCreatePf, cupom, codigoIndicacao, phone } = body || {};
     if (!credential) {
       return NextResponse.json({ error: 'Credencial do Google ausente.' }, { status: 400 });
     }
@@ -56,7 +65,72 @@ export async function POST(request: Request) {
 
     let user = await db.user.findFirst({ where: { email } });
 
-    const needsEmpresa = !user || user.empresaIds.length === 0;
+    const ehUsuarioPfExistente = Boolean(
+      user &&
+        Array.isArray(user.allowedRoutes) &&
+        user.allowedRoutes.some((r) => r.includes('financas-pessoais') || r.includes('dashboard3'))
+    );
+
+    // Cadastro ou login 1-clique com Google na página /financas-pessoais
+    if (autoCreatePf && (!user || !ehUsuarioPfExistente)) {
+      let cupomAplicado = '';
+      let valorRenovacao = PRECO_ANUAL_TOTAL_PF;
+      let diasTrial = 7;
+
+      if (cupom) {
+        const checkCup = await validarCupomPf(String(cupom), PRECO_ANUAL_TOTAL_PF);
+        if (checkCup.valido) {
+          cupomAplicado = checkCup.codigo || '';
+          valorRenovacao = checkCup.valorFinal;
+          diasTrial += checkCup.diasTrialExtra;
+        }
+      }
+
+      let indicacaoValida: { indicadorUserId: string; codigo: string } | null = null;
+      if (codigoIndicacao) {
+        const checkInd = await validarCodigoIndicacaoPf(String(codigoIndicacao));
+        if (checkInd.valido && checkInd.indicadorUserId && checkInd.codigo && checkInd.indicadorEmail !== email) {
+          indicacaoValida = { indicadorUserId: checkInd.indicadorUserId, codigo: checkInd.codigo };
+          diasTrial += checkInd.diasBonusIndicado;
+        }
+      }
+
+      const resPf = await criarOuAtivarAssinantePf({
+        nome: name,
+        email,
+        phone: String(phone || ''),
+        plano: 'trial_7d',
+        diasValidade: diasTrial,
+        cupomCodigo: cupomAplicado,
+        valorRenovacao,
+        origem: indicacaoValida ? `google_indicacao:${indicacaoValida.codigo}` : 'google_pagina_vendas',
+        enviarWhatsapp: Boolean(phone),
+        appUrl: new URL(request.url).origin,
+      });
+
+      if (cupomAplicado) await consumirCupomPf(cupomAplicado).catch(() => {});
+      if (indicacaoValida) {
+        await registrarIndicacaoPf({
+          indicadorUserId: indicacaoValida.indicadorUserId,
+          indicadorCodigo: indicacaoValida.codigo,
+          indicadoUserId: resPf.user.id,
+          indicadoNome: name,
+          indicadoEmail: email,
+        }).catch(() => {});
+      }
+
+      user = await db.user.update({
+        where: { id: resPf.user.id },
+        data: { avatarData: picture || resPf.user.avatarData },
+      });
+    }
+
+    const ehPfFinal = Boolean(
+      user &&
+        Array.isArray(user.allowedRoutes) &&
+        user.allowedRoutes.some((r) => r.includes('financas-pessoais') || r.includes('dashboard3'))
+    );
+    const needsEmpresa = !ehPfFinal && (!user || user.empresaIds.length === 0);
 
     if (needsEmpresa) {
       if (!cnpj) {

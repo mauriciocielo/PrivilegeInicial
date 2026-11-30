@@ -900,12 +900,27 @@ export async function startBaileysSocket(
             if (!text) text = '📷 Imagem';
           } else if (unwrapped.audioMessage) {
             mediaType = 'audio';
-            const buf = (await downloadMediaMessage(
-              m,
-              'buffer',
-              {},
-              { logger: undefined as any, reuploadRequest: sock.updateMediaMessage }
-            )) as Buffer;
+            let buf: Buffer;
+            try {
+              buf = (await downloadMediaMessage(m, 'buffer', {})) as Buffer;
+            } catch {
+              const noopLogger: any = {
+                level: 'silent',
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {},
+                fatal: () => {},
+                child: () => noopLogger,
+              };
+              buf = (await downloadMediaMessage(
+                m,
+                'buffer',
+                {},
+                { logger: noopLogger, reuploadRequest: sock.updateMediaMessage }
+              )) as Buffer;
+            }
             const mime = unwrapped.audioMessage.mimetype || 'audio/ogg; codecs=opus';
             mediaUrl = `data:${mime};base64,${buf.toString('base64')}`;
             if (!text) text = '🎤 Mensagem de áudio';
