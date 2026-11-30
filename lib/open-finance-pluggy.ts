@@ -22,8 +22,16 @@ const PLUGGY_BASE_URL = (process.env.PLUGGY_API_URL || 'https://api.pluggy.ai').
 let cachedApiKey: { key: string; expiresAt: number } | null = null;
 let tabelasOpenFinanceGarantidas = false;
 
+function getPluggyCredentials() {
+  return {
+    clientId: (process.env.PLUGGY_CLIENT_ID || process.env.CLIENT_ID || '').trim(),
+    clientSecret: (process.env.PLUGGY_CLIENT_SECRET || process.env.CLIENT_SECRET || '').trim(),
+  };
+}
+
 export function isPluggyConfigured(): boolean {
-  return Boolean(process.env.PLUGGY_CLIENT_ID?.trim() && process.env.PLUGGY_CLIENT_SECRET?.trim());
+  const { clientId, clientSecret } = getPluggyCredentials();
+  return Boolean(clientId && clientSecret);
 }
 
 export async function ensureOpenFinanceTables() {
@@ -99,8 +107,7 @@ export async function getPluggyApiKey(): Promise<string> {
     return cachedApiKey.key;
   }
 
-  const clientId = (process.env.PLUGGY_CLIENT_ID || '').trim();
-  const clientSecret = (process.env.PLUGGY_CLIENT_SECRET || '').trim();
+  const { clientId, clientSecret } = getPluggyCredentials();
   if (!clientId || !clientSecret) {
     throw new Error('Open Finance (Pluggy) ainda não está configurado no servidor (PLUGGY_CLIENT_ID / PLUGGY_CLIENT_SECRET).');
   }
