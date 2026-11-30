@@ -11,6 +11,7 @@ import {
 import { inferirCategoria } from './financas-pessoais';
 import {
   calcularScoreSaudeEPrevisao,
+  extrairTermoAprendizado,
   gerarSugestoesTempoReal,
 } from './financas-pessoais-premium';
 import { cleanTextForSpeech } from './voice-assistant';
@@ -146,5 +147,12 @@ describe('Relatório PDF Mensal PF', () => {
     });
     expect(pdf.startsWith('data:application/pdf;base64,')).toBe(true);
     expect(pdf.length).toBeGreaterThan(200);
+  });
+});
+
+describe('Auto-aprendizado da IA (extração de termo)', () => {
+  it('extrai a palavra-chave útil ignorando verbos e formas de pagamento', () => {
+    expect(extrairTermoAprendizado('Paguei 80 pra Michelle no pix')).toBe('michelle');
+    expect(extrairTermoAprendizado('Gastei 120 na Borracharia Central no cartão')).toBe('borracharia central');
   });
 });

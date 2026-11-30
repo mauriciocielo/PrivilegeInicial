@@ -19,7 +19,9 @@ import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import {
   aplicarRegrasPersonalizadasCategoria,
   ensureFinancasPremiumTables,
+  extrairTermoAprendizado,
   gerarDicaTempoRealPosGastoWhatsApp,
+  salvarMemoriaUsuarioIa,
   sincronizarContasFixasGoogleAgenda,
 } from './financas-pessoais-premium';
 
@@ -774,6 +776,114 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  // 0.13 Memória & Preferências Pessoais da IA ("Me chama de Rê", "Lembra que eu fecho o mês no dia 5", "Minha meta de receita é 15 mil")
+  const mChama = limpo.match(/\b(?:me\s+chama|pode\s+me\s+chamar)\s+de\s+([a-zA-ZÀ-ÿ\s]{2,25})/i);
+  if (mChama) {
+    const apelido = mChama[1].trim().replace(/[.!?]+$/, '');
+    await salvarMemoriaUsuarioIa(ownerKey, 'apelido', `Prefere ser chamado(a) de ${apelido}`);
+    await params.enviarMensagem(
+      params.sendJid,
+      `🧠 *Combinado, ${apelido}!* Já gravei na minha memória — vou te chamar assim em todas as nossas conversas!`
+    );
+    return true;
+  }
+
+  const mLembraPref = limpo.match(/\b(?:lembra\s+que|anota\s+que|minha\s+meta\s+de\s+receita)\s+(.{5,180})/i);
+  if (mLembraPref && !/\b(pagar|ligar|enviar|consulta|reuni[aã]o|dentista|rem[eé]dio)\b/i.test(lower)) {
+    const fato = limpo.trim().slice(0, 180);
+    await salvarMemoriaUsuarioIa(ownerKey, 'preferencia', fato);
+    await params.enviarMensagem(
+      params.sendJid,
+      `🧠 *Anotado na minha memória permanente!* Vou considerar isso nas próximas análises e respostas: _"${fato}"_`
+    );
+    return true;
+  }
+
+  // 0.14 Consulta de Orçamento / Gasto por Categoria ("Quanto sobrou do orçamento de alimentação?", "Quanto gastei de mercado?", "Quanto sobrou pra fechar o mês?")
+  const pedeQuantoSobrouMes = /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(
+    lower
+  );
+  const mCatConsulta = lower.match(
+    /\b(?:quanto\s+sobrou\s+(?:do\s+or[cç]amento\s+de|da\s+meta\s+de|de)|quanto\s+(?:eu\s+)?gastei\s+(?:de|em|com|no|na)|quanto\s+foi\s+(?:de|em|com))\s+([a-zA-ZÀ-ÿ\s]{3,28})/i
+  );
+
+  if (pedeQuantoSobrouMes || mCatConsulta) {
+    await ensureFinancasPessoaisTables();
+    const mesAtual = new Date().toISOString().slice(0, 7);
+
+    if (mCatConsulta && !pedeQuantoSobrouMes) {
+      const termoCat = mCatConsulta[1].trim().replace(/[?!.]+$/, '').replace(/\s+(esse|este|no)\s+m[eê]s.*$/i, '').trim();
+      const catAlvo =
+        CATEGORIAS_PF.find((c) => c.toLowerCase() === termoCat.toLowerCase()) ||
+        inferirCategoria(termoCat, 'despesa');
+
+      const [gastosCat, metaCat] = await Promise.all([
+        db.$queryRawUnsafe<Array<{ total: number; qtd: number }>>(
+          `SELECT COALESCE(SUM(valor), 0)::float AS total, COUNT(*)::int AS qtd
+           FROM financas_pessoais_lancamentos
+           WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2
+             AND (LOWER(categoria) = LOWER($3) OR LOWER(descricao) LIKE $4)`,
+          ownerKey,
+          `${mesAtual}%`,
+          catAlvo,
+          `%${termoCat.toLowerCase()}%`
+        ),
+        db.$queryRawUnsafe<Array<{ limite_mensal: number }>>(
+          `SELECT limite_mensal FROM financas_pessoais_metas
+           WHERE owner_key = $1 AND LOWER(categoria) = LOWER($2) LIMIT 1`,
+          ownerKey,
+          catAlvo
+        ),
+      ]);
+
+      const totalGasto = Number(gastosCat[0]?.total || 0);
+      const qtd = Number(gastosCat[0]?.qtd || 0);
+      const limite = Number(metaCat[0]?.limite_mensal || 0);
+
+      const linhas = [
+        `📊 *${catAlvo} em ${mesAtual}:*`,
+        `• *Total gasto:* ${fmtBRL(totalGasto)} (${qtd} lançamento${qtd === 1 ? '' : 's'})`,
+      ];
+      if (limite > 0) {
+        const sobrou = limite - totalGasto;
+        const pct = Math.round((totalGasto / limite) * 100);
+        linhas.push(`• *Orçamento mensal:* ${fmtBRL(limite)} (${pct}% usado)`);
+        linhas.push(
+          sobrou >= 0
+            ? `• 🟢 *Ainda sobra:* ${fmtBRL(sobrou)}`
+            : `• 🚨 *Estourou em:* ${fmtBRL(Math.abs(sobrou))}`
+        );
+      } else {
+        linhas.push(`_Dica: defina um orçamento mandando "Meta de ${catAlvo} 800"._`);
+      }
+
+      await params.enviarMensagem(params.sendJid, linhas.join('\n'));
+      return true;
+    }
+
+    if (pedeQuantoSobrouMes) {
+      const rowsMes = await db.$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
+        `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND data LIKE $2 GROUP BY tipo`,
+        ownerKey,
+        `${mesAtual}%`
+      );
+      let ent = 0;
+      let sai = 0;
+      for (const r of rowsMes) {
+        if (r.tipo === 'receita') ent += Number(r.total || 0);
+        else sai += Number(r.total || 0);
+      }
+      const saldo = ent - sai;
+      await params.enviarMensagem(
+        params.sendJid,
+        `💵 *Fechamento parcial de ${mesAtual}:*\n• 🟢 Entrou: ${fmtBRL(ent)}\n• 🔴 Saiu: ${fmtBRL(sai)}\n• ${saldo >= 0 ? '✅ *Sobrou:*' : '🚨 *Saldo negativo:*'} *${fmtBRL(saldo)}*`
+      );
+      return true;
+    }
+  }
+
   // 0. Relatório Mensal ou Pasta IRPF em PDF direto no WhatsApp!
   if (
     /\bpdf\b/i.test(lower) &&
@@ -1065,9 +1175,35 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         ehIrpf,
         pendCat[0].id
       );
+
+      // Auto-aprendizado permanente: grava a palavra-chave principal da descrição -> novaCat!
+      let linhaAprendizado = '';
+      if (novaCat !== 'Outros') {
+        const termoAprendido = extrairTermoAprendizado(String(pendCat[0].descricao || ''));
+        if (termoAprendido && termoAprendido.length >= 3) {
+          await ensureFinancasPremiumTables();
+          const jaTemRegra = await db.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM financas_pessoais_regras_cat WHERE owner_key = $1 AND LOWER(termo) = LOWER($2) LIMIT 1`,
+            ownerKey,
+            termoAprendido
+          );
+          if (jaTemRegra.length === 0) {
+            await db.$executeRawUnsafe(
+              `INSERT INTO financas_pessoais_regras_cat (id, owner_key, termo, categoria, created_at)
+               VALUES ($1, $2, $3, $4, NOW())`,
+              crypto.randomUUID(),
+              ownerKey,
+              termoAprendido,
+              novaCat
+            );
+          }
+          linhaAprendizado = `\n🧠 *Aprendi!* Da próxima vez que aparecer *"${termoAprendido}"*, já vou classificar automaticamente em *${novaCat}*!`;
+        }
+      }
+
       await params.enviarMensagem(
         params.sendJid,
-        `✅ *Categoria atualizada!*\n• *Lançamento:* ${pendCat[0].descricao} (${fmtBRL(Number(pendCat[0].valor))})\n• *Nova categoria:* *${novaCat}*${ehIrpf ? '\n📋 Marcado também na *Pasta IRPF*!' : ''}`
+        `✅ *Categoria atualizada!*\n• *Lançamento:* ${pendCat[0].descricao} (${fmtBRL(Number(pendCat[0].valor))})\n• *Nova categoria:* *${novaCat}*${ehIrpf ? '\n📋 Marcado também na *Pasta IRPF*!' : ''}${linhaAprendizado}`
       );
       return true;
     }

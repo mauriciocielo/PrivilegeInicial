@@ -9,6 +9,7 @@ export interface WhatsAppAiContext {
   contactName: string | null;
   crmSummary: string;
   empresaSummary: string;
+  financasPfSummary: string;
   dateTimeBrasilia: string;
 }
 
@@ -51,6 +52,7 @@ export async function buildWhatsAppAiContext(params: {
   let contactName: string | null = null;
   let crmSummary = '';
   let empresaSummary = '';
+  let financasPfSummary = '';
 
   const pool = getEmailDbPool();
 
@@ -249,12 +251,73 @@ export async function buildWhatsAppAiContext(params: {
     }
   }
 
+  // 3. Contexto ao vivo de Finanças Pessoais (PF) + Contas Fixas + Memórias Aprendidas pela IA
+  if (ult8.length === 8) {
+    try {
+      const mesAtual = new Date().toISOString().slice(0, 7);
+      const ownerKeyWa = `wa:${phoneDigits.slice(-11)}`;
+      const [lancsPf, fixasPf, memoriasPf] = await Promise.all([
+        db.$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string }>>(
+          `SELECT tipo, valor, categoria FROM financas_pessoais_lancamentos
+           WHERE owner_key = $1 AND data LIKE $2 LIMIT 200`,
+          ownerKeyWa,
+          `${mesAtual}%`
+        ).catch(() => []),
+        db.$queryRawUnsafe<Array<{ descricao: string; valor: number; dia_vencimento: number; tipo: string }>>(
+          `SELECT descricao, valor, dia_vencimento, tipo FROM financas_pessoais_recorrencias
+           WHERE owner_key = $1 AND ativo = TRUE ORDER BY dia_vencimento ASC LIMIT 20`,
+          ownerKeyWa
+        ).catch(() => []),
+        db.$queryRawUnsafe<Array<{ chave: string; conteudo: string }>>(
+          `SELECT chave, conteudo FROM financas_pessoais_memoria_ia
+           WHERE owner_key = $1 ORDER BY created_at DESC LIMIT 10`,
+          ownerKeyWa
+        ).catch(() => []),
+      ]);
+
+      if (lancsPf.length > 0 || fixasPf.length > 0 || memoriasPf.length > 0) {
+        let ent = 0;
+        let sai = 0;
+        const cats = new Map<string, number>();
+        for (const l of lancsPf) {
+          const v = Number(l.valor || 0);
+          if (l.tipo === 'receita') ent += v;
+          else {
+            sai += v;
+            cats.set(l.categoria, (cats.get(l.categoria) || 0) + v);
+          }
+        }
+        const top3 = Array.from(cats.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([c, v]) => `${c} R$ ${v.toFixed(2).replace('.', ',')}`)
+          .join(', ');
+
+        const partesPf = [
+          `CONTEXTO REAL DE FINANÇAS PESSOAIS (PF) DESTE CONTATO (${mesAtual}) — USE PARA RESPONDER QUALQUER DÚVIDA FINANCEIRA PESSOAL SEM TRANSFERIR PARA ATENDENTE:`,
+          `• Mês ${mesAtual}: Entrou R$ ${ent.toFixed(2).replace('.', ',')} | Saiu R$ ${sai.toFixed(2).replace('.', ',')} | Saldo R$ ${(ent - sai).toFixed(2).replace('.', ',')}`,
+          top3 ? `• Maiores gastos do mês: ${top3}` : '',
+          fixasPf.length > 0
+            ? `• Contas fixas ordenadas por vencimento: ${fixasPf.map((f) => `Dia ${f.dia_vencimento} ${f.descricao} R$ ${Number(f.valor).toFixed(2).replace('.', ',')}`).join(' | ')}`
+            : '',
+          memoriasPf.length > 0
+            ? `• Memórias e preferências aprendidas sobre este cliente: ${memoriasPf.map((m) => m.conteudo).join(' | ')}`
+            : '',
+        ].filter(Boolean);
+        financasPfSummary = partesPf.join('\n');
+      }
+    } catch {
+      // ignora se tabelas PF ainda não existirem
+    }
+  }
+
   return {
     historyMessages,
     hasRecentHistory,
     contactName,
     crmSummary,
     empresaSummary,
+    financasPfSummary,
     dateTimeBrasilia: formatarDataHoraBrasilia(),
   };
 }

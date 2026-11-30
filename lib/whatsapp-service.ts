@@ -1,6 +1,6 @@
 import { getEmailDbPool } from './email-db';
 import QRCode from 'qrcode';
-import { findTaughtAnswer, getTaughtLessonsContext, autoLearnFromConsultantReply, learnFromAllHistoricalMessages } from './knowledge-service';
+import { findTaughtAnswer, getTaughtLessonsContext, autoLearnFromConsultantReply, learnFromAllHistoricalMessages, teachAssistant } from './knowledge-service';
 import { sendBaileysLiveMessage, sendBaileysPresence, sendBaileysReaction, editBaileysMessage, deleteBaileysMessage, ensureBaileysConnected, verificarNumeroNoWhatsApp } from './baileys-manager';
 import { runTriageStep, handoverToTeam, saveDemandForAi, isValidContactName } from './triage-agent';
 import { processarRespostaLeadComercial } from './comercial-funil-ia';
@@ -1595,6 +1595,7 @@ DATA E HORA ATUAIS:
 ${aiCtx.dateTimeBrasilia}
 ${aiCtx.crmSummary ? `\nPERFIL DO CONTATO NO CRM:\n${aiCtx.crmSummary}` : ''}
 ${aiCtx.empresaSummary ? `\n${aiCtx.empresaSummary}` : ''}
+${aiCtx.financasPfSummary ? `\n${aiCtx.financasPfSummary}` : ''}
 ${extraContext ? `\nCONTEXTO COMERCIAL ADICIONAL:\n${extraContext}` : ''}
 
 CONHECIMENTO OFICIAL ENSINADO E APRENDIDO PELA EQUIPE DA PRIVILEGE CONTABILIDADE:
@@ -1663,7 +1664,17 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
             .replace(HANDOVER_MARKER, '')
             .replace(WEB_SEARCH_MARKER, '')
             .trim();
-          if (textoFinal) return { text: textoFinal, handover: handoverWeb };
+          if (textoFinal) {
+            // Auto-aprendizado contínuo: salva respostas técnicas pesquisadas na web na base de conhecimento da IA
+            if (!handoverWeb && userMessage.length >= 10 && userMessage.length <= 220 && textoFinal.length >= 25) {
+              teachAssistant({
+                topic: 'Auto-Aprendizado IA',
+                question: userMessage.trim(),
+                answer: textoFinal.slice(0, 700),
+              }).catch(() => {});
+            }
+            return { text: textoFinal, handover: handoverWeb };
+          }
         }
       }
 

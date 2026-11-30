@@ -71,6 +71,19 @@ export async function ensureFinancasPremiumTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_regras_owner ON financas_pessoais_regras_cat(owner_key)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_memoria_ia (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      chave TEXT NOT NULL DEFAULT 'preferencia',
+      conteudo TEXT NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_mem_owner ON financas_pessoais_memoria_ia(owner_key)`
+  );
+
   // Preferências de Resumo Matinal no WhatsApp e vínculo Google Agenda das contas fixas
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_recorrencias ADD COLUMN IF NOT EXISTS google_event_id TEXT NOT NULL DEFAULT ''`
@@ -86,6 +99,44 @@ export async function ensureFinancasPremiumTables() {
   );
 
   tabelasPremiumGarantidas = true;
+}
+
+/**
+ * Extrai a palavra-chave principal de uma descrição de gasto para a IA aprender automaticamente.
+ * Ex.: "Paguei 80 pra Michelle no pix" -> "michelle"
+ */
+export function extrairTermoAprendizado(descricao: string): string | null {
+  const STOPWORDS = new Set([
+    'gastei', 'paguei', 'comprei', 'passei', 'mandei', 'fiz', 'deu', 'foi', 'no', 'na', 'nos', 'nas',
+    'do', 'da', 'dos', 'das', 'de', 'em', 'para', 'pra', 'pro', 'com', 'sem', 'um', 'uma', 'uns', 'umas',
+    'reais', 'real', 'pix', 'cartao', 'cartão', 'credito', 'crédito', 'debito', 'débito', 'dinheiro',
+    'boleto', 'hoje', 'ontem', 'agora', 'aqui', 'valor', 'conta', 'pagamento', 'compra', 'gasto',
+  ]);
+  const tokens = String(descricao || '')
+    .toLowerCase()
+    .replace(/r\$\s*[\d.,]+/gi, ' ')
+    .replace(/[^a-zà-ÿ\s]/gi, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+  if (tokens.length === 0) return null;
+  return tokens.slice(0, 2).join(' ').slice(0, 45);
+}
+
+/**
+ * Grava um fato ou preferência pessoal do cliente para a IA lembrar em todas as conversas futuras.
+ */
+export async function salvarMemoriaUsuarioIa(ownerKey: string, chave: string, conteudo: string) {
+  await ensureFinancasPremiumTables();
+  const cLimpo = String(conteudo || '').trim().slice(0, 220);
+  if (!cLimpo) return;
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_memoria_ia (id, owner_key, chave, conteudo, created_at)
+     VALUES ($1, $2, $3, $4, NOW())`,
+    crypto.randomUUID(),
+    ownerKey,
+    String(chave || 'preferencia').slice(0, 40),
+    cLimpo
+  );
 }
 
 /**
