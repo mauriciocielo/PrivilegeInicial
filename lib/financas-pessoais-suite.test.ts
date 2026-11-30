@@ -181,4 +181,22 @@ describe('Parser de lista de Contas Fixas com vencimento (caso real WhatsApp)', 
     expect(res.itens.reduce((a, i) => a + i.valor, 0)).toBe(1330);
     expect(res.semValor).toEqual(['Seguro de vida']);
   });
+
+  it('distingue Contas a Pagar avulsas com Boleto, PIX, Crediário e Cartão por linha', () => {
+    const msgPagar = [
+      'Contas pra pagar esse mês:',
+      'Moto - 370 boleto dia 10',
+      'Penteadeira - 476 crediário dia 15',
+      'Internet - 50 pix dia 5',
+      'Netflix - 30 cartão dia 12',
+    ].join('\n');
+
+    const res = parseListaContasFixasTexto(msgPagar);
+    expect(res.modo).toBe('pagar_avulso');
+    expect(res.itens).toHaveLength(4);
+    expect(res.itens[0]).toMatchObject({ descricao: 'Moto', valor: 370, diaVencimento: 10, formaPagamento: 'Boleto' });
+    expect(res.itens[1]).toMatchObject({ descricao: 'Penteadeira', valor: 476, diaVencimento: 15, formaPagamento: 'Crediário' });
+    expect(res.itens[2]).toMatchObject({ descricao: 'Internet', valor: 50, diaVencimento: 5, formaPagamento: 'PIX' });
+    expect(res.itens[3]).toMatchObject({ descricao: 'Netflix', valor: 30, diaVencimento: 12, formaPagamento: 'Cartão de Crédito' });
+  });
 });

@@ -169,13 +169,16 @@ export function inferirCategoria(texto: string, tipo: 'despesa' | 'receita'): st
   return 'Outros';
 }
 
-function inferirFormaPagamento(texto: string): string {
+export function inferirFormaPagamento(texto: string, padrao = 'PIX'): string {
   const t = texto.toLowerCase();
-  if (/\b(cr[eé]dito|cart[aã]o\s+de\s+cr[eé]dito)\b/.test(t)) return 'Cartão de Crédito';
-  if (/\b(d[eé]bito|cart[aã]o\s+de\s+d[eé]bito)\b/.test(t)) return 'Débito';
+  if (/\b(credi[aá]rio|carn[eê]|promiss[oó]ria|parcelado\s+na\s+loja)\b/.test(t)) return 'Crediário';
+  if (/\b(boleto|guia|darf)\b/.test(t)) return 'Boleto';
+  if (/\b(d[eé]bito(\s+autom[aá]tico)?|cart[aã]o\s+de\s+d[eé]bito)\b/.test(t)) return 'Débito';
   if (/\b(dinheiro|esp[eé]cie)\b/.test(t)) return 'Dinheiro';
-  if (/\b(boleto)\b/.test(t)) return 'Boleto';
-  return 'PIX';
+  if (/\bpix\b/.test(t)) return 'PIX';
+  if (/\b(no\s+cr[eé]dito|cart[aã]o\s+de\s+cr[eé]dito|no\s+cart[aã]o|cart[aã]o)\b/.test(t)) return 'Cartão de Crédito';
+  if (/\bcr[eé]dito\b/.test(t) && !/^\s*cr[eé]dito\s*[-–—:]/i.test(t)) return 'Cartão de Crédito';
+  return padrao;
 }
 
 function parseValor(texto: string): number {
@@ -575,9 +578,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         diaVencimento: number;
         tipo: 'despesa' | 'receita';
         categoria: string;
+        formaPagamento: string;
       }> = [];
 
-      // 1. Primeiro usa o parser determinístico (instantâneo e 100% preciso em listas "Item - Valor")
+      // 1. Primeiro usa o parser determinístico (instantâneo e 100% preciso em listas "Item - Valor [boleto/pix/crediário]")
       if (parsedListaDet.itens.length >= 1) {
         validos = parsedListaDet.itens.map((it) => ({
           descricao: it.descricao.slice(0, 90),
@@ -585,6 +589,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           diaVencimento: it.diaVencimento,
           tipo: 'despesa',
           categoria: inferirCategoria(it.descricao, 'despesa'),
+          formaPagamento: it.formaPagamento,
         }));
       }
 
@@ -596,9 +601,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           temperature: 0.1,
           timeoutMs: 12000,
           system:
-            `Extraia TODAS as contas fixas ou receitas recorrentes da mensagem em JSON no formato: ` +
-            `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
-            `Se houver um dia de vencimento geral (ex.: "todos pro dia 10"), aplique a todos os itens. Se não houver dia, use 10. Retorne {"itens": []} se não houver itens com valor > 0.`,
+            `Extraia TODAS as contas a pagar ou contas fixas da mensagem em JSON no formato: ` +
+            `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "formaPagamento": "Boleto"|"PIX"|"Crediário"|"Cartão de Crédito"|"Débito"|"Dinheiro"|"A definir", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
+            `Se houver um dia de vencimento geral (ex.: "todos pro dia 10"), aplique a todos os itens. Se não informar forma de pagamento, use "A definir" (NÃO assuma Cartão de Crédito sem o cliente pedir). Retorne {"itens": []} se não houver itens com valor > 0.`,
           prompt: limpo,
         });
 
@@ -610,6 +615,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             valor: Math.round((Number(it?.valor) || 0) * 100) / 100,
             diaVencimento: Math.min(31, Math.max(1, Math.round(Number(it?.diaVencimento) || parsedListaDet.diaPadrao || 10))),
             tipo: (it?.tipo === 'receita' ? 'receita' : 'despesa') as 'despesa' | 'receita',
+            formaPagamento: String(it?.formaPagamento || 'A definir').trim(),
             categoria:
               String(it?.categoria || '').trim() ||
               inferirCategoria(String(it?.descricao || ''), it?.tipo === 'receita' ? 'receita' : 'despesa'),
@@ -619,6 +625,61 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
       if (validos.length > 0) {
         await ensureFinancasPremiumTables();
+
+        // Modo A: Contas a Pagar avulsas deste mês (status = 'pendente', não repete nos próximos meses)
+        if (parsedListaDet.modo === 'pagar_avulso') {
+          const agora = new Date();
+          const mesAtual = agora.toISOString().slice(0, 7);
+          const ultimoDiaMes = new Date(agora.getFullYear(), agora.getMonth() + 1, 0).getDate();
+
+          const ordenados = [...validos].sort((a, b) => a.diaVencimento - b.diaVencimento);
+          for (const it of ordenados) {
+            const dia = Math.min(ultimoDiaMes, Math.max(1, it.diaVencimento));
+            const dataVenc = `${mesAtual}-${String(dia).padStart(2, '0')}`;
+            await db.$executeRawUnsafe(
+              `INSERT INTO financas_pessoais_lancamentos
+                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pendente', FALSE, 'whatsapp', NOW())`,
+              crypto.randomUUID(),
+              ownerKey,
+              params.cleanPhone,
+              it.tipo,
+              it.valor,
+              it.categoria,
+              it.formaPagamento,
+              it.descricao,
+              dataVenc
+            );
+          }
+
+          const totalPagar = ordenados.reduce((a, r) => a + r.valor, 0);
+          const linhasPagar = ordenados.map(
+            (r) =>
+              `• *Dia ${String(r.diaVencimento).padStart(2, '0')}* ⏳ — ${r.descricao}: *${fmtBRL(r.valor)}* _(${r.formaPagamento})_`
+          );
+          const avisoSemValor =
+            parsedListaDet.semValor.length > 0
+              ? `\n⚠️ *Ficou sem valor:* ${parsedListaDet.semValor.join(', ')}.`
+              : '';
+
+          await params.enviarMensagem(
+            params.sendJid,
+            [
+              `📋 *${ordenados.length} conta(s) a pagar anotada(s) em ordem de vencimento (${mesAtual}):*`,
+              '',
+              ...linhasPagar,
+              '',
+              `💸 *Total a pagar:* ${fmtBRL(totalPagar)}`,
+              avisoSemValor,
+              `_Status: pendente (não descontado ainda). Quando pagar, é só avisar ou dar baixa no painel!_`,
+            ]
+              .filter(Boolean)
+              .join('\n')
+          );
+          return true;
+        }
+
+        // Modo B: Contas Fixas recorrentes todo mês (com forma de pagamento por item: Boleto, PIX, Crediário, Cartão...)
         for (const it of validos) {
           const dup = await db.$queryRawUnsafe<Array<{ id: string }>>(
             `SELECT id FROM financas_pessoais_recorrencias
@@ -629,25 +690,27 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           if (dup[0]?.id) {
             await db.$executeRawUnsafe(
               `UPDATE financas_pessoais_recorrencias
-               SET valor = $1, dia_vencimento = $2, categoria = $3, tipo = $4
-               WHERE id = $5`,
+               SET valor = $1, dia_vencimento = $2, categoria = $3, tipo = $4, forma_pagamento = $5
+               WHERE id = $6`,
               it.valor,
               it.diaVencimento,
               it.categoria,
               it.tipo,
+              it.formaPagamento,
               dup[0].id
             );
           } else {
             await db.$executeRawUnsafe(
               `INSERT INTO financas_pessoais_recorrencias
                 (id, owner_key, tipo, descricao, valor, categoria, forma_pagamento, dia_vencimento, ativo, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, 'PIX', $7, TRUE, NOW())`,
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, NOW())`,
               crypto.randomUUID(),
               ownerKey,
               it.tipo,
               it.descricao,
               it.valor,
               it.categoria,
+              it.formaPagamento,
               it.diaVencimento
             );
           }
@@ -655,7 +718,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
         // Busca TODAS as contas fixas ordenadas por dia de vencimento para devolver o calendário completo!
         const todas = await db.$queryRawUnsafe<any[]>(
-          `SELECT descricao, valor, dia_vencimento, categoria, tipo
+          `SELECT descricao, valor, dia_vencimento, categoria, tipo, forma_pagamento
            FROM financas_pessoais_recorrencias
            WHERE owner_key = $1 AND ativo = TRUE
            ORDER BY dia_vencimento ASC, valor DESC`,
@@ -667,7 +730,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
         const listaOrdenada = todas.map(
           (r) =>
-            `• *Dia ${String(Number(r.dia_vencimento)).padStart(2, '0')}* — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.categoria})_`
+            `• *Dia ${String(Number(r.dia_vencimento)).padStart(2, '0')}* — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.forma_pagamento || 'A definir'} · ${r.categoria})_`
         );
 
         const avisoSemValor =

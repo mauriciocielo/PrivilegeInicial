@@ -101,23 +101,43 @@ export async function ensureFinancasPremiumTables() {
   tabelasPremiumGarantidas = true;
 }
 
+function detectarFormaPagamentoLinha(linha: string, padrao: string): string {
+  const t = linha.toLowerCase();
+  if (/\b(credi[aá]rio|carn[eê]|promiss[oó]ria)\b/.test(t)) return 'Crediário';
+  if (/\b(boleto|guia|darf)\b/.test(t)) return 'Boleto';
+  if (/\b(d[eé]bito(\s+autom[aá]tico)?)\b/.test(t)) return 'Débito';
+  if (/\b(dinheiro|esp[eé]cie)\b/.test(t)) return 'Dinheiro';
+  if (/\bpix\b/.test(t)) return 'PIX';
+  if (/\b(no\s+cr[eé]dito|cart[aã]o(\s+de\s+cr[eé]dito)?)\b/.test(t)) return 'Cartão de Crédito';
+  return padrao;
+}
+
 /**
- * Parser determinístico para listas de contas fixas em múltiplas linhas ou separadas por vírgula.
+ * Parser determinístico para listas de contas fixas ou contas a pagar em múltiplas linhas.
  * Suporta formatos como:
- *   "Moto - 370\nÁlbum - 184\nSeguro de vida -\nCílios- 90\nTodos com vencimentos pra dia 10"
- *   "Aluguel 1200 dia 5, internet 150 dia 10"
+ *   "Moto - 370 boleto\nPenteadeira - 476 crediário\nInternet - 50 pix\nTodos com vencimentos pra dia 10"
+ *   "Contas pra pagar esse mês:\nLuz - 180 boleto dia 12\nInternet - 99 pix dia 15"
  */
 export function parseListaContasFixasTexto(texto: string): {
   temIndicadorVencimentoOuFixa: boolean;
+  modo: 'fixa' | 'pagar_avulso';
   diaPadrao: number | null;
-  itens: Array<{ descricao: string; valor: number; diaVencimento: number }>;
+  itens: Array<{ descricao: string; valor: number; diaVencimento: number; formaPagamento: string }>;
   semValor: string[];
 } {
   const lower = texto.toLowerCase();
-  const temIndicadorVencimentoOuFixa =
-    /\b(contas?\s+(fixas?|recorrentes?|do\s+m[eê]s|mensais)|fixas?\s*:|despesas?\s+fixas?|vencimentos?|vence\s+(no\s+)?dia|todo\s+(m[eê]s\s+)?dia)\b/i.test(
+  const ehExplicitamenteFixa =
+    /\b(contas?\s+(fixas?|recorrentes?|mensais)|fixas?\s*:|despesas?\s+fixas?|todo\s+(m[eê]s\s+)?dia)\b/i.test(lower);
+  const ehContasAPagar =
+    /\b(contas?\s+(a|pra|para)\s+pagar|preciso\s+pagar|boletos?\s+(a|pra|para)\s+pagar|pagar\s+(esse|este)\s+m[eê]s)\b/i.test(
       lower
     );
+  const temIndicadorVencimentoOuFixa =
+    ehExplicitamenteFixa ||
+    ehContasAPagar ||
+    /\b(contas?\s+do\s+m[eê]s|vencimentos?|vence\s+(no\s+)?dia)\b/i.test(lower);
+
+  const modo: 'fixa' | 'pagar_avulso' = ehContasAPagar && !ehExplicitamenteFixa ? 'pagar_avulso' : 'fixa';
 
   // Detecta dia padrão global ("Todos com vencimentos pra dia 10", "tudo dia 5", "vencimento dia 10")
   const mDiaGlobal = lower.match(
@@ -125,32 +145,41 @@ export function parseListaContasFixasTexto(texto: string): {
   );
   const diaPadrao = mDiaGlobal ? Math.min(31, Math.max(1, Number(mDiaGlobal[1]) || 10)) : null;
 
+  // Detecta forma de pagamento global se escrita em linha geral ("tudo no boleto", "tudo no pix")
+  const mFormaGlobal = lower.match(/\btud[oa]s?\s+(?:no|em|via|por)\s+(boleto|pix|credi[aá]rio|cart[aã]o|d[eé]bito|dinheiro)\b/i);
+  const formaGlobal = mFormaGlobal ? detectarFormaPagamentoLinha(mFormaGlobal[1], 'A definir') : 'A definir';
+
   const linhas = texto
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const itens: Array<{ descricao: string; valor: number; diaVencimento: number }> = [];
+  const itens: Array<{ descricao: string; valor: number; diaVencimento: number; formaPagamento: string }> = [];
   const semValor: string[] = [];
 
   for (const linha of linhas) {
-    // Pula linha que é apenas instrução global ("Todos com vencimentos pra dia 10", "Minhas contas fixas:")
+    // Pula linha que é apenas cabeçalho/instrução global
     if (
-      /^(?:todos?\s+(?:com\s+)?vencimentos?|minhas?\s+contas?\s+fixas?|contas?\s+fixas?|despesas?\s+fixas?)/i.test(linha) &&
+      /^(?:todos?\s+(?:com\s+)?vencimentos?|minhas?\s+contas?|contas?\s+(?:fixas?|a\s+pagar|pra\s+pagar|para\s+pagar)|despesas?\s+fixas?|preciso\s+pagar|boletos?\s+(?:a|pra|para)\s+pagar)/i.test(
+        linha
+      ) &&
       !/-\s*\d/.test(linha)
     ) {
       continue;
     }
 
-    // Formato "Descrição - Valor" (opcionalmente com "dia X")
-    const mTraco = linha.match(/^([a-zA-ZÀ-ÿ0-9\s/().]{2,50}?)\s*[-–—:]\s*(?:r\$\s*)?(\d[\d.,]*)(?:\s*.*?\bdia\s+(\d{1,2}))?/i);
+    // Formato "Descrição - Valor [boleto/pix/crediário/cartão] [dia X]"
+    const mTraco = linha.match(/^([a-zA-ZÀ-ÿ0-9\s/().]{2,50}?)\s*[-–—:]\s*(?:r\$\s*)?(\d[\d.,]*)(.*)$/i);
     if (mTraco) {
       const desc = mTraco[1].trim();
       const rawVal = mTraco[2];
+      const resto = mTraco[3] || '';
+      const mDiaLinha = resto.match(/\bdia\s+(\d{1,2})\b/i);
       const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
-      const dia = mTraco[3] ? Math.min(31, Math.max(1, Number(mTraco[3]))) : diaPadrao || 10;
+      const dia = mDiaLinha ? Math.min(31, Math.max(1, Number(mDiaLinha[1]))) : diaPadrao || 10;
+      const formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
       if (desc.length >= 2 && Number.isFinite(val) && val > 0) {
-        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia });
+        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia, formaPagamento });
         continue;
       }
     }
@@ -165,20 +194,22 @@ export function parseListaContasFixasTexto(texto: string): {
       continue;
     }
 
-    // Formato "Descrição 1200 dia 5" (sem traço)
-    const mEspaco = linha.match(/^([a-zA-ZÀ-ÿ\s]{2,40}?)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:vence\s+)?(?:no\s+)?dia\s+(\d{1,2})\b/i);
+    // Formato "Descrição 1200 [boleto/pix/crediário] dia 5" (sem traço)
+    const mEspaco = linha.match(/^([a-zA-ZÀ-ÿ\s]{2,40}?)\s+(?:r\$\s*)?(\d[\d.,]*)(.*?)\bdia\s+(\d{1,2})\b(.*)$/i);
     if (mEspaco) {
       const desc = mEspaco[1].trim();
       const rawVal = mEspaco[2];
+      const resto = `${mEspaco[3] || ''} ${mEspaco[5] || ''}`;
       const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
-      const dia = Math.min(31, Math.max(1, Number(mEspaco[3])));
+      const dia = Math.min(31, Math.max(1, Number(mEspaco[4])));
+      const formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
       if (desc.length >= 2 && Number.isFinite(val) && val > 0) {
-        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia });
+        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia, formaPagamento });
       }
     }
   }
 
-  return { temIndicadorVencimentoOuFixa, diaPadrao, itens, semValor };
+  return { temIndicadorVencimentoOuFixa, modo, diaPadrao, itens, semValor };
 }
 
 /**
