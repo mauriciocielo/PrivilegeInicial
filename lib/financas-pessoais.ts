@@ -48,6 +48,9 @@ import {
   pareceDocumentoFiscalParaAnexar,
 } from './financas-pessoais-irpf';
 import {
+  pareceRespostaContasOnboarding,
+  pareceRespostaOcupacaoOnboarding,
+  pareceRespostaRendaOnboarding,
   perguntaOnboardingPf,
   proximaEtapaOnboardingPf,
   type SituacaoParametrizacaoPf,
@@ -241,6 +244,65 @@ export function inferirFormaPagamento(texto: string, padrao = 'PIX'): string {
   return padrao;
 }
 
+export type EdicaoLancamento =
+  | { campo: 'valor'; valor: number }
+  | { campo: 'forma'; formaPagamento: string }
+  | { campo: 'categoria'; categoria: string }
+  | { campo: 'descricao'; descricao: string; categoria: string };
+
+/**
+ * Entende pedidos de edição do último lançamento:
+ * "editar o lançamento para mercado", "corrige o último gasto pra 60", "muda para crédito", "altera a categoria para saúde".
+ */
+export function interpretarEdicaoUltimoLancamento(texto: string): EdicaoLancamento | null {
+  const m = String(texto || '')
+    .trim()
+    .match(
+      /^(?:quero\s+|pode\s+|por\s+favor\s+)?(?:editar|edita|edite|alterar|altera|altere|corrigir|corrige|corrija|mudar|muda|mude|trocar|troca|troque|atualizar|atualiza|atualize)\s+(?:o\s+|a\s+)?(?:[uú]ltim[oa]\s+)?(lan[cç]amento|gasto|despesa|receita|registro|categoria|valor|descri[cç][aã]o|forma\s+de\s+pagamento)?\s*(d[oa]\s+(?:[uú]ltim[oa]\s+)?(?:lan[cç]amento|gasto|despesa|receita))?\s*(?:para|pra|p\/|como)\s+(.+?)[.!]?$/i
+    );
+  if (!m) return null;
+  const citouLancamento = Boolean(m[1] || m[2]);
+  const alvo = m[3].trim();
+  if (!alvo) return null;
+
+  if (/^(?:r\$\s*)?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?$|^(?:r\$\s*)?\d+(?:[.,]\d{1,2})?(?:\s*reais?)?$/i.test(alvo)) {
+    const valor = parseValor(alvo);
+    return valor > 0 ? { campo: 'valor', valor } : null;
+  }
+  if (/^(?:o\s+|a\s+|no\s+|na\s+)?(pix|boleto|dinheiro|d[eé]bito|cr[eé]dito|cart[aã]o(?:\s+de\s+cr[eé]dito)?|credi[aá]rio)$/i.test(alvo)) {
+    return { campo: 'forma', formaPagamento: inferirFormaPagamento(alvo) };
+  }
+  const categoriaExata = CATEGORIAS_PF.find((c) => c.toLowerCase() === alvo.toLowerCase());
+  if (categoriaExata) return { campo: 'categoria', categoria: categoriaExata };
+
+  // Texto livre só vale quando a frase fala do lançamento ("editar o lançamento para mercado"),
+  // para não confundir com "atualiza para o plano anual" e afins
+  if (!citouLancamento) return null;
+  const campoCitado = String(m[1] || '').toLowerCase();
+  if (campoCitado === 'categoria') {
+    const cat = inferirCategoria(alvo, 'despesa');
+    return cat !== 'Outros' ? { campo: 'categoria', categoria: cat } : null;
+  }
+  if (campoCitado === 'valor' || campoCitado.startsWith('forma')) return null;
+  const descricao = (alvo.charAt(0).toUpperCase() + alvo.slice(1)).slice(0, 120);
+  return { campo: 'descricao', descricao, categoria: inferirCategoria(alvo, 'despesa') };
+}
+
+/**
+ * Descrição limpa do lançamento: tira o valor e o "R$" ("50,00 combustivel" → "Combustivel").
+ * Mantém o resto como o cliente escreveu; se só sobrar o valor, devolve vazio (o chamador usa a categoria).
+ */
+export function limparDescricaoLancamento(texto: string): string {
+  const semValor = String(texto || '')
+    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila))?/i, ' ')
+    .replace(/^\s*(?:de|no|na|em|com)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '')
+    .trim()
+    .slice(0, 120);
+  return semValor ? semValor.charAt(0).toUpperCase() + semValor.slice(1) : '';
+}
+
 function parseValor(texto: string): number {
   const m = texto.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)/i);
   if (!m) return 0;
@@ -359,6 +421,69 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
   }
 
+  // Editar o último lançamento ("editar o lançamento para mercado", "corrige o valor para 60", "muda para crédito")
+  const edicao = interpretarEdicaoUltimoLancamento(limpo);
+  if (edicao) {
+    await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasPremiumTables()]);
+    const ult = await db.$queryRawUnsafe<
+      Array<{ id: string; tipo: string; valor: number; categoria: string; forma_pagamento: string; descricao: string; escopo: string }>
+    >(
+      `SELECT id, tipo, valor, categoria, forma_pagamento, descricao, COALESCE(escopo, 'pf') AS escopo
+       FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1
+       ORDER BY created_at DESC LIMIT 1`,
+      ownerKey
+    );
+    const l = ult[0];
+    if (!l) {
+      await params.enviarMensagem(params.sendJid, `Não encontrei nenhum lançamento seu para editar ainda. 🙂`);
+      return true;
+    }
+
+    let novaDescricao = String(l.descricao || '');
+    let novaCategoria = String(l.categoria || 'Outros');
+    let novoValor = Number(l.valor || 0);
+    let novaForma = String(l.forma_pagamento || 'PIX');
+    if (edicao.campo === 'valor') novoValor = edicao.valor;
+    if (edicao.campo === 'forma') novaForma = edicao.formaPagamento;
+    if (edicao.campo === 'categoria') novaCategoria = edicao.categoria;
+    if (edicao.campo === 'descricao') {
+      novaDescricao = edicao.descricao;
+      // Só troca a categoria quando o novo texto indica uma ("mercado" → Alimentação)
+      if (edicao.categoria !== 'Outros' && l.tipo === 'despesa') novaCategoria = edicao.categoria;
+    }
+
+    const avEd = avaliarDespesaDedutivelIrpf(novaDescricao, novaCategoria);
+    const dedutivelEd = l.tipo === 'despesa' && String(l.escopo) !== 'pj' && avEd.dedutivel;
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_lancamentos
+       SET descricao = $1, categoria = $2, valor = $3, forma_pagamento = $4, dedutivel_irpf = $5
+       WHERE id = $6`,
+      novaDescricao,
+      novaCategoria,
+      novoValor,
+      novaForma,
+      dedutivelEd,
+      l.id
+    );
+
+    const mudou = (antes: string, depois: string) => (antes !== depois ? `~${antes}~ → *${depois}*` : depois);
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `✏️ *Lançamento atualizado!*`,
+        `• *Descrição:* ${mudou(String(l.descricao || ''), novaDescricao)}`,
+        `• *Categoria:* ${mudou(String(l.categoria || ''), novaCategoria)}`,
+        `• *Valor:* ${mudou(fmtBRL(Number(l.valor || 0)), fmtBRL(novoValor))}`,
+        `• *Forma:* ${mudou(String(l.forma_pagamento || ''), novaForma)}`,
+        dedutivelEd ? `\n${montarPedidoDocumentoIrpf(avEd, novaDescricao)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
   if (sufixoOnb.length === 8) {
     try {
       const onbRows = await db.$queryRawUnsafe<
@@ -402,7 +527,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           parseListaContasFixasTexto(limpo).itens.length >= 2 ||
           // Mídia (foto/PDF) ou um gasto com valor ("Almoço 45 no pix") não é resposta de ocupação/contas
           Boolean(params.mediaUrl) ||
-          (etapaAtual !== 2 && /\d/.test(lower) && !/\b(sou|trabalho|atuo|uso|conta|cart[aã]o)\b/i.test(lower));
+          // Só conta como resposta o que parece de fato ocupação (etapa 1) ou bancos/cartões (etapa 3)
+          (etapaAtual === 1 && !pareceRespostaOcupacaoOnboarding(limpo)) ||
+          (etapaAtual === 2 && !pareceRespostaRendaOnboarding(limpo)) ||
+          (etapaAtual === 3 && !pareceRespostaContasOnboarding(limpo));
 
         // Próxima pergunta da entrevista, pulando o que o cliente já cadastrou
         const keysOnb = [ownerKey, ...(onbRows[0].user_id ? [`user:${onbRows[0].user_id}`] : [])];
@@ -3409,10 +3537,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   const categoriaPorRegra = await aplicarRegrasPersonalizadasCategoria([ownerKey], limpo).catch(() => null);
   let categoria = categoriaPorRegra || inferirCategoria(limpo, tipo);
   let formaPagamento = inferirFormaPagamento(limpo);
-  let descricao = limpo
-    .replace(/\[Análise da imagem enviada pelo cliente:[\s\S]*$/i, '')
-    .trim()
-    .slice(0, 120);
+  let descricao = limparDescricaoLancamento(
+    limpo.replace(/\[Análise da imagem enviada pelo cliente:[\s\S]*$/i, '')
+  );
 
   // Usa IA rápida para extrair com perfeição em áudios/fotos ou valores por extenso
   if (valor <= 0 || ehFotoComprovante) {
@@ -3531,6 +3658,30 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       ? `\n\n❓ *Não identifiquei a categoria.* Responda o número ou o nome para classificar:\n1️⃣ Alimentação · 2️⃣ Moradia · 3️⃣ Transporte\n4️⃣ Saúde · 5️⃣ Educação · 6️⃣ Lazer\n7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Outros`
       : '';
 
+  // Entrevista de boas-vindas pendente: retoma a pergunta que falta junto com a confirmação do gasto
+  let linhaOnboardingPendente = '';
+  try {
+    const sufOnbPend = apenasDigitos(params.cleanPhone).slice(-8);
+    if (sufOnbPend.length === 8) {
+      const etapaPend = await db.$queryRawUnsafe<Array<{ etapa: number }>>(
+        `SELECT COALESCE(onboarding_etapa, 0)::int AS etapa FROM financas_pessoais_assinaturas
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+        sufOnbPend
+      );
+      const etapaNum = Number(etapaPend[0]?.etapa || 0);
+      if (etapaNum >= 1 && etapaNum <= 3) {
+        linhaOnboardingPendente = [
+          ``,
+          `📝 *Pra eu te ajudar melhor, falta completar seu perfil:*`,
+          perguntaOnboardingPf(etapaNum),
+          `_(Se preferir deixar para depois, responda "pular".)_`,
+        ].join('\n');
+      }
+    }
+  } catch {
+    // coluna pode não existir em ambientes antigos
+  }
+
   // IA Ativa em Tempo Real: insight proativo imediato pós-gasto
   const dicaTempoReal =
     tipo === 'despesa' && categoria !== 'Outros'
@@ -3560,6 +3711,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       linhaIrpf,
       dicaTempoReal ? `\n${dicaTempoReal}` : '',
       linhaPedirCategoria,
+      // Não mistura com o pedido de categoria: uma pergunta por vez
+      linhaPedirCategoria ? '' : linhaOnboardingPendente,
     ]
       .filter(Boolean)
       .join('\n')

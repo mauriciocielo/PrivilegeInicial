@@ -66,6 +66,52 @@ export function perguntaOnboardingPf(etapa: number): string {
   return '';
 }
 
+/** Pedido para o Léo fazer algo (editar, apagar, consultar): nunca é resposta da entrevista. */
+const PEDIDO_OU_PERGUNTA =
+  /(\?|\b(editar|edita|alterar|altera|corrigir|corrige|mudar|muda|trocar|troca|apagar|apaga|excluir|exclui|desfazer|cancelar|lan[cç]ar|lan[cç]amento|anotar|registrar|quanto|qual|quais|como|onde|quando|resumo|relat[oó]rio|extrato|saldo|meta|boleto|fatura|ajuda|oi|ol[aá]|bom\s+dia|boa\s+tarde|boa\s+noite|obrigad[oa]|ok|beleza|valeu)\b)/i;
+
+/**
+ * Diz se a mensagem é resposta à pergunta de ocupação ("Sou CLT, analista na Cresol").
+ * Sem isso, qualquer mensagem (ex.: "editar o lançamento para mercado") virava a profissão do cliente.
+ */
+export function pareceRespostaOcupacaoOnboarding(texto: string): boolean {
+  const t = String(texto || '').trim();
+  if (!t || /\d/.test(t)) return false;
+  if (
+    /\b(sou|trabalho|atuo|clt|carteira\s+assinada|mei|empres[aá]ri[oa]|s[oó]ci[oa]|dono|dona|pj|aut[oô]nom[oa]|liberal|freela|freelancer|prestador[a]?|servidor[a]?|concursad[oa]|funcion[aá]ri[oa]|aposentad[oa]|pensionista|desempregad[oa]|estudante|do\s+lar|profiss[aã]o|cargo|empresa|loja|com[eé]rcio)\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+  if (PEDIDO_OU_PERGUNTA.test(t)) return false;
+  // Resposta curta só com a profissão ("Professora", "Analista financeiro")
+  return t.split(/\s+/).length <= 4;
+}
+
+/** Diz se a mensagem é resposta à pergunta de renda ("Ganho 4.500 todo dia 5", "6 mil", "4500"). */
+export function pareceRespostaRendaOnboarding(texto: string): boolean {
+  const t = String(texto || '').trim();
+  if (!/\d/.test(t)) return false;
+  if (/^(?:r\$\s*)?[\d.,]+(?:\s*(?:mil|k|reais))?$/i.test(t)) return true;
+  if (PEDIDO_OU_PERGUNTA.test(t)) return false;
+  return /\b(ganho|recebo|sal[aá]rio|renda|pr[oó]-?labore|mil|k|dia\s+\d{1,2}|por\s+m[eê]s|mensal|m[eê]dia)\b/i.test(t);
+}
+
+/** Diz se a mensagem é resposta à pergunta de contas e cartões ("Conta Nubank e Cartão Itaú", "Não uso cartão"). */
+export function pareceRespostaContasOnboarding(texto: string): boolean {
+  const t = String(texto || '').trim();
+  if (!t) return false;
+  if (
+    /\b(cresol|sicredi|sicoob|bradesco|ita[uú]|nubank|santander|caixa|bb|banco\s+do\s+brasil|inter|c6|btg|xp|mercado\s*pago|picpay|unicred|viacredi|ailos)\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+  return /\b(n[aã]o\s+(uso|tenho)|nenhum[a]?|s[oó]\s+dinheiro)\b/i.test(t);
+}
+
 const ROTULO_DADO: Record<DadoInicialPf, string> = {
   ocupacao: 'sua ocupação',
   renda: 'sua renda e o dia do recebimento',

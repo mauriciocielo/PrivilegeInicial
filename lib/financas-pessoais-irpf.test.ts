@@ -7,8 +7,64 @@ import {
 import {
   listarDadosIniciaisFaltantesPf,
   montarPedidoDadosFaltantesPf,
+  pareceRespostaContasOnboarding,
+  pareceRespostaOcupacaoOnboarding,
+  pareceRespostaRendaOnboarding,
   proximaEtapaOnboardingPf,
 } from './financas-pessoais-parametrizacao';
+import { interpretarEdicaoUltimoLancamento, limparDescricaoLancamento } from './financas-pessoais';
+
+describe('Entrevista de boas-vindas não engole outros pedidos', () => {
+  it('pedido de edição não vira ocupação (caso real da Claudete)', () => {
+    expect(pareceRespostaOcupacaoOnboarding('editar o lançamento para mercado')).toBe(false);
+    expect(pareceRespostaOcupacaoOnboarding('Quanto gastei este mês?')).toBe(false);
+    expect(pareceRespostaOcupacaoOnboarding('ok')).toBe(false);
+    expect(pareceRespostaOcupacaoOnboarding('Sou CLT, analista na Cresol')).toBe(true);
+    expect(pareceRespostaOcupacaoOnboarding('Tenho uma loja MEI')).toBe(true);
+    expect(pareceRespostaOcupacaoOnboarding('Professora')).toBe(true);
+  });
+
+  it('gasto com valor não vira renda e texto qualquer não vira lista de bancos', () => {
+    expect(pareceRespostaRendaOnboarding('Mercado 500')).toBe(false);
+    expect(pareceRespostaRendaOnboarding('Ganho 4.500 todo dia 5')).toBe(true);
+    expect(pareceRespostaRendaOnboarding('6 mil')).toBe(true);
+    expect(pareceRespostaContasOnboarding('editar o lançamento')).toBe(false);
+    expect(pareceRespostaContasOnboarding('Conta Nubank e Cartão Itaú')).toBe(true);
+    expect(pareceRespostaContasOnboarding('Não uso cartão')).toBe(true);
+  });
+});
+
+describe('Editar o último lançamento pelo WhatsApp', () => {
+  it('troca descrição e categoria', () => {
+    expect(interpretarEdicaoUltimoLancamento('editar o lançamento para mercado')).toEqual({
+      campo: 'descricao',
+      descricao: 'Mercado',
+      categoria: 'Alimentação',
+    });
+  });
+
+  it('troca valor, forma de pagamento e categoria', () => {
+    expect(interpretarEdicaoUltimoLancamento('corrige o último gasto pra 60,50')).toEqual({ campo: 'valor', valor: 60.5 });
+    expect(interpretarEdicaoUltimoLancamento('muda para crédito')).toEqual({
+      campo: 'forma',
+      formaPagamento: 'Cartão de Crédito',
+    });
+    expect(interpretarEdicaoUltimoLancamento('altera a categoria para saúde')).toEqual({ campo: 'categoria', categoria: 'Saúde' });
+    expect(interpretarEdicaoUltimoLancamento('altera a categoria para farmácia')).toEqual({ campo: 'categoria', categoria: 'Saúde' });
+  });
+
+  it('ignora frases que não falam de lançamento', () => {
+    expect(interpretarEdicaoUltimoLancamento('atualiza para o plano anual')).toBeNull();
+    expect(interpretarEdicaoUltimoLancamento('mudar de ideia')).toBeNull();
+    expect(interpretarEdicaoUltimoLancamento('Gastei 50 no mercado')).toBeNull();
+  });
+
+  it('tira o valor da descrição', () => {
+    expect(limparDescricaoLancamento('50,00 combustivel')).toBe('Combustivel');
+    expect(limparDescricaoLancamento('Almoço R$ 45 no pix')).toBe('Almoço no pix');
+    expect(limparDescricaoLancamento('1.250,00')).toBe('');
+  });
+});
 
 const PDF = 'data:application/pdf;base64,AAAA';
 const IMG = 'data:image/jpeg;base64,AAAA';
