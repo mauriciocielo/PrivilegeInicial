@@ -102,6 +102,86 @@ export async function ensureFinancasPremiumTables() {
 }
 
 /**
+ * Parser determinístico para listas de contas fixas em múltiplas linhas ou separadas por vírgula.
+ * Suporta formatos como:
+ *   "Moto - 370\nÁlbum - 184\nSeguro de vida -\nCílios- 90\nTodos com vencimentos pra dia 10"
+ *   "Aluguel 1200 dia 5, internet 150 dia 10"
+ */
+export function parseListaContasFixasTexto(texto: string): {
+  temIndicadorVencimentoOuFixa: boolean;
+  diaPadrao: number | null;
+  itens: Array<{ descricao: string; valor: number; diaVencimento: number }>;
+  semValor: string[];
+} {
+  const lower = texto.toLowerCase();
+  const temIndicadorVencimentoOuFixa =
+    /\b(contas?\s+(fixas?|recorrentes?|do\s+m[eê]s|mensais)|fixas?\s*:|despesas?\s+fixas?|vencimentos?|vence\s+(no\s+)?dia|todo\s+(m[eê]s\s+)?dia)\b/i.test(
+      lower
+    );
+
+  // Detecta dia padrão global ("Todos com vencimentos pra dia 10", "tudo dia 5", "vencimento dia 10")
+  const mDiaGlobal = lower.match(
+    /\b(?:todos?\s+(?:com\s+)?vencimentos?\s+(?:pra|para|no|em)?\s*dia|vencimentos?\s+(?:pra|para|no|em)?\s*dia|tudo\s+(?:pra|para|no)?\s*dia)\s+(\d{1,2})\b/i
+  );
+  const diaPadrao = mDiaGlobal ? Math.min(31, Math.max(1, Number(mDiaGlobal[1]) || 10)) : null;
+
+  const linhas = texto
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const itens: Array<{ descricao: string; valor: number; diaVencimento: number }> = [];
+  const semValor: string[] = [];
+
+  for (const linha of linhas) {
+    // Pula linha que é apenas instrução global ("Todos com vencimentos pra dia 10", "Minhas contas fixas:")
+    if (
+      /^(?:todos?\s+(?:com\s+)?vencimentos?|minhas?\s+contas?\s+fixas?|contas?\s+fixas?|despesas?\s+fixas?)/i.test(linha) &&
+      !/-\s*\d/.test(linha)
+    ) {
+      continue;
+    }
+
+    // Formato "Descrição - Valor" (opcionalmente com "dia X")
+    const mTraco = linha.match(/^([a-zA-ZÀ-ÿ0-9\s/().]{2,50}?)\s*[-–—:]\s*(?:r\$\s*)?(\d[\d.,]*)(?:\s*.*?\bdia\s+(\d{1,2}))?/i);
+    if (mTraco) {
+      const desc = mTraco[1].trim();
+      const rawVal = mTraco[2];
+      const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
+      const dia = mTraco[3] ? Math.min(31, Math.max(1, Number(mTraco[3]))) : diaPadrao || 10;
+      if (desc.length >= 2 && Number.isFinite(val) && val > 0) {
+        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia });
+        continue;
+      }
+    }
+
+    // Formato "Descrição -" sem valor preenchido (ex.: "Seguro de vida -")
+    const mSemVal = linha.match(/^([a-zA-ZÀ-ÿ0-9\s/().]{2,50}?)\s*[-–—:]\s*$/);
+    if (mSemVal) {
+      const desc = mSemVal[1].trim();
+      if (desc.length >= 2 && !/^minhas?\s+contas?/i.test(desc)) {
+        semValor.push(desc);
+      }
+      continue;
+    }
+
+    // Formato "Descrição 1200 dia 5" (sem traço)
+    const mEspaco = linha.match(/^([a-zA-ZÀ-ÿ\s]{2,40}?)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:vence\s+)?(?:no\s+)?dia\s+(\d{1,2})\b/i);
+    if (mEspaco) {
+      const desc = mEspaco[1].trim();
+      const rawVal = mEspaco[2];
+      const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
+      const dia = Math.min(31, Math.max(1, Number(mEspaco[3])));
+      if (desc.length >= 2 && Number.isFinite(val) && val > 0) {
+        itens.push({ descricao: desc, valor: Math.round(val * 100) / 100, diaVencimento: dia });
+      }
+    }
+  }
+
+  return { temIndicadorVencimentoOuFixa, diaPadrao, itens, semValor };
+}
+
+/**
  * Extrai a palavra-chave principal de uma descrição de gasto para a IA aprender automaticamente.
  * Ex.: "Paguei 80 pra Michelle no pix" -> "michelle"
  */

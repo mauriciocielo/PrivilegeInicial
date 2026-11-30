@@ -21,6 +21,7 @@ import {
   ensureFinancasPremiumTables,
   extrairTermoAprendizado,
   gerarDicaTempoRealPosGastoWhatsApp,
+  parseListaContasFixasTexto,
   salvarMemoriaUsuarioIa,
   sincronizarContasFixasGoogleAgenda,
 } from './financas-pessoais-premium';
@@ -561,35 +562,60 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   }
 
   // 0.10B Cadastrar VÁRIAS / TODAS as Contas Fixas de uma só vez no WhatsApp e ordenar por vencimento!
+  const parsedListaDet = parseListaContasFixasTexto(limpo);
   const mencionaContasFixasComValores =
-    /\b(contas?\s+(fixas?|recorrentes?|do\s+m[eê]s|mensais)|fixas?\s*:|despesas?\s+fixas?)\b/i.test(lower) &&
-    /\d/.test(lower);
+    (parsedListaDet.temIndicadorVencimentoOuFixa && /\d/.test(lower)) ||
+    (parsedListaDet.itens.length >= 2 && parsedListaDet.diaPadrao !== null);
 
   if (mencionaContasFixasComValores) {
     try {
-      const ai = await generateText({
-        jsonMode: true,
-        maxTokens: 700,
-        temperature: 0.1,
-        timeoutMs: 12000,
-        system:
-          `Extraia TODAS as contas fixas ou receitas recorrentes da mensagem em JSON no formato: ` +
-          `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
-          `Se o usuário não informar o dia de algum item, use 10. Se não houver itens válidos com valor > 0, retorne {"itens": []}.`,
-        prompt: limpo,
-      });
+      let validos: Array<{
+        descricao: string;
+        valor: number;
+        diaVencimento: number;
+        tipo: 'despesa' | 'receita';
+        categoria: string;
+      }> = [];
 
-      const parsed = ai.text ? JSON.parse(stripJsonFences(ai.text)) : null;
-      const itens: any[] = Array.isArray(parsed?.itens) ? parsed.itens : [];
-      const validos = itens
-        .map((it) => ({
-          descricao: String(it?.descricao || '').trim().slice(0, 90),
-          valor: Math.round((Number(it?.valor) || 0) * 100) / 100,
-          diaVencimento: Math.min(31, Math.max(1, Math.round(Number(it?.diaVencimento) || 10))),
-          tipo: it?.tipo === 'receita' ? 'receita' : 'despesa',
-          categoria: String(it?.categoria || '').trim() || inferirCategoria(String(it?.descricao || ''), it?.tipo === 'receita' ? 'receita' : 'despesa'),
-        }))
-        .filter((it) => it.descricao.length >= 2 && it.valor > 0);
+      // 1. Primeiro usa o parser determinístico (instantâneo e 100% preciso em listas "Item - Valor")
+      if (parsedListaDet.itens.length >= 1) {
+        validos = parsedListaDet.itens.map((it) => ({
+          descricao: it.descricao.slice(0, 90),
+          valor: it.valor,
+          diaVencimento: it.diaVencimento,
+          tipo: 'despesa',
+          categoria: inferirCategoria(it.descricao, 'despesa'),
+        }));
+      }
+
+      // 2. Se o parser determinístico não pegou (ex.: texto corrido de áudio), usa IA JSON!
+      if (validos.length === 0) {
+        const ai = await generateText({
+          jsonMode: true,
+          maxTokens: 700,
+          temperature: 0.1,
+          timeoutMs: 12000,
+          system:
+            `Extraia TODAS as contas fixas ou receitas recorrentes da mensagem em JSON no formato: ` +
+            `{"itens": [{"descricao": "nome curto", "valor": numero_float, "diaVencimento": inteiro_1_a_31, "tipo": "despesa"|"receita", "categoria": uma de [${CATEGORIAS_PF.join(', ')}]}]}. ` +
+            `Se houver um dia de vencimento geral (ex.: "todos pro dia 10"), aplique a todos os itens. Se não houver dia, use 10. Retorne {"itens": []} se não houver itens com valor > 0.`,
+          prompt: limpo,
+        });
+
+        const parsed = ai.text ? JSON.parse(stripJsonFences(ai.text)) : null;
+        const itens: any[] = Array.isArray(parsed?.itens) ? parsed.itens : [];
+        validos = itens
+          .map((it) => ({
+            descricao: String(it?.descricao || '').trim().slice(0, 90),
+            valor: Math.round((Number(it?.valor) || 0) * 100) / 100,
+            diaVencimento: Math.min(31, Math.max(1, Math.round(Number(it?.diaVencimento) || parsedListaDet.diaPadrao || 10))),
+            tipo: (it?.tipo === 'receita' ? 'receita' : 'despesa') as 'despesa' | 'receita',
+            categoria:
+              String(it?.categoria || '').trim() ||
+              inferirCategoria(String(it?.descricao || ''), it?.tipo === 'receita' ? 'receita' : 'despesa'),
+          }))
+          .filter((it) => it.descricao.length >= 2 && it.valor > 0);
+      }
 
       if (validos.length > 0) {
         await ensureFinancasPremiumTables();
@@ -644,6 +670,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             `• *Dia ${String(Number(r.dia_vencimento)).padStart(2, '0')}* — ${r.descricao}: *${fmtBRL(Number(r.valor))}* _(${r.categoria})_`
         );
 
+        const avisoSemValor =
+          parsedListaDet.semValor.length > 0
+            ? `\n⚠️ *Ficou sem valor:* ${parsedListaDet.semValor.join(', ')}. Me mande o valor (ex.: _"Todo dia ${parsedListaDet.diaPadrao || 10} tem 150 de ${parsedListaDet.semValor[0]}"_) que eu já incluo também!`
+            : '';
+
         await params.enviarMensagem(
           params.sendJid,
           [
@@ -652,8 +683,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             ...listaOrdenada,
             '',
             `💸 *Total mensal de contas fixas:* ${fmtBRL(totalDesp)}`,
-            `🔔 _Vou lançar automaticamente todo mês e te avisar antes de cada vencimento!_`,
-          ].join('\n')
+            avisoSemValor,
+            `🔔 _Vou lançar automaticamente todo mês e te avisar antes de cada vencimento! Se quiser colocar todas no Google Agenda, responda *"Coloca minhas contas fixas no Google Agenda"*._`,
+          ]
+            .filter(Boolean)
+            .join('\n')
         );
         return true;
       }

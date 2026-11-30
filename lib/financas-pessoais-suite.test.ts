@@ -13,6 +13,7 @@ import {
   calcularScoreSaudeEPrevisao,
   extrairTermoAprendizado,
   gerarSugestoesTempoReal,
+  parseListaContasFixasTexto,
 } from './financas-pessoais-premium';
 import { cleanTextForSpeech } from './voice-assistant';
 import {
@@ -154,5 +155,30 @@ describe('Auto-aprendizado da IA (extração de termo)', () => {
   it('extrai a palavra-chave útil ignorando verbos e formas de pagamento', () => {
     expect(extrairTermoAprendizado('Paguei 80 pra Michelle no pix')).toBe('michelle');
     expect(extrairTermoAprendizado('Gastei 120 na Borracharia Central no cartão')).toBe('borracharia central');
+  });
+});
+
+describe('Parser de lista de Contas Fixas com vencimento (caso real WhatsApp)', () => {
+  it('extrai todos os itens com valor, aplica dia 10 global e avisa item sem valor', () => {
+    const msgReal = [
+      'Moto - 370',
+      'Álbum - 184',
+      'Penteadeira - 476',
+      'Academia - 100',
+      'Netflix - 30',
+      'Internet - 50',
+      'Seguro de vida -',
+      'Crédito - 30',
+      'Cílios- 90',
+      'Todos com vencimentos pra dia 10',
+    ].join('\n');
+
+    const res = parseListaContasFixasTexto(msgReal);
+    expect(res.temIndicadorVencimentoOuFixa).toBe(true);
+    expect(res.diaPadrao).toBe(10);
+    expect(res.itens).toHaveLength(8);
+    expect(res.itens.every((i) => i.diaVencimento === 10)).toBe(true);
+    expect(res.itens.reduce((a, i) => a + i.valor, 0)).toBe(1330);
+    expect(res.semValor).toEqual(['Seguro de vida']);
   });
 });
