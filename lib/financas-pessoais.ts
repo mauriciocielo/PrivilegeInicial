@@ -106,6 +106,15 @@ export async function ensureFinancasPessoaisTables() {
     `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS comprovante_nome TEXT`
   );
   await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS conta_ou_cartao TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS linha_digitavel TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS escopo TEXT NOT NULL DEFAULT 'pf'`
+  );
+  await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_fp_lanc_owner_data ON financas_pessoais_lancamentos(owner_key, data DESC)`
   );
   await db.$executeRawUnsafe(`
@@ -488,9 +497,29 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         );
       }
 
+      // Se o cliente respondeu dentro da etapa 2 do onboarding ("Meu pró-labore é 5.500 todo dia 5"), avança automaticamente para a etapa 3!
+      let blocoProxEtapa = '';
+      try {
+        const stOnb = await db.$queryRawUnsafe<Array<{ id: string; onboarding_etapa: number }>>(
+          `SELECT id, COALESCE(onboarding_etapa, 0)::int AS onboarding_etapa
+           FROM financas_pessoais_assinaturas
+           WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+          sufixoOnb
+        );
+        if (stOnb[0] && Number(stOnb[0].onboarding_etapa) === 2) {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 3, updated_at = NOW() WHERE id = $1`,
+            stOnb[0].id
+          );
+          blocoProxEtapa = `\n\n${perguntaOnboardingPf(3)}`;
+        }
+      } catch {
+        // silencioso
+      }
+
       await params.enviarMensagem(
         params.sendJid,
-        `💰 *Renda principal atualizada no seu perfil!*\n• *Valor:* ${fmtBRL(infoRenda.rendaMensal)}/mês\n• *Dia do recebimento:* Todo dia ${String(infoRenda.diaPagamento).padStart(2, '0')}\n• Já deixei programado como receita fixa mensal para calcular sua sobra e Score de Saúde automaticamente!`
+        `💰 *Renda principal atualizada no seu perfil!*\n• *Valor:* ${fmtBRL(infoRenda.rendaMensal)}/mês\n• *Dia do recebimento:* Todo dia ${String(infoRenda.diaPagamento).padStart(2, '0')}\n• Já deixei programado como receita fixa mensal para calcular sua sobra e Score de Saúde automaticamente!${blocoProxEtapa}`
       );
       return true;
     }
@@ -1174,7 +1203,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   const pedeListarFixas =
     /\b(quais\s+(s[aã]o\s+)?(as\s+)?(minhas\s+)?contas?\s+(fixas?|recorrentes?)|listar\s+contas?\s+(fixas?|recorrentes?)|minhas\s+contas?\s+(fixas?|recorrentes?)|ver\s+(minhas\s+)?contas?\s+(fixas?|recorrentes?)|quais\s+contas?\s+vencem|calend[aá]rio\s+de\s+contas?)\b/i.test(
       lower
-    ) && !/\d{2,}/.test(lower);
+    ) &&
+    !/\d{2,}/.test(lower) &&
+    !/^(?:remov[ea]r?|exclu[ia]r?|apag[ae]r?|tir[ae]r?|cancel[ae]r?|mud[ae]r?|alter[ae]r?|troc[ae]r?)\b/i.test(lower);
 
   if (pedeListarFixas) {
     await ensureFinancasPremiumTables();
@@ -1762,7 +1793,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // B) Cadastrar "Quem me deve" / Venda a Prazo ("Vendi 850 pro Marcos pra receber dia 15", "O cliente Carlos me deve 1500 pro dia 20 referente a manutenção")
   const mVendaPrazo =
     limpo.match(
-      /\b(?:vendi|fiz\s+um\s+servi[cç]o\s+de)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:pro|para\s+o|pra|para\s+a|para)\s+([a-zA-ZÀ-ÿ\s]{2,35}?)\s+(?:pra\s+receber|para\s+receber|vencimento|pro|para\s+o)?\s*dia\s+(\d{1,2})(.*)$/i
+      /\b(?:vendi|fiz\s+um\s+servi[cç]o\s+de)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:pro|para\s+o|pra|para\s+a|para)\s+([a-zA-ZÀ-ÿ\s]{2,35}?)\s+(?:pra\s+receber|para\s+receber|vencimento|pro|para\s+o)?\s*(?:no\s+)?dia\s+(\d{1,2})(.*)$/i
     ) ||
     limpo.match(
       /\b(?:o\s+cliente\s+|a\s+cliente\s+)?([a-zA-ZÀ-ÿ\s]{2,35}?)\s+me\s+deve\s+(?:r\$\s*)?(\d[\d.,]*)(?:.*?\bdia\s+(\d{1,2}))?(.*)$/i

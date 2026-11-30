@@ -95,6 +95,10 @@ export function pareceRespostaRendaOnboarding(texto: string): boolean {
   if (!/\d/.test(t)) return false;
   if (/^(?:r\$\s*)?[\d.,]+(?:\s*(?:mil|k|reais))?$/i.test(t)) return true;
   if (PEDIDO_OU_PERGUNTA.test(t)) return false;
+  // Não confundir venda a prazo ("Vendi 850 pro Marcos pra receber dia 20") ou compra/despesa com resposta de salário
+  if (/\b(vendi|me\s+deve|me\s+pagou|transferi|tirei\s+.*da\s+empresa|fornecedor|boleto|credi[aá]rio)\b/i.test(t)) {
+    return false;
+  }
   return /\b(ganho|recebo|sal[aá]rio|renda|pr[oó]-?labore|mil|k|dia\s+\d{1,2}|por\s+m[eê]s|mensal|m[eê]dia)\b/i.test(t);
 }
 
