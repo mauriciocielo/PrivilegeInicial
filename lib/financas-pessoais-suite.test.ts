@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { ehRotaPublica } from './rotas-publicas';
+import {
+  DIAS_BONUS_INDICADO_PF,
+  DIAS_BONUS_INDICADOR_PF,
+  PLANOS_PF,
+  PRECO_ANUAL_MENSAL_PF,
+  PRECO_ANUAL_TOTAL_PF,
+  PRECO_MENSAL_PF,
+} from './financas-pessoais-assinaturas';
+import { inferirCategoria } from './financas-pessoais';
+import {
+  calcularScoreSaudeEPrevisao,
+  gerarSugestoesTempoReal,
+} from './financas-pessoais-premium';
+import { cleanTextForSpeech } from './voice-assistant';
+import {
+  WHATSAPP_COMERCIAL_PRIVILEGE,
+  montarLinkWhatsAppComercial,
+} from './oportunidades-privilege';
+import { gerarPdfResumoMensalPf } from './financas-pessoais-pdf';
+
+describe('Rotas públicas (sem login)', () => {
+  it('libera /financas-pessoais sem pedir login e protege áreas internas', () => {
+    expect(ehRotaPublica('/financas-pessoais')).toBe(true);
+    expect(ehRotaPublica('/financas-pessoais?ref=TESTE')).toBe(true);
+    expect(ehRotaPublica('/cliente/dashboard3')).toBe(false);
+    expect(ehRotaPublica('/cliente/financas-pessoais')).toBe(false);
+  });
+});
+
+describe('Preços PF e Indique e Ganhe', () => {
+  it('mantém preços oficiais (R$ 39,90 mensal / R$ 29,90 anual = R$ 358,80/ano)', () => {
+    expect(PRECO_MENSAL_PF).toBe(39.9);
+    expect(PRECO_ANUAL_MENSAL_PF).toBe(29.9);
+    expect(PRECO_ANUAL_TOTAL_PF).toBe(358.8);
+    expect(PLANOS_PF.mensal.valorMensal).toBe(39.9);
+    expect(PLANOS_PF.anual.valorMensal).toBe(29.9);
+    expect(DIAS_BONUS_INDICADO_PF).toBe(7);
+    expect(DIAS_BONUS_INDICADOR_PF).toBe(30);
+  });
+});
+
+describe('Inferência de Categorias PF', () => {
+  it('não confunde "gastei" com "gás" e classifica alimentação corretamente', () => {
+    expect(inferirCategoria('Gastei 10 reais em alimentação', 'despesa')).toBe('Alimentação');
+    expect(inferirCategoria('Gastei 85 no mercado no pix', 'despesa')).toBe('Alimentação');
+    expect(inferirCategoria('Paguei 250 de consulta médica', 'despesa')).toBe('Saúde');
+    expect(inferirCategoria('Recebi 5000 de salário', 'receita')).toBe('Salário / Pró-labore');
+  });
+});
+
+describe('Score de Saúde Financeira + IA Ativa em Tempo Real', () => {
+  it('calcula score alto e sugere aporte quando há sobra projetada', () => {
+    const score = calcularScoreSaudeEPrevisao({
+      entrou: 10000,
+      saiu: 5000,
+      totalAtivos: 30000,
+      totalDividas: 0,
+      metasEstouradas: 0,
+      recorrenciasPendentes: [{ tipo: 'despesa', valor: 1000 }],
+    });
+    expect(score.score).toBeGreaterThanOrEqual(80);
+    expect(score.nivel).toBe('Excelente');
+    expect(score.previsaoFimMes).toBe(4000);
+
+    const sugestoes = gerarSugestoesTempoReal({
+      mes: '2026-11',
+      entrou: 10000,
+      saiu: 5000,
+      porCategoria: [{ categoria: 'Alimentação', total: 1500 }],
+      metas: [],
+      scoreInfo: score,
+      sonhos: [{ titulo: 'Reserva', valorAlvo: 50000, valorAtual: 20000, prazoData: '2027-12-01' }],
+      totalAtivos: 30000,
+      totalDividas: 0,
+    });
+    expect(sugestoes.some((s) => s.id.startsWith('aporte-sonho'))).toBe(true);
+  });
+
+  it('gera alerta quando meta ultrapassa 80% ou projeção fica negativa', () => {
+    const score = calcularScoreSaudeEPrevisao({
+      entrou: 3000,
+      saiu: 3200,
+      totalAtivos: 0,
+      totalDividas: 8000,
+      metasEstouradas: 1,
+      recorrenciasPendentes: [{ tipo: 'despesa', valor: 800 }],
+    });
+    expect(score.score).toBeLessThan(40);
+    expect(score.previsaoFimMes).toBe(-1000);
+
+    const sugestoes = gerarSugestoesTempoReal({
+      mes: '2026-11',
+      entrou: 3000,
+      saiu: 3200,
+      porCategoria: [{ categoria: 'Alimentação', total: 1800 }],
+      metas: [{ categoria: 'Alimentação', limiteMensal: 1000, gastoAtual: 1800, percentual: 180 }],
+      scoreInfo: score,
+      sonhos: [],
+      totalAtivos: 0,
+      totalDividas: 8000,
+    });
+    expect(sugestoes.some((s) => s.severidade === 'alerta')).toBe(true);
+  });
+});
+
+describe('Voz natural PT-BR e Ofertas Comerciais Privilege', () => {
+  it('formata valores, siglas e pausas para fala natural no WhatsApp', () => {
+    const fala = cleanTextForSpeech('✅ *Gasto:* R$ 39,90/mês na NFS-e e IRPF');
+    expect(fala).toContain('39 reais e 90 centavos por mês');
+    expect(fala).toContain('nota fiscal de serviço');
+    expect(fala).toContain('imposto de renda');
+    expect(fala).not.toContain('*');
+  });
+
+  it('monta link comercial apontando para o WhatsApp 46 99980-0010', () => {
+    expect(WHATSAPP_COMERCIAL_PRIVILEGE).toBe('5546999800010');
+    const url = montarLinkWhatsAppComercial({
+      tipo: 'consorcio',
+      nome: 'João',
+      valorInteresse: 200000,
+    });
+    expect(url).toContain('https://wa.me/5546999800010?text=');
+  });
+});
+
+describe('Relatório PDF Mensal PF', () => {
+  it('gera Data URL PDF válida com resumo e lançamentos', () => {
+    const pdf = gerarPdfResumoMensalPf({
+      mes: '2026-11',
+      entrou: 5000,
+      saiu: 2100,
+      saldo: 2900,
+      porCategoria: [{ categoria: 'Alimentação', total: 900 }],
+      lancamentos: [
+        {
+          data: '2026-11-10',
+          tipo: 'despesa',
+          categoria: 'Alimentação',
+          formaPagamento: 'PIX',
+          descricao: 'Mercado',
+          valor: 900,
+        },
+      ],
+    });
+    expect(pdf.startsWith('data:application/pdf;base64,')).toBe(true);
+    expect(pdf.length).toBeGreaterThan(200);
+  });
+});
