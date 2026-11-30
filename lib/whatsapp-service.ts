@@ -1833,11 +1833,23 @@ export async function processIncomingMessage(params: {
   let cleanText = (params.text || '').trim();
 
   // Se o cliente mandou áudio, tenta transcrever para entender exatamente o que ele pediu
+  let audioTranscritoComSucesso = false;
   if (isIncomingAudio && params.mediaUrl) {
+    const defaultCfg = ownerId !== 'default' ? await getWhatsAppConfig('default').catch(() => null) : null;
+    const groqKey =
+      (config as any).groq_api_key ||
+      (config.api_key && config.api_key.startsWith('gsk_') ? config.api_key : '') ||
+      (defaultCfg as any)?.groq_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('gsk_') ? defaultCfg.api_key : '') ||
+      process.env.GROQ_API_KEY ||
+      '';
     const geminiKey =
       config.gemini_api_key ||
       (config.api_key && config.api_key.startsWith('AIza') ? config.api_key : '') ||
+      defaultCfg?.gemini_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('AIza') ? defaultCfg.api_key : '') ||
       process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
       process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
       '';
     const openaiKey =
@@ -1845,18 +1857,37 @@ export async function processIncomingMessage(params: {
       (config.api_key && config.api_key.startsWith('sk-') && !config.api_key.startsWith('sk-ant-')
         ? config.api_key
         : '') ||
+      defaultCfg?.openai_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('sk-') && !defaultCfg.api_key.startsWith('sk-ant-')
+        ? defaultCfg.api_key
+        : '') ||
       process.env.OPENAI_API_KEY ||
       '';
 
-    const transcript = await transcribeWhatsAppAudio({
+    let transcript = await transcribeWhatsAppAudio({
       mediaUrl: params.mediaUrl,
-      groqKey: process.env.GROQ_API_KEY || (config.api_key && config.api_key.startsWith('gsk_') ? config.api_key : ''),
+      groqKey,
       geminiKey,
       openaiKey,
     }).catch(() => null);
 
+    // Retry rápido em caso de instabilidade momentânea na API de transcrição
+    if (!transcript) {
+      await new Promise((r) => setTimeout(r, 1200));
+      transcript = await transcribeWhatsAppAudio({
+        mediaUrl: params.mediaUrl,
+        groqKey,
+        geminiKey,
+        openaiKey,
+      }).catch(() => null);
+    }
+
     if (transcript) {
       cleanText = transcript;
+      audioTranscritoComSucesso = true;
+      console.log(`[WhatsApp] Áudio transcrito com sucesso (${params.phone}): "${transcript.slice(0, 120)}"`);
+    } else {
+      console.warn(`[WhatsApp] Não foi possível transcrever áudio de ${params.phone} (groq=${Boolean(groqKey)}, gemini=${Boolean(geminiKey)}, openai=${Boolean(openaiKey)})`);
     }
   }
 
@@ -2110,6 +2141,21 @@ export async function processIncomingMessage(params: {
       isIncomingAudio,
     });
     return { reply: config.off_hours_message, source: 'off_hours' };
+  }
+
+  // Se era um áudio mas a transcrição falhou (ou não veio mídia), NÃO passa "🎤 Mensagem de áudio" para a IA
+  // nem transfere/pausa para atendente: pede de forma simpática para reenviar ou escrever, mantendo o bot ativo!
+  if (isIncomingAudio && !audioTranscritoComSucesso && (!cleanText || cleanText === '🎤 Mensagem de áudio')) {
+    const retryMsg =
+      'Ops! Tive uma instabilidade rápida para ouvir seu áudio agora. 🎤 Pode me mandar novamente ou escrever rapidinho por texto o que precisa? Já te respondo na hora!';
+    await dispatchBotReply({
+      chatId: params.chatId,
+      text: retryMsg,
+      config,
+      isIncomingAudio: false,
+      ownerId,
+    });
+    return { reply: retryMsg, source: 'ai', paused: false };
   }
 
   // Carrega estado atual da triagem do Léo
