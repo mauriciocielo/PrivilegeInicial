@@ -1761,16 +1761,24 @@ async function dispatchBotReply(params: {
   const senderName = `${activeAssistant?.name || 'Léo'} (Assistente Virtual)`;
 
   if (shouldSendAudio) {
+    const defaultCfg = ownerId !== 'default' ? await getWhatsAppConfig('default').catch(() => null) : null;
     const geminiKey =
       config.gemini_api_key ||
       (config.api_key && config.api_key.startsWith('AIza') ? config.api_key : '') ||
+      defaultCfg?.gemini_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('AIza') ? defaultCfg.api_key : '') ||
       process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
       process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
       '';
     const openaiKey =
       config.openai_api_key ||
       (config.api_key && config.api_key.startsWith('sk-') && !config.api_key.startsWith('sk-ant-')
         ? config.api_key
+        : '') ||
+      defaultCfg?.openai_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('sk-') && !defaultCfg.api_key.startsWith('sk-ant-')
+        ? defaultCfg.api_key
         : '') ||
       process.env.OPENAI_API_KEY ||
       '';

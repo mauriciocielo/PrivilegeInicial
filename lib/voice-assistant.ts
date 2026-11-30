@@ -34,15 +34,40 @@ export const DEFAULT_ASSISTANTS: AssistantPersona[] = [
 ];
 
 /**
- * Limpa formatação Markdown, URLs longas e excesso de emojis para que a fala em áudio soe natural
+ * Limpa formatação Markdown, URLs, símbolos e abreviações para que o áudio soe como uma fala brasileira natural no WhatsApp.
  */
 export function cleanTextForSpeech(text: string): string {
   return text
     .replace(/\*+/g, '')
     .replace(/_+/g, '')
-    .replace(/https?:\/\/\S+/gi, 'nosso site oficial privilege contabilidade ponto cnt ponto br')
+    .replace(/`+/g, '')
+    .replace(/https?:\/\/\S+/gi, 'o link que enviei aqui na conversa')
     .replace(/[1-9]️⃣/g, '')
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2700}-\u{27BF}]/gu, '')
+    // Converte R$ 1.250,50 ou R$ 10,00 em fala natural ("1250 reais e 50 centavos" / "10 reais")
+    .replace(/R\$\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{2}))?/gi, (_m, reaisRaw, cents) => {
+      const reais = String(reaisRaw || '0').replace(/\./g, '');
+      const numReais = Number(reais);
+      const unidade = numReais === 1 ? 'real' : 'reais';
+      if (cents && cents !== '00') {
+        const numCents = Number(cents);
+        return `${reais} ${unidade} e ${numCents} ${numCents === 1 ? 'centavo' : 'centavos'}`;
+      }
+      return `${reais} ${unidade}`;
+    })
+    .replace(/\bNFS-?e\b/gi, 'nota fiscal de serviço')
+    .replace(/\bIRPF\b/g, 'imposto de renda')
+    .replace(/\bPIX\b/g, 'Pix')
+    .replace(/\/m[eê]s\b/gi, ' por mês')
+    .replace(/\/ano\b/gi, ' por ano')
+    .replace(/(\d+)\s*%/g, '$1 por cento')
+    // Transforma quebras de linha e bullets em pausas naturais de fala
+    .replace(/\r?\n\s*[•\-–—]\s*/g, '. ')
+    .replace(/\r?\n+/g, '. ')
+    .replace(/[•·|]+/g, ', ')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+([.,!?])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -241,24 +266,28 @@ export function resolveEffectiveGender(params: {
 function resolveOpenAIVoice(gender: 'male' | 'female', voiceId?: string): string {
   const v = (voiceId || '').trim().toLowerCase();
   if (gender === 'male') {
-    return OPENAI_MALE_VOICES.has(v) ? v : 'onyx';
+    // "ash" é muito mais calorosa e natural em português que "onyx"
+    if (v === 'onyx' || !OPENAI_MALE_VOICES.has(v)) return 'ash';
+    return v;
   }
-  return OPENAI_FEMALE_VOICES.has(v) ? v : 'nova';
+  if (v === 'nova' || !OPENAI_FEMALE_VOICES.has(v)) return 'coral';
+  return v;
 }
 
 function resolveGeminiVoice(gender: 'male' | 'female', voiceId?: string): string {
   const v = (voiceId || '').trim();
   if (gender === 'male') {
-    return GEMINI_MALE_VOICES.has(v) ? v : 'Charon';
+    // "Puck" tem entonação conversacional e natural em PT-BR (menos robótica que Charon)
+    return GEMINI_MALE_VOICES.has(v) ? v : 'Puck';
   }
-  return GEMINI_FEMALE_VOICES.has(v) ? v : 'Kore';
+  return GEMINI_FEMALE_VOICES.has(v) ? v : 'Aoede';
 }
 
 async function encodePcm16ToMp3Buffer(pcmBuffer: Buffer, sampleRate = 24000): Promise<Buffer> {
   const { Mp3Encoder } = await import('@breezystack/lamejs');
   const sampleCount = Math.floor(pcmBuffer.byteLength / 2);
   const samples = new Int16Array(pcmBuffer.buffer, pcmBuffer.byteOffset, sampleCount);
-  const encoder = new Mp3Encoder(1, sampleRate, 96);
+  const encoder = new Mp3Encoder(1, sampleRate, 128);
   const mp3Chunks: Buffer[] = [];
   const blockSize = 1152;
 
@@ -279,7 +308,12 @@ async function encodePcm16ToMp3Buffer(pcmBuffer: Buffer, sampleRate = 24000): Pr
 }
 
 /**
- * Converte a resposta do assistente (Léo ou Clara) em áudio falado (MP3 base64) pronto para envio como nota de voz no WhatsApp
+ * Converte a resposta do assistente (Léo ou Clara) em áudio falado natural pronto para WhatsApp.
+ * Ordem de prioridade (mais humano primeiro):
+ * 0. ElevenLabs (se ELEVENLABS_API_KEY estiver configurada)
+ * 1. OpenAI gpt-4o-mini-tts (expressivo PT-BR com instruções de voz natural) -> fallback tts-1-hd
+ * 2. Google Gemini 2.5 Flash Preview TTS (128kbps MP3, direção conversacional de WhatsApp)
+ * 3. Fallback Google PT-BR (somente se nenhuma chave estiver disponível)
  */
 export async function synthesizeVoiceReplyPtBr(params: {
   text: string;
@@ -299,44 +333,115 @@ export async function synthesizeVoiceReplyPtBr(params: {
     assistantName: params.assistantName,
   });
 
-  // 1. Se tiver chave da OpenAI configurada, usa o OpenAI TTS HD natural (onyx = masculino Léo / nova = feminino Clara)
-  if (params.openaiKey && params.openaiKey.length > 20) {
+  const elevenKey = (process.env.ELEVENLABS_API_KEY || '').trim();
+  const openaiKey = (params.openaiKey || process.env.OPENAI_API_KEY || '').trim();
+  const geminiKey = (
+    params.geminiKey ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_AI_API_KEY ||
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
+    ''
+  ).trim();
+
+  // 0. ElevenLabs (ultra-realista, opcional via ELEVENLABS_API_KEY)
+  if (elevenKey && elevenKey.length > 15) {
     try {
-      const voice = resolveOpenAIVoice(effectiveGender, params.voiceId);
-      const res = await fetch('https://api.openai.com/v1/audio/speech', {
+      const elevenVoice =
+        effectiveGender === 'female'
+          ? process.env.ELEVENLABS_FEMALE_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL'
+          : process.env.ELEVENLABS_MALE_VOICE_ID || 'pNInz6obpgDQGcFmaJgB';
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${elevenVoice}?output_format=mp3_44100_128`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${params.openaiKey}`,
+          'xi-api-key': elevenKey,
         },
         body: JSON.stringify({
-          model: 'tts-1',
-          voice,
-          input: spokenText.slice(0, 900),
-          response_format: 'opus',
-          speed: 1.03,
+          text: spokenText.slice(0, 900),
+          model_id: 'eleven_multilingual_v2',
+          voice_settings: {
+            stability: 0.45,
+            similarity_boost: 0.78,
+            style: 0.35,
+            use_speaker_boost: true,
+          },
         }),
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(18000),
       });
-
       if (res.ok) {
         const arrBuf = await res.arrayBuffer();
         const b64 = Buffer.from(arrBuf).toString('base64');
         return {
-          audioDataUrl: `data:audio/ogg; codecs=opus;base64,${b64}`,
-          mimeType: 'audio/ogg; codecs=opus',
+          audioDataUrl: `data:audio/mpeg;base64,${b64}`,
+          mimeType: 'audio/mpeg',
         };
       }
     } catch (err) {
-      console.warn('[VoiceAssistant] Falha no OpenAI TTS, tentando Gemini TTS:', err);
+      console.warn('[VoiceAssistant] Falha no ElevenLabs TTS, tentando OpenAI/Gemini:', err);
     }
   }
 
-  // 2. Gemini 2.5 Flash Preview TTS nativo (suporta voz masculina Charon para o Léo e feminina Kore para a Clara)
-  if (params.geminiKey && params.geminiKey.length > 25) {
+  // 1. OpenAI gpt-4o-mini-tts (voz humana expressiva em PT-BR) com fallback para tts-1-hd
+  if (openaiKey && openaiKey.length > 20) {
+    const voice = resolveOpenAIVoice(effectiveGender, params.voiceId);
+    const tentativasOpenAI: Array<{ model: string; voice: string; instructions?: string }> = [
+      {
+        model: 'gpt-4o-mini-tts',
+        voice,
+        instructions:
+          'Fale em português do Brasil com sotaque brasileiro natural, voz acolhedora, simpática e espontânea, como uma pessoa real mandando um áudio no WhatsApp. Use ritmo fluido, entonação viva e pausas leves nas vírgulas e pontos, sem soar robótico ou mecânico.',
+      },
+      {
+        model: 'tts-1-hd',
+        voice: effectiveGender === 'male' ? 'echo' : 'nova',
+      },
+    ];
+
+    for (const tentativa of tentativasOpenAI) {
+      try {
+        const payload: Record<string, any> = {
+          model: tentativa.model,
+          voice: tentativa.voice,
+          input: spokenText.slice(0, 900),
+          response_format: 'opus',
+          speed: 1.0,
+        };
+        if (tentativa.instructions) {
+          payload.instructions = tentativa.instructions;
+        }
+
+        const res = await fetch('https://api.openai.com/v1/audio/speech', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(18000),
+        });
+
+        if (res.ok) {
+          const arrBuf = await res.arrayBuffer();
+          const b64 = Buffer.from(arrBuf).toString('base64');
+          return {
+            audioDataUrl: `data:audio/ogg; codecs=opus;base64,${b64}`,
+            mimeType: 'audio/ogg; codecs=opus',
+          };
+        } else {
+          const errTxt = await res.text().catch(() => '');
+          console.warn(`[VoiceAssistant] OpenAI ${tentativa.model} HTTP ${res.status}:`, errTxt.slice(0, 180));
+        }
+      } catch (err) {
+        console.warn(`[VoiceAssistant] Falha no OpenAI ${tentativa.model}:`, err);
+      }
+    }
+  }
+
+  // 2. Gemini 2.5 Flash Preview TTS nativo (entonação conversacional brasileira + 128kbps MP3)
+  if (geminiKey && geminiKey.length > 25) {
     try {
       const geminiVoice = resolveGeminiVoice(effectiveGender, params.voiceId);
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${params.geminiKey}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${geminiKey}`;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -345,7 +450,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
             {
               parts: [
                 {
-                  text: `Fale exatamente o texto abaixo em português do Brasil, com entonação natural, cordial e executiva:\n\n${spokenText.slice(0, 900)}`,
+                  text: `Leia exatamente o texto abaixo em português do Brasil com voz humana, calorosa, leve e espontânea, como uma pessoa real mandando um áudio amigável no WhatsApp. Faça pausas naturais nas vírgulas e pontos, sem entonação de locutor nem robótica:\n\n${spokenText.slice(0, 900)}`,
                 },
               ],
             },
@@ -361,7 +466,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
             },
           },
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(22000),
       });
 
       if (res.ok) {
