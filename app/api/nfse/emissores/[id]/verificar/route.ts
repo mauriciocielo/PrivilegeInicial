@@ -3,7 +3,7 @@ import db from '../../../../../../lib/prisma';
 import { requireAuth } from '../../../../../../lib/api-auth';
 import { captureError } from '../../../../../../lib/sentry-helper';
 import { abrirCredencialEscritorio, acessoNegado } from '../../../../../../lib/nfse/servidor';
-import { obterEscritorioDaEmpresa } from '../../../../../../lib/nfse/escritorios-terceiros';
+import { obterEscritorioDaEmpresa, obterEscritorioDoUsuario, vincularEmpresaAoEscritorio } from '../../../../../../lib/nfse/escritorios-terceiros';
 import { apenasDigitos } from '../../../../../../lib/nfse/dps';
 import { CertificadoInvalidoError } from '../../../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError } from '../../../../../../lib/nfse/cofre';
@@ -25,7 +25,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
     if (!empresa) return NextResponse.json({ error: 'Empresa não encontrada.' }, { status: 404 });
 
-    const escritorioId = await obterEscritorioDaEmpresa(empresaId);
+    const vinculoTerceiro = await obterEscritorioDoUsuario(auth.session.userId);
+    const escritorioId = vinculoTerceiro?.escritorioId || (await obterEscritorioDaEmpresa(empresaId));
     const aberta = await abrirCredencialEscritorio(escritorioId);
     if ('erro' in aberta) return NextResponse.json({ error: aberta.erro }, { status: 422 });
 
@@ -69,6 +70,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       update: dados,
       create: { ...dados, empresaId },
     });
+    if (vinculoTerceiro && resultado.status === 'ativa') {
+      await vincularEmpresaAoEscritorio(empresaId, vinculoTerceiro.escritorioId);
+    }
     return NextResponse.json({
       ...dados,
       ...(publico?.razaoSocial && faltaNome

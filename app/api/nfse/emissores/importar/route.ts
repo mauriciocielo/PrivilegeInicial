@@ -65,8 +65,8 @@ export async function POST(request: Request) {
       }
     }
 
-    // Verifica limite de empresas do plano do contador terceiro
-    if (!existente && vinculoTerceiro) {
+    // Verifica limite de empresas do plano do contador terceiro (0 = ilimitado)
+    if (!existente && vinculoTerceiro && vinculoTerceiro.limiteEmpresas > 0) {
       const atuais = await idsEmpresasDoEscritorio(vinculoTerceiro.escritorioId);
       if (atuais.length >= vinculoTerceiro.limiteEmpresas) {
         return NextResponse.json(

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { TIPO_EMPRESA_SO_EMISSOR, extrairCnpjs, formatarCnpj } from '../lib/nfse/emissor';
 import NfseAcessoClienteModal from './NfseAcessoClienteModal';
@@ -94,25 +94,39 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
   const [senha, setSenha] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [empresaAcessoModal, setEmpresaAcessoModal] = useState<EmpresaEmissora | null>(null);
+  const cnpjsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const carregar = useCallback(async () => {
+  const carregar = useCallback(async (): Promise<EmpresaEmissora[] | null> => {
     setErro('');
     try {
       const res = await fetch('/api/nfse/emissores');
       const dados = await res.json().catch(() => ({}));
-      if (!res.ok) { setErro(dados.error || 'Não foi possível carregar as empresas.'); return; }
+      if (!res.ok) { setErro(dados.error || 'Não foi possível carregar as empresas.'); return null; }
       setEmpresas(dados.empresas);
       setCertificado(dados.certificado);
       setEscritorioNome(dados.escritorioNome || null);
       setPodeAlterar(!!dados.podeAlterarCertificado);
+      return Array.isArray(dados.empresas) ? dados.empresas : [];
     } catch {
       setErro('Sem conexão com o servidor.');
+      return null;
     }
   }, []);
 
   useEffect(() => { carregar(); }, [carregar]);
 
   const certVencido = !!certificado && new Date(certificado.validoAte).getTime() < Date.now();
+
+  const verificarLista = async (fila: EmpresaEmissora[]) => {
+    if (fila.length === 0) return;
+    setProgresso({ feitas: 0, total: fila.length });
+    for (let i = 0; i < fila.length; i++) {
+      if (!(await verificar(fila[i].id))) break;
+      setProgresso({ feitas: i + 1, total: fila.length });
+      if (i < fila.length - 1) await new Promise(r => setTimeout(r, PAUSA_ENTRE_CONSULTAS_MS));
+    }
+    setProgresso(null);
+  };
 
   const salvarCertificado = async () => {
     if (!arquivo || !senha) { toast.error('Selecione o arquivo e informe a senha.'); return; }
@@ -127,9 +141,17 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
       if (!res.ok) { toast.error(dados.error || 'Erro ao salvar o certificado.'); return; }
       setArquivo(null);
       setSenha('');
-      toast.success('Certificado do contador salvo. Verifique as procurações.');
       onCertificadoAlterado();
-      await carregar();
+      const atualizadas = await carregar();
+      if (atualizadas && atualizadas.length > 0) {
+        setSoAtivas(false);
+        toast.success(`Certificado salvo! Verificando procurações de ${atualizadas.length} empresa(s)...`);
+        setSalvando(false);
+        await verificarLista(atualizadas);
+        return;
+      }
+      toast.success('Certificado salvo! Cole abaixo os CNPJs com procuração (e-CAC) e clique em Buscar.');
+      setTimeout(() => cnpjsTextareaRef.current?.focus(), 120);
     } catch {
       toast.error('Erro de conexão ao salvar o certificado.');
     } finally {
@@ -176,14 +198,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
   }, [empresas, busca, soAtivas]);
 
   const verificarTodas = async () => {
-    const fila = [...visiveis];
-    setProgresso({ feitas: 0, total: fila.length });
-    for (let i = 0; i < fila.length; i++) {
-      if (!(await verificar(fila[i].id))) break;
-      setProgresso({ feitas: i + 1, total: fila.length });
-      if (i < fila.length - 1) await new Promise(r => setTimeout(r, PAUSA_ENTRE_CONSULTAS_MS));
-    }
-    setProgresso(null);
+    await verificarLista([...visiveis]);
   };
 
   const cnpjsColados = useMemo(() => extrairCnpjs(textoCnpjs), [textoCnpjs]);
@@ -302,7 +317,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
             <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.5 }}>
               Nenhuma API oficial lista quem outorgou procuração. Cole os CNPJs da aba <strong>Recebidas</strong> em Minhas Autorizações de Acesso (Portal de Serviços da Receita). O sistema confirma cada procuração e preenche município, regime e serviços pelas notas já emitidas, sem cadastrar a empresa como cliente.
             </div>
-            <textarea className="form-control" rows={3} style={{ fontSize: 15, lineHeight: 1.6, fontVariantNumeric: 'tabular-nums', resize: 'vertical' }}
+            <textarea ref={cnpjsTextareaRef} className="form-control" rows={3} style={{ fontSize: 15, lineHeight: 1.6, fontVariantNumeric: 'tabular-nums', resize: 'vertical' }}
               placeholder="Cole aqui os CNPJs, em qualquer formato..." value={textoCnpjs} onChange={e => setTextoCnpjs(e.target.value)} disabled={!!progressoImportacao} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
