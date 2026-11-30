@@ -1118,7 +1118,7 @@ export async function processarComandoNfseWhatsApp(params: {
 
       await params.enviarMensagem(
         params.sendJid,
-        `✅ *NFS-e nº ${numeroOficial} emitida com sucesso!*\n\n• *Tomador:* ${dadosSalvos.tomadorNome}\n• *Valor:* ${fmtBRL(dadosSalvos.valorServicos)}\n• *Serviço:* ${dadosSalvos.descricao}${assinatura}`,
+        `✅ *NFS-e nº ${numeroOficial} emitida com sucesso!*\n_Por Rafael · Especialista Fiscal (NFS-e)_\n\n• *Tomador:* ${dadosSalvos.tomadorNome}\n• *Valor:* ${fmtBRL(dadosSalvos.valorServicos)}\n• *Serviço:* ${dadosSalvos.descricao}${assinatura}`,
         {
           mediaType: 'document',
           mediaUrl: `data:application/pdf;base64,${Buffer.from(pdfBytes).toString('base64')}`,
@@ -1195,9 +1195,9 @@ export async function processarComandoNfseWhatsApp(params: {
     // 3. Verifica se é um novo comando de emissão natural (ficha escrita, frase livre ou áudio transcrito)
     const cmd = interpretarComandoEmissaoNfse(limpo) || (await interpretarComandoEmissaoComIA(limpo));
 
-    // Se o cliente pediu para emitir nota sem passar todos os dados, inicia o fluxo guiado passo a passo!
+    // Se o cliente pediu para emitir nota sem passar todos os dados, inicia o fluxo guiado passo a passo com o Rafael!
     if (!cmd) {
-      const pedeIniciar = /^(?:oi[,!\s]*|ol[aá][,!\s]*)?(?:quero\s+|preciso\s+|pode\s+|gostaria\s+de\s+)?(?:emitir|emite|tirar|fazer|gerar)\s+(?:uma\s+)?(?:nfse|nfs-e|nota(?:\s+fiscal)?)(?:\s+pela\s+(?:empresa\s+)?(.+))?\s*[!?.\s]*$/i;
+      const pedeIniciar = /^(?:oi[,!\s]*|ol[aá][,!\s]*)?(?:rafael[,!\s]*)?(?:quero\s+|preciso\s+|pode\s+|gostaria\s+de\s+)?(?:emitir|emite|tirar|fazer|gerar)\s+(?:uma\s+)?(?:nfse|nfs-e|nota(?:\s+fiscal)?)(?:\s+pela\s+(?:empresa\s+)?(.+))?\s*[!?.\s]*$/i;
       const mInit = limpo.match(pedeIniciar);
       if (!mInit) return false;
 
