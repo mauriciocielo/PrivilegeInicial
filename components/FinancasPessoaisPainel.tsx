@@ -11,6 +11,7 @@ import {
   CreditCard,
   Download,
   FileSpreadsheet,
+  Gift,
   MessageSquare,
   PiggyBank,
   Plus,
@@ -37,6 +38,7 @@ import {
 } from './FinancasPessoaisWealthTabs';
 import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
 import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
+import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
 
 const CATEGORIAS = [
   'Alimentação',
@@ -125,7 +127,7 @@ interface PreviewExtratoState {
 
 export default function FinancasPessoaisPainel() {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
-  const [aba, setAba] = useState<'geral' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil'>('geral');
+  const [aba, setAba] = useState<'geral' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil' | 'indique'>('geral');
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
@@ -944,6 +946,25 @@ export default function FinancasPessoaisPainel() {
         >
           <Users size={15} /> Perfil, Emprego & Casal
         </button>
+        <button
+          type="button"
+          onClick={() => setAba('indique')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: 10,
+            border: aba === 'indique' ? 'none' : '1px solid #86efac',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: 13.5,
+            background: aba === 'indique' ? 'var(--accent, #600000)' : '#ecfdf5',
+            color: aba === 'indique' ? '#fff' : '#166534',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Gift size={15} /> Indique e Ganhe
+        </button>
       </div>
 
       {aba === 'geral' ? (
@@ -1114,6 +1135,8 @@ export default function FinancasPessoaisPainel() {
             recarregarWealth();
           }}
         />
+      ) : aba === 'indique' ? (
+        <FinancasPessoaisIndiqueTab />
       ) : (
         /* Pasta Dedutíveis IRPF */
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>

@@ -43,6 +43,11 @@ export default function VendasFinancasPessoaisPage() {
     valorMensalEquivalente?: number;
     diasTrialExtra: number;
   } | null>(null);
+  const [indicacaoAplicada, setIndicacaoAplicada] = useState<{
+    codigo: string;
+    indicadorNome: string;
+    diasBonusIndicado: number;
+  } | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   const aplicarCupom = useCallback(async (codigoRaw: string, silencioso = false) => {
@@ -75,11 +80,28 @@ export default function VendasFinancasPessoaisPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const codUrl = new URLSearchParams(window.location.search).get('cupom');
+    const params = new URLSearchParams(window.location.search);
+    const codUrl = params.get('cupom');
     if (codUrl) {
       const limpo = codUrl.trim().toUpperCase();
       setCupomInput(limpo);
       aplicarCupom(limpo, true);
+    }
+    const refUrl = params.get('ref');
+    if (refUrl) {
+      const refLimpo = refUrl.trim().toUpperCase();
+      fetch(`/api/public/financas-pessoais/indicacao?ref=${encodeURIComponent(refLimpo)}`)
+        .then((r) => r.json().catch(() => ({})))
+        .then((d) => {
+          if (d?.valido) {
+            setIndicacaoAplicada({
+              codigo: d.codigo,
+              indicadorNome: d.indicadorNome || 'Um amigo',
+              diasBonusIndicado: Number(d.diasBonusIndicado || 7),
+            });
+          }
+        })
+        .catch(() => {});
     }
   }, [aplicarCupom]);
 
@@ -120,6 +142,7 @@ export default function VendasFinancasPessoaisPage() {
           empregoTipo,
           senha,
           cupom: cupomAplicado?.codigo || '',
+          codigoIndicacao: indicacaoAplicada?.codigo || '',
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -127,7 +150,8 @@ export default function VendasFinancasPessoaisPage() {
         toast.error(d.error || 'Não foi possível criar sua conta.');
         return;
       }
-      toast.success('Conta criada! 7 dias grátis liberados — redirecionando...');
+      const totalDias = 7 + (cupomAplicado?.diasTrialExtra || 0) + (indicacaoAplicada?.diasBonusIndicado || 0);
+      toast.success(`Conta criada! ${totalDias} dias grátis liberados — redirecionando...`);
       router.push(d.redirectTo || '/cliente/financas-pessoais');
     } catch {
       toast.error('Erro de conexão. Tente novamente.');
@@ -373,7 +397,7 @@ export default function VendasFinancasPessoaisPage() {
                   color: 'var(--gold, #a88948)',
                 }}
               >
-                Teste Grátis por 7 Dias
+                Teste Grátis por {7 + (cupomAplicado?.diasTrialExtra || 0) + (indicacaoAplicada?.diasBonusIndicado || 0)} Dias
               </span>
               <span
                 style={{
@@ -388,6 +412,25 @@ export default function VendasFinancasPessoaisPage() {
                 Sem cartão agora
               </span>
             </div>
+
+            {indicacaoAplicada && (
+              <div
+                style={{
+                  marginBottom: 12,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'linear-gradient(135deg, #ecfdf5 0%, #fefce8 100%)',
+                  border: '1px solid #86efac',
+                  fontSize: 12.5,
+                  color: '#166534',
+                  fontWeight: 700,
+                  lineHeight: 1.4,
+                }}
+              >
+                🎁 Convite de <strong>{indicacaoAplicada.indicadorNome}</strong> aplicado! Você ganhou{' '}
+                <strong>+{indicacaoAplicada.diasBonusIndicado} dias grátis extras</strong> ({7 + indicacaoAplicada.diasBonusIndicado} dias no total).
+              </div>
+            )}
 
             <h2
               style={{
@@ -419,7 +462,7 @@ export default function VendasFinancasPessoaisPage() {
                     Plano Anual · 25% OFF {cupomAplicado ? `+ Cupom ${cupomAplicado.codigo}` : ''}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
-                    Após os {7 + (cupomAplicado?.diasTrialExtra || 0)} dias grátis ·{' '}
+                    Após os {7 + (cupomAplicado?.diasTrialExtra || 0) + (indicacaoAplicada?.diasBonusIndicado || 0)} dias grátis ·{' '}
                     {cupomAplicado ? (
                       <>
                         <span style={{ textDecoration: 'line-through' }}>R$ 358,80</span>{' '}
@@ -698,7 +741,9 @@ export default function VendasFinancasPessoaisPage() {
                   boxShadow: 'var(--shadow-accent, 0 2px 8px rgba(96, 0, 0, 0.16))',
                 }}
               >
-                {enviando ? 'Liberando seu acesso...' : 'Criar conta e testar 7 dias grátis'}
+                {enviando
+                  ? 'Liberando seu acesso...'
+                  : `Criar conta e testar ${7 + (cupomAplicado?.diasTrialExtra || 0) + (indicacaoAplicada?.diasBonusIndicado || 0)} dias grátis`}
                 {!enviando && <ArrowRight size={17} />}
               </button>
             </form>
@@ -712,6 +757,9 @@ export default function VendasFinancasPessoaisPage() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <CheckCircle2 size={14} color="#15803d" /> Compartilhe com seu cônjuge sem custo extra
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <CheckCircle2 size={14} color="#15803d" /> Indique e Ganhe: +1 mês grátis por cada amigo que assinar
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <CheckCircle2 size={14} color="#15803d" /> Tecnologia Privilege Contabilidade e Consultoria
@@ -744,6 +792,10 @@ export default function VendasFinancasPessoaisPage() {
               {
                 q: 'Posso compartilhar com meu marido ou esposa?',
                 a: 'Sim! Dentro da aba "Perfil, Emprego & Casal" você cadastra o WhatsApp e e-mail do seu cônjuge sem custo adicional e escolhe se quer unificar os lançamentos.',
+              },
+              {
+                q: 'Como funciona o programa Indique e Ganhe?',
+                a: 'Dentro do seu painel você recebe um link exclusivo. Cada amigo que se cadastrar pelo seu link ganha 14 dias grátis (em vez de 7), e quando ele ativar a assinatura você ganha +30 dias grátis automaticamente — sem limite de indicações!',
               },
               {
                 q: 'Meus dados financeiros ficam privados?',

@@ -14,6 +14,8 @@ let tabelaAssinaturasGarantida = false;
 export const PRECO_MENSAL_PF = 39.9;
 export const PRECO_ANUAL_MENSAL_PF = 29.9;
 export const PRECO_ANUAL_TOTAL_PF = 358.8; // 12 x R$ 29,90
+export const DIAS_BONUS_INDICADO_PF = 7; // +7 dias grátis extras (total 14 dias)
+export const DIAS_BONUS_INDICADOR_PF = 30; // +30 dias grátis (1 mês) quando o amigo assinar
 
 export const PLANOS_PF: Record<
   string,
@@ -85,10 +87,32 @@ export async function ensureFinancasAssinaturasTable() {
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS conjuge_phone TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS compartilhar_financas BOOLEAN NOT NULL DEFAULT TRUE`,
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultima_cobranca_pix_data TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS codigo_indicacao TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS indicado_por_user_id TEXT`,
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS indicado_por_codigo TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of colunasExtras) {
     await db.$executeRawUnsafe(sql);
   }
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_indicacoes (
+      id TEXT PRIMARY KEY,
+      indicador_user_id TEXT NOT NULL,
+      indicador_codigo TEXT NOT NULL,
+      indicado_user_id TEXT NOT NULL UNIQUE,
+      indicado_nome TEXT NOT NULL DEFAULT '',
+      indicado_email TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'cadastrado',
+      dias_bonus_indicado INTEGER NOT NULL DEFAULT 7,
+      dias_bonus_indicador INTEGER NOT NULL DEFAULT 30,
+      recompensa_creditada_em TIMESTAMP,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_indic_indicador ON financas_pessoais_indicacoes(indicador_user_id)`
+  );
 
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_cupons (
@@ -416,11 +440,12 @@ export async function criarOuAtivarAssinantePf(params: {
     );
   } else {
     assinaturaId = crypto.randomUUID();
+    const codigoIndicacaoNovo = gerarCodigoIndicacaoBase(nome || user.name || email);
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_assinaturas
         (id, user_id, nome, email, phone, plano, valor_mensal, status, valido_ate, origem, gateway, external_id, cupom_codigo, valor_renovacao,
-         cpf, cep, endereco, cidade, uf, emprego_empresa, emprego_cargo, emprego_tipo, renda_mensal, dia_pagamento, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, NOW(), NOW())`,
+         cpf, cep, endereco, cidade, uf, emprego_empresa, emprego_cargo, emprego_tipo, renda_mensal, dia_pagamento, codigo_indicacao, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW(), NOW())`,
       assinaturaId,
       user.id,
       nome || user.name,
@@ -444,8 +469,16 @@ export async function criarOuAtivarAssinantePf(params: {
       String(params.empregoCargo || '').trim(),
       String(params.empregoTipo || 'clt').trim(),
       Math.max(0, Number(params.rendaMensal || 0)),
-      Math.min(31, Math.max(1, Number(params.diaPagamento || 5)))
+      Math.min(31, Math.max(1, Number(params.diaPagamento || 5))),
+      codigoIndicacaoNovo
     );
+  }
+
+  // Se ativou um plano pago (mensal ou anual), credita automaticamente +30 dias grátis para quem indicou (se houver)
+  if (status === 'ativo' && (planoKey === 'mensal' || planoKey === 'anual')) {
+    await processarRecompensaIndicacaoAoPagar(user.id).catch((err) => {
+      console.warn('Falha ao processar recompensa Indique e Ganhe:', err);
+    });
   }
 
   let whatsappEnviado = false;
@@ -477,4 +510,209 @@ export async function criarOuAtivarAssinantePf(params: {
     validoAte,
     whatsappEnviado,
   };
+}
+
+// ============================================================
+// PROGRAMA INDIQUE E GANHE (PF)
+// ============================================================
+
+function gerarCodigoIndicacaoBase(nomeOuEmail: string): string {
+  const limpo = String(nomeOuEmail || 'PRIV')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '');
+  const prefixo = (limpo.slice(0, 5) || 'PRIV').padEnd(4, 'X');
+  const sufixo = crypto.randomBytes(2).toString('hex').toUpperCase().slice(0, 4);
+  return `${prefixo}${sufixo}`;
+}
+
+export async function garantirCodigoIndicacaoUsuario(userId: string): Promise<string> {
+  await ensureFinancasAssinaturasTable();
+  const rows = await db.$queryRawUnsafe<Array<{ id: string; nome: string; email: string; codigo_indicacao: string }>>(
+    `SELECT id, nome, email, codigo_indicacao FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+    userId
+  );
+
+  if (rows[0]?.codigo_indicacao) {
+    return String(rows[0].codigo_indicacao).trim().toUpperCase();
+  }
+
+  const user = await db.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+  const baseNome = rows[0]?.nome || user?.name || user?.email || 'PRIV';
+
+  for (let tentativa = 0; tentativa < 6; tentativa++) {
+    const candidato = gerarCodigoIndicacaoBase(baseNome);
+    const dup = await db.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT id FROM financas_pessoais_assinaturas WHERE codigo_indicacao = $1 LIMIT 1`,
+      candidato
+    );
+    if (dup.length === 0) {
+      if (rows[0]?.id) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET codigo_indicacao = $1, updated_at = NOW() WHERE id = $2`,
+          candidato,
+          rows[0].id
+        );
+      }
+      return candidato;
+    }
+  }
+
+  const fallback = `PF${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  if (rows[0]?.id) {
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_assinaturas SET codigo_indicacao = $1, updated_at = NOW() WHERE id = $2`,
+      fallback,
+      rows[0].id
+    );
+  }
+  return fallback;
+}
+
+export async function validarCodigoIndicacaoPf(codigoRaw: string): Promise<{
+  valido: boolean;
+  codigo?: string;
+  indicadorUserId?: string;
+  indicadorNome?: string;
+  indicadorEmail?: string;
+  diasBonusIndicado: number;
+  diasBonusIndicador: number;
+}> {
+  await ensureFinancasAssinaturasTable();
+  const codigo = String(codigoRaw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!codigo || codigo.length < 4) {
+    return { valido: false, diasBonusIndicado: 0, diasBonusIndicador: 0 };
+  }
+
+  const rows = await db.$queryRawUnsafe<Array<{ user_id: string; nome: string; email: string; codigo_indicacao: string }>>(
+    `SELECT user_id, nome, email, codigo_indicacao FROM financas_pessoais_assinaturas WHERE UPPER(codigo_indicacao) = $1 LIMIT 1`,
+    codigo
+  );
+  if (!rows[0]) {
+    return { valido: false, diasBonusIndicado: 0, diasBonusIndicador: 0 };
+  }
+
+  const primeiroNome = String(rows[0].nome || '').trim().split(/\s+/)[0] || 'Um amigo';
+  return {
+    valido: true,
+    codigo: String(rows[0].codigo_indicacao).toUpperCase(),
+    indicadorUserId: String(rows[0].user_id),
+    indicadorNome: primeiroNome,
+    indicadorEmail: String(rows[0].email || '').toLowerCase(),
+    diasBonusIndicado: DIAS_BONUS_INDICADO_PF,
+    diasBonusIndicador: DIAS_BONUS_INDICADOR_PF,
+  };
+}
+
+export async function registrarIndicacaoPf(params: {
+  indicadorUserId: string;
+  indicadorCodigo: string;
+  indicadoUserId: string;
+  indicadoNome: string;
+  indicadoEmail: string;
+}) {
+  await ensureFinancasAssinaturasTable();
+  if (!params.indicadorUserId || !params.indicadoUserId || params.indicadorUserId === params.indicadoUserId) {
+    return;
+  }
+
+  const id = crypto.randomUUID();
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_indicacoes
+      (id, indicador_user_id, indicador_codigo, indicado_user_id, indicado_nome, indicado_email, status, dias_bonus_indicado, dias_bonus_indicador, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'cadastrado', $7, $8, NOW())
+     ON CONFLICT (indicado_user_id) DO NOTHING`,
+    id,
+    params.indicadorUserId,
+    params.indicadorCodigo.toUpperCase(),
+    params.indicadoUserId,
+    params.indicadoNome,
+    params.indicadoEmail.toLowerCase(),
+    DIAS_BONUS_INDICADO_PF,
+    DIAS_BONUS_INDICADOR_PF
+  );
+
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_assinaturas
+     SET indicado_por_user_id = $1, indicado_por_codigo = $2, updated_at = NOW()
+     WHERE user_id = $3 AND (indicado_por_user_id IS NULL OR indicado_por_user_id = '')`,
+    params.indicadorUserId,
+    params.indicadorCodigo.toUpperCase(),
+    params.indicadoUserId
+  );
+}
+
+export async function processarRecompensaIndicacaoAoPagar(indicadoUserId: string): Promise<{
+  creditado: boolean;
+  indicadorUserId?: string;
+  novaValidade?: string;
+}> {
+  await ensureFinancasAssinaturasTable();
+
+  const indRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT * FROM financas_pessoais_indicacoes WHERE indicado_user_id = $1 AND status = 'cadastrado' LIMIT 1`,
+    indicadoUserId
+  );
+  const ind = indRows[0];
+  if (!ind) return { creditado: false };
+
+  const diasBonus = Math.max(1, Number(ind.dias_bonus_indicador || DIAS_BONUS_INDICADOR_PF));
+  const indicadorUserId = String(ind.indicador_user_id);
+
+  // Marca como convertido atomicamente (evita crédito duplicado em chamadas simultâneas)
+  const atualizados = await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_indicacoes
+     SET status = 'convertido', recompensa_creditada_em = NOW()
+     WHERE id = $1 AND status = 'cadastrado'`,
+    ind.id
+  );
+  if (!atualizados) return { creditado: false };
+
+  const assinIndicadorRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT id, nome, phone, valido_ate, status FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+    indicadorUserId
+  );
+  const assinIndicador = assinIndicadorRows[0];
+  if (!assinIndicador) return { creditado: false };
+
+  const hojeIso = new Date().toISOString().slice(0, 10);
+  const validadeAtual = String(assinIndicador.valido_ate || '');
+  const baseDate = validadeAtual && validadeAtual > hojeIso ? new Date(`${validadeAtual}T12:00:00Z`) : new Date();
+  const novaValidade = calcularDataValidade(diasBonus, baseDate);
+
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_assinaturas
+     SET valido_ate = $1,
+         status = CASE WHEN status IN ('expirado', 'suspenso', 'trial') THEN 'ativo' ELSE status END,
+         updated_at = NOW()
+     WHERE id = $2`,
+    novaValidade,
+    assinIndicador.id
+  );
+
+  // Notifica quem indicou no WhatsApp
+  const phoneNorm = normalizarTelefoneBr(String(assinIndicador.phone || ''));
+  if (phoneNorm.length >= 10) {
+    try {
+      const ownerId = await encontrarSessaoAdminPorNumero();
+      if (ownerId) {
+        const nomeIndicado = String(ind.indicado_nome || 'Seu amigo').trim().split(/\s+/)[0];
+        const [ano, mes, dia] = novaValidade.split('-');
+        const msg = [
+          `🎉 *Parabéns! Você ganhou +${diasBonus} dias grátis!*`,
+          ``,
+          `*${nomeIndicado}* assinou o *Privilege Finanças Pessoais* usando o seu link de indicação.`,
+          `✅ Sua assinatura foi estendida automaticamente até *${dia}/${mes}/${ano}*!`,
+          ``,
+          `Continue indicando amigos pelo seu link no painel — cada amigo que assinar garante mais *1 mês grátis* para você! 🚀`,
+        ].join('\n');
+        await sendBaileysLiveMessage(phoneNorm, msg, undefined, ownerId).catch(() => {});
+      }
+    } catch {
+      // não interrompe o crédito
+    }
+  }
+
+  return { creditado: true, indicadorUserId, novaValidade };
 }

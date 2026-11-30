@@ -7,6 +7,8 @@ import {
   PRECO_ANUAL_TOTAL_PF,
   consumirCupomPf,
   criarOuAtivarAssinantePf,
+  registrarIndicacaoPf,
+  validarCodigoIndicacaoPf,
   validarCupomPf,
 } from '../../../../../lib/financas-pessoais-assinaturas';
 
@@ -33,6 +35,7 @@ export async function POST(request: Request) {
     const phone = String(body?.phone || '').trim();
     const senha = String(body?.senha || '').trim();
     const cupomRaw = String(body?.cupom || '').trim();
+    const codigoIndicacaoRaw = String(body?.codigoIndicacao || body?.ref || '').trim();
     const cpf = String(body?.cpf || '').trim();
     const cep = String(body?.cep || '').trim();
     const endereco = String(body?.endereco || '').trim();
@@ -74,10 +77,25 @@ export async function POST(request: Request) {
       }
       cupomAplicado = check.codigo || '';
       valorRenovacao = check.valorFinal; // Desconto exclusivo no Plano Anual
-      diasTrial = 7 + check.diasTrialExtra;
+      diasTrial += check.diasTrialExtra;
+    }
+
+    let indicacaoValida: { indicadorUserId: string; codigo: string } | null = null;
+    if (codigoIndicacaoRaw) {
+      const checkInd = await validarCodigoIndicacaoPf(codigoIndicacaoRaw);
+      if (checkInd.valido && checkInd.indicadorUserId && checkInd.codigo && checkInd.indicadorEmail !== email) {
+        indicacaoValida = { indicadorUserId: checkInd.indicadorUserId, codigo: checkInd.codigo };
+        diasTrial += checkInd.diasBonusIndicado; // +7 dias grátis extras para quem entra por indicação
+      }
     }
 
     const origin = new URL(request.url).origin;
+    const origemCadastro = indicacaoValida
+      ? `indicacao:${indicacaoValida.codigo}`
+      : cupomAplicado
+      ? `pagina_vendas:${cupomAplicado}`
+      : 'pagina_vendas';
+
     const res = await criarOuAtivarAssinantePf({
       nome,
       email,
@@ -95,13 +113,22 @@ export async function POST(request: Request) {
       empregoEmpresa,
       empregoCargo,
       empregoTipo,
-      origem: cupomAplicado ? `pagina_vendas:${cupomAplicado}` : 'pagina_vendas',
+      origem: origemCadastro,
       enviarWhatsapp: true,
       appUrl: origin,
     });
 
     if (cupomAplicado) {
       await consumirCupomPf(cupomAplicado).catch(() => {});
+    }
+    if (indicacaoValida) {
+      await registrarIndicacaoPf({
+        indicadorUserId: indicacaoValida.indicadorUserId,
+        indicadorCodigo: indicacaoValida.codigo,
+        indicadoUserId: res.user.id,
+        indicadoNome: nome,
+        indicadoEmail: email,
+      }).catch(() => {});
     }
 
     const token = createSessionToken({
