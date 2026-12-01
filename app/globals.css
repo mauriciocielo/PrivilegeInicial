@@ -2560,6 +2560,9 @@ table th {
     margin: 16px auto !important;
     padding: 22px 16px !important;
   }
+  .nfse-escolha-tabela {
+    min-width: 0 !important;
+  }
   .nfse-escolha-tabela th:nth-child(2),
   .nfse-escolha-tabela td:nth-child(2),
   .nfse-escolha-tabela th:nth-child(3),
