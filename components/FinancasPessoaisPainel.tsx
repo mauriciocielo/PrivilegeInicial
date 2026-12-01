@@ -62,6 +62,7 @@ const CATEGORIAS = [
   'Cartão de Crédito',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Investimentos',
   'Previdência',
   'Salário / Pró-labore',
@@ -179,13 +180,15 @@ export default function FinancasPessoaisPainel() {
   const [modalNovo, setModalNovo] = useState(false);
   const [isConsultor, setIsConsultor] = useState(false);
   const [modalOpenFinance, setModalOpenFinance] = useState(false);
-  const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
+  const [tipo, setTipo] = useState<'despesa' | 'receita' | 'transferencia'>('despesa');
   const [statusLancamento, setStatusLancamento] = useState<'pago' | 'pendente'>('pago');
   const [repetirMeses, setRepetirMeses] = useState<number>(1);
   const [valor, setValor] = useState('');
   const [categoria, setCategoria] = useState('Alimentação');
   const [formaPagamento, setFormaPagamento] = useState('PIX');
   const [contaOuCartao, setContaOuCartao] = useState('');
+  const [contaOrigem, setContaOrigem] = useState('');
+  const [contaDestino, setContaDestino] = useState('');
   const [descricao, setDescricao] = useState('');
   const [data, setData] = useState(() => new Date().toISOString().slice(0, 10));
   const [dedutivelIrpf, setDedutivelIrpf] = useState(false);
@@ -464,23 +467,34 @@ export default function FinancasPessoaisPainel() {
     e.preventDefault();
     setSalvando(true);
     try {
+      const payload =
+        tipo === 'transferencia'
+          ? {
+              tipo: 'transferencia',
+              valor: parseFloat(valor.replace(',', '.')) || 0,
+              contaOrigem: contaOrigem.trim(),
+              contaDestino: contaDestino.trim(),
+              descricao: descricao.trim(),
+              data,
+            }
+          : {
+              tipo,
+              status: statusLancamento,
+              repetirMeses,
+              valor: parseFloat(valor.replace(',', '.')) || 0,
+              categoria,
+              formaPagamento,
+              contaOuCartao: contaOuCartao.trim(),
+              descricao,
+              data,
+              dedutivelIrpf,
+              comprovanteData,
+              comprovanteNome,
+            };
       const res = await fetch('/api/financas-pessoais', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tipo,
-          status: statusLancamento,
-          repetirMeses,
-          valor: parseFloat(valor.replace(',', '.')) || 0,
-          categoria,
-          formaPagamento,
-          contaOuCartao: contaOuCartao.trim(),
-          descricao,
-          data,
-          dedutivelIrpf,
-          comprovanteData,
-          comprovanteNome,
-        }),
+        body: JSON.stringify(payload),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -489,7 +503,9 @@ export default function FinancasPessoaisPainel() {
       }
       const qtd = Number(d.totalCriados || 1);
       toast.success(
-        statusLancamento === 'pendente'
+        tipo === 'transferencia'
+          ? 'Transferência entre contas registrada!'
+          : statusLancamento === 'pendente'
           ? qtd > 1
             ? `Conta a pagar salva em ${qtd} meses!`
             : 'Conta a pagar agendada com sucesso!'
@@ -501,8 +517,11 @@ export default function FinancasPessoaisPainel() {
       setValor('');
       setDescricao('');
       setContaOuCartao('');
+      setContaOrigem('');
+      setContaDestino('');
       setStatusLancamento('pago');
       setRepetirMeses(1);
+      recarregarPremium();
       setDedutivelIrpf(false);
       setComprovanteData(null);
       setComprovanteNome(null);
@@ -1644,7 +1663,13 @@ export default function FinancasPessoaisPainel() {
           }}
         />
       ) : aba === 'cartoes' ? (
-        <CartoesDividasTab wealth={wealthData} onAtualizado={recarregarWealth} />
+        <CartoesDividasTab
+          wealth={wealthData}
+          onAtualizado={() => {
+            carregar(mes);
+            recarregarWealth();
+          }}
+        />
       ) : aba === 'investimentos' ? (
         <InvestimentosWealthTab wealth={wealthData} onAtualizado={recarregarWealth} />
       ) : aba === 'relatorios' ? (
@@ -2250,27 +2275,43 @@ export default function FinancasPessoaisPainel() {
           <div className="fp-modal-card" style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-                {statusLancamento === 'pendente' && tipo === 'despesa' ? 'Nova Conta a Pagar' : 'Novo Lançamento Pessoal'}
+                {tipo === 'transferencia'
+                  ? '🔄 Transferência entre Contas'
+                  : statusLancamento === 'pendente' && tipo === 'despesa'
+                    ? 'Nova Conta a Pagar'
+                    : 'Novo Lançamento Pessoal'}
               </h3>
               <button type="button" onClick={() => setModalNovo(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
             </div>
             <form onSubmit={handleSalvarLancamento} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
                   onClick={() => setTipo('despesa')}
-                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, cursor: 'pointer', background: tipo === 'despesa' ? '#b91c1c' : 'var(--bg-secondary, #efede8)', color: tipo === 'despesa' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'despesa' ? '#b91c1c' : 'var(--bg-secondary, #efede8)', color: tipo === 'despesa' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
                 >
                   Despesa (Saída)
                 </button>
                 <button
                   type="button"
                   onClick={() => setTipo('receita')}
-                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, cursor: 'pointer', background: tipo === 'receita' ? '#15803d' : 'var(--bg-secondary, #efede8)', color: tipo === 'receita' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'receita' ? '#15803d' : 'var(--bg-secondary, #efede8)', color: tipo === 'receita' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
                 >
                   Receita (Entrada)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTipo('transferencia');
+                    setStatusLancamento('pago');
+                    setRepetirMeses(1);
+                  }}
+                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'transferencia' ? '#1d4ed8' : 'var(--bg-secondary, #efede8)', color: tipo === 'transferencia' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                >
+                  🔄 Transferência
+                </button>
               </div>
+              {tipo !== 'transferencia' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
@@ -2305,6 +2346,7 @@ export default function FinancasPessoaisPainel() {
                   ⏳ {tipo === 'receita' ? 'A receber (Pendente)' : 'A pagar (Pendente)'}
                 </button>
               </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Valor (R$)</label>
@@ -2349,6 +2391,49 @@ export default function FinancasPessoaisPainel() {
                   </div>
                 </div>
               </div>
+              {tipo === 'transferencia' ? (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Saiu da Conta</label>
+                      <input
+                        className="form-control"
+                        list="lista-contas-cartoes-pf"
+                        required
+                        value={contaOrigem}
+                        onChange={(e) => setContaOrigem(e.target.value)}
+                        placeholder="Ex.: Conta Caixa"
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Entrou na Conta</label>
+                      <input
+                        className="form-control"
+                        list="lista-contas-cartoes-pf"
+                        required
+                        value={contaDestino}
+                        onChange={(e) => setContaDestino(e.target.value)}
+                        placeholder="Ex.: Conta Sicredi"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Observação (opcional)</label>
+                    <input className="form-control" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Ajuste de caixa / reserva" />
+                  </div>
+                  <datalist id="lista-contas-cartoes-pf">
+                    {(premiumData?.contasBancarias || []).map((c) => (
+                      <option key={`cb-${c.id}`} value={c.nome} />
+                    ))}
+                    <option value="Conta Cresol" />
+                    <option value="Conta Sicredi" />
+                    <option value="Conta Sicoob" />
+                    <option value="Conta Caixa" />
+                    <option value="Conta Nubank" />
+                  </datalist>
+                </>
+              ) : (
+              <>
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
                   Repetir / Parcelar nos próximos meses
@@ -2437,6 +2522,8 @@ export default function FinancasPessoaisPainel() {
                   <option value="Cartão Nubank" />
                 </datalist>
               </div>
+              </>
+              )}
               {tipo === 'despesa' && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#166534', cursor: 'pointer' }}>
                   <input type="checkbox" checked={dedutivelIrpf || ['Saúde', 'Educação', 'Previdência'].includes(categoria)} onChange={(e) => setDedutivelIrpf(e.target.checked)} />

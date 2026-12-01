@@ -7,7 +7,11 @@ import {
   ensureFinancasPessoaisTables,
   resolverChavesFinancasUsuario,
 } from '../../../../lib/financas-pessoais';
-import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
+import {
+  calcularVencimentosDivida,
+  categoriaPorTipoDivida,
+  ensureFinancasWealthTables,
+} from '../../../../lib/financas-pessoais-wealth';
 
 export const dynamic = 'force-dynamic';
 
@@ -300,6 +304,17 @@ export async function POST(request: Request) {
       if (!credor || saldoDevedor <= 0) {
         return NextResponse.json({ error: 'Informe o credor/banco e o saldo devedor.' }, { status: 400 });
       }
+      const tipoDivida = String(body?.tipo || 'emprestimo');
+      const valorParcela = Math.max(0, Number(body?.valorParcela || 0));
+      const parcelasRestantes = Math.max(1, Number(body?.parcelasRestantes || 1));
+      const primeiroVencimento = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.primeiroVencimento || ''))
+        ? String(body.primeiroVencimento)
+        : '';
+      const diaVencimento = primeiroVencimento
+        ? Number(primeiroVencimento.slice(8, 10))
+        : Math.min(31, Math.max(1, Number(body?.diaVencimento || 10)));
+      const gerarContasAPagar = body?.gerarContasAPagar !== false;
+
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_dividas
           (id, owner_key, credor, tipo, saldo_devedor, taxa_juros_mensal, valor_parcela, parcelas_restantes, dia_vencimento, created_at, updated_at)
@@ -307,14 +322,47 @@ export async function POST(request: Request) {
         id,
         primaryKey,
         credor,
-        String(body?.tipo || 'emprestimo'),
+        tipoDivida,
         saldoDevedor,
         Math.max(0, Number(body?.taxaJurosMensal || 0)),
-        Math.max(0, Number(body?.valorParcela || 0)),
-        Math.max(1, Number(body?.parcelasRestantes || 1)),
-        Number(body?.diaVencimento || 10)
+        valorParcela,
+        parcelasRestantes,
+        diaVencimento
       );
-      return NextResponse.json({ ok: true, id });
+
+      let contasGeradas = 0;
+      const valorParcelaEfetivo = valorParcela > 0 ? valorParcela : parcelasRestantes === 1 ? saldoDevedor : 0;
+      if (gerarContasAPagar && valorParcelaEfetivo > 0) {
+        const datas = calcularVencimentosDivida({
+          primeiroVencimento: primeiroVencimento || undefined,
+          diaVencimento,
+          parcelasRestantes,
+        });
+        const catDiv = categoriaPorTipoDivida(tipoDivida);
+        for (let i = 0; i < datas.length; i++) {
+          const descParcela =
+            parcelasRestantes > 1
+              ? `${credor} (${i + 1}/${parcelasRestantes})`.slice(0, 140)
+              : credor.slice(0, 140);
+          await db.$executeRawUnsafe(
+            `INSERT INTO financas_pessoais_lancamentos
+              (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+             VALUES ($1, $2, $3, $4, 'despesa', $5, $6, 'Boleto', '', $7, $8, 'pendente', FALSE, $9, NOW())`,
+            crypto.randomUUID(),
+            primaryKey,
+            auth.session.userId,
+            phone,
+            Math.round(valorParcelaEfetivo * 100) / 100,
+            catDiv,
+            descParcela,
+            datas[i],
+            `divida:${id}`
+          );
+          contasGeradas++;
+        }
+      }
+
+      return NextResponse.json({ ok: true, id, contasGeradas });
     }
 
     if (recurso === 'rendimento') {
@@ -532,6 +580,15 @@ export async function DELETE(request: Request) {
     if (!tabela) return NextResponse.json({ error: 'Recurso inválido.' }, { status: 400 });
 
     await db.$executeRawUnsafe(`DELETE FROM ${tabela} WHERE id = $1 AND owner_key = ANY($2::text[])`, id, allKeys);
+    if (recurso === 'divida') {
+      await db
+        .$executeRawUnsafe(
+          `DELETE FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND origem = $2 AND status = 'pendente'`,
+          allKeys,
+          `divida:${id}`
+        )
+        .catch(() => {});
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('Erro em DELETE /api/financas-pessoais/wealth:', error);

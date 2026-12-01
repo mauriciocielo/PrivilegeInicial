@@ -61,6 +61,9 @@ describe('Perfil do cliente', () => {
     expect(interpretarComandoPerfil('Moro em Chapecó-SC')).toEqual({ cidade: 'Chapecó-SC' });
     expect(interpretarComandoPerfil('moro em francisco beltrão')).toEqual({ cidade: 'Francisco Beltrão' });
     expect(interpretarComandoPerfil('Minha cidade é Pato Branco, PR')).toEqual({ cidade: 'Pato Branco-PR' });
+    expect(interpretarComandoPerfil('Francisco Beltrão PR')).toEqual({ cidade: 'Francisco Beltrão-PR' });
+    expect(interpretarComandoPerfil('sou de Dois Vizinhos - PR')).toEqual({ cidade: 'Dois Vizinhos-PR' });
+    expect(interpretarComandoPerfil('Moradia')).toBeNull();
   });
   it('entende a preferência de resposta', () => {
     expect(interpretarComandoPerfil('responde sempre em áudio')).toEqual({ preferencia: 'audio' });
@@ -239,6 +242,45 @@ describe('Lembretes da agenda em 30, 15, 10 e 5 min', () => {
     expect(proximoEstagioLembreteAgenda(10, marca1)).toBeNull();
     const e2 = proximoEstagioLembreteAgenda(5, marca1);
     expect(e2).toBe(5);
+  });
+});
+
+describe('Categoria Juros, transferência entre contas e vencimento de dívidas', () => {
+  it('classifica Juros/IOF/encargos corretamente e reconhece transferências sem inflar gastos', async () => {
+    const { ehLancamentoTransferencia, inferirCategoria, resolverNomeContaBancaria } = await import('./financas-pessoais');
+    const { classificarCategoriaFatura } = await import('./financas-pessoais-fatura');
+
+    expect(inferirCategoria('paguei 45 de juros do cheque especial', 'despesa')).toBe('Juros');
+    expect(inferirCategoria('cobrança de IOF 12,50', 'despesa')).toBe('Juros');
+    expect(classificarCategoriaFatura('COBRANCA DE JUROS')).toBe('Juros');
+    expect(classificarCategoriaFatura('DEBITO DE IOF')).toBe('Juros');
+
+    expect(ehLancamentoTransferencia({ origem: 'transferencia', categoria: 'Transferência entre Contas' })).toBe(true);
+    expect(ehLancamentoTransferencia({ origem: 'whatsapp', categoria: 'Moradia' })).toBe(false);
+    expect(resolverNomeContaBancaria('caixa', ['Conta Caixa', 'Conta Sicredi'])).toBe('Conta Caixa');
+    expect(resolverNomeContaBancaria('Conta Sicredi', ['Conta Caixa', 'Conta Sicredi'])).toBe('Conta Sicredi');
+  });
+
+  it('gera vencimentos mensais da dívida para o Contas a Pagar respeitando dia e virada de mês', async () => {
+    const { calcularVencimentosDivida, categoriaPorTipoDivida } = await import('./financas-pessoais-wealth');
+
+    expect(
+      calcularVencimentosDivida({
+        primeiroVencimento: '2026-12-07',
+        parcelasRestantes: 3,
+      })
+    ).toEqual(['2026-12-07', '2027-01-07', '2027-02-07']);
+
+    expect(
+      calcularVencimentosDivida({
+        diaVencimento: 5,
+        parcelasRestantes: 2,
+        referenciaIso: '2026-12-10',
+      })
+    ).toEqual(['2027-01-05', '2027-02-05']);
+
+    expect(categoriaPorTipoDivida('financiamento_imovel')).toBe('Moradia');
+    expect(categoriaPorTipoDivida('cheque_especial')).toBe('Juros');
   });
 });
 

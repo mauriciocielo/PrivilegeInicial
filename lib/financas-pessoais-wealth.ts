@@ -275,3 +275,67 @@ export function parseTextoExtratoPdfPf(texto: string): TransacaoExtratoPf[] {
 
   return out;
 }
+
+/** Mapeia o tipo de dívida para a categoria financeira PF mais adequada no Contas a Pagar. */
+export function categoriaPorTipoDivida(tipoDivida: string): string {
+  switch (String(tipoDivida || '').toLowerCase()) {
+    case 'financiamento_imovel':
+      return 'Moradia';
+    case 'financiamento_veiculo':
+      return 'Transporte';
+    case 'rotativo_cartao':
+      return 'Cartão de Crédito';
+    case 'cheque_especial':
+      return 'Juros';
+    default:
+      return 'Contas Fixas';
+  }
+}
+
+/** Calcula as datas mensais de vencimento (YYYY-MM-DD) para lançar parcelas de uma dívida no Contas a Pagar. */
+export function calcularVencimentosDivida(params: {
+  primeiroVencimento?: string;
+  diaVencimento?: number;
+  parcelasRestantes: number;
+  referenciaIso?: string;
+  limiteParcelas?: number;
+}): string[] {
+  const total = Math.min(params.limiteParcelas ?? 24, Math.max(1, Math.trunc(Number(params.parcelasRestantes) || 1)));
+  let anoBase: number;
+  let mesBase: number; // 1..12
+  let diaBase: number;
+
+  if (params.primeiroVencimento && /^\d{4}-\d{2}-\d{2}$/.test(params.primeiroVencimento)) {
+    const [y, m, d] = params.primeiroVencimento.split('-').map(Number);
+    anoBase = y;
+    mesBase = m;
+    diaBase = d;
+  } else {
+    const ref = params.referenciaIso && /^\d{4}-\d{2}-\d{2}$/.test(params.referenciaIso)
+      ? params.referenciaIso
+      : new Date().toISOString().slice(0, 10);
+    const [ry, rm, rd] = ref.split('-').map(Number);
+    diaBase = Math.min(31, Math.max(1, Math.trunc(Number(params.diaVencimento) || 10)));
+    anoBase = ry;
+    mesBase = rm;
+    // Se o dia de vencimento já passou neste mês, começa no próximo mês
+    if (diaBase < rd) {
+      mesBase += 1;
+      if (mesBase > 12) {
+        mesBase = 1;
+        anoBase += 1;
+      }
+    }
+  }
+
+  const datas: string[] = [];
+  for (let i = 0; i < total; i++) {
+    const alvo = new Date(Date.UTC(anoBase, mesBase - 1 + i, 1));
+    const ultimoDia = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+    const diaFinal = Math.min(diaBase, ultimoDia);
+    datas.push(
+      `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, '0')}-${String(diaFinal).padStart(2, '0')}`
+    );
+  }
+  return datas;
+}

@@ -29,6 +29,7 @@ const CATEGORIAS_VALIDAS = [
   'Cartão de Crédito',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Investimentos',
   'Previdência',
   'Salário / Pró-labore',
@@ -111,6 +112,9 @@ function classificarHeuristica(desc: string, tipo: 'despesa' | 'receita'): {
   }
   if (/(previd[eê]ncia|pgbl|vgbl)/i.test(t)) {
     return { categoria: 'Previdência', destino: 'lancamento', tipoRendimento: 'dividendo', motivo: 'Previdência privada' };
+  }
+  if (/(\bjuros\b|cobran[cç]a\s+de\s+juros|\biof\b|encargos|multa\s+por\s+atraso|\bmora\b|cheque\s+especial|rotativo|tarifa\s+banc[aá]ria)/i.test(t)) {
+    return { categoria: 'Juros', destino: 'lancamento', tipoRendimento: 'dividendo', motivo: 'Juros / encargos / IOF' };
   }
   if (/(fatura|cart[aã]o|nubank|inter|visa|mastercard|ita[uú]\s*card)/i.test(t)) {
     return { categoria: 'Cartão de Crédito', destino: 'lancamento', tipoRendimento: 'dividendo', motivo: 'Fatura de cartão' };

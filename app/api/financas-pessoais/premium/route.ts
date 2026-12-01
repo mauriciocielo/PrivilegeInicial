@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import { resolverChavesFinancasUsuario } from '../../../../lib/financas-pessoais';
+import { ehLancamentoTransferencia, resolverChavesFinancasUsuario } from '../../../../lib/financas-pessoais';
 import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
 import {
   TETO_MEI_2026,
@@ -58,7 +58,7 @@ export async function GET(request: Request) {
       recebiveisPjRaw,
     ] = await Promise.all([
       db.$queryRawUnsafe<any[]>(
-        `SELECT tipo, valor, categoria, status, conta_ou_cartao, escopo, descricao FROM financas_pessoais_lancamentos
+        `SELECT tipo, valor, categoria, status, conta_ou_cartao, escopo, descricao, origem FROM financas_pessoais_lancamentos
          WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
         allKeys,
         `${mes}%`
@@ -117,6 +117,7 @@ export async function GET(request: Request) {
     const pendentesLanc: Array<{ tipo: string; valor: number }> = [];
 
     for (const l of lancsMes) {
+      if (ehLancamentoTransferencia({ origem: String(l.origem || ''), categoria: String(l.categoria || '') })) continue;
       const v = Number(l.valor || 0);
       if (l.status === 'pendente') {
         pendentesLanc.push({ tipo: String(l.tipo), valor: v });
@@ -553,6 +554,48 @@ export async function POST(request: Request) {
         contaOuCartao || String(r.conta_ou_cartao || ''),
         `Recebido de ${r.cliente_nome} — ${r.descricao}`,
         new Date().toISOString().slice(0, 10)
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'transferencia_contas') {
+      const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
+      const contaOrigem = String(body?.contaOrigem || '').trim().slice(0, 60);
+      const contaDestino = String(body?.contaDestino || '').trim().slice(0, 60);
+      const dataTransf = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.data || ''))
+        ? String(body.data)
+        : new Date().toISOString().slice(0, 10);
+      if (valor <= 0 || !contaOrigem || !contaDestino) {
+        return NextResponse.json({ error: 'Informe valor, conta de origem e conta de destino.' }, { status: 400 });
+      }
+      if (contaOrigem.toLowerCase() === contaDestino.toLowerCase()) {
+        return NextResponse.json({ error: 'As contas de origem e destino devem ser diferentes.' }, { status: 400 });
+      }
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+        crypto.randomUUID(),
+        primaryKey,
+        auth.session.userId,
+        phone,
+        valor,
+        contaOrigem,
+        `Transferência para ${contaDestino}`,
+        dataTransf
+      );
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'receita', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+        crypto.randomUUID(),
+        primaryKey,
+        auth.session.userId,
+        phone,
+        valor,
+        contaDestino,
+        `Transferência vinda de ${contaOrigem}`,
+        dataTransf
       );
       return NextResponse.json({ ok: true });
     }

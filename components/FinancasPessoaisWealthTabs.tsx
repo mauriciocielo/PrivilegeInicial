@@ -140,6 +140,7 @@ const CATEGORIAS_FATURA = [
   'Cartão de Crédito',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Investimentos',
   'Previdência',
   'Outros',
@@ -221,6 +222,11 @@ export function CartoesDividasTab({
   const [taxaJuros, setTaxaJuros] = useState('');
   const [valorParcela, setValorParcela] = useState('');
   const [parcelasRestantes, setParcelasRestantes] = useState('12');
+  const [primeiroVencDivida, setPrimeiroVencDivida] = useState(() => {
+    const h = new Date();
+    return `${h.getUTCFullYear()}-${String(h.getUTCMonth() + 1).padStart(2, '0')}-10`;
+  });
+  const [gerarContasDivida, setGerarContasDivida] = useState(true);
 
   const handleAddCartao = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,13 +266,21 @@ export function CartoesDividasTab({
         taxaJurosMensal: parseFloat(taxaJuros.replace(',', '.')) || 0,
         valorParcela: parseFloat(valorParcela.replace(',', '.')) || 0,
         parcelasRestantes: Number(parcelasRestantes) || 1,
+        primeiroVencimento: primeiroVencDivida,
+        diaVencimento: Number(primeiroVencDivida.slice(8, 10)) || 10,
+        gerarContasAPagar: gerarContasDivida,
       }),
     });
+    const d = await res.json().catch(() => ({}));
     if (!res.ok) {
-      toast.error('Preencha credor e saldo devedor.');
+      toast.error(d.error || 'Preencha credor e saldo devedor.');
       return;
     }
-    toast.success('Empréstimo/dívida cadastrado!');
+    toast.success(
+      Number(d.contasGeradas || 0) > 0
+        ? `Dívida cadastrada e ${d.contasGeradas} parcela(s) configurada(s) no Contas a Pagar!`
+        : 'Empréstimo/dívida cadastrado!'
+    );
     setCredor('');
     setSaldoDevedor('');
     setTaxaJuros('');
@@ -791,9 +805,20 @@ export function CartoesDividasTab({
           <input className="form-control" placeholder="Juros % ao mês (ex.: 2.5)" value={taxaJuros} onChange={(e) => setTaxaJuros(e.target.value)} />
           <input className="form-control" placeholder="Parcela R$/mês" value={valorParcela} onChange={(e) => setValorParcela(e.target.value)} />
           <input className="form-control" type="number" min={1} placeholder="Parcelas rest." value={parcelasRestantes} onChange={(e) => setParcelasRestantes(e.target.value)} />
+          <input
+            type="date"
+            className="form-control"
+            title="Data do 1º vencimento no Contas a Pagar"
+            value={primeiroVencDivida}
+            onChange={(e) => setPrimeiroVencDivida(e.target.value)}
+          />
           <button type="submit" className="btn" style={{ background: '#b91c1c', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>
             <Plus size={14} /> Dívida
           </button>
+          <label style={{ gridColumn: '1 / -1', display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
+            <input type="checkbox" checked={gerarContasDivida} onChange={(e) => setGerarContasDivida(e.target.checked)} />
+            Configurar automaticamente as parcelas no Contas a Pagar na data de vencimento
+          </label>
         </form>
 
         {(wealth?.dividas || []).length === 0 ? (
@@ -824,7 +849,7 @@ export function CartoesDividasTab({
                     </td>
                     <td>
                       <div style={{ fontWeight: 700 }}>{d.credor}</div>
-                      <div style={{ fontSize: 11.5, color: '#64748b' }}>{d.tipo.replace('_', ' ')}</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b' }}>{d.tipo.replace('_', ' ')} · venc. dia {d.diaVencimento || 10}</div>
                     </td>
                     <td style={{ fontWeight: 700, color: d.taxaJurosMensal >= 3 ? '#b91c1c' : '#334155' }}>
                       {d.taxaJurosMensal}% a.m.

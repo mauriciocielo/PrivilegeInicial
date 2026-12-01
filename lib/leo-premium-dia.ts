@@ -92,8 +92,8 @@ export async function obterPerfilLeo(cleanPhone: string): Promise<PerfilLeo | nu
   if (suf.length !== 8) return null;
   await ensureLeoPremiumDiaTables();
   const rows = await db
-    .$queryRawUnsafe<Array<{ nome: string; cidade: string | null; preferencia_resposta: string | null }>>(
-      `SELECT nome, cidade, preferencia_resposta FROM financas_pessoais_assinaturas
+    .$queryRawUnsafe<Array<{ nome: string; cidade: string | null; uf: string | null; preferencia_resposta: string | null }>>(
+      `SELECT nome, cidade, uf, preferencia_resposta FROM financas_pessoais_assinaturas
        WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
        ORDER BY updated_at DESC LIMIT 1`,
       suf
@@ -101,27 +101,56 @@ export async function obterPerfilLeo(cleanPhone: string): Promise<PerfilLeo | nu
     .catch(() => []);
   if (!rows[0]) return null;
   const pref = String(rows[0].preferencia_resposta || '');
+  const cidBase = String(rows[0].cidade || '').trim();
+  const ufBase = String(rows[0].uf || '').trim().toUpperCase();
+  const cidadeCompleta =
+    cidBase && ufBase && !cidBase.toUpperCase().endsWith(`-${ufBase}`) && !cidBase.toUpperCase().endsWith(` ${ufBase}`)
+      ? `${cidBase}-${ufBase}`
+      : cidBase;
   return {
     nome: String(rows[0].nome || ''),
-    cidade: String(rows[0].cidade || ''),
+    cidade: cidadeCompleta,
     preferencia: pref === 'audio' || pref === 'texto' ? pref : '',
   };
+}
+
+const UFS_BRASIL = new Set([
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
+  'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+]);
+
+function formatarNomeCidadeBr(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .map((p) => (/^(de|da|do|dos|das|e)$/i.test(p) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()))
+    .join(' ');
 }
 
 export function interpretarComandoPerfil(texto: string): { cidade?: string; preferencia?: 'audio' | 'texto' } | null {
   const t = texto.trim();
   const lower = t.toLowerCase();
   const mCidade = t.match(
-    /^(?:eu\s+)?(?:moro|vivo|resido|estou\s+morando)\s+(?:em|no|na)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*([A-Za-z]{2}))?[.!]?$|^minha\s+cidade\s+(?:[eé]|fica\s+em)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*([A-Za-z]{2}))?[.!]?$/i
+    /^(?:eu\s+)?(?:(?:moro|vivo|resido|estou\s+morando|estou|fico)\s+(?:em|no|na)|sou\s+d[aeo])\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*([A-Za-z]{2})|\s+([A-Za-z]{2}))?[.!]?$|^(?:minha\s+)?cidade\s*(?:[eé]|fica\s+em|:)?\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*([A-Za-z]{2})|\s+([A-Za-z]{2}))?[.!]?$/i
   );
   if (mCidade) {
-    const nome = (mCidade[1] || mCidade[3] || '').trim().replace(/\s+/g, ' ');
-    const uf = (mCidade[2] || mCidade[4] || '').toUpperCase();
-    const cidade = nome
-      .split(' ')
-      .map((p) => (/^(de|da|do|dos|das|e)$/i.test(p) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()))
-      .join(' ');
-    return { cidade: uf ? `${cidade}-${uf}` : cidade };
+    const nomeRaw = (mCidade[1] || mCidade[4] || '').trim();
+    const ufCand = (mCidade[2] || mCidade[3] || mCidade[5] || mCidade[6] || '').toUpperCase();
+    const uf = UFS_BRASIL.has(ufCand) ? ufCand : '';
+    if (nomeRaw.length >= 2 && !/\d/.test(nomeRaw)) {
+      const cidade = formatarNomeCidadeBr(nomeRaw);
+      return { cidade: uf ? `${cidade}-${uf}` : cidade };
+    }
+  }
+  // Resposta direta com Cidade + UF explícita (ex.: "Francisco Beltrão PR", "Chapecó-SC", "Curitiba, PR")
+  const mCidadeUfDireta = t.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*|\s+)([A-Za-z]{2})[.!]?$/);
+  if (mCidadeUfDireta && !/\d/.test(t) && !/\b(gastei|paguei|recebi|comprei|transf|boleto|pix|cart[aã]o|agenda|conta|extrato)\b/i.test(lower)) {
+    const ufCand = mCidadeUfDireta[2].toUpperCase();
+    if (UFS_BRASIL.has(ufCand)) {
+      const cidade = formatarNomeCidadeBr(mCidadeUfDireta[1]);
+      if (cidade.length >= 2) return { cidade: `${cidade}-${ufCand}` };
+    }
   }
   if (/\b(responde|responda|manda|mande|fala|fale)\s+(sempre\s+)?(em|por)\s+[aá]udio\b|\bprefiro\s+[aá]udio\b|\bsempre\s+em\s+[aá]udio\b/.test(lower)) {
     return { preferencia: 'audio' };
@@ -138,13 +167,27 @@ export async function tratarComandoPerfil(cleanPhone: string, texto: string): Pr
   await ensureLeoPremiumDiaTables();
   const suf = sufixo8(cleanPhone);
   if (cmd.cidade) {
-    await db.$executeRawUnsafe(
-      `UPDATE financas_pessoais_assinaturas SET cidade = $1, updated_at = NOW()
-       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2`,
-      cmd.cidade,
-      suf
-    );
-    return `📍 Anotado: *${cmd.cidade}*. Agora clima, passagens, preços e o bom dia já saem certinhos pra sua cidade.`;
+    const mUf = cmd.cidade.match(/^(.+?)-([A-Z]{2})$/);
+    const cidadeNome = mUf ? mUf[1].trim() : cmd.cidade;
+    const ufSigla = mUf ? mUf[2] : '';
+    await db
+      .$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas
+         SET cidade = $1, uf = CASE WHEN $2 <> '' THEN $2 ELSE uf END, updated_at = NOW()
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $3`,
+        cidadeNome,
+        ufSigla,
+        suf
+      )
+      .catch(async () => {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET cidade = $1, updated_at = NOW()
+           WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2`,
+          cmd.cidade,
+          suf
+        );
+      });
+    return `📍 Anotado e salvo no perfil: *${cmd.cidade}*. Agora clima, passagens, preços e o bom dia já saem certinhos pra sua cidade.`;
   }
   await db.$executeRawUnsafe(
     `UPDATE financas_pessoais_assinaturas SET preferencia_resposta = $1, updated_at = NOW()

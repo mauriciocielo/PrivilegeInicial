@@ -323,6 +323,7 @@ const CATEGORIAS_OPCOES = [
   'Cartão de Crédito',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Investimentos',
   'Previdência',
   'Salário / Pró-labore',
@@ -348,6 +349,13 @@ export function FinancasPessoaisPremiumTab({
   const [contaNome, setContaNome] = useState('');
   const [contaSaldoIni, setContaSaldoIni] = useState('0');
   const [salvandoConta, setSalvandoConta] = useState(false);
+
+  // Transferência entre Contas Correntes
+  const [transfOrigem, setTransfOrigem] = useState('');
+  const [transfDestino, setTransfDestino] = useState('');
+  const [transfValor, setTransfValor] = useState('');
+  const [transfData, setTransfData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [salvandoTransf, setSalvandoTransf] = useState(false);
 
   // Form Pequeno Empresário (PJ / MEI)
   const [cliNomePj, setCliNomePj] = useState('');
@@ -563,6 +571,39 @@ export function FinancasPessoaisPremiumTab({
       onAtualizado();
     } finally {
       setSalvandoConta(false);
+    }
+  };
+
+  const handleTransferenciaContas = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = parseFloat(transfValor.replace(',', '.')) || 0;
+    if (!transfOrigem.trim() || !transfDestino.trim() || v <= 0) {
+      toast.error('Informe origem, destino e valor da transferência.');
+      return;
+    }
+    setSalvandoTransf(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'transferencia_contas',
+          contaOrigem: transfOrigem.trim(),
+          contaDestino: transfDestino.trim(),
+          valor: v,
+          data: transfData,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao registrar transferência.');
+        return;
+      }
+      toast.success(`Transferência de ${fmt.currency(v)} registrada!`);
+      setTransfValor('');
+      onAtualizado();
+    } finally {
+      setSalvandoTransf(false);
     }
   };
 
@@ -887,6 +928,63 @@ export function FinancasPessoaisPremiumTab({
             ))}
           </div>
         )}
+
+        <form
+          onSubmit={handleTransferenciaContas}
+          style={{
+            marginTop: 14,
+            paddingTop: 14,
+            borderTop: '1px dashed var(--border-dark, #d3d0c8)',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+            gap: 8,
+            alignItems: 'center',
+          }}
+        >
+          <div style={{ gridColumn: '1 / -1', fontSize: 13, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
+            🔄 Transferir entre Contas (sem alterar despesas do mês)
+          </div>
+          <input
+            className="form-control"
+            list="fp-lista-contas-transf"
+            required
+            placeholder="De (ex.: Conta Caixa)"
+            value={transfOrigem}
+            onChange={(e) => setTransfOrigem(e.target.value)}
+          />
+          <input
+            className="form-control"
+            list="fp-lista-contas-transf"
+            required
+            placeholder="Para (ex.: Conta Sicredi)"
+            value={transfDestino}
+            onChange={(e) => setTransfDestino(e.target.value)}
+          />
+          <input
+            className="form-control"
+            required
+            placeholder="Valor R$ (ex.: 500)"
+            value={transfValor}
+            onChange={(e) => setTransfValor(e.target.value)}
+          />
+          <input
+            type="date"
+            className="form-control"
+            value={transfData}
+            onChange={(e) => setTransfData(e.target.value)}
+          />
+          <button type="submit" disabled={salvandoTransf} className="btn btn-primary" style={{ fontWeight: 700 }}>
+            {salvandoTransf ? 'Transferindo...' : '🔄 Transferir'}
+          </button>
+          <datalist id="fp-lista-contas-transf">
+            {(premium?.contasBancarias || []).map((cb) => (
+              <option key={`tr-${cb.id}`} value={cb.nome} />
+            ))}
+            {['Conta Cresol', 'Conta Sicredi', 'Conta Sicoob', 'Conta Bradesco', 'Conta Itaú', 'Conta Nubank', 'Conta Caixa', 'Conta BB'].map((n) => (
+              <option key={`pr-${n}`} value={n} />
+            ))}
+          </datalist>
+        </form>
       </div>
 
       {/* 2. Metas de Sonhos / Caixinhas */}

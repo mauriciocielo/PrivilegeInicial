@@ -77,7 +77,11 @@ import {
   salvarMemoriaUsuarioIa,
   sincronizarContasFixasGoogleAgenda,
 } from './financas-pessoais-premium';
-import { ensureFinancasWealthTables } from './financas-pessoais-wealth';
+import {
+  calcularVencimentosDivida,
+  categoriaPorTipoDivida,
+  ensureFinancasWealthTables,
+} from './financas-pessoais-wealth';
 import {
   CATEGORIAS_DEDUTIVEIS_IRPF,
   avaliarDespesaDedutivelIrpf,
@@ -121,12 +125,35 @@ export const CATEGORIAS_PF = [
   'Cartão de Crédito',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Investimentos',
   'Previdência',
   'Salário / Pró-labore',
   'Renda Extra',
   'Outros',
 ] as const;
+
+export function ehLancamentoTransferencia(l: { origem?: string | null; categoria?: string | null }): boolean {
+  return (
+    String(l.origem || '') === 'transferencia' ||
+    /^transfer[êe]ncia/i.test(String(l.categoria || '').trim())
+  );
+}
+
+export function resolverNomeContaBancaria(raw: string, contasCadastradas: string[] = []): string {
+  const limpo = String(raw || '').trim();
+  if (!limpo) return '';
+  const lower = limpo.toLowerCase();
+  const exata = contasCadastradas.find((c) => c.trim().toLowerCase() === lower);
+  if (exata) return exata;
+  const semPrefixo = lower.replace(/^conta\s+/i, '').trim();
+  const parcial = contasCadastradas.find((c) => {
+    const cl = c.trim().toLowerCase();
+    return semPrefixo.length >= 2 && (cl === `conta ${semPrefixo}` || cl.includes(semPrefixo) || semPrefixo.includes(cl.replace(/^conta\s+/i, '').trim()));
+  });
+  if (parcial) return parcial;
+  return detectarContaOuCartaoNoTexto(limpo) || (/^conta\s+/i.test(limpo) ? limpo : `Conta ${limpo}`);
+}
 
 export { CATEGORIAS_DEDUTIVEIS_IRPF };
 
@@ -289,6 +316,7 @@ export function inferirCategoria(texto: string, tipo: 'despesa' | 'receita'): st
   if (/\b(educa[cç][aã]o|escola|faculdade|universidade|curso|mensalidade\s+escolar|col[eé]gio|p[oó]s-?grad|ingl[eê]s|livro|material\s+escolar)\b/i.test(t)) return 'Educação';
   if (/\b(previd[eê]ncia|pgbl|vgbl)\b/i.test(t)) return 'Previdência';
   if (/\b(lazer|cinema|viagem|hotel|\bbar\b|festa|show|netflix|spotify|disney|passeio|streaming|academia)\b/i.test(t)) return 'Lazer';
+  if (/\b(juros|cobran[cç]a\s+de\s+juros|\biof\b|encargos|multa\s+por\s+atraso|\bmora\b|cheque\s+especial|rotativo|tarifa\s+banc[aá]ria)\b/i.test(t)) return 'Juros';
   if (/\b(contas?\s+fixas?|celular|telefone|vivo|claro|tim)\b/i.test(t)) return 'Contas Fixas';
   if (/\b(fatura|cart[aã]o\s+de\s+cr[eé]dito)\b/i.test(t) && !/\bno\s+cart[aã]o\b/i.test(t)) return 'Cartão de Crédito';
   if (/\b(investimento|investi|aporte|cdb|tesouro|a[cç][oõ]es|fii|poupan[cç]a)\b/i.test(t)) return 'Investimentos';
@@ -318,13 +346,14 @@ export const MENU_CATEGORIAS_LEO = [
   'Lazer',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Outros',
 ] as const;
 
 const TEXTO_MENU_CATEGORIAS =
   `1️⃣ Alimentação · 2️⃣ Moradia · 3️⃣ Transporte\n` +
   `4️⃣ Saúde · 5️⃣ Educação · 6️⃣ Lazer\n` +
-  `7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Outros`;
+  `7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Juros · 🔟 Outros`;
 
 function semAcentoMinusculo(t: string): string {
   return String(t || '')
@@ -1780,19 +1809,26 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // 0.10A4 Múltiplas Contas Correntes ("Conta Cresol, Conta Sicredi") e Cartões ("Cartão Bradesco, Cartão Itaú"):
   // Cadastrar contas/cartões, transferir entre contas e consultar saldos por conta e gastos por cartão!
   const mTransferenciaContas = limpo.match(
-    /\b(?:transferi|passei|mandei)\s+(?:r\$\s*)?(\d[\d.,]*)\s+da\s+((?:conta\s+)?[a-zA-ZÀ-ÿ0-9\s]{3,25}?)\s+(?:para|pra|pro)\s+(?:a\s+)?((?:conta\s+)?[a-zA-ZÀ-ÿ0-9\s]{3,25})/i
+    /\b(?:transfer[ií]|transfer[êe]ncia(?:\s+de)?|passei|mandei|pix(?:\s+de)?)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:da|do|de)\s+(?:a\s+|o\s+)?((?:conta\s+)?[a-zA-ZÀ-ÿ0-9\s]{2,28}?)\s+(?:para|pra|pro)\s+(?:a\s+|o\s+)?((?:conta\s+)?[a-zA-ZÀ-ÿ0-9\s]{2,28})/i
   );
   if (mTransferenciaContas) {
     const valTransf = parseValor(mTransferenciaContas[1]);
-    const origConta = detectarContaOuCartaoNoTexto(mTransferenciaContas[2]) || `Conta ${mTransferenciaContas[2].trim()}`;
-    const destConta = detectarContaOuCartaoNoTexto(mTransferenciaContas[3]) || `Conta ${mTransferenciaContas[3].trim()}`;
-    if (valTransf > 0 && origConta && destConta) {
-      await ensureFinancasPremiumTables();
+    await ensureFinancasPremiumTables();
+    const contasRows = await db
+      .$queryRawUnsafe<Array<{ nome: string }>>(
+        `SELECT nome FROM financas_pessoais_contas_bancarias WHERE owner_key = $1`,
+        ownerKey
+      )
+      .catch(() => []);
+    const nomesContas = contasRows.map((c) => String(c.nome || '').trim()).filter(Boolean);
+    const origConta = resolverNomeContaBancaria(mTransferenciaContas[2], nomesContas);
+    const destConta = resolverNomeContaBancaria(mTransferenciaContas[3], nomesContas);
+    if (valTransf > 0 && origConta && destConta && origConta.toLowerCase() !== destConta.toLowerCase()) {
       const hoje = new Date().toISOString().slice(0, 10);
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, 'despesa', $4, 'Outros', 'PIX', $5, $6, $7, 'pago', FALSE, 'whatsapp', NOW())`,
+         VALUES ($1, $2, $3, 'despesa', $4, 'Transferência entre Contas', 'Transferência', $5, $6, $7, 'pago', FALSE, 'transferencia', NOW())`,
         crypto.randomUUID(),
         ownerKey,
         params.cleanPhone,
@@ -1804,7 +1840,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, 'receita', $4, 'Outros', 'PIX', $5, $6, $7, 'pago', FALSE, 'whatsapp', NOW())`,
+         VALUES ($1, $2, $3, 'receita', $4, 'Transferência entre Contas', 'Transferência', $5, $6, $7, 'pago', FALSE, 'transferencia', NOW())`,
         crypto.randomUUID(),
         ownerKey,
         params.cleanPhone,
@@ -1815,7 +1851,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       );
       await params.enviarMensagem(
         params.sendJid,
-        `🔄 *Transferência entre contas registrada!*\n• *Valor:* ${fmtBRL(valTransf)}\n• *Saiu de:* ${origConta}\n• *Entrou em:* ${destConta}`
+        `🔄 *Transferência entre contas registrada!*\n• *Valor:* ${fmtBRL(valTransf)}\n• *Saiu de:* ${origConta}\n• *Entrou em:* ${destConta}\n• *Status:* Já aparece nos lançamentos e nos saldos das contas.`
       );
       return true;
     }
@@ -4124,6 +4160,89 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
   }
 
+  // 4.0C Lançar Dívida / Empréstimo / Financiamento (salva em financas_pessoais_dividas e gera Contas a Pagar pendentes no vencimento)
+  if (/\b(d[ií]vida|empr[eé]stimo|consignado|financiamento)\b/i.test(lower) && /\d/.test(limpo) && !/\b(gastei|paguei|quitei|amortizei)\b/i.test(lower)) {
+    const mParcDiv = limpo.match(/\b(\d{1,3})\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?((?:\d{1,3}(?:\.\d{3})+|\d+)(?:[.,]\d{1,2})?)\b/i);
+    const valParcelaDiv = mParcDiv ? parseValor(mParcDiv[2]) : 0;
+    const qtdParcDiv = mParcDiv ? Math.min(48, Math.max(1, Number(mParcDiv[1]))) : 1;
+    const valTotalMatch = limpo.match(/(?:d[ií]vida|empr[eé]stimo|consignado|financiamento)\s+(?:d[eo]\s+)?(?:r\$\s*)?((?:\d{1,3}(?:\.\d{3})+|\d+)(?:[.,]\d{1,2})?)/i);
+    const saldoDiv = valTotalMatch ? parseValor(valTotalMatch[1]) : valParcelaDiv * qtdParcDiv;
+    const valorParcelaEfetivo = valParcelaDiv > 0 ? valParcelaDiv : qtdParcDiv === 1 ? saldoDiv : 0;
+
+    if (saldoDiv > 0 && valorParcelaEfetivo > 0) {
+      await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasWealthTables()]);
+      const mVencFull = limpo.match(/\b(\d{2})\/(\d{2})(?:\/(\d{4}))?\b/);
+      const mDia = limpo.match(/\b(?:venc(?:imento)?(?:\s+(?:dia|em))?|todo\s+dia|dia)\s+(\d{1,2})\b/i);
+      let primeiroVenc = '';
+      let diaVenc = mDia ? Math.min(31, Math.max(1, Number(mDia[1]))) : 10;
+      if (mVencFull) {
+        const dd = mVencFull[1];
+        const mm = mVencFull[2];
+        const yyyy = mVencFull[3] || String(new Date().getUTCFullYear());
+        primeiroVenc = `${yyyy}-${mm}-${dd}`;
+        diaVenc = Number(dd) || diaVenc;
+      }
+
+      const tipoDiv = /im[oó]vel|habitac|casa/i.test(lower)
+        ? 'financiamento_imovel'
+        : /ve[ií]cul|carro|moto/i.test(lower)
+          ? 'financiamento_veiculo'
+          : /consignado/i.test(lower)
+            ? 'consignado'
+            : /cart[aã]o|rotativo/i.test(lower)
+              ? 'rotativo_cartao'
+              : 'emprestimo';
+
+      const mCredor = limpo.match(/\b(?:d[ao]|no|na|banco|credor)\s+([A-Za-zÀ-ÿ0-9\s-]{2,35}?)(?=\s+(?:de|em|com|\d|venc|todo|parcela)|[,.]|$)/i);
+      const credor = (mCredor?.[1] || '').trim().slice(0, 60) || 'Dívida / Empréstimo';
+      const divId = crypto.randomUUID();
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_dividas
+          (id, owner_key, credor, tipo, saldo_devedor, taxa_juros_mensal, valor_parcela, parcelas_restantes, dia_vencimento, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, NOW(), NOW())`,
+        divId,
+        ownerKey,
+        credor,
+        tipoDiv,
+        saldoDiv,
+        valorParcelaEfetivo,
+        qtdParcDiv,
+        diaVenc
+      );
+
+      const datas = calcularVencimentosDivida({
+        primeiroVencimento: primeiroVenc || undefined,
+        diaVencimento: diaVenc,
+        parcelasRestantes: qtdParcDiv,
+      });
+      const catDiv = categoriaPorTipoDivida(tipoDiv);
+      for (let i = 0; i < datas.length; i++) {
+        const descParc = qtdParcDiv > 1 ? `${credor} (${i + 1}/${qtdParcDiv})`.slice(0, 140) : credor;
+        await db.$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_lancamentos
+            (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+           VALUES ($1, $2, $3, 'despesa', $4, $5, 'Boleto', '', $6, $7, 'pendente', FALSE, $8, NOW())`,
+          crypto.randomUUID(),
+          ownerKey,
+          params.cleanPhone,
+          valorParcelaEfetivo,
+          catDiv,
+          descParc,
+          datas[i],
+          `divida:${divId}`
+        );
+      }
+
+      const primFmt = datas[0] ? datas[0].split('-').reverse().join('/') : `dia ${diaVenc}`;
+      await params.enviarMensagem(
+        params.sendJid,
+        `🏦 *Dívida cadastrada e lançada no Contas a Pagar!*\n• *Credor:* ${credor}\n• *Saldo devedor:* ${fmtBRL(saldoDiv)}\n• *Parcelas:* ${qtdParcDiv}x de ${fmtBRL(valorParcelaEfetivo)} (${catDiv})\n• *1º Vencimento no Contas a Pagar:* ${primFmt} ⏳`
+      );
+      return true;
+    }
+  }
+
   // 4.1 Compra Parcelada ("Comprei uma cadeira em 6x de 95" / "TV 10x de 250 no Cartão Bradesco")
   const mParc = limpo.match(/\b(\d{1,2})\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\b/i);
   if (mParc) {
@@ -4402,7 +4521,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   const linhaPedirCategoria =
     tipo === 'despesa' && categoria === 'Outros'
-      ? `\n\n❓ *Não identifiquei a categoria.* Responda o número ou o nome para classificar:\n1️⃣ Alimentação · 2️⃣ Moradia · 3️⃣ Transporte\n4️⃣ Saúde · 5️⃣ Educação · 6️⃣ Lazer\n7️⃣ Compras · 8️⃣ Contas Fixas · 9️⃣ Outros`
+      ? `\n\n❓ *Não identifiquei a categoria.* Responda o número ou o nome para classificar:\n${TEXTO_MENU_CATEGORIAS}`
       : '';
 
   // Entrevista de boas-vindas pendente: retoma a pergunta que falta junto com a confirmação do gasto

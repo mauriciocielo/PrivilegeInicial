@@ -18,6 +18,7 @@ export const CATEGORIAS_VALIDAS_FATURA = [
   'Cartão de Crédito',
   'Compras',
   'Contas Fixas',
+  'Juros',
   'Investimentos',
   'Previdência',
   'Outros',
@@ -35,6 +36,7 @@ export function diffDiasFatura(d1: string, d2: string): number {
 
 export function classificarCategoriaFatura(desc: string): string {
   const t = desc.toLowerCase();
+  if (/(\bjuros\b|cobran[cç]a\s+de\s+juros|\biof\b|encargos|multa\s+por\s+atraso|\bmora\b|cheque\s+especial|rotativo|tarifa\s+banc[aá]ria)/i.test(t)) return 'Juros';
   if (/(financiamento\s+habitacional|habita[cç][aã]o|casa\s+pr[oó]pria|presta[cç][aã]o\s+imobili[aá]ria|hipoteca)/i.test(t)) return 'Moradia';
   if (/(parcelamento\s+(?:de\s+|do\s+)?cart[aã]o|fatura\s+(?:de\s+|do\s+)?cart[aã]o|cart[aã]o\s+caixa)/i.test(t)) return 'Cartão de Crédito';
   if (/(mercado|supermercado|a[cç]ougue|padaria|restaurante|ifood|lanche|pizza|caf[eé]|bar\b)/i.test(t)) return 'Alimentação';

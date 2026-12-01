@@ -5,6 +5,7 @@ import { requireAuth } from '../../../lib/api-auth';
 import { captureError } from '../../../lib/sentry-helper';
 import {
   CATEGORIAS_DEDUTIVEIS_IRPF,
+  ehLancamentoTransferencia,
   ensureFinancasPessoaisTables,
   resolverChavesFinancasUsuario,
 } from '../../../lib/financas-pessoais';
@@ -107,11 +108,17 @@ export async function GET(request: Request) {
 
     const lancamentos = lancsMes.map((r) => {
       const val = Number(r.valor || 0);
-      if (r.tipo === 'receita') entrou += val;
-      else {
-        saiu += val;
-        const c = String(r.categoria || 'Outros');
-        catMap.set(c, (catMap.get(c) || 0) + val);
+      const ehTransf = ehLancamentoTransferencia({
+        origem: String(r.origem || ''),
+        categoria: String(r.categoria || ''),
+      });
+      if (!ehTransf) {
+        if (r.tipo === 'receita') entrou += val;
+        else {
+          saiu += val;
+          const c = String(r.categoria || 'Outros');
+          catMap.set(c, (catMap.get(c) || 0) + val);
+        }
       }
       return {
         id: String(r.id),
@@ -205,15 +212,59 @@ export async function POST(request: Request) {
     const { primaryKey, phone } = await resolverChavesFinancasUsuario(auth.session.userId);
     const body = await request.json().catch(() => ({}));
 
-    const tipo = body?.tipo === 'receita' ? 'receita' : 'despesa';
+    const tipoRaw = String(body?.tipo || 'despesa');
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.data || ''))
+      ? String(body.data)
+      : new Date().toISOString().slice(0, 10);
+
+    if (tipoRaw === 'transferencia') {
+      const valorTransf = Math.round((Number(body?.valor) || 0) * 100) / 100;
+      const contaOrigem = String(body?.contaOrigem || '').trim().slice(0, 60);
+      const contaDestino = String(body?.contaDestino || '').trim().slice(0, 60);
+      const obs = String(body?.descricao || '').trim().slice(0, 80);
+      if (valorTransf <= 0 || !contaOrigem || !contaDestino) {
+        return NextResponse.json({ error: 'Informe valor, conta de origem e conta de destino.' }, { status: 400 });
+      }
+      if (contaOrigem.toLowerCase() === contaDestino.toLowerCase()) {
+        return NextResponse.json({ error: 'Escolha contas de origem e destino diferentes.' }, { status: 400 });
+      }
+      const idSaida = crypto.randomUUID();
+      const idEntrada = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+        idSaida,
+        primaryKey,
+        auth.session.userId,
+        phone,
+        valorTransf,
+        contaOrigem,
+        obs ? `Transferência para ${contaDestino} (${obs})`.slice(0, 140) : `Transferência para ${contaDestino}`,
+        data
+      );
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, $4, 'receita', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+        idEntrada,
+        primaryKey,
+        auth.session.userId,
+        phone,
+        valorTransf,
+        contaDestino,
+        obs ? `Transferência vinda de ${contaOrigem} (${obs})`.slice(0, 140) : `Transferência vinda de ${contaOrigem}`,
+        data
+      );
+      return NextResponse.json({ ok: true, ids: [idSaida, idEntrada], totalCriados: 2 });
+    }
+
+    const tipo = tipoRaw === 'receita' ? 'receita' : 'despesa';
     const valor = Math.round((Number(body?.valor) || 0) * 100) / 100;
     const categoria = String(body?.categoria || 'Outros').trim();
     const formaPagamento = String(body?.formaPagamento || 'PIX').trim();
     const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
     const descricao = String(body?.descricao || '').trim().slice(0, 140);
-    const data = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.data || ''))
-      ? String(body.data)
-      : new Date().toISOString().slice(0, 10);
     const status = body?.status === 'pendente' ? 'pendente' : 'pago';
     const dedutivelIrpf =
       tipo === 'despesa' && (Boolean(body?.dedutivelIrpf) || CATEGORIAS_DEDUTIVEIS_IRPF.has(categoria));
