@@ -904,6 +904,7 @@ export async function startBaileysSocket(
             try {
               buf = (await downloadMediaMessage(m, 'buffer', {})) as Buffer;
             } catch {
+              await new Promise((r) => setTimeout(r, 800));
               const noopLogger: any = {
                 level: 'silent',
                 trace: () => {},

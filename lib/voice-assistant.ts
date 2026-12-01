@@ -82,15 +82,26 @@ export async function transcribeWhatsAppAudio(params: {
   openaiKey?: string;
 }): Promise<string | null> {
   const { mediaUrl } = params;
-  const groqKey = (params.groqKey || process.env.GROQ_API_KEY || '').trim();
-  const geminiKey = (
-    params.geminiKey ||
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_AI_API_KEY ||
-    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
-    ''
-  ).trim();
-  const openaiKey = (params.openaiKey || process.env.OPENAI_API_KEY || '').trim();
+  const chavesUnicas = (lista: Array<string | undefined | null>, minLen: number) =>
+    Array.from(
+      new Set(
+        lista
+          .map((k) => (k || '').trim())
+          .filter((k) => k.length > minLen)
+      )
+    );
+
+  const groqKeys = chavesUnicas([params.groqKey, process.env.GROQ_API_KEY], 15);
+  const geminiKeys = chavesUnicas(
+    [
+      params.geminiKey,
+      process.env.GEMINI_API_KEY,
+      process.env.GOOGLE_AI_API_KEY,
+      process.env.NEXT_PUBLIC_GEMINI_API_KEY,
+    ],
+    25
+  );
+  const openaiKeys = chavesUnicas([params.openaiKey, process.env.OPENAI_API_KEY], 20);
 
   if (!mediaUrl || !mediaUrl.includes('base64,')) return null;
 
@@ -111,95 +122,102 @@ export async function transcribeWhatsAppAudio(params: {
       ? 'webm'
       : 'ogg';
 
-  // 0. Tenta transcrever via Groq Whisper (whisper-large-v3-turbo com fallback whisper-large-v3)
-  if (groqKey && groqKey.length > 15) {
+  // 0. Tenta transcrever via Groq Whisper (testa chave do banco e fallback de ambiente; trata HTTP 429)
+  if (groqKeys.length > 0) {
     const audioBuffer = Buffer.from(base64Data, 'base64');
-    for (const model of ['whisper-large-v3-turbo', 'whisper-large-v3']) {
-      try {
-        const form = new FormData();
-        form.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${ext}`);
-        form.append('model', model);
-        form.append('language', 'pt');
-        form.append('response_format', 'json');
+    for (const groqKey of groqKeys) {
+      for (const model of ['whisper-large-v3-turbo', 'whisper-large-v3']) {
+        try {
+          const form = new FormData();
+          form.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${ext}`);
+          form.append('model', model);
+          form.append('language', 'pt');
+          form.append('response_format', 'json');
 
-        const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${groqKey}` },
-          body: form,
-          signal: AbortSignal.timeout(20000),
-        });
-        if (res.ok) {
-          const json = await res.json().catch(() => null);
-          const transcript = typeof json?.text === 'string' ? json.text.trim() : '';
-          if (transcript) return transcript;
-        } else {
-          const errTxt = await res.text().catch(() => '');
-          console.warn(`[VoiceAssistant] Groq ${model} HTTP ${res.status}:`, errTxt.slice(0, 200));
+          const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${groqKey}` },
+            body: form,
+            signal: AbortSignal.timeout(25000),
+          });
+          if (res.ok) {
+            const json = await res.json().catch(() => null);
+            const transcript = typeof json?.text === 'string' ? json.text.trim() : '';
+            if (transcript) return transcript;
+          } else {
+            const errTxt = await res.text().catch(() => '');
+            console.warn(`[VoiceAssistant] Groq ${model} HTTP ${res.status}:`, errTxt.slice(0, 200));
+            if (res.status === 401 || res.status === 403) break; // tenta próxima chave Groq
+            if (res.status === 429) await new Promise((r) => setTimeout(r, 1500));
+          }
+        } catch (err) {
+          console.warn(`[VoiceAssistant] Falha na transcrição Groq (${model}):`, err);
         }
-      } catch (err) {
-        console.warn(`[VoiceAssistant] Falha na transcrição Groq (${model}):`, err);
       }
     }
   }
 
   // 1. Tenta transcrever via Google Gemini (2.5-flash sem thinking para ser ultra-rápido + fallback 2.0-flash)
-  if (geminiKey && geminiKey.length > 25) {
+  if (geminiKeys.length > 0) {
     const geminiMime = mimeType === 'audio/opus' ? 'audio/ogg' : mimeType;
     const modelosGemini = [
       { model: 'gemini-2.5-flash', disableThinking: true },
       { model: 'gemini-2.0-flash', disableThinking: false },
     ];
-    for (const cfg of modelosGemini) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${geminiKey}`;
-        const bodyObj: any = {
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: geminiMime,
-                    data: base64Data,
+    for (const geminiKey of geminiKeys) {
+      for (const cfg of modelosGemini) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${geminiKey}`;
+          const bodyObj: any = {
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: geminiMime,
+                      data: base64Data,
+                    },
                   },
-                },
-                {
-                  text: 'Transcreva exatamente o que o cliente falou neste áudio em português do Brasil. Retorne apenas a transcrição limpa, sem aspas e sem comentários adicionais.',
-                },
-              ],
+                  {
+                    text: 'Transcreva exatamente o que o cliente falou neste áudio em português do Brasil. Retorne apenas a transcrição limpa, sem aspas e sem comentários adicionais.',
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0,
+              ...(cfg.disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
             },
-          ],
-          generationConfig: {
-            temperature: 0,
-            ...(cfg.disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-          },
-        };
+          };
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyObj),
-          signal: AbortSignal.timeout(20000),
-        });
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyObj),
+            signal: AbortSignal.timeout(25000),
+          });
 
-        if (res.ok) {
-          const json = await res.json();
-          const transcript = json.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (transcript && transcript.trim()) {
-            return transcript.trim();
+          if (res.ok) {
+            const json = await res.json();
+            const transcript = json.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (transcript && transcript.trim()) {
+              return transcript.trim();
+            }
+          } else {
+            const errTxt = await res.text().catch(() => '');
+            console.warn(`[VoiceAssistant] Gemini ${cfg.model} HTTP ${res.status}:`, errTxt.slice(0, 200));
+            if (res.status === 400 || res.status === 401 || res.status === 403) break; // chave inválida, tenta próxima
           }
-        } else {
-          const errTxt = await res.text().catch(() => '');
-          console.warn(`[VoiceAssistant] Gemini ${cfg.model} HTTP ${res.status}:`, errTxt.slice(0, 200));
+        } catch (err) {
+          console.warn(`[VoiceAssistant] Aviso na transcrição Gemini (${cfg.model}):`, err);
         }
-      } catch (err) {
-        console.warn(`[VoiceAssistant] Aviso na transcrição Gemini (${cfg.model}):`, err);
       }
     }
   }
 
   // 2. Tenta transcrever via OpenAI Whisper se houver chave OpenAI configurada
-  if (openaiKey && openaiKey.length > 20) {
+  for (const openaiKey of openaiKeys) {
     try {
       const audioBuffer = Buffer.from(base64Data, 'base64');
       const formData = new FormData();
@@ -214,7 +232,7 @@ export async function transcribeWhatsAppAudio(params: {
           Authorization: `Bearer ${openaiKey}`,
         },
         body: formData,
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(25000),
       });
 
       if (res.ok) {
