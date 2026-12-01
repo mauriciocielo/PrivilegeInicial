@@ -26,6 +26,10 @@ interface EscritorioItem {
   totalEmpresas: number;
   usuarios: Array<{ id: string; name: string; email: string; papel: string }>;
   empresas?: EmpresaResumo[];
+  empresasComNfse?: number;
+  notasEmitidas?: number;
+  notasUlt30d?: number;
+  ultimaNota?: string | null;
 }
 
 export default function SaasEscritoriosNfseTab() {
@@ -35,6 +39,7 @@ export default function SaasEscritoriosNfseTab() {
   const [buscaVincular, setBuscaVincular] = useState('');
   const [processandoVinculo, setProcessandoVinculo] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [funil, setFunil] = useState<{ cadastrados: number; comEmpresa: number; comNfseConfigurada: number; primeiraNota: number; ativos30d: number } | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [buscandoCnpj, setBuscandoCnpj] = useState(false);
@@ -92,6 +97,7 @@ export default function SaasEscritoriosNfseTab() {
         const novos = data.escritorios || [];
         setLista(novos);
         setEmpresasDisponiveis(data.empresasDisponiveis || []);
+        setFunil(data.funil || null);
         setEscVincular(atual => (atual ? novos.find((x: EscritorioItem) => x.id === atual.id) || null : null));
       } else {
         toast.error(data.error || 'Erro ao carregar contadores terceiros.');
@@ -232,6 +238,31 @@ export default function SaasEscritoriosNfseTab() {
         </div>
       </div>
 
+      {/* Funil de ativação: onde os escritórios parceiros estão parando */}
+      {!loading && funil && funil.cadastrados > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginBottom: 14 }}>
+          {[
+            { rotulo: 'Cadastrados', valor: funil.cadastrados },
+            { rotulo: 'Com empresa vinculada', valor: funil.comEmpresa },
+            { rotulo: 'NFS-e configurada', valor: funil.comNfseConfigurada },
+            { rotulo: '1ª nota emitida', valor: funil.primeiraNota },
+            { rotulo: 'Emitiram (30 dias)', valor: funil.ativos30d },
+          ].map((etapa, i) => {
+            const pct = Math.round((etapa.valor / funil.cadastrados) * 100);
+            return (
+              <div key={etapa.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-card2, #f8fafc)', border: '1px solid var(--border, #e2e8f0)' }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {i + 1}. {etapa.rotulo}
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: i === 0 ? 'var(--text-primary)' : pct >= 70 ? '#15803d' : pct >= 40 ? '#b45309' : '#b91c1c' }}>
+                  {etapa.valor} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>({pct}%)</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           <thead>
@@ -283,6 +314,11 @@ export default function SaasEscritoriosNfseTab() {
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <Building2 size={13} /> {esc.totalEmpresas} <span style={{ fontSize: 11.5, color: '#15803d', fontWeight: 700 }}>(Ilimitado)</span>
                       </span>
+                      <div style={{ fontSize: 11, fontWeight: 500, color: (esc.notasUlt30d || 0) > 0 ? '#15803d' : '#b45309', marginTop: 2 }}>
+                        {(esc.notasEmitidas || 0) === 0
+                          ? 'Nenhuma nota emitida ainda'
+                          : `${esc.notasUlt30d || 0} nota(s) em 30 dias · ${esc.notasEmitidas} no total`}
+                      </div>
                     </td>
                     <td style={{ padding: '10px 8px' }}>
                       {esc.usuarios.length === 0 ? (

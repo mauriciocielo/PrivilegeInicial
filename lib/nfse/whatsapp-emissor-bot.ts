@@ -50,14 +50,28 @@ function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0));
 }
 
-function parseValorMonetario(texto: string): number {
-  const m = texto.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)/i);
+/**
+ * Valor em reais do texto. CNPJ, CPF, datas, horas, CEP e telefones são ignorados (antes, o primeiro
+ * número do texto virava o valor: "nota para 12.345.678/0001-90 de 2.500,00" saía R$ 12,34).
+ * "2.500" é dois mil e quinhentos (ponto seguido de 3 dígitos é milhar), não R$ 2,50.
+ */
+export function parseValorMonetario(texto: string): number {
+  const semRuido = String(texto || '')
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, ' ') // CNPJ
+    .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/g, ' ') // CPF
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ') // datas
+    .replace(/\b\d{1,2}[:h]\d{2}\b/gi, ' ') // horas
+    .replace(/\b\d{5}-\d{3}\b/g, ' ') // CEP
+    .replace(/\(?\b\d{2}\)?\s?9?\d{4}-\d{4}\b/g, ' '); // telefone
+  const m = semRuido.match(
+    /(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?(?![\d.,])|\d+,\d{1,2}(?!\d)|\d+(?:\.\d{1,2})?(?![\d.]))/i
+  );
   if (!m) return 0;
   const raw = m[1];
-  if (raw.includes(',')) {
+  if (/^\d{1,3}(?:\.\d{3})+/.test(raw)) {
     return parseFloat(raw.replace(/\./g, '').replace(',', '.')) || 0;
   }
-  return parseFloat(raw) || 0;
+  return parseFloat(raw.replace(',', '.')) || 0;
 }
 
 export interface PedidoEmissaoWhatsApp {

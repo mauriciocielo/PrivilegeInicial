@@ -84,10 +84,56 @@ export async function GET(request: Request) {
       .filter(e => !idsJaVinculadas.has(e.id))
       .map(e => ({ id: e.id, nome: e.nomeFantasia || e.razaoSocial, cnpj: e.cnpj }));
 
+    // Ativação: empresas com NFS-e configurada e notas emitidas por escritório
+    const idsVinculadas = Array.from(idsJaVinculadas);
+    const trintaDiasAtras = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [configs, notasPorEmpresa, notas30d] = idsVinculadas.length
+      ? await Promise.all([
+          db.nfseConfig.findMany({ where: { empresaId: { in: idsVinculadas } }, select: { empresaId: true } }),
+          db.nfsE.groupBy({
+            by: ['empresaId'],
+            where: { empresaId: { in: idsVinculadas }, status: 'emitida' },
+            _count: { _all: true },
+            _max: { createdAt: true },
+          }),
+          db.nfsE.groupBy({
+            by: ['empresaId'],
+            where: { empresaId: { in: idsVinculadas }, status: 'emitida', createdAt: { gte: trintaDiasAtras } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], [], []];
+    const comConfig = new Set(configs.map((c) => c.empresaId));
+    const notasMap = new Map(notasPorEmpresa.map((n) => [n.empresaId, { total: n._count._all, ultima: n._max.createdAt }]));
+    const notas30Map = new Map(notas30d.map((n) => [n.empresaId, n._count._all]));
+    const atividade = (escId: string) => {
+      const emps = empresasByEsc.get(escId) || [];
+      let notas = 0;
+      let notasUlt30d = 0;
+      let ultima: Date | null = null;
+      for (const e of emps) {
+        const n = notasMap.get(e.id);
+        notas += n?.total || 0;
+        notasUlt30d += notas30Map.get(e.id) || 0;
+        if (n?.ultima && (!ultima || n.ultima > ultima)) ultima = n.ultima;
+      }
+      return { empresasComNfse: emps.filter((e) => comConfig.has(e.id)).length, notasEmitidas: notas, notasUlt30d, ultimaNota: ultima };
+    };
+    const atividades = new Map(rows.map((r) => [String(r.id), atividade(String(r.id))]));
+    const funil = {
+      cadastrados: rows.length,
+      comEmpresa: rows.filter((r) => Number(r.total_empresas || 0) > 0).length,
+      comNfseConfigurada: rows.filter((r) => (atividades.get(String(r.id))?.empresasComNfse || 0) > 0).length,
+      primeiraNota: rows.filter((r) => (atividades.get(String(r.id))?.notasEmitidas || 0) > 0).length,
+      ativos30d: rows.filter((r) => (atividades.get(String(r.id))?.notasUlt30d || 0) > 0).length,
+    };
+
     return NextResponse.json({
       success: true,
       empresasDisponiveis,
+      funil,
       escritorios: rows.map((r) => ({
+        ...atividades.get(String(r.id)),
         id: r.id,
         nome: r.nome,
         cnpj: r.cnpj || '',
