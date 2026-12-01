@@ -1820,6 +1820,33 @@ function fallbackLeoReply(userMessage: string): string {
   return `Vou chamar alguém da nossa equipe, que te responde por aqui mesmo!`;
 }
 
+/**
+ * Versão falada de uma resposta longa: as primeiras frases (sem links nem marcadores), até ~450
+ * caracteres, terminando em frase completa, com um convite para ver o resto no texto.
+ */
+export function montarResumoFalado(texto: string): string {
+  const linhas = String(texto || '')
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/[*_~`]/g, '')
+        .replace(/^\s*[•\-–]\s*/, '')
+        .replace(/^\s*\d+[.)]\s*/, '')
+        .trim()
+    )
+    .filter((l) => l.length > 2 && !/^(fonte|fontes)\s*:/i.test(l));
+  let falado = '';
+  for (const l of linhas) {
+    const frase = /[.!?:]$/.test(l) ? l : `${l}.`;
+    if ((falado + ' ' + frase).trim().length > 450) break;
+    falado = `${falado} ${frase}`.trim();
+  }
+  if (!falado && linhas[0]) falado = `${linhas[0].slice(0, 420)}.`;
+  if (!falado) return '';
+  return falado.length < String(texto || '').length * 0.8 ? `${falado} Os detalhes estão aqui na mensagem.` : falado;
+}
+
 async function dispatchBotReply(params: {
   chatId: string;
   text: string;
@@ -1844,12 +1871,14 @@ async function dispatchBotReply(params: {
     !!activeAssistant?.alwaysReplyAudio ||
     !!config.always_reply_audio;
   // Só responde em áudio com voz de verdade para o assistente (sem chave de voz, o Léo saía com a
-  // voz feminina robótica de reserva do Google) e com texto curto: resumo, lista ou link vai por texto.
+  // voz feminina robótica de reserva do Google).
   const vozDisponivel =
     (activeAssistant?.gender || 'male') === 'female' ||
     (await import('./financas-pessoais-premium-plus')).temVozDoLeoConfigurada();
+  // Texto curto vira só áudio. Texto longo (lista, resumo, links): vai o texto completo e, em
+  // seguida, um áudio curto com a parte principal — quem mandou áudio quer ouvir a resposta.
   const textoBomParaOuvir = text.length <= 600 && !/https?:\/\//.test(text) && (text.match(/\n\s*[•\-\d]/g) || []).length < 3;
-  const shouldSendAudio = querAudio && vozDisponivel && textoBomParaOuvir;
+  const shouldSendAudio = querAudio && vozDisponivel;
 
   const senderName = `${activeAssistant?.name || 'Léo'} (Assistente Virtual)`;
 
@@ -1876,20 +1905,28 @@ async function dispatchBotReply(params: {
       process.env.OPENAI_API_KEY ||
       '';
 
-    const voiceRes = await synthesizeVoiceReplyPtBr({
-      text,
-      gender: activeAssistant?.gender || 'male',
-      voiceId: activeAssistant?.voiceId,
-      assistantId: activeAssistant?.id,
-      assistantName: activeAssistant?.name,
-      openaiKey,
-      geminiKey,
-    }).catch(() => null);
+    // Resposta longa: o texto completo vai primeiro (fica para consulta) e o áudio resume
+    const textoFalado = textoBomParaOuvir ? text : montarResumoFalado(text);
+    if (!textoBomParaOuvir) {
+      await sendMessage({ chatId, text, sentBy: 'bot', senderName, ownerId });
+    }
+
+    const voiceRes = textoFalado
+      ? await synthesizeVoiceReplyPtBr({
+          text: textoFalado,
+          gender: activeAssistant?.gender || 'male',
+          voiceId: activeAssistant?.voiceId,
+          assistantId: activeAssistant?.id,
+          assistantName: activeAssistant?.name,
+          openaiKey,
+          geminiKey,
+        }).catch(() => null)
+      : null;
 
     if (voiceRes?.audioDataUrl) {
       await sendMessage({
         chatId,
-        text,
+        text: textoBomParaOuvir ? text : `🎧 ${textoFalado}`,
         sentBy: 'bot',
         senderName,
         mediaType: 'audio',
@@ -1899,6 +1936,8 @@ async function dispatchBotReply(params: {
       });
       return;
     }
+    // O texto longo já foi enviado; se o áudio falhar, não manda de novo
+    if (!textoBomParaOuvir) return;
   }
 
   await sendMessage({

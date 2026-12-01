@@ -61,6 +61,10 @@ export function cleanTextForSpeech(text: string): string {
     .replace(/\/m[eê]s\b/gi, ' por mês')
     .replace(/\/ano\b/gi, ' por ano')
     .replace(/(\d+)\s*%/g, '$1 por cento')
+    // Previsão do tempo: "22 °C" → "22 graus", "15 km/h" → "15 quilômetros por hora"
+    .replace(/(\d)\s*°\s*C\b/g, '$1 graus')
+    .replace(/(\d)\s*°/g, '$1 graus')
+    .replace(/(\d)\s*km\/h\b/gi, '$1 quilômetros por hora')
     // Transforma quebras de linha e bullets em pausas naturais de fala
     .replace(/\r?\n\s*[•\-–—]\s*/g, '. ')
     .replace(/\r?\n+/g, '. ')
