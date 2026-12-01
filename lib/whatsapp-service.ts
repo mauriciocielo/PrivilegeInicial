@@ -2119,12 +2119,16 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
+  // Foto/PDF de fatura do cartão vai direto para o Léo: a descrição automática da imagem fala em
+  // "nota"/valores e o emissor de NFS-e confundia com pedido de emissão
+  const ehArquivoDeFatura = Boolean(params.mediaUrl) && /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b/i.test(`${params.text || ''} ${params.fileName || ''}`);
+
   // Emissor de NFS-e via WhatsApp (funciona com TEXTO ou ÁUDIO transcrito, no privado ou em grupo vinculado à empresa!)
   if (cleanText && cleanText !== '🎤 Mensagem de áudio') {
     try {
       const { processarComandoNfseWhatsApp } = await import('./nfse/whatsapp-emissor-bot');
       const sendTarget = params.remoteJid || params.phone;
-      const tratadoNfse = await processarComandoNfseWhatsApp({
+      const tratadoNfse = ehArquivoDeFatura ? false : await processarComandoNfseWhatsApp({
         rawJid: params.remoteJid || params.chatId,
         sendJid: sendTarget,
         cleanPhone: params.phone,
@@ -2138,7 +2142,7 @@ export async function processIncomingMessage(params: {
       }
 
       // Autoatendimento Premium Plus: envio instantâneo do PDF da última NFS-e emitida
-      const tratadoAuto = await processarAutoatendimentoClienteWhatsApp({
+      const tratadoAuto = ehArquivoDeFatura ? false : await processarAutoatendimentoClienteWhatsApp({
         rawJid: params.remoteJid || params.chatId,
         sendJid: sendTarget,
         cleanPhone: params.phone,

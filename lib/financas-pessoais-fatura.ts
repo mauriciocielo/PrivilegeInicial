@@ -1,0 +1,187 @@
+// ============================================================
+// FATURA DO CARTÃO — leitura por IA (painel web e WhatsApp)
+// ============================================================
+// O painel envia o texto já extraído do PDF pelo navegador. No WhatsApp chega o arquivo
+// (PDF ou foto): aqui o texto é extraído no servidor (pdfjs) ou lido da foto (visão da Groq).
+
+import { generateText, stripJsonFences } from './ai-provider';
+import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
+import { parseTextoExtratoPdfPf } from './financas-pessoais-wealth';
+
+export const CATEGORIAS_VALIDAS_FATURA = [
+  'Alimentação',
+  'Moradia',
+  'Transporte',
+  'Saúde',
+  'Educação',
+  'Lazer',
+  'Cartão de Crédito',
+  'Compras',
+  'Contas Fixas',
+  'Investimentos',
+  'Previdência',
+  'Outros',
+];
+
+export const REGEX_ASSINATURAS_FATURA =
+  /(netflix|spotify|disney|hbo|max\.com|prime\s*video|amazon\s*prime|apple\.com|icloud|google\s*one|youtube|chatgpt|openai|claude|canva|adobe|microsoft|office\s*365|gympass|wellhub|smart\s*fit|academia|globoplay|deezer|paramount|uber\s*one|ifood\s*club|meli\+|mercado\s*livre|tim\s|vivo\s|claro\s|seguro|assinatura)/i;
+
+export function diffDiasFatura(d1: string, d2: string): number {
+  const t1 = Date.parse(`${d1}T12:00:00Z`);
+  const t2 = Date.parse(`${d2}T12:00:00Z`);
+  if (!Number.isFinite(t1) || !Number.isFinite(t2)) return 999;
+  return Math.abs(Math.round((t1 - t2) / (24 * 60 * 60 * 1000)));
+}
+
+export function classificarCategoriaFatura(desc: string): string {
+  const t = desc.toLowerCase();
+  if (/(mercado|supermercado|a[cç]ougue|padaria|restaurante|ifood|lanche|pizza|caf[eé]|bar\b)/i.test(t)) return 'Alimentação';
+  if (/(posto|combust[ií]vel|gasolina|uber|99|estacionamento|ped[aá]gio)/i.test(t)) return 'Transporte';
+  if (/(farm[aá]cia|drogaria|drogasil|m[eé]dic|dentista|cl[ií]nica|hospital|unimed|laborat[oó]rio)/i.test(t)) return 'Saúde';
+  if (/(escola|col[eé]gio|faculdade|curso|udemy|alura)/i.test(t)) return 'Educação';
+  if (REGEX_ASSINATURAS_FATURA.test(t) || /(cinema|hotel|viagem|ingresso)/i.test(t)) return 'Lazer';
+  if (/(internet|claro|vivo|tim|energia|condom[ií]nio)/i.test(t)) return 'Contas Fixas';
+  return 'Compras';
+}
+
+export interface ItemFaturaBruto {
+  data: string;
+  descricao: string;
+  valor: number;
+  parcela?: string;
+  categoria?: string;
+  pareceAssinatura?: boolean;
+  dedutivelIrpf?: boolean;
+}
+
+async function extrairFaturaPdfComIA(textoPdf: string): Promise<ItemFaturaBruto[]> {
+  const limpo = (textoPdf || '').trim();
+  if (limpo.length < 20) return [];
+
+  const anoAtual = new Date().getFullYear();
+  const trecho = limpo.slice(0, 26000);
+  const prompt = `Você é um auditor de faturas de cartão de crédito brasileiras (PDF convertido em texto: Nubank, Itaú, Inter, Sicoob, Bradesco, Santander, C6, BB, XP, BTG).
+Extraia TODAS as compras, parcelas e assinaturas cobradas nesta fatura.
+REGRAS:
+- IGNORE "Pagamento recebido", "Pagamento da fatura anterior", "Saldo anterior", "Total da fatura", "Limite disponível", "Encargos/resumo geral".
+- Se a data na linha for apenas DD/MM ou "12 NOV", converta para YYYY-MM-DD usando o ano da fatura (ou ${anoAtual}).
+- valor deve ser número positivo (ex: 49.9).
+- parcela: se houver indicação como "02/10" ou "Parcela 3/6", preencha "2/10"; senão "".
+- categoria deve ser uma destas: ${CATEGORIAS_VALIDAS_FATURA.join(', ')}.
+- pareceAssinatura: true se for assinatura recorrente mensal (Netflix, Spotify, Apple/iCloud, Google, Amazon Prime, ChatGPT, Academia, Telefonia, Seguro, etc.).
+- dedutivelIrpf: true apenas para médico/dentista/clínica/hospital/laboratório/plano de saúde ou escola/faculdade (farmácia NÃO).
+- Responda APENAS JSON válido:
+{"itens":[{"data":"2026-11-10","descricao":"NETFLIX.COM","valor":55.9,"parcela":"","categoria":"Lazer","pareceAssinatura":true,"dedutivelIrpf":false}]}
+
+Texto da fatura em PDF:
+${trecho}`;
+
+  try {
+    const ai = await generateText({
+      system: 'Responda estritamente em JSON válido.',
+      prompt,
+      jsonMode: true,
+      temperature: 0.05,
+      maxTokens: 3500,
+      timeoutMs: 24000,
+    });
+    if (!ai.text) return [];
+    const parsed = JSON.parse(stripJsonFences(ai.text));
+    const arr = Array.isArray(parsed?.itens) ? parsed.itens : [];
+    const out: ItemFaturaBruto[] = [];
+    for (const it of arr) {
+      const dataStr = String(it?.data || '').trim();
+      const val = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataStr) || !Number.isFinite(val) || val <= 0) continue;
+      const desc = String(it?.descricao || 'Compra no cartão').trim().slice(0, 120);
+      const cat = CATEGORIAS_VALIDAS_FATURA.includes(String(it?.categoria))
+        ? String(it.categoria)
+        : classificarCategoriaFatura(desc);
+      out.push({
+        data: dataStr,
+        descricao: desc,
+        valor: val,
+        parcela: String(it?.parcela || '').trim().slice(0, 16),
+        categoria: cat,
+        pareceAssinatura: Boolean(it?.pareceAssinatura) || REGEX_ASSINATURAS_FATURA.test(desc),
+        // Mesma regra do resto do Léo (ex.: farmácia é Saúde, mas não deduz no IRPF)
+        dedutivelIrpf: avaliarDespesaDedutivelIrpf(desc, cat).dedutivel,
+      });
+    }
+    return out;
+  } catch (err) {
+    console.warn('Extração IA de fatura PDF falhou (usando fallback):', err);
+    return [];
+  }
+}
+
+/** Itens da fatura a partir do texto (IA; se falhar, leitor de extrato por linhas). */
+export async function extrairItensFatura(texto: string): Promise<ItemFaturaBruto[]> {
+  const brutos = await extrairFaturaPdfComIA(texto);
+  if (brutos.length > 0) return brutos;
+  return parseTextoExtratoPdfPf(texto)
+    .filter((t) => t.tipo === 'despesa')
+    .map((t) => {
+      const categoria = classificarCategoriaFatura(t.descricao);
+      return {
+        data: t.data,
+        descricao: t.descricao,
+        valor: t.valor,
+        parcela: '',
+        categoria,
+        pareceAssinatura: REGEX_ASSINATURAS_FATURA.test(t.descricao),
+        dedutivelIrpf: avaliarDespesaDedutivelIrpf(t.descricao, categoria).dedutivel,
+      };
+    });
+}
+
+/** Texto de um PDF recebido como data URL (base64), extraído no servidor. '' se não houver texto. */
+export async function extrairTextoPdfServidor(dataUrl: string): Promise<string> {
+  try {
+    const b64 = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
+    const data = new Uint8Array(Buffer.from(b64, 'base64'));
+    // webpackIgnore: carrega do node_modules em tempo de execução (no Railway), como no Node puro.
+    // Empacotado pelo webpack, o pdfjs procura o worker em caminho errado e a leitura falha.
+    const pdfjs: any = await import(/* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs');
+    const doc = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;
+    const paginas: string[] = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
+      const pagina = await doc.getPage(i);
+      const conteudo = await pagina.getTextContent();
+      // Agrupa por linha (coordenada y) para manter "data descrição valor" juntos
+      const linhas = new Map<number, string[]>();
+      for (const item of conteudo.items as any[]) {
+        const y = Math.round(Number(item?.transform?.[5] || 0));
+        if (!linhas.has(y)) linhas.set(y, []);
+        linhas.get(y)!.push(String(item?.str || ''));
+      }
+      paginas.push(
+        Array.from(linhas.entries())
+          .sort((a, b) => b[0] - a[0])
+          .map(([, partes]) => partes.join(' ').replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .join('\n')
+      );
+    }
+    return paginas.join('\n').trim();
+  } catch (err) {
+    console.warn('[Fatura] Falha ao extrair texto do PDF:', err);
+    return '';
+  }
+}
+
+/** Transcreve as linhas de uma foto de fatura com a visão da Groq. '' se não conseguir. */
+export async function transcreverFotoFatura(dataUrl: string): Promise<string> {
+  const groqKey = (process.env.GROQ_API_KEY || process.env.GROQ_KEY || '').trim();
+  if (!groqKey) return '';
+  const { lerImagemComGroq } = await import('./whatsapp-premium-plus');
+  const texto = await lerImagemComGroq({
+    groqKey,
+    mediaUrl: dataUrl,
+    instrucao:
+      'Esta é uma fatura de cartão de crédito. Transcreva TODAS as linhas de compras (data, descrição, parcela se houver, valor), uma por linha, e o mês/ano da fatura. Somente o texto, sem comentários.',
+    maxTokens: 2500,
+    timeoutMs: 30000,
+  });
+  return texto || '';
+}

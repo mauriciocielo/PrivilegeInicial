@@ -31,6 +31,10 @@ describe('formatarTextoParaWhatsApp', () => {
     );
   });
 
+  it('tira a marca de citação', () => {
+    expect(formatarTextoParaWhatsApp('> *Obs.:* plano com roteador')).toBe('*Obs.:* plano com roteador');
+  });
+
   it('não mexe em mensagens que já estão no padrão do WhatsApp', () => {
     const fixo = '✅ *Gasto pessoal anotado!*\n• *Valor:* R$ 98,00 (PIX)\n_Dica: mande "Gastei 85 no mercado"_';
     expect(formatarTextoParaWhatsApp(fixo)).toBe(fixo);

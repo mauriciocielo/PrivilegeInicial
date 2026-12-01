@@ -31,6 +31,17 @@ import {
   tratarComandoLimiteDiario,
 } from './financas-pessoais-limite-moeda';
 import {
+  analisarFaturaWhatsApp,
+  detectarPedidoContador,
+  lancarFaturaPendente,
+  pareceFaturaCartao,
+  pesquisarOfertasMaisBaratas,
+  registrarPedidoContador,
+  tratarComandoViagem,
+  tratarPreferenciaAudioMatinal,
+  vincularGastoViagem,
+} from './financas-pessoais-premium-plus';
+import {
   TETO_MEI_2026,
   TETO_MEI_PROXIMO_ANO,
   aplicarRegrasPersonalizadasCategoria,
@@ -509,6 +520,71 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (respLimite) {
     await params.enviarMensagem(params.sendJid, respLimite);
     return true;
+  }
+
+  // 0.03 Recursos premium: bom dia em áudio, contador, modo viagem e fatura do cartão
+  const respAudio = await tratarPreferenciaAudioMatinal(params.cleanPhone, limpo).catch(() => null);
+  if (respAudio) {
+    await params.enviarMensagem(params.sendJid, respAudio);
+    return true;
+  }
+
+  const pedidoContador = detectarPedidoContador(limpo);
+  if (pedidoContador) {
+    const donoContador = await buscarUsuariosPorTelefonePf(params.cleanPhone);
+    const keysContador = donoContador[0]?.id ? [ownerKey, `user:${donoContador[0].id}`] : [ownerKey];
+    const resp = await registrarPedidoContador({
+      ownerKey,
+      ownerKeys: keysContador,
+      cleanPhone: params.cleanPhone,
+      tipo: pedidoContador,
+    });
+    await params.enviarMensagem(params.sendJid, resp);
+    return true;
+  }
+
+  // Modo viagem vem antes do Concierge: "modo viagem para Gramado" não é pedido de roteiro
+  const respViagem = await tratarComandoViagem(ownerKey, limpo).catch(() => null);
+  if (respViagem) {
+    await params.enviarMensagem(params.sendJid, respViagem);
+    return true;
+  }
+
+  if (/^(pode\s+)?lan[cç]a(r)?\s+(a\s+)?(minha\s+)?fatura[.!]?$/i.test(limpo)) {
+    const respLancFatura = await lancarFaturaPendente({ ownerKey, cleanPhone: params.cleanPhone });
+    await params.enviarMensagem(
+      params.sendJid,
+      respLancFatura || `Não tenho nenhuma fatura recente aguardando. Me manda o *PDF ou a foto da fatura* que eu leio tudo.`
+    );
+    return true;
+  }
+
+  // Fatura do cartão por PDF ou foto: com "fatura" na legenda/nome, ou PDF que seja de fato uma fatura
+  if (params.mediaUrl) {
+    const citaFatura = pareceFaturaCartao(limpo, params.fileName);
+    const ehPdf = params.mediaUrl.startsWith('data:application/pdf');
+    if (citaFatura || ehPdf) {
+      const donoFatura = await buscarUsuariosPorTelefonePf(params.cleanPhone);
+      const keysFatura = donoFatura[0]?.id ? [ownerKey, `user:${donoFatura[0].id}`] : [ownerKey];
+      if (citaFatura) {
+        await params.enviarMensagem(params.sendJid, `💳 Lendo sua fatura… em alguns segundos te mando o raio-X.`).catch(() => {});
+      }
+      const respFatura = await analisarFaturaWhatsApp({
+        ownerKey,
+        ownerKeys: keysFatura,
+        mediaUrl: params.mediaUrl,
+        fileName: params.fileName,
+        texto: limpo,
+        exigirPalavraFatura: !citaFatura,
+      }).catch((err) => {
+        console.warn('[Léo] Falha ao ler fatura:', err);
+        return null;
+      });
+      if (respFatura) {
+        await params.enviarMensagem(params.sendJid, respFatura);
+        return true;
+      }
+    }
   }
 
   // =========================================================================
@@ -2960,6 +3036,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const keysSp = uSp[0]?.id ? [ownerKey, `user:${uSp[0].id}`] : [ownerKey];
     const respAssin = await executarCacadorAssinaturas(keysSp);
     await params.enviarMensagem(params.sendJid, respAssin);
+
+    // Caçador de economia: além de listar, pesquisa na internet planos mais baratos para as contas fixas
+    await params
+      .enviarMensagem(params.sendJid, `🔎 Agora vou pesquisar ofertas mais baratas para as suas contas fixas… já te mando.`)
+      .catch(() => {});
+    const ofertas = await pesquisarOfertasMaisBaratas(keysSp).catch(() => null);
+    await params.enviarMensagem(
+      params.sendJid,
+      ofertas ||
+        `Não achei contas fixas de internet, celular, seguro ou streaming cadastradas para pesquisar. Me mande por exemplo _"Minhas contas fixas: internet Vivo 150 dia 10, celular Claro 80 dia 15"_ que eu procuro planos mais baratos.`
+    );
     return true;
   }
 
@@ -3987,7 +4074,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     valor = Math.round(valorEstrangeiro.valor * cotacao * 100) / 100;
     const descSemMoeda = limparDescricaoLancamento(removerTrechoMoeda(limpo, valorEstrangeiro.trecho));
     descricao = `${descSemMoeda || categoria} (${original})`.slice(0, 120);
-    linhaMoeda = `• *Original:* ${original} × ${fmtBRL(cotacao)} (cotação de hoje)`;
+    // Peso, guarani etc. valem frações de centavo: mostra a cotação com casas suficientes
+    const casasCotacao = cotacao >= 1 ? 2 : cotacao >= 0.01 ? 4 : 6;
+    const cotacaoFmt = `R$ ${cotacao.toLocaleString('pt-BR', { minimumFractionDigits: casasCotacao, maximumFractionDigits: casasCotacao })}`;
+    linhaMoeda = `• *Original:* ${original} × ${cotacaoFmt} (cotação de hoje)`;
   }
 
   // Usa IA rápida para extrair com perfeição em áudios/fotos ou valores por extenso
@@ -4058,11 +4148,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     ? params.fileName || (comprovanteData.startsWith('data:application/pdf') ? `Documento_IRPF_${hoje}.pdf` : `Comprovante_${hoje}.jpg`)
     : null;
 
+  const idLancamento = crypto.randomUUID();
   await db.$executeRawUnsafe(
     `INSERT INTO financas_pessoais_lancamentos
       (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pago', $12, 'whatsapp', $13, $14, NOW())`,
-    crypto.randomUUID(),
+    idLancamento,
     ownerKey,
     params.cleanPhone,
     tipo,
@@ -4149,6 +4240,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // Limite de gastos diário (só gastos pessoais)
   const linhaLimiteDiario =
     tipo === 'despesa' && escopoLanc === 'pf' ? await linhaLimiteDiarioAposGasto(ownerKey) : '';
+  // Modo viagem ativo: o gasto entra na conta da viagem
+  const linhaViagem = tipo === 'despesa' ? await vincularGastoViagem(ownerKey, idLancamento) : '';
 
   // IA Ativa em Tempo Real: insight proativo imediato pós-gasto
   const dicaTempoReal =
@@ -4178,6 +4271,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       `• *Descrição:* ${descricao}`,
       linhaMeta,
       linhaLimiteDiario,
+      linhaViagem,
       linhaIrpf,
       dicaTempoReal ? `\n${dicaTempoReal}` : '',
       linhaPedirCategoria,

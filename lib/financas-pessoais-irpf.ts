@@ -54,7 +54,11 @@ export function avaliarDespesaDedutivelIrpf(texto: string, categoria: string): A
         motivoNaoDedutivel: '',
       };
     }
-    if (/\b(farmacia|drogaria|remedio|medicament|vitamina|suplement)/.test(t) && !/\bhospital\b/.test(t)) {
+    // Inclui as redes como aparecem na fatura do cartão (DROGASIL, RAIA, PACHECO, PANVEL...)
+    if (
+      /\b(farmacia|drogaria|drogasil|droga\s*raia|raia\s*drogasil|pague\s*menos|drogarias?\s+pacheco|panvel|nissei|remedio|medicament|vitamina|suplement)/.test(t) &&
+      !/\bhospital\b/.test(t)
+    ) {
       return {
         ...NAO_DEDUTIVEL,
         motivoNaoDedutivel:

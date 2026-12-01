@@ -17,6 +17,54 @@ import { obterBrandingDaEmpresa } from './nfse/escritorios-terceiros';
  * Analisa uma imagem enviada pelo cliente no WhatsApp (boleto, comprovante PIX, print de erro,
  * documento fiscal, cartão CNPJ, etc.) usando Groq Vision ou Gemini 2.5 Flash Vision.
  */
+/**
+ * Modelos da Groq que enxergam imagem, em ordem. O llama-4-scout saiu da conta (HTTP 404) e deixou
+ * as fotos sem leitura; o qwen3.8-27b lê comprovante/fatura em ~1 s. Imagens < 32 px são recusadas.
+ */
+const GROQ_VISION_MODELS = ['qwen/qwen3.8-27b', 'meta-llama/llama-4-scout-17b-16e-instruct'];
+
+export async function lerImagemComGroq(params: {
+  groqKey: string;
+  mediaUrl: string;
+  instrucao: string;
+  maxTokens?: number;
+  timeoutMs?: number;
+}): Promise<string | null> {
+  for (const model of [(process.env.GROQ_VISION_MODEL || '').trim(), ...GROQ_VISION_MODELS].filter(Boolean)) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${params.groqKey}` },
+        body: JSON.stringify({
+          model,
+          max_tokens: params.maxTokens || 400,
+          temperature: 0.1,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: params.instrucao },
+                { type: 'image_url', image_url: { url: params.mediaUrl } },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(params.timeoutMs || 20000),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const desc = String(data?.choices?.[0]?.message?.content || '').trim();
+        if (desc) return desc;
+      } else if (res.status === 401 || res.status === 403) {
+        return null;
+      }
+    } catch {
+      // tenta o próximo modelo
+    }
+  }
+  return null;
+}
+
 export async function analisarImagemWhatsApp(params: {
   mediaUrl: string;
   caption?: string;
@@ -33,37 +81,8 @@ export async function analisarImagemWhatsApp(params: {
 
   const groqKey = (params.groqKey || process.env.GROQ_API_KEY || '').trim();
   if (groqKey && groqKey.length > 15) {
-    try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqKey}`,
-        },
-        body: JSON.stringify({
-          model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-          max_tokens: 260,
-          temperature: 0.2,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: instrucao },
-                { type: 'image_url', image_url: { url: mediaUrl } },
-              ],
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(12000),
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        const desc = String(data?.choices?.[0]?.message?.content || '').trim();
-        if (desc) return desc;
-      }
-    } catch {
-      // tenta Gemini
-    }
+    const desc = await lerImagemComGroq({ groqKey, mediaUrl, instrucao, maxTokens: 260 });
+    if (desc) return desc;
   }
 
   const geminiKey = (params.geminiKey || process.env.GEMINI_API_KEY || '').trim();

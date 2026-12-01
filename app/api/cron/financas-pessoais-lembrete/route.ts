@@ -27,6 +27,15 @@ import {
 } from '../../../../lib/financas-pessoais-assinaturas';
 import { encontrarSessaoAdminPorNumero } from '../../../../lib/nfse/enviar-whatsapp-nfse';
 import { sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
+import {
+  DAS_MEI_2026,
+  ensurePremiumPlusTables,
+  gerarAudioDoLeo,
+  montarLembreteDasMei,
+  montarRoteiroAudioMatinal,
+  temVozDoLeoConfigurada,
+} from '../../../../lib/financas-pessoais-premium-plus';
+import { ensureLimiteDiarioTable } from '../../../../lib/financas-pessoais-limite-moeda';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +47,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
     ensureFinancasAssinaturasTable(),
     ensureFinancasPixTable(),
   ]);
+  await ensurePremiumPlusTables();
 
   const ownerId = await encontrarSessaoAdminPorNumero();
   if (!ownerId) {
@@ -118,6 +128,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
   let alertasVencimentoEnviados = 0;
   let resumosSemanaisEnviados = 0;
   let cobrancasPixEnviadas = 0;
+  let avisosDasEnviados = 0;
   let ignoradosAtivos = 0;
 
   for (const a of assinantes) {
@@ -199,6 +210,28 @@ async function executarLembretesDiariosPf(appUrl: string) {
       }
     } catch {
       // ignora
+    }
+
+    // 2.1 DAS do MEI: lembra 3 dias antes e na véspera do vencimento (dia 20) e oferece a emissão pela equipe
+    if (
+      (diaDoMes === DAS_MEI_2026.diaVencimento - 3 || diaDoMes === DAS_MEI_2026.diaVencimento - 1) &&
+      /\bmei\b/i.test(String(a.emprego_cargo || '')) &&
+      String(a.ultimo_aviso_das_data || '') !== hoje
+    ) {
+      const resDas = await sendBaileysLiveMessage(
+        phoneNorm,
+        montarLembreteDasMei(primeiroNome, DAS_MEI_2026.diaVencimento - diaDoMes),
+        undefined,
+        ownerId
+      ).catch(() => null);
+      if (resDas?.sent) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET ultimo_aviso_das_data = $1 WHERE id = $2`,
+          hoje,
+          String(a.id)
+        );
+        avisosDasEnviados++;
+      }
     }
 
     // 2.5 Régua Automática de Renovação Pix Sicoob (Trial faltando <= 1 dia ou Mensal faltando <= 3 dias)
@@ -410,6 +443,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
     alertasVencimentoEnviados,
     resumosSemanaisEnviados,
     cobrancasPixEnviadas,
+    avisosDasEnviados,
     ignoradosAtivos,
   };
 }
@@ -421,6 +455,8 @@ async function executarResumoMatinalPf() {
     ensureFinancasAssinaturasTable(),
     ensureFinancasPremiumTables(),
   ]);
+  await ensurePremiumPlusTables();
+  await ensureLimiteDiarioTable().catch(() => {});
 
   const ownerId = await encontrarSessaoAdminPorNumero();
   if (!ownerId) return { ok: false, error: 'Nenhuma sessão WhatsApp conectada.', enviados: 0 };
@@ -432,7 +468,7 @@ async function executarResumoMatinalPf() {
   const diaAmanha = new Date(agoraBrt.getTime() + 86400000).getUTCDate();
 
   const assinantes = await db.$queryRawUnsafe<any[]>(
-    `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data
+    `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio
      FROM financas_pessoais_assinaturas
      WHERE status IN ('trial', 'ativo')
        AND valido_ate >= $1
@@ -443,13 +479,15 @@ async function executarResumoMatinalPf() {
   );
 
   let enviados = 0;
+  let audiosEnviados = 0;
   const fmtV = (n: number) => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
 
   for (const a of assinantes) {
     const phoneNorm = normalizarTelefoneBr(String(a.phone || ''));
     if (!phoneNorm || phoneNorm.length < 10) continue;
     const ownerKey = `wa:${phoneNorm.slice(-11)}`;
-    const keys = [ownerKey, `user:${a.user_id}`];
+    // Os gastos do WhatsApp ficam em phone:<8 últimos dígitos>; sem essa chave o resumo mostrava R$ 0
+    const keys = [ownerKey, `phone:${phoneNorm.slice(-8)}`, `user:${a.user_id}`];
     const primeiroNome = String(a.nome || 'Cliente').trim().split(/\s+/)[0];
 
     // Auto-materializa contas fixas do mês
@@ -523,10 +561,54 @@ async function executarResumoMatinalPf() {
         String(a.id)
       );
       enviados++;
+
+      // Bom dia do Léo em áudio (~30 s), na voz dele. Só com voz masculina configurada e se o cliente não desligou.
+      if (a.resumo_matinal_audio !== false && temVozDoLeoConfigurada()) {
+        try {
+          const limiteDiario = await db
+            .$queryRawUnsafe<Array<{ limite: any }>>(
+              `SELECT limite FROM financas_pessoais_limite_diario WHERE owner_key = $1`,
+              `phone:${phoneNorm.slice(-8)}`
+            )
+            .catch(() => []);
+          const roteiro = montarRoteiroAudioMatinal({
+            primeiroNome,
+            saldoMes: entrou - saiu,
+            saiuMes: saiu,
+            contasHoje: recsProx
+              .filter((r) => r.dia_vencimento === diaHoje)
+              .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) })),
+            contasAmanha: recsProx.filter((r) => r.dia_vencimento !== diaHoje).length,
+            compromissosHoje: agendaHoje.map(
+              (ag) => `${String(ag.data_hora_iso).slice(11, 16) ? `às ${String(ag.data_hora_iso).slice(11, 16)}, ` : ''}${ag.titulo}`
+            ),
+            limiteDiario: Number(limiteDiario[0]?.limite || 0),
+          });
+          const audio = await gerarAudioDoLeo(roteiro);
+          if (audio) {
+            await sendBaileysLiveMessage(
+              phoneNorm,
+              '🎧 Bom dia do Léo',
+              { mediaType: 'audio', mediaUrl: audio.audioDataUrl, mimeType: audio.mimeType },
+              ownerId
+            ).catch(() => null);
+            audiosEnviados++;
+          }
+        } catch (err) {
+          console.warn('[CronPF] Falha no áudio do bom dia de', phoneNorm, err);
+        }
+      }
     }
   }
 
-  return { ok: true, modo: 'matinal', totalElegiveis: assinantes.length, enviados };
+  return {
+    ok: true,
+    modo: 'matinal',
+    totalElegiveis: assinantes.length,
+    enviados,
+    audiosEnviados,
+    audioDisponivel: temVozDoLeoConfigurada(),
+  };
 }
 
 /**

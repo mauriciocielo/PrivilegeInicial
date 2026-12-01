@@ -22,14 +22,16 @@ function nomeServidor(): string {
 
 /** Quais chaves de IA este processo enxerga (só sim/não, nunca o valor). */
 export function chavesIaPresentes(): Record<string, boolean> {
-  const tem = (...nomes: string[]) => nomes.some((n) => String(process.env[n] || '').trim().length > 10);
+  // Confere o formato (prefixo) de cada chave: texto de exemplo como "COLE_SUA_CHAVE" não conta
+  const tem = (formato: RegExp, ...nomes: string[]) =>
+    nomes.some((n) => formato.test(String(process.env[n] || '').trim().replace(/^["']+|["']+$/g, '')));
   return {
-    groq: tem('GROQ_API_KEY', 'GROQ_KEY', 'NEXT_PUBLIC_GROQ_API_KEY'),
-    cerebras: tem('CEREBRAS_API_KEY'),
-    gemini: tem('GEMINI_API_KEY', 'NEXT_PUBLIC_GEMINI_API_KEY'),
-    claude: tem('ANTHROPIC_API_KEY', 'CLAUDE_API_KEY'),
-    openai: tem('OPENAI_API_KEY'),
-    ollama: tem('OLLAMA_BASE_URL'),
+    groq: tem(/^gsk_\w{20,}/, 'GROQ_API_KEY', 'GROQ_KEY', 'NEXT_PUBLIC_GROQ_API_KEY'),
+    cerebras: tem(/^csk-\w{20,}/, 'CEREBRAS_API_KEY'),
+    gemini: tem(/^AIza[\w-]{20,}/, 'GEMINI_API_KEY', 'NEXT_PUBLIC_GEMINI_API_KEY'),
+    claude: tem(/^sk-ant-/, 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY'),
+    openai: tem(/^sk-(?!ant-)/, 'OPENAI_API_KEY'),
+    ollama: tem(/^https?:\/\//, 'OLLAMA_BASE_URL'),
   };
 }
 

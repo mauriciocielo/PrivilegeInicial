@@ -286,7 +286,7 @@ export async function executarEscudoAntiGolpe(texto: string): Promise<string> {
 
 export function detectarPedidoCacadorAssinaturas(texto: string): boolean {
   const lower = texto.toLowerCase();
-  return /\b(assinaturas?\s+esquecidas?|ca[cç]a(r|dor)\s+(assinaturas?|tarifas?)|quais\s+assinaturas\s+(eu\s+)?pago|onde\s+posso\s+(cortar|economizar)|renegocia(r|ção)|texto\s+(pra|para)\s+(renegociar|cancelar)|tarifas?\s+banc[aá]rias?|economizar\s+nas?\s+contas?\s+fixas?)\b/i.test(
+  return /\b(assinaturas?\s+esquecidas?|ca[cç]a(r|dor)\s+(assinaturas?|tarifas?|de\s+economia)|quais\s+assinaturas\s+(eu\s+)?pago|onde\s+(posso|d[aá]\s+pra)\s+(cortar|economizar)|renegocia(r|ção)|texto\s+(pra|para)\s+(renegociar|cancelar)|tarifas?\s+banc[aá]rias?|economizar\s+nas?\s+(minhas\s+)?contas?(\s+fixas?)?|plano\s+mais\s+barato|internet\s+mais\s+barata|reduzir\s+(as\s+)?(minhas\s+)?contas?)\b/i.test(
     lower
   );
 }
@@ -319,7 +319,15 @@ export async function executarCacadorAssinaturas(ownerKeys: string[]): Promise<s
     const desc = String(r.descricao || '').trim();
     const val = Number(r.valor || 0);
     if (!desc || val <= 0 || !PADROES_ASSINATURA.test(desc)) continue;
-    const chave = desc.toLowerCase().replace(/\s+\(\d+\/\d+\)$/, '').slice(0, 32);
+    // "NETFLIX.COM" (fatura) e "Netflix" (conta fixa) são a mesma assinatura
+    const chave = desc
+      .toLowerCase()
+      .replace(/\s+\(\d+\/\d+\)$/, '')
+      .replace(/\.(com|net)(\.br)?\b/g, '')
+      .replace(/[^a-zà-ÿ0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 32);
     const tipo: 'tarifa' | 'assinatura' | 'plano' = /\b(tarifa|anuidade|cesta|pacote|seguro)\b/i.test(desc)
       ? 'tarifa'
       : /\b(internet|vivo|claro|tim|oi|sky)\b/i.test(desc)

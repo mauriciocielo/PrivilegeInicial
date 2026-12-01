@@ -56,6 +56,8 @@ export function formatarTextoParaWhatsApp(texto: string): string {
 
     saida.push(
       linha
+        // Citação "> texto" vira texto normal
+        .replace(/^\s*>\s?/, '')
         // Listas "- item" / "* item" viram "• item"
         .replace(/^(\s*)[-*]\s+(?=\S)/, '$1• ')
         // **negrito** / __negrito__ → *negrito*

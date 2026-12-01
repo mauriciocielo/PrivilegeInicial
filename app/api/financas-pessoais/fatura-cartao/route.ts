@@ -3,125 +3,25 @@ import crypto from 'crypto';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import { generateText, stripJsonFences } from '../../../../lib/ai-provider';
 import {
   CATEGORIAS_DEDUTIVEIS_IRPF,
   ensureFinancasPessoaisTables,
   resolverChavesFinancasUsuario,
 } from '../../../../lib/financas-pessoais';
+import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-wealth';
 import {
-  ensureFinancasWealthTables,
-  parseTextoExtratoPdfPf,
-} from '../../../../lib/financas-pessoais-wealth';
+  CATEGORIAS_VALIDAS_FATURA,
+  REGEX_ASSINATURAS_FATURA,
+  diffDiasFatura,
+  extrairItensFatura,
+} from '../../../../lib/financas-pessoais-fatura';
 
 export const dynamic = 'force-dynamic';
 
-const CATEGORIAS_VALIDAS = [
-  'Alimentação',
-  'Moradia',
-  'Transporte',
-  'Saúde',
-  'Educação',
-  'Lazer',
-  'Cartão de Crédito',
-  'Compras',
-  'Contas Fixas',
-  'Investimentos',
-  'Previdência',
-  'Outros',
-];
-
-const REGEX_ASSINATURAS =
-  /(netflix|spotify|disney|hbo|max\.com|prime\s*video|amazon\s*prime|apple\.com|icloud|google\s*one|youtube|chatgpt|openai|claude|canva|adobe|microsoft|office\s*365|gympass|wellhub|smart\s*fit|academia|globoplay|deezer|paramount|uber\s*one|ifood\s*club|meli\+|mercado\s*livre|tim\s|vivo\s|claro\s|seguro|assinatura)/i;
-
-function diffDias(d1: string, d2: string): number {
-  const t1 = Date.parse(`${d1}T12:00:00Z`);
-  const t2 = Date.parse(`${d2}T12:00:00Z`);
-  if (!Number.isFinite(t1) || !Number.isFinite(t2)) return 999;
-  return Math.abs(Math.round((t1 - t2) / (24 * 60 * 60 * 1000)));
-}
-
-function classificarCategoriaFatura(desc: string): string {
-  const t = desc.toLowerCase();
-  if (/(mercado|supermercado|a[cç]ougue|padaria|restaurante|ifood|lanche|pizza|caf[eé]|bar\b)/i.test(t)) return 'Alimentação';
-  if (/(posto|combust[ií]vel|gasolina|uber|99|estacionamento|ped[aá]gio)/i.test(t)) return 'Transporte';
-  if (/(farm[aá]cia|drogaria|m[eé]dic|dentista|cl[ií]nica|hospital|unimed|laborat[oó]rio)/i.test(t)) return 'Saúde';
-  if (/(escola|col[eé]gio|faculdade|curso|udemy|alura)/i.test(t)) return 'Educação';
-  if (REGEX_ASSINATURAS.test(t) || /(cinema|hotel|viagem|ingresso)/i.test(t)) return 'Lazer';
-  if (/(internet|claro|vivo|tim|energia|condom[ií]nio)/i.test(t)) return 'Contas Fixas';
-  return 'Compras';
-}
-
-interface ItemFaturaBruto {
-  data: string;
-  descricao: string;
-  valor: number;
-  parcela?: string;
-  categoria?: string;
-  pareceAssinatura?: boolean;
-  dedutivelIrpf?: boolean;
-}
-
-async function extrairFaturaPdfComIA(textoPdf: string): Promise<ItemFaturaBruto[]> {
-  const limpo = (textoPdf || '').trim();
-  if (limpo.length < 20) return [];
-
-  const anoAtual = new Date().getFullYear();
-  const trecho = limpo.slice(0, 26000);
-  const prompt = `Você é um auditor de faturas de cartão de crédito brasileiras (PDF convertido em texto: Nubank, Itaú, Inter, Sicoob, Bradesco, Santander, C6, BB, XP, BTG).
-Extraia TODAS as compras, parcelas e assinaturas cobradas nesta fatura.
-REGRAS:
-- IGNORE "Pagamento recebido", "Pagamento da fatura anterior", "Saldo anterior", "Total da fatura", "Limite disponível", "Encargos/resumo geral".
-- Se a data na linha for apenas DD/MM ou "12 NOV", converta para YYYY-MM-DD usando o ano da fatura (ou ${anoAtual}).
-- valor deve ser número positivo (ex: 49.9).
-- parcela: se houver indicação como "02/10" ou "Parcela 3/6", preencha "2/10"; senão "".
-- categoria deve ser uma destas: ${CATEGORIAS_VALIDAS.join(', ')}.
-- pareceAssinatura: true se for assinatura recorrente mensal (Netflix, Spotify, Apple/iCloud, Google, Amazon Prime, ChatGPT, Academia, Telefonia, Seguro, etc.).
-- dedutivelIrpf: true apenas para Saúde (médico/dentista/clínica/hospital/laboratório) ou Educação (escola/faculdade).
-- Responda APENAS JSON válido:
-{"itens":[{"data":"2026-11-10","descricao":"NETFLIX.COM","valor":55.9,"parcela":"","categoria":"Lazer","pareceAssinatura":true,"dedutivelIrpf":false}]}
-
-Texto da fatura em PDF:
-${trecho}`;
-
-  try {
-    const ai = await generateText({
-      system: 'Responda estritamente em JSON válido.',
-      prompt,
-      jsonMode: true,
-      temperature: 0.05,
-      maxTokens: 3500,
-      timeoutMs: 24000,
-    });
-    if (!ai.text) return [];
-    const parsed = JSON.parse(stripJsonFences(ai.text));
-    const arr = Array.isArray(parsed?.itens) ? parsed.itens : [];
-    const out: ItemFaturaBruto[] = [];
-    for (const it of arr) {
-      const dataStr = String(it?.data || '').trim();
-      const val = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataStr) || !Number.isFinite(val) || val <= 0) continue;
-      const desc = String(it?.descricao || 'Compra no cartão').trim().slice(0, 120);
-      const cat = CATEGORIAS_VALIDAS.includes(String(it?.categoria))
-        ? String(it.categoria)
-        : classificarCategoriaFatura(desc);
-      out.push({
-        data: dataStr,
-        descricao: desc,
-        valor: val,
-        parcela: String(it?.parcela || '').trim().slice(0, 16),
-        categoria: cat,
-        pareceAssinatura: Boolean(it?.pareceAssinatura) || REGEX_ASSINATURAS.test(desc),
-        dedutivelIrpf: Boolean(it?.dedutivelIrpf) || CATEGORIAS_DEDUTIVEIS_IRPF.has(cat),
-      });
-    }
-    return out;
-  } catch (err) {
-    console.warn('Extração IA de fatura PDF falhou (usando fallback):', err);
-    return [];
-  }
-}
-
+// Leitura da fatura compartilhada com o WhatsApp (lib/financas-pessoais-fatura.ts)
+const CATEGORIAS_VALIDAS = CATEGORIAS_VALIDAS_FATURA;
+const REGEX_ASSINATURAS = REGEX_ASSINATURAS_FATURA;
+const diffDias = diffDiasFatura;
 /**
  * POST /api/financas-pessoais/fatura-cartao
  * - modo: 'analisar' -> lê PDF da fatura com IA, confere quais compras já estão lançadas e detecta assinaturas recorrentes.
@@ -214,20 +114,7 @@ export async function POST(request: Request) {
     const cartaoId = body?.cartaoId ? String(body.cartaoId).trim() : '';
     const cartaoNome = String(body?.cartaoNome || '').trim();
 
-    let brutos = await extrairFaturaPdfComIA(conteudo);
-    if (brutos.length === 0) {
-      brutos = parseTextoExtratoPdfPf(conteudo)
-        .filter((t) => t.tipo === 'despesa')
-        .map((t) => ({
-          data: t.data,
-          descricao: t.descricao,
-          valor: t.valor,
-          parcela: '',
-          categoria: classificarCategoriaFatura(t.descricao),
-          pareceAssinatura: REGEX_ASSINATURAS.test(t.descricao),
-          dedutivelIrpf: CATEGORIAS_DEDUTIVEIS_IRPF.has(classificarCategoriaFatura(t.descricao)),
-        }));
-    }
+    const brutos = await extrairItensFatura(conteudo);
 
     if (brutos.length === 0) {
       return NextResponse.json(

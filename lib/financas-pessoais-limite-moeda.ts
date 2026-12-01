@@ -33,6 +33,10 @@ function hojeBrasilia(): string {
 
 let tabelaLimiteGarantida = false;
 
+export async function ensureLimiteDiarioTable() {
+  await garantirTabelaLimite();
+}
+
 async function garantirTabelaLimite() {
   if (tabelaLimiteGarantida) return;
   await db.$executeRawUnsafe(`

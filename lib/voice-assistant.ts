@@ -328,6 +328,38 @@ async function encodePcm16ToMp3Buffer(pcmBuffer: Buffer, sampleRate = 24000): Pr
   return Buffer.concat(mp3Chunks);
 }
 
+/** Voz escolhida por gênero (cache do processo), para não consultar a lista a cada áudio. */
+const vozElevenLabsCache = new Map<string, string | null>();
+
+/**
+ * Procura na conta ElevenLabs (vozes próprias e as adicionadas da biblioteca) uma voz do gênero
+ * pedido com sotaque/idioma brasileiro. As vozes padrão da ElevenLabs são americanas e falam
+ * português com sotaque. Retorna null se a conta não tiver nenhuma brasileira.
+ */
+async function escolherVozBrasileiraElevenLabs(key: string, genero: 'male' | 'female'): Promise<string | null> {
+  if (vozElevenLabsCache.has(genero)) return vozElevenLabsCache.get(genero) || null;
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/voices', {
+      headers: { 'xi-api-key': key },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const vozes: any[] = Array.isArray(data?.voices) ? data.voices : [];
+    const texto = (v: any) =>
+      `${v?.name || ''} ${JSON.stringify(v?.labels || {})} ${v?.description || ''} ${JSON.stringify(v?.verified_languages || [])}`.toLowerCase();
+    const ehBrasileira = (v: any) => /brazil|brasil|pt-br|portugu[eê]s|portuguese/.test(texto(v));
+    const ehDoGenero = (v: any) => String(v?.labels?.gender || '').toLowerCase() === genero;
+    const escolhida = vozes.find((v) => ehBrasileira(v) && ehDoGenero(v));
+    const id = escolhida?.voice_id ? String(escolhida.voice_id) : null;
+    vozElevenLabsCache.set(genero, id);
+    if (id) console.log(`[VoiceAssistant] ElevenLabs: usando a voz brasileira "${escolhida.name}" (${genero}).`);
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Converte a resposta do assistente (Léo ou Clara) em áudio falado natural pronto para WhatsApp.
  * Ordem de prioridade (mais humano primeiro):
@@ -354,23 +386,24 @@ export async function synthesizeVoiceReplyPtBr(params: {
     assistantName: params.assistantName,
   });
 
-  const elevenKey = (process.env.ELEVENLABS_API_KEY || '').trim();
-  const openaiKey = (params.openaiKey || process.env.OPENAI_API_KEY || '').trim();
-  const geminiKey = (
+  const cleanEnv = (v: string | undefined | null) => (v || '').trim().replace(/^["']+|["']+$/g, '').trim();
+  const elevenKey = cleanEnv(process.env.ELEVENLABS_API_KEY);
+  const openaiKey = cleanEnv(params.openaiKey || process.env.OPENAI_API_KEY);
+  const geminiKey = cleanEnv(
     params.geminiKey ||
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_AI_API_KEY ||
-    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
-    ''
-  ).trim();
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
+      process.env.NEXT_PUBLIC_GEMINI_API_KEY
+  );
 
   // 0. ElevenLabs (ultra-realista, opcional via ELEVENLABS_API_KEY)
   if (elevenKey && elevenKey.length > 15) {
     try {
+      // Voz fixa pela variável; senão, uma voz brasileira do gênero certo encontrada na conta
       const elevenVoice =
-        effectiveGender === 'female'
-          ? process.env.ELEVENLABS_FEMALE_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL'
-          : process.env.ELEVENLABS_MALE_VOICE_ID || 'pNInz6obpgDQGcFmaJgB';
+        cleanEnv(effectiveGender === 'female' ? process.env.ELEVENLABS_FEMALE_VOICE_ID : process.env.ELEVENLABS_MALE_VOICE_ID) ||
+        (await escolherVozBrasileiraElevenLabs(elevenKey, effectiveGender)) ||
+        (effectiveGender === 'female' ? 'EXAVITQu4vr4xnSDxMaL' : 'pNInz6obpgDQGcFmaJgB');
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${elevenVoice}?output_format=mp3_44100_128`, {
         method: 'POST',
         headers: {
@@ -379,15 +412,16 @@ export async function synthesizeVoiceReplyPtBr(params: {
         },
         body: JSON.stringify({
           text: spokenText.slice(0, 900),
-          model_id: 'eleven_multilingual_v2',
+          model_id: cleanEnv(process.env.ELEVENLABS_MODEL) || 'eleven_multilingual_v2',
+          // Menos estabilidade + um pouco de estilo = entonação mais viva, menos "locutor robô"
           voice_settings: {
-            stability: 0.45,
-            similarity_boost: 0.78,
-            style: 0.35,
+            stability: 0.4,
+            similarity_boost: 0.8,
+            style: 0.3,
             use_speaker_boost: true,
           },
         }),
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(25000),
       });
       if (res.ok) {
         const arrBuf = await res.arrayBuffer();
@@ -397,6 +431,8 @@ export async function synthesizeVoiceReplyPtBr(params: {
           mimeType: 'audio/mpeg',
         };
       }
+      const errTxt = await res.text().catch(() => '');
+      console.warn(`[VoiceAssistant] ElevenLabs HTTP ${res.status}:`, errTxt.slice(0, 200));
     } catch (err) {
       console.warn('[VoiceAssistant] Falha no ElevenLabs TTS, tentando OpenAI/Gemini:', err);
     }
