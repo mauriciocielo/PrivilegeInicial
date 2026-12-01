@@ -62,6 +62,17 @@ import {
   executarConciergeWhatsApp,
   obterUltimoPlanoConcierge,
 } from './financas-pessoais-concierge';
+import {
+  calcularAcertoCasalWhatsApp,
+  detectarPedidoAcertoCasal,
+  detectarPedidoAntiGolpe,
+  detectarPedidoCacadorAssinaturas,
+  detectarPedidoInflacaoPessoal,
+  executarCacadorAssinaturas,
+  executarEscudoAntiGolpe,
+  gerarRelatorioInflacaoPessoal,
+  registrarItensMercadoEMedirInflacao,
+} from './financas-pessoais-superpoderes';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -2857,6 +2868,102 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       await params.enviarMensagem(
         params.sendJid,
         `💵 *Fechamento parcial de ${mesAtual}:*\n• 🟢 Entrou: ${fmtBRL(ent)}\n• 🔴 Saiu: ${fmtBRL(sai)}\n• ${saldo >= 0 ? '✅ *Sobrou:*' : '🚨 *Saldo negativo:*'} *${fmtBRL(saldo)}*`
+      );
+      return true;
+    }
+  }
+
+  // 0.14B SUPERPODERES FORA DA CAIXA:
+  // Escudo Anti-Golpe | Caçador de Assinaturas | Acerto do Casal | Radar de Inflação Pessoal
+  if (detectarPedidoAntiGolpe(limpo)) {
+    const respAntiGolpe = await executarEscudoAntiGolpe(limpo);
+    await params.enviarMensagem(params.sendJid, respAntiGolpe);
+    return true;
+  }
+
+  if (detectarPedidoCacadorAssinaturas(limpo)) {
+    await ensureFinancasPessoaisTables();
+    const sufixoSp = apenasDigitos(params.cleanPhone).slice(-8);
+    const uSp =
+      sufixoSp.length === 8
+        ? await db
+            .$queryRawUnsafe<Array<{ id: string }>>(
+              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
+              `%${sufixoSp}`
+            )
+            .catch(() => [])
+        : [];
+    const keysSp = uSp[0]?.id ? [ownerKey, `user:${uSp[0].id}`] : [ownerKey];
+    const respAssin = await executarCacadorAssinaturas(keysSp);
+    await params.enviarMensagem(params.sendJid, respAssin);
+    return true;
+  }
+
+  if (detectarPedidoAcertoCasal(limpo)) {
+    await ensureFinancasPessoaisTables();
+    const sufixoCasal = apenasDigitos(params.cleanPhone).slice(-8);
+    const uCasal =
+      sufixoCasal.length === 8
+        ? await db
+            .$queryRawUnsafe<Array<{ id: string }>>(
+              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
+              `%${sufixoCasal}`
+            )
+            .catch(() => [])
+        : [];
+    const keysCasal = uCasal[0]?.id ? [ownerKey, `user:${uCasal[0].id}`] : [ownerKey];
+    const respCasal = await calcularAcertoCasalWhatsApp({ ownerKeys: keysCasal });
+    await params.enviarMensagem(params.sendJid, respCasal);
+    return true;
+  }
+
+  if (detectarPedidoInflacaoPessoal(limpo)) {
+    await ensureFinancasPessoaisTables();
+    const sufixoInf = apenasDigitos(params.cleanPhone).slice(-8);
+    const uInf =
+      sufixoInf.length === 8
+        ? await db
+            .$queryRawUnsafe<Array<{ id: string }>>(
+              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
+              `%${sufixoInf}`
+            )
+            .catch(() => [])
+        : [];
+    const keysInf = uInf[0]?.id ? [ownerKey, `user:${uInf[0].id}`] : [ownerKey];
+    const respInf = await gerarRelatorioInflacaoPessoal(keysInf);
+    await params.enviarMensagem(params.sendJid, respInf);
+    return true;
+  }
+
+  // Registro rápido de itens do supermercado para o Radar de Inflação Pessoal ("Itens do mercado: café 24,50, arroz 28,90")
+  const mItensMercado = limpo.match(/^itens\s+do\s+(?:mercado|supermercado|cupom)\s*:\s*(.+)$/i);
+  if (mItensMercado?.[1]) {
+    const partes = mItensMercado[1]
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const itensParsed: Array<{ nome: string; preco: number }> = [];
+    for (const p of partes) {
+      const m = p.match(/^(.+?)\s+(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)$/i);
+      if (m) {
+        const preco = parseFloat(m[2].replace(',', '.'));
+        if (preco > 0) itensParsed.push({ nome: m[1].trim(), preco });
+      }
+    }
+    if (itensParsed.length > 0) {
+      const alertas = await registrarItensMercadoEMedirInflacao({ ownerKey, itens: itensParsed });
+      const msgAlertas =
+        alertas.length > 0
+          ? `\n\n🚨 *Alerta de Inflação Pessoal:*\n${alertas
+              .map(
+                (a) =>
+                  `${a.variacaoPct > 0 ? '📈' : '📉'} *${a.produto}:* ${fmtBRL(a.precoAnterior)} → *${fmtBRL(a.precoAtual)}* (${a.variacaoPct >= 0 ? '+' : ''}${a.variacaoPct}%)`
+              )
+              .join('\n')}`
+          : `\n\n_Na próxima compra desses itens, eu comparo os preços e te aviso exatamente o que subiu!_`;
+      await params.enviarMensagem(
+        params.sendJid,
+        `🛒 *${itensParsed.length} item(ns) registrado(s) no seu Radar de Inflação Pessoal!*${msgAlertas}`
       );
       return true;
     }
