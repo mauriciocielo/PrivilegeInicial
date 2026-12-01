@@ -258,7 +258,7 @@ async function ensureConfigColumns(pool: any) {
   try {
     await pool.query(`
       ALTER TABLE whatsapp_config
-        ADD COLUMN IF NOT EXISTS ai_provider TEXT DEFAULT 'gemini',
+        ADD COLUMN IF NOT EXISTS ai_provider TEXT DEFAULT 'groq',
         ADD COLUMN IF NOT EXISTS ai_model TEXT DEFAULT 'gemini-2.5-flash',
         ADD COLUMN IF NOT EXISTS gemini_api_key TEXT DEFAULT '',
         ADD COLUMN IF NOT EXISTS claude_api_key TEXT DEFAULT '',
@@ -1628,6 +1628,7 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
 `.trim();
 
   const ai = await generateText({
+    preferred: 'groq',
     system: enrichedPrompt,
     messages: aiCtx.historyMessages,
     prompt: userMessage,

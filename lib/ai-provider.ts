@@ -439,14 +439,14 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
   const asProvider = (p: unknown): AiProviderName | null =>
     PROVIDERS.includes(p as AiProviderName) ? (p as AiProviderName) : null;
 
+  const prefValido = asProvider(preferred);
+  // Regra global: sempre prioriza Groq primeiro (nunca deixa Gemini furar a fila da Groq).
   const order = Array.from(
     new Set<AiProviderName>(
       [
-        asProvider(preferred),
         'groq',
+        prefValido && prefValido !== 'gemini' ? prefValido : null,
         'ollama',
-        ...configs.map(c => asProvider(c?.ai_provider)),
-        'gemini',
         'claude',
         'openai',
       ].filter((p): p is AiProviderName => !!p)

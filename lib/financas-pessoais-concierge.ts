@@ -475,26 +475,20 @@ export async function executarConciergeWhatsApp(params: {
   ].join('\n');
 
   let respostaBruta = '';
-  let linksFinais = [...linksPraticos];
+  const linksFinais = [...linksPraticos];
 
-  const viaGemini = await chamarGeminiComGoogleSearch(system, prompt);
-  if (viaGemini) {
-    respostaBruta = viaGemini.text;
-    if (viaGemini.fontes.length > 0) {
-      linksFinais = [...viaGemini.fontes.slice(0, 3), ...linksPraticos.slice(0, 2)];
-    }
-  } else {
-    const fallback = await generateText({
-      system,
-      prompt,
-      maxTokens: 1500,
-      temperature: 0.45,
-      timeoutMs: 22000,
-    });
-    respostaBruta =
-      fallback.text ||
-      `🧭 Montei uma base inicial para *"${params.pergunta}"*, mas o motor de IA oscilou agora. Tente novamente em alguns segundos ou acesse os links rápidos abaixo!`;
-  }
+  // Sempre usa Groq como motor principal de IA (rápido e gratuito)
+  const viaGroq = await generateText({
+    preferred: 'groq',
+    system,
+    prompt,
+    maxTokens: 1500,
+    temperature: 0.45,
+    timeoutMs: 22000,
+  });
+  respostaBruta =
+    viaGroq.text ||
+    `🧭 Montei uma base inicial para *"${params.pergunta}"*, mas o motor de IA oscilou agora. Tente novamente em alguns segundos ou acesse os links rápidos abaixo!`;
 
   const meta = extrairMetadadosConcierge(respostaBruta, params.tipo, params.pergunta);
   const id = crypto.randomUUID();
