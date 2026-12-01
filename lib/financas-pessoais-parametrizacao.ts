@@ -68,7 +68,7 @@ export function perguntaOnboardingPf(etapa: number): string {
 
 /** Pedido para o Léo fazer algo (editar, apagar, consultar): nunca é resposta da entrevista. */
 const PEDIDO_OU_PERGUNTA =
-  /(\?|\b(editar|edita|alterar|altera|corrigir|corrige|mudar|muda|trocar|troca|apagar|apaga|excluir|exclui|desfazer|cancelar|lan[cç]ar|lan[cç]amento|anotar|registrar|quanto|qual|quais|como|onde|quando|resumo|relat[oó]rio|extrato|saldo|meta|boleto|fatura|ajuda|oi|ol[aá]|bom\s+dia|boa\s+tarde|boa\s+noite|obrigad[oa]|ok|beleza|valeu)\b)/i;
+  /(\?|\b(editar|edita|alterar|altera|corrigir|corrige|mudar|muda|trocar|troca|apagar|apaga|excluir|exclui|desfazer|cancelar|lan[cç]ar|lan[cç]amento|anotar|registrar|quanto|qual|quais|como|onde|quando|resumo|relat[oó]rio|extrato|saldo|meta|boleto|fatura|ajuda|oi|ol[aá]|bom\s+dia|boa\s+tarde|boa\s+noite|obrigad[oa]|ok|beleza|valeu|me|manda|mande|envia|envie|mostra|mostre|quero|preciso|pode|faz|fa[cç]a|monta|monte|pesquisa|pesquise|busca|busque|acha|ache|[aá]udio|viagem|clima|tempo|teste|testando)\b)/i;
 
 /**
  * Diz se a mensagem é resposta à pergunta de ocupação ("Sou CLT, analista na Cresol").

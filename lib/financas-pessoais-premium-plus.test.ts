@@ -75,6 +75,20 @@ describe('Bom dia em áudio', () => {
   });
 });
 
+describe('Entrevista de cadastro', () => {
+  it('pedido não vira resposta de ocupação (caso real: "me envie em audio" virou CLT)', async () => {
+    const { pareceRespostaOcupacaoOnboarding } = await import('./financas-pessoais-parametrizacao');
+    expect(pareceRespostaOcupacaoOnboarding('me envie em audio')).toBe(false);
+    expect(pareceRespostaOcupacaoOnboarding('manda em áudio')).toBe(false);
+    expect(pareceRespostaOcupacaoOnboarding('monta uma viagem')).toBe(false);
+    // Respostas de verdade continuam valendo
+    expect(pareceRespostaOcupacaoOnboarding('sou empreendedor, pj')).toBe(true);
+    expect(pareceRespostaOcupacaoOnboarding('Empresário, Autonomo')).toBe(true);
+    expect(pareceRespostaOcupacaoOnboarding('Professora')).toBe(true);
+    expect(pareceRespostaOcupacaoOnboarding('Analista financeiro')).toBe(true);
+  });
+});
+
 describe('IRPF na fatura', () => {
   it('farmácia não deduz, nem pelo nome da rede; dentista deduz', async () => {
     const { avaliarDespesaDedutivelIrpf } = await import('./financas-pessoais-irpf');
