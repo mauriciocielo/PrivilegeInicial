@@ -42,6 +42,19 @@ import {
   vincularGastoViagem,
 } from './financas-pessoais-premium-plus';
 import {
+  detectarPedidoAlertaPreco,
+  extrairCodigoPagamento,
+  guardarCodigoPagamento,
+  listarCodigosPendentes,
+  marcarCodigoPago,
+  obterPerfilLeo,
+  pararAlertasPreco,
+  pareceCompromissoAgenda,
+  pedidoGuardarBoleto,
+  registrarAlertaPreco,
+  tratarComandoPerfil,
+} from './leo-premium-dia';
+import {
   TETO_MEI_2026,
   TETO_MEI_PROXIMO_ANO,
   aplicarRegrasPersonalizadasCategoria,
@@ -432,7 +445,14 @@ export function limparDescricaoLancamento(texto: string): string {
   return semValor ? semValor.charAt(0).toUpperCase() + semValor.slice(1) : '';
 }
 
-export function parseValor(texto: string): number {
+export function parseValor(textoOriginal: string): number {
+  // Horários e datas não são valor: "às 14:30", "14h", "15/12", "dia 10" (caso real: 14:30 virou R$ 14,00)
+  const texto = String(textoOriginal || '')
+    .replace(/\b\d{1,2}[:h]\d{2}\b/gi, ' ')
+    .replace(/\b\d{1,2}\s*h(?:oras?)?\b/gi, ' ')
+    .replace(/\b[àa]s\s+\d{1,2}\b/gi, ' ')
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ')
+    .replace(/\bdia\s+\d{1,2}\b/gi, ' ');
   // 1ª alternativa: milhar com ponto sem centavos ("1.500" = mil e quinhentos, não 1,50)
   const m = texto.match(
     /(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?![\d,])|\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)/i
@@ -526,6 +546,49 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   const respAudio = await tratarPreferenciaAudioMatinal(params.cleanPhone, limpo).catch(() => null);
   if (respAudio) {
     await params.enviarMensagem(params.sendJid, respAudio);
+    return true;
+  }
+
+  // Perfil: cidade ("Moro em Chapecó-SC") e preferência de resposta ("responde sempre em áudio")
+  const respPerfil = await tratarComandoPerfil(params.cleanPhone, limpo).catch(() => null);
+  if (respPerfil) {
+    await params.enviarMensagem(params.sendJid, respPerfil);
+    return true;
+  }
+
+  // "Me avisa quando baixar": alerta de preço com pesquisa diária
+  if (/\b(parar|pare|cancela|cancelar|desligar)\s+(os\s+)?alertas?\s+de\s+pre[cç]o\b/i.test(limpo)) {
+    await params.enviarMensagem(params.sendJid, await pararAlertasPreco(ownerKey));
+    return true;
+  }
+  if (!params.mediaUrl && detectarPedidoAlertaPreco(limpo)) {
+    await params.enviarMensagem(params.sendJid, `🔎 Vou ver o preço de hoje e já deixo o alerta ligado…`).catch(() => {});
+    const perfilAlerta = await obterPerfilLeo(params.cleanPhone).catch(() => null);
+    const respAlerta = await registrarAlertaPreco({
+      ownerKey,
+      cleanPhone: params.cleanPhone,
+      texto: limpo,
+      chatId: params.chatId,
+      cidade: perfilAlerta?.cidade || '',
+    });
+    await params.enviarMensagem(params.sendJid, respAlerta);
+    return true;
+  }
+
+  // Boleto / Pix guardado para pagar no dia ("boleto da internet" com foto/PDF, ou código colado)
+  if (pedidoGuardarBoleto(limpo, Boolean(params.mediaUrl)) || (!params.mediaUrl && /\bguarda/i.test(limpo) && extrairCodigoPagamento(limpo))) {
+    const respBoleto = await guardarCodigoPagamento({ ownerKey, texto: limpo, mediaUrl: params.mediaUrl }).catch(() => null);
+    if (respBoleto) {
+      await params.enviarMensagem(params.sendJid, respBoleto);
+      return true;
+    }
+  }
+  if (/^(meus\s+boletos|meus\s+c[oó]digos(\s+de\s+pagamento)?|o\s+que\s+tenho\s+(pra|para)\s+pagar\s+com\s+c[oó]digo)[?.!]?$/i.test(limpo)) {
+    const lista = await listarCodigosPendentes(ownerKey).catch(() => null);
+    await params.enviarMensagem(
+      params.sendJid,
+      lista ? `🧾 *Boletos e Pix guardados:*\n\n${lista}` : `Você não tem boletos guardados. Mande a *foto ou PDF do boleto* com a legenda _"boleto da internet"_ que eu guardo e te entrego no dia.`
+    );
     return true;
   }
 
@@ -3041,7 +3104,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     await params
       .enviarMensagem(params.sendJid, `🔎 Agora vou pesquisar ofertas mais baratas para as suas contas fixas… já te mando.`)
       .catch(() => {});
-    const ofertas = await pesquisarOfertasMaisBaratas(keysSp).catch(() => null);
+    const perfilSp = await obterPerfilLeo(params.cleanPhone).catch(() => null);
+    const ofertas = await pesquisarOfertasMaisBaratas(keysSp, perfilSp?.cidade || undefined).catch(() => null);
     await params.enviarMensagem(
       params.sendJid,
       ofertas ||
@@ -3153,11 +3217,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       .enviarMensagem(params.sendJid, `🔎 Pesquisando as melhores opções pra você… já te mando tudo pronto.`)
       .catch(() => {});
 
+    const perfilConc = await obterPerfilLeo(params.cleanPhone).catch(() => null);
     const { mensagem } = await executarConciergeWhatsApp({
       ownerKey,
       ownerKeys: ownerKeysConc,
       tipo: tipoConcierge,
       pergunta: limpo,
+      cidade: perfilConc?.cidade || '',
     });
     await params.enviarMensagem(params.sendJid, mensagem);
     return true;
@@ -3321,6 +3387,38 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         dicaConsultiva,
       ].join('\n')
     );
+
+    // Gráfico do mês em imagem, comparando cada categoria com o mês anterior
+    if (porCat.size > 0) {
+      try {
+        const [yy, mm] = mesAtual.split('-').map(Number);
+        const mesAnt = `${mm === 1 ? yy - 1 : yy}-${String(mm === 1 ? 12 : mm - 1).padStart(2, '0')}`;
+        const ant = await db.$queryRawUnsafe<Array<{ categoria: string; total: number }>>(
+          `SELECT categoria, COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
+           WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2 GROUP BY categoria`,
+          ownerKey,
+          `${mesAnt}%`
+        );
+        const antMap = new Map(ant.map((a) => [a.categoria, Number(a.total || 0)]));
+        const { gerarGraficoMesPng } = await import('./leo-grafico');
+        const nomeMes = new Date(Date.UTC(yy, mm - 1, 15)).toLocaleString('pt-BR', { month: 'long', timeZone: 'UTC' });
+        const png = await gerarGraficoMesPng({
+          titulo: `${nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1)} de ${yy}`,
+          entrou,
+          saiu,
+          categorias: Array.from(porCat.entries()).map(([nome, valor]) => ({ nome, valor, mesAnterior: antMap.get(nome) })),
+        });
+        if (png) {
+          await params.enviarMensagem(params.sendJid, '📊 Seu mês em um gráfico', {
+            mediaType: 'image',
+            mediaUrl: png,
+            mimeType: 'image/png',
+          });
+        }
+      } catch (err) {
+        console.warn('[Léo] Falha ao gerar o gráfico do mês:', err);
+      }
+    }
     return true;
   }
 
@@ -3699,6 +3797,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   const ehFotoComprovante = lower.includes('[análise da imagem enviada pelo cliente:') && /\b(pix|cupom|nota\s+fiscal|comprovante|pagamento|total|r\$|recibo|consulta|m[eé]dic|dentista|escola)\b/i.test(lower);
   const ehDocIrpf = Boolean(params.mediaUrl && /\b(irpf|imposto\s+de\s+renda|recibo|sa[uú]de|m[eé]dic|dentista|escola|faculdade|previd[eê]ncia)\b/i.test(lower));
 
+  // Aviso de compromisso ("hoje tem gravação às 14:30") vai para a agenda (assessor), nunca vira gasto
+  if (!params.mediaUrl && pareceCompromissoAgenda(limpo)) {
+    return false;
+  }
+
   const podeSerLancamentoNatural = ehAssinantePf && (/\d/.test(lower) || temValorNaFrase);
 
   if (!gatilhoGasto.test(lower) && !gatilhoReceita.test(lower) && !temValorNaFrase && !ehFotoComprovante && !ehDocIrpf && !podeSerLancamentoNatural) {
@@ -3722,6 +3825,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
     if (termoAlvo.length >= 2) {
       await ensureFinancasPremiumTables();
+      // "Paguei a internet": o boleto/Pix guardado dessa conta deixa de ser lembrado
+      await marcarCodigoPago(ownerKey, termoAlvo).catch(() => {});
       const mesAtual = new Date().toISOString().slice(0, 7);
       const hoje = new Date().toISOString().slice(0, 10);
       const contaDetectada = detectarContaOuCartaoNoTexto(limpo);

@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import db from './prisma';
 import { generateText, stripJsonFences } from './ai-provider';
 import { normalizarOwnerKeyTelefone } from './financas-pessoais';
+import { pareceCompromissoAgenda } from './leo-premium-dia';
 
 let tabelasAssessorGarantidas = false;
 
@@ -443,7 +444,8 @@ export async function processarComandoAssessorPfWhatsApp(params: {
 
   const gatilhoLembrete =
     /\b(?:me\s+lembr[ae]|lembrar?(?:\s+de)?|lembrete|agend[ae]r?(?:\s+compromisso)?|marc[ae]r?\s+(?:compromisso|reuni[aã]o|dentista|m[eé]dico|consulta))\b/i;
-  if (gatilhoLembrete.test(lower)) {
+  // Também vale o cliente só avisar o compromisso ("hoje tem gravação no alagado às 14:30")
+  if (gatilhoLembrete.test(lower) || pareceCompromissoAgenda(limpo)) {
     await ensureFinancasAssessorTables();
     const agoraBrt = new Date(Date.now() - 3 * 60 * 60 * 1000);
     const hojeStr = agoraBrt.toISOString().slice(0, 10);

@@ -1820,6 +1820,22 @@ function fallbackLeoReply(userMessage: string): string {
   return `Vou chamar alguém da nossa equipe, que te responde por aqui mesmo!`;
 }
 
+/** Preferência de resposta ('audio' | 'texto' | '') do cliente do Léo dono desta conversa. */
+async function preferenciaRespostaDoChat(chatId: string): Promise<'audio' | 'texto' | ''> {
+  try {
+    const pool = getEmailDbPool();
+    if (!pool) return '';
+    const r = await pool.query(`SELECT phone FROM whatsapp_chats WHERE id = $1 LIMIT 1`, [chatId]);
+    const phone = String(r.rows[0]?.phone || '');
+    if (!phone) return '';
+    const { obterPerfilLeo } = await import('./leo-premium-dia');
+    const perfil = await obterPerfilLeo(phone);
+    return perfil?.preferencia || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Versão falada de uma resposta longa: as primeiras frases (sem links nem marcadores), até ~450
  * caracteres, terminando em frase completa, com um convite para ver o resto no texto.
@@ -1865,11 +1881,14 @@ async function dispatchBotReply(params: {
   const activeAssistant =
     assistants.find(a => a.id === config.active_assistant_id) || assistants[0];
 
+  // Preferência do cliente do Léo ("responde sempre em áudio" / "só texto") manda mais que a regra geral
+  const preferencia = await preferenciaRespostaDoChat(chatId);
   const querAudio =
-    (isIncomingAudio &&
-      (activeAssistant?.replyAudioOnAudio ?? config.reply_audio_on_audio !== false)) ||
-    !!activeAssistant?.alwaysReplyAudio ||
-    !!config.always_reply_audio;
+    preferencia === 'audio' ||
+    (preferencia !== 'texto' &&
+      ((isIncomingAudio && (activeAssistant?.replyAudioOnAudio ?? config.reply_audio_on_audio !== false)) ||
+        !!activeAssistant?.alwaysReplyAudio ||
+        !!config.always_reply_audio));
   // Só responde em áudio com voz de verdade para o assistente (sem chave de voz, o Léo saía com a
   // voz feminina robótica de reserva do Google).
   const vozDisponivel =
@@ -2164,6 +2183,18 @@ export async function processIncomingMessage(params: {
     (params.remoteJid && params.remoteJid.includes('@g.us')) ||
     (params.chatId && params.chatId.includes('@g.us'))
   );
+
+  // Confirmação instantânea para o cliente do Léo: reage com 👀 e mostra "gravando…"/"digitando…"
+  // enquanto pesquisa — ele sente na hora que foi ouvido, mesmo quando a resposta leva 20 s
+  if (!ehGrupo && params.waKey?.id && params.phone) {
+    ehClientePrivilegeLeo(params.phone)
+      .then((ehLeo) => {
+        if (!ehLeo) return;
+        sendBaileysReaction(params.chatId, '👀', params.waKey, ownerId).catch(() => { });
+        sendBaileysPresence(params.remoteJid || params.phone, isIncomingAudio ? 'recording' : 'composing', ownerId).catch(() => { });
+      })
+      .catch(() => { });
+  }
 
   // Foto/PDF de fatura do cartão vai direto para o Léo: a descrição automática da imagem fala em
   // "nota"/valores e o emissor de NFS-e confundia com pedido de emissão

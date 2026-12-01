@@ -1,0 +1,849 @@
+// ============================================================
+// PRIVILEGE LÉO — PREMIUM DO DIA A DIA
+// ============================================================
+// 1. Perfil: cidade do cliente e preferência de resposta (áudio/texto)
+// 3. "Me avisa quando baixar": alerta de preço com pesquisa diária real
+// 5. Boleto / Pix guardado e entregue pronto no dia do vencimento
+// 6. Bom dia completo (compromissos, contas, insights, clima e notícias) e fechamento do mês
+// 7. Alerta de qualidade para a gestão quando o Léo responde sem IA
+
+import crypto from 'crypto';
+import db from './prisma';
+import { generateText } from './ai-provider';
+
+function fmtBRL(v: number): string {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
+}
+
+function parseNumeroBr(raw: string): number {
+  const s = String(raw || '').trim();
+  if (!s) return 0;
+  const n = s.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(s)
+    ? parseFloat(s.replace(/\./g, '').replace(',', '.'))
+    : parseFloat(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
+const sufixo8 = (phone: string) => String(phone || '').replace(/\D/g, '').slice(-8);
+
+let tabelasOk = false;
+export async function ensureLeoPremiumDiaTables() {
+  if (tabelasOk) return;
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS cidade TEXT`);
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS preferencia_resposta TEXT`);
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultimo_fechamento_mes TEXT`);
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_alertas_preco (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      descricao TEXT NOT NULL,
+      cidade TEXT,
+      preco_referencia NUMERIC(12,2) NOT NULL DEFAULT 0,
+      ultimo_preco NUMERIC(12,2),
+      ultima_verificacao TIMESTAMP,
+      ativo BOOLEAN NOT NULL DEFAULT TRUE,
+      expira_em TIMESTAMP NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_codigos_pagamento (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      descricao TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      codigo TEXT NOT NULL,
+      valor NUMERIC(12,2) NOT NULL DEFAULT 0,
+      vencimento TEXT,
+      pago BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  tabelasOk = true;
+}
+
+// =================================================================
+// 1. PERFIL: CIDADE E PREFERÊNCIA DE RESPOSTA
+// =================================================================
+
+export interface PerfilLeo {
+  nome: string;
+  cidade: string;
+  preferencia: 'audio' | 'texto' | '';
+}
+
+export async function obterPerfilLeo(cleanPhone: string): Promise<PerfilLeo | null> {
+  const suf = sufixo8(cleanPhone);
+  if (suf.length !== 8) return null;
+  await ensureLeoPremiumDiaTables();
+  const rows = await db
+    .$queryRawUnsafe<Array<{ nome: string; cidade: string | null; preferencia_resposta: string | null }>>(
+      `SELECT nome, cidade, preferencia_resposta FROM financas_pessoais_assinaturas
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+       ORDER BY updated_at DESC LIMIT 1`,
+      suf
+    )
+    .catch(() => []);
+  if (!rows[0]) return null;
+  const pref = String(rows[0].preferencia_resposta || '');
+  return {
+    nome: String(rows[0].nome || ''),
+    cidade: String(rows[0].cidade || ''),
+    preferencia: pref === 'audio' || pref === 'texto' ? pref : '',
+  };
+}
+
+export function interpretarComandoPerfil(texto: string): { cidade?: string; preferencia?: 'audio' | 'texto' } | null {
+  const t = texto.trim();
+  const lower = t.toLowerCase();
+  const mCidade = t.match(
+    /^(?:eu\s+)?(?:moro|vivo|resido|estou\s+morando)\s+(?:em|no|na)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*([A-Za-z]{2}))?[.!]?$|^minha\s+cidade\s+(?:[eé]|fica\s+em)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\s-]{1,40}?)(?:\s*[-–\/,]\s*([A-Za-z]{2}))?[.!]?$/i
+  );
+  if (mCidade) {
+    const nome = (mCidade[1] || mCidade[3] || '').trim().replace(/\s+/g, ' ');
+    const uf = (mCidade[2] || mCidade[4] || '').toUpperCase();
+    const cidade = nome
+      .split(' ')
+      .map((p) => (/^(de|da|do|dos|das|e)$/i.test(p) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()))
+      .join(' ');
+    return { cidade: uf ? `${cidade}-${uf}` : cidade };
+  }
+  if (/\b(responde|responda|manda|mande|fala|fale)\s+(sempre\s+)?(em|por)\s+[aá]udio\b|\bprefiro\s+[aá]udio\b|\bsempre\s+em\s+[aá]udio\b/.test(lower)) {
+    return { preferencia: 'audio' };
+  }
+  if (/\b(s[oó]\s+(por\s+)?texto|prefiro\s+texto|sem\s+[aá]udio|n[aã]o\s+(precisa\s+)?(mandar|manda|responder\s+em)\s+[aá]udio|para\s+de\s+mandar\s+[aá]udio)\b/.test(lower) && !/\bresumo|bom\s+dia\b/.test(lower)) {
+    return { preferencia: 'texto' };
+  }
+  return null;
+}
+
+export async function tratarComandoPerfil(cleanPhone: string, texto: string): Promise<string | null> {
+  const cmd = interpretarComandoPerfil(texto);
+  if (!cmd) return null;
+  await ensureLeoPremiumDiaTables();
+  const suf = sufixo8(cleanPhone);
+  if (cmd.cidade) {
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_assinaturas SET cidade = $1, updated_at = NOW()
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2`,
+      cmd.cidade,
+      suf
+    );
+    return `📍 Anotado: *${cmd.cidade}*. Agora clima, passagens, preços e o bom dia já saem certinhos pra sua cidade.`;
+  }
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_assinaturas SET preferencia_resposta = $1, updated_at = NOW()
+     WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2`,
+    cmd.preferencia,
+    suf
+  );
+  return cmd.preferencia === 'audio'
+    ? `🎧 Combinado! A partir de agora eu te respondo *em áudio* também (as mensagens longas vão em texto + um áudio curto).`
+    : `👍 Combinado! Vou te responder *só por texto*.`;
+}
+
+/**
+ * A mensagem é o aviso de um compromisso, não um gasto? ("hoje tem gravação no alagado às 14:30",
+ * "amanhã tenho reunião às 10h", "dia 15 consulta no dentista 9h"). Precisa de horário ou dia +
+ * palavra de agenda, e nenhum sinal de dinheiro (gastei, paguei, R$, reais, pix, cartão...).
+ * Caso real: o "14" de "14:30" virou um gasto de R$ 14,00.
+ */
+export function pareceCompromissoAgenda(texto: string): boolean {
+  const t = String(texto || '').toLowerCase();
+  const temDinheiro =
+    /\b(gastei|gasto|paguei|pagar|comprei|recebi|ganhei|custou|custa|reais|real|conto|pila|pix|cart[aã]o|cr[eé]dito|d[eé]bito|dinheiro|boleto|fatura|parcela)\b|r\$/.test(t);
+  if (temDinheiro) return false;
+  const temHorario = /\b(?:[àa]s\s+)?\d{1,2}(?::\d{2}|h\d{0,2}|\s*horas?)\b|\b(?:meio[-\s]dia|meia[-\s]noite)\b/.test(t);
+  const temDia = /\b(hoje|amanh[aã]|depois\s+de\s+amanh[aã]|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})\b/.test(t);
+  const temAgenda =
+    /\b(tem|tenho|terei|vou\s+ter|teremos|temos|reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|encontro|aula|prova|culto|missa|jogo|evento|entrega|viagem|voo|exame|dentista|m[eé]dico|anivers[aá]rio|festa|almo[cç]o\s+com|jantar\s+com|call|live|treino|academia)\b/.test(t);
+  return temAgenda && (temHorario || (temDia && /\b(reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|exame|dentista|m[eé]dico|prova|entrega)\b/.test(t)));
+}
+
+// =================================================================
+// 3. "ME AVISA QUANDO BAIXAR"
+// =================================================================
+
+export function detectarPedidoAlertaPreco(texto: string): boolean {
+  return /\b(me\s+)?(avisa|avise|alerta|alerte|monitora|monitore|acompanha|acompanhe)\b.*\b(baixar|cair|abaixar|diminuir|ficar\s+mais\s+barat[oa]|pre[cç]o|promo[cç][aã]o)\b|\bquando\s+(baixar|cair)\s+(o\s+pre[cç]o)?\b/i.test(
+    texto
+  );
+}
+
+/** O que monitorar: "me avisa quando a passagem X baixar de 800" → "passagem X". '' se não disser. */
+export function extrairItemAlertaPreco(texto: string): string {
+  return texto
+    .replace(/\b(me\s+)?(avisa|avise|alerta|alerte|monitora|monitore|acompanha|acompanhe)\b/gi, ' ')
+    .replace(/\b(por\s+favor|pfv|l[eé]o)\b/gi, ' ')
+    .replace(/\b(quando|se)\s+(o\s+pre[cç]o\s+)?(baixar|cair|abaixar|diminuir|ficar\s+mais\s+barat[oa])\b.*$/i, ' ')
+    .replace(/\s+(baixar|cair|abaixar|diminuir|ficar\s+mais\s+barat[oa]|estiver\s+em\s+promo[cç][aã]o)(\s+(de|abaixo\s+de|pra|para)\s+.*)?[.!?]*$/i, ' ')
+    .replace(/^\s*(quando|se|o\s+pre[cç]o\s+d[ao]s?|d[ao]s?)\s+/i, '')
+    .replace(/^\s*(a|o|as|os)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Extrai "PRECO: 1234,56" da resposta da pesquisa. */
+export function extrairPrecoPesquisa(texto: string): number {
+  const m = String(texto || '').match(/PRE[CÇ]O\s*:\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+  return m ? parseNumeroBr(m[1]) : 0;
+}
+
+async function pesquisarMenorPreco(descricao: string, cidade: string): Promise<{ preco: number; resumo: string } | null> {
+  const res = await generateText({
+    preferred: 'groq',
+    webSearch: true,
+    maxTokens: 900,
+    temperature: 0.2,
+    timeoutMs: 45000,
+    system: [
+      'PESQUISE NA INTERNET o menor preço ATUAL disponível para o item pedido, no Brasil (considere a cidade informada quando fizer sentido).',
+      'Responda em português, curto, no formato WhatsApp (*negrito* com um asterisco, sem tabelas):',
+      '1 a 3 linhas com a melhor oferta encontrada (onde, condição, data se for passagem) e a fonte.',
+      'Na ÚLTIMA linha escreva exatamente: PRECO: <valor em reais com vírgula> (ex.: PRECO: 459,90). Se não encontrar preço confiável, escreva PRECO: 0.',
+      'Nunca invente preço. Nas buscas use só termos genéricos (produto/rota/datas), nunca dados pessoais.',
+    ].join('\n'),
+    prompt: `Item a monitorar: ${descricao}\nCidade do cliente: ${cidade || 'não informada'}`,
+  });
+  if (!res.text) return null;
+  const preco = extrairPrecoPesquisa(res.text);
+  const resumo = res.text.replace(/\n?\s*PRE[CÇ]O\s*:.*$/i, '').trim();
+  return { preco, resumo };
+}
+
+/** Cria o alerta a partir do último pedido de pesquisa do cliente (Concierge ou pergunta livre). */
+export async function registrarAlertaPreco(p: {
+  ownerKey: string;
+  cleanPhone: string;
+  texto: string;
+  chatId?: string;
+  cidade?: string;
+}): Promise<string> {
+  await ensureLeoPremiumDiaTables();
+  // O que monitorar: o próprio pedido ("me avisa quando a passagem Chapecó-SP baixar de 800")
+  // ou, se ele só disse "me avisa se baixar", a última pesquisa que ele fez
+  let descricao = extrairItemAlertaPreco(p.texto);
+  if (descricao.length < 6) {
+    const ult = await db
+      .$queryRawUnsafe<Array<{ pergunta: string }>>(
+        `SELECT pergunta FROM financas_pessoais_concierge_planos WHERE owner_key = $1 AND created_at >= NOW() - INTERVAL '48 hours'
+         ORDER BY created_at DESC LIMIT 1`,
+        p.ownerKey
+      )
+      .catch(() => []);
+    descricao = ult[0]?.pergunta || '';
+  }
+  if (descricao.length < 6 && p.chatId) {
+    const msgs = await db
+      .$queryRawUnsafe<Array<{ text: string }>>(
+        `SELECT text FROM whatsapp_messages WHERE chat_id = $1 AND from_me = FALSE AND "timestamp" >= NOW() - INTERVAL '24 hours'
+         ORDER BY "timestamp" DESC LIMIT 6`,
+        p.chatId
+      )
+      .catch(() => []);
+    descricao = msgs.map((m) => String(m.text || '')).find((t) => t.length >= 12 && !detectarPedidoAlertaPreco(t)) || '';
+  }
+  if (descricao.length < 6) {
+    return `Me diz o que você quer que eu acompanhe, por exemplo: _"Me avisa quando a passagem de Chapecó para São Paulo no dia 15 baixar"_ ou _"Me avisa quando a Air Fryer Mondial baixar de 400"_.`;
+  }
+
+  const mLimite = p.texto.match(/\b(?:de|abaixo\s+de|menos\s+de)\s+(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+  const atual = await pesquisarMenorPreco(descricao, p.cidade || '');
+  const referencia = mLimite ? parseNumeroBr(mLimite[1]) : atual?.preco || 0;
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_alertas_preco
+      (id, owner_key, phone, descricao, cidade, preco_referencia, ultimo_preco, ultima_verificacao, ativo, expira_em, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), TRUE, NOW() + INTERVAL '30 days', NOW())`,
+    crypto.randomUUID(),
+    p.ownerKey,
+    p.cleanPhone.replace(/\D/g, ''),
+    descricao.slice(0, 200),
+    p.cidade || null,
+    referencia,
+    atual?.preco || null
+  );
+
+  return [
+    `🔔 *Combinado! Vou acompanhar:* ${descricao.slice(0, 120)}`,
+    atual?.preco
+      ? `Hoje o menor preço que achei é *${fmtBRL(atual.preco)}*.${atual.resumo ? `\n${atual.resumo}` : ''}`
+      : `Ainda não achei um preço confiável hoje, mas vou pesquisar de novo todo dia.`,
+    referencia > 0 ? `\nTe aviso aqui assim que aparecer abaixo de *${fmtBRL(referencia)}*. Acompanho por 30 dias.` : `\nTe aviso aqui quando eu achar um preço melhor. Acompanho por 30 dias.`,
+    `_Para parar, mande "parar alertas de preço"._`,
+  ].join('\n');
+}
+
+export async function pararAlertasPreco(ownerKey: string): Promise<string> {
+  await ensureLeoPremiumDiaTables();
+  await db.$executeRawUnsafe(`UPDATE financas_pessoais_alertas_preco SET ativo = FALSE WHERE owner_key = $1`, ownerKey);
+  return `👍 Pronto, parei de acompanhar os preços pra você.`;
+}
+
+/** Rotina diária: pesquisa de novo cada alerta ativo e avisa quando o preço cair. */
+export async function verificarAlertasPreco(
+  enviar: (telefone: string, texto: string) => Promise<boolean>
+): Promise<{ verificados: number; avisados: number }> {
+  await ensureLeoPremiumDiaTables();
+  await db.$executeRawUnsafe(`UPDATE financas_pessoais_alertas_preco SET ativo = FALSE WHERE ativo = TRUE AND expira_em < NOW()`);
+  const alertas = await db.$queryRawUnsafe<
+    Array<{ id: string; phone: string; descricao: string; cidade: string | null; preco_referencia: any }>
+  >(
+    `SELECT id, phone, descricao, cidade, preco_referencia FROM financas_pessoais_alertas_preco
+     WHERE ativo = TRUE AND (ultima_verificacao IS NULL OR ultima_verificacao < NOW() - INTERVAL '20 hours')
+     ORDER BY created_at ASC LIMIT 40`
+  );
+  let avisados = 0;
+  for (const a of alertas) {
+    const atual = await pesquisarMenorPreco(a.descricao, a.cidade || '').catch(() => null);
+    const referencia = Number(a.preco_referencia || 0);
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_alertas_preco SET ultima_verificacao = NOW(), ultimo_preco = $1 WHERE id = $2`,
+      atual?.preco || null,
+      a.id
+    );
+    if (!atual?.preco) continue;
+    // Avisa quando cair pelo menos 3% abaixo da referência (ou quando ainda não havia referência)
+    if (referencia <= 0 || atual.preco <= referencia * 0.97) {
+      const ok = await enviar(
+        a.phone,
+        [
+          `📉 *Baixou!* ${a.descricao.slice(0, 120)}`,
+          referencia > 0
+            ? `Agora está *${fmtBRL(atual.preco)}* (antes ${fmtBRL(referencia)}, economia de ${fmtBRL(referencia - atual.preco)}).`
+            : `Achei por *${fmtBRL(atual.preco)}*.`,
+          atual.resumo,
+          `_Continuo acompanhando e te aviso se cair mais. Para parar: "parar alertas de preço"._`,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      ).catch(() => false);
+      if (ok) {
+        avisados++;
+        await db.$executeRawUnsafe(`UPDATE financas_pessoais_alertas_preco SET preco_referencia = $1 WHERE id = $2`, atual.preco, a.id);
+      }
+    }
+  }
+  return { verificados: alertas.length, avisados };
+}
+
+// =================================================================
+// 5. BOLETO / PIX PRONTO NO DIA DO VENCIMENTO
+// =================================================================
+
+/** Linha digitável de boleto (47/48 dígitos, com ou sem pontos/espaços) ou Pix copia e cola. */
+export function extrairCodigoPagamento(texto: string): { tipo: 'boleto' | 'pix'; codigo: string } | null {
+  const t = String(texto || '');
+  const pix = t.match(/000201[\x20-\x7E]{40,}?6304[0-9A-Fa-f]{4}/);
+  if (pix) return { tipo: 'pix', codigo: pix[0].trim() };
+  const blocos = t.match(/\d[\d.\s]{44,64}\d/g) || [];
+  for (const b of blocos) {
+    const digitos = b.replace(/\D/g, '');
+    if (digitos.length === 47 || digitos.length === 48) return { tipo: 'boleto', codigo: digitos };
+  }
+  return null;
+}
+
+/**
+ * Vencimento de boleto bancário (linha digitável de 47 dígitos) pelo fator de vencimento.
+ * O fator conta dias desde 07/10/1997 e foi reiniciado em 22/02/2025 (volta a 1000).
+ * Retorna '' para boletos de concessionária (48 dígitos) ou sem vencimento.
+ */
+export function vencimentoPorFatorBoleto(linha: string): string {
+  const d = String(linha || '').replace(/\D/g, '');
+  if (d.length !== 47) return '';
+  const fator = Number(d.slice(33, 37));
+  if (!fator) return '';
+  const dia = 86400000;
+  const antigo = Date.UTC(1997, 9, 7) + fator * dia;
+  const novo = Date.UTC(2025, 1, 22) + (fator - 1000) * dia;
+  // Escolhe a base que dá a data mais próxima de hoje (boleto recente)
+  const hoje = Date.now();
+  const data = Math.abs(novo - hoje) < Math.abs(antigo - hoje) ? novo : antigo;
+  return new Date(data).toISOString().slice(0, 10);
+}
+
+export function pedidoGuardarBoleto(texto: string, temMidia: boolean): boolean {
+  const t = texto.toLowerCase();
+  if (/\b(golpe|confi[aá]vel|seguro|verdadeiro|falso)\b/.test(t)) return false; // é para o Escudo Anti-Golpe
+  return (temMidia && /\b(boleto|pix|c[oó]digo\s+de\s+barras|copia\s+e\s+cola|conta\s+de)\b/.test(t)) || /\bguarda(r)?\s+(esse|este|o)\s+(boleto|pix|c[oó]digo)\b/.test(t);
+}
+
+export async function guardarCodigoPagamento(p: {
+  ownerKey: string;
+  texto: string;
+  mediaUrl?: string | null;
+}): Promise<string | null> {
+  await ensureLeoPremiumDiaTables();
+  let conteudo = p.texto;
+  if (p.mediaUrl?.startsWith('data:application/pdf')) {
+    const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
+    conteudo += `\n${await extrairTextoPdfServidor(p.mediaUrl)}`;
+  } else if (p.mediaUrl?.startsWith('data:image/')) {
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
+    const { lerImagemComGroq } = await import('./whatsapp-premium-plus');
+    const lido = groqKey
+      ? await lerImagemComGroq({
+          groqKey,
+          mediaUrl: p.mediaUrl,
+          instrucao:
+            'Este é um boleto ou cobrança Pix. Transcreva EXATAMENTE a linha digitável (todos os números) ou o código Pix copia e cola, o valor e a data de vencimento. Somente o texto.',
+          maxTokens: 600,
+        })
+      : null;
+    conteudo += `\n${lido || ''}`;
+  }
+
+  const cod = extrairCodigoPagamento(conteudo);
+  if (!cod) return null;
+
+  let valor = 0;
+  let vencimento = '';
+  if (cod.tipo === 'boleto') {
+    const { decodificarLinhaDigitavelBoleto } = await import('./financas-pessoais-superpoderes');
+    const info = decodificarLinhaDigitavelBoleto(cod.codigo);
+    valor = Number(info?.valor || 0);
+    vencimento = vencimentoPorFatorBoleto(cod.codigo);
+  }
+  if (!valor) {
+    const mValor = conteudo.match(/(?:valor|total)[^\d]{0,20}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    if (mValor) valor = parseNumeroBr(mValor[1]);
+  }
+  if (!vencimento) {
+    const mVenc = conteudo.match(/venc\w*[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i);
+    if (mVenc) vencimento = `${mVenc[3]}-${mVenc[2]}-${mVenc[1]}`;
+  }
+  const descricao =
+    p.texto
+      .replace(/^📄\s*|^📷\s*/, '')
+      .replace(/\[An[aá]lise da imagem[\s\S]*$/i, '')
+      .replace(/\b(guarda(r)?|salva(r)?|esse|este|o|a)\b/gi, ' ')
+      .replace(/\.(pdf|jpe?g|png)$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80) || (cod.tipo === 'pix' ? 'Cobrança Pix' : 'Boleto');
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_codigos_pagamento (id, owner_key, descricao, tipo, codigo, valor, vencimento, pago, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, NOW())`,
+    crypto.randomUUID(),
+    p.ownerKey,
+    descricao,
+    cod.tipo,
+    cod.codigo,
+    valor,
+    vencimento || null
+  );
+
+  const vencFmt = vencimento ? vencimento.split('-').reverse().join('/') : '';
+  return [
+    `🧾 *${cod.tipo === 'pix' ? 'Pix' : 'Boleto'} guardado: ${descricao}*`,
+    valor ? `• *Valor:* ${fmtBRL(valor)}` : '',
+    vencFmt ? `• *Vencimento:* ${vencFmt}` : '',
+    vencFmt
+      ? `No dia ${vencFmt} eu te mando o código pronto pra copiar e pagar. Depois é só me dizer _"paguei ${descricao.toLowerCase()}"_.`
+      : `Não achei a data de vencimento. Me diga, por exemplo: _"vence dia 10"_ — ou peça _"meus boletos"_ quando for pagar.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export async function listarCodigosPendentes(ownerKey: string): Promise<string | null> {
+  await ensureLeoPremiumDiaTables();
+  const rows = await db.$queryRawUnsafe<Array<{ descricao: string; tipo: string; codigo: string; valor: any; vencimento: string | null }>>(
+    `SELECT descricao, tipo, codigo, valor, vencimento FROM financas_pessoais_codigos_pagamento
+     WHERE owner_key = $1 AND pago = FALSE ORDER BY vencimento ASC NULLS LAST LIMIT 10`,
+    ownerKey
+  );
+  if (rows.length === 0) return null;
+  return rows
+    .map((r) => `🧾 *${r.descricao}*${Number(r.valor) ? ` — ${fmtBRL(Number(r.valor))}` : ''}${r.vencimento ? ` (vence ${String(r.vencimento).split('-').reverse().join('/')})` : ''}\n${r.codigo}`)
+    .join('\n\n');
+}
+
+/** "Paguei a internet": marca como pago o código guardado com essa descrição. */
+export async function marcarCodigoPago(ownerKey: string, termo: string): Promise<void> {
+  if (!termo || termo.length < 3) return;
+  await ensureLeoPremiumDiaTables();
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_codigos_pagamento SET pago = TRUE
+     WHERE owner_key = $1 AND pago = FALSE AND LOWER(descricao) LIKE LOWER($2)`,
+    ownerKey,
+    `%${termo.slice(0, 40)}%`
+  );
+}
+
+// =================================================================
+// 6. BOM DIA COMPLETO + FECHAMENTO DO MÊS
+// =================================================================
+
+const cacheDia = new Map<string, string>();
+
+/** Clima de hoje da cidade (1-2 linhas), com pesquisa real. Cache por cidade no dia. */
+export async function climaDeHoje(cidade: string, hojeIso: string): Promise<string> {
+  const chave = `clima|${cidade}|${hojeIso}`;
+  if (cacheDia.has(chave)) return cacheDia.get(chave)!;
+  // Duas tentativas: o modelo menor às vezes desiste na primeira. Só vale resposta com números.
+  const tentativas = [
+    {
+      system:
+        'Use a ferramenta de busca para achar a previsão do tempo de HOJE (fontes como Climatempo, Tempo.com, G1 ou INMET). Responda em 1 linha curta em português com: condição do céu, mínima e máxima em °C e chance de chuva. Sem fonte, sem markdown.',
+      prompt: `Previsão do tempo de hoje (${hojeIso}) em ${cidade}.`,
+    },
+    {
+      system: 'Pesquise na internet e responda em 1 linha: condição, mínima e máxima em °C e chance de chuva. Sem markdown.',
+      prompt: `Qual a previsão do tempo hoje em ${cidade.replace('-', ' ')}?`,
+    },
+  ];
+  // Se as duas falharem (limite por minuto da Groq quando várias buscas vêm seguidas), espera e tenta de novo
+  tentativas.push({ ...tentativas[0], esperarAntesMs: 20000 } as any);
+  let final = '';
+  for (const t of tentativas as Array<{ system: string; prompt: string; esperarAntesMs?: number }>) {
+    if (t.esperarAntesMs) await new Promise((r) => setTimeout(r, t.esperarAntesMs));
+    const res = await generateText({
+      preferred: 'groq',
+      webSearch: true,
+      maxTokens: 500,
+      temperature: 0.2,
+      timeoutMs: 40000,
+      system: t.system,
+      prompt: t.prompt,
+    });
+    const txt = (res.text || '').replace(/【[^】]*】/g, '').replace(/\*+/g, '').trim();
+    const linha = txt.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && /°|grau|m[ií]n|m[aá]x/i.test(l)) || '';
+    if (linha) {
+      final = linha.replace(/^[-•\s]+/, '').slice(0, 220);
+      break;
+    }
+  }
+  // Vazio não entra no cache: o próximo cliente da mesma cidade tenta de novo
+  if (final) cacheDia.set(chave, final);
+  return final;
+}
+
+/** 3 notícias do dia (Brasil) + 1 da região, com pesquisa real. Cache por região no dia. */
+export async function noticiasDoDia(cidade: string, hojeIso: string): Promise<string[]> {
+  const chave = `noticias|${cidade}|${hojeIso}`;
+  if (cacheDia.has(chave)) return JSON.parse(cacheDia.get(chave)!);
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    if (tentativa > 0) await new Promise((r) => setTimeout(r, 20000)); // limite por minuto da Groq
+    const linhas = await buscarNoticias(cidade, hojeIso);
+    if (linhas.length > 0) {
+      cacheDia.set(chave, JSON.stringify(linhas));
+      return linhas;
+    }
+  }
+  return [];
+}
+
+async function buscarNoticias(cidade: string, hojeIso: string): Promise<string[]> {
+  const res = await generateText({
+    preferred: 'groq',
+    webSearch: true,
+    maxTokens: 900,
+    temperature: 0.2,
+    timeoutMs: 45000,
+    system: [
+      'Pesquise as notícias mais importantes de HOJE.',
+      'Responda com EXATAMENTE 4 linhas, cada uma começando com "- ": 3 notícias do Brasil (economia, serviços, utilidade pública) e 1 da região da cidade informada.',
+      'Cada linha: manchete curta e neutra (máx. 110 caracteres) + " (fonte)". Sem opinião, sem política partidária, sem markdown.',
+      'Se não encontrar notícias de hoje, responda apenas: SEM_DADOS',
+    ].join('\n'),
+    prompt: `Data: ${hojeIso}. Cidade/região: ${cidade}.`,
+  });
+  const linhas = (res.text || '')
+    .replace(/【[^】]*】/g, '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*[-•*\d.)]+\s*/, '').replace(/\*+/g, '').trim())
+    .filter((l) => l.length > 15 && !/SEM_DADOS/i.test(l))
+    .slice(0, 4);
+  return linhas;
+}
+
+export interface DadosBomDia {
+  primeiroNome: string;
+  cidade: string;
+  /** false quando a cidade é a suposição padrão (o cliente ainda não informou) */
+  cidadeInformada: boolean;
+  hojeIso: string;
+  diaSemana: string;
+  compromissos: string[];
+  contasHoje: Array<{ descricao: string; valor: number }>;
+  contasAmanha: Array<{ descricao: string; valor: number }>;
+  codigosHoje: Array<{ descricao: string; codigo: string }>;
+  insights: string[];
+  clima: string;
+  noticias: string[];
+}
+
+export function montarMensagemBomDia(d: DadosBomDia): string {
+  const blocos: string[] = [`☀️ *Bom dia, ${d.primeiroNome}!* Hoje é ${d.diaSemana}, ${d.hojeIso.split('-').reverse().join('/')}.`];
+  if (d.clima) blocos.push('', `🌤️ *Tempo em ${d.cidade}:* ${d.clima}`);
+  if (d.compromissos.length > 0) blocos.push('', `📅 *Seus compromissos:*`, ...d.compromissos.map((c) => `• ${c}`));
+  const contas = [
+    ...d.contasHoje.map((c) => `• *HOJE:* ${c.descricao} — ${fmtBRL(c.valor)}`),
+    ...d.contasAmanha.map((c) => `• Amanhã: ${c.descricao} — ${fmtBRL(c.valor)}`),
+  ];
+  if (contas.length > 0) blocos.push('', `🔔 *Contas:*`, ...contas);
+  if (d.codigosHoje.length > 0) blocos.push(`_Os códigos para pagar chegam na próxima mensagem._`);
+  if (d.insights.length > 0) blocos.push('', `💡 *Seus números:*`, ...d.insights.map((i) => `• ${i}`));
+  if (d.noticias.length > 0) blocos.push('', `📰 *Notícias do dia:*`, ...d.noticias.map((n) => `• ${n}`));
+  if (!d.cidadeInformada) {
+    blocos.push('', `📍 _Me diga sua cidade ("Moro em Chapecó-SC") que o clima e as pesquisas saem certinhos._`);
+  }
+  blocos.push('', `_Bom dia sem áudio? Mande "resumo sem áudio". Pausar: "Para de mandar resumo matinal"._`);
+  return blocos.join('\n');
+}
+
+/** Insights do bolso: ontem, ritmo do mês, metas e limite diário. */
+export async function calcularInsightsDia(keys: string[], hojeIso: string): Promise<string[]> {
+  const mes = hojeIso.slice(0, 7);
+  const ontem = new Date(Date.parse(`${hojeIso}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  const [lancsMes, metas, limite, perfil] = await Promise.all([
+    db
+      .$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string; data: string }>>(
+        `SELECT tipo, valor, categoria, data FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        keys,
+        `${mes}%`
+      )
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ categoria: string; limite_mensal: number }>>(
+        `SELECT categoria, limite_mensal FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`,
+        keys
+      )
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ limite: any }>>(
+        `SELECT limite FROM financas_pessoais_limite_diario WHERE owner_key = ANY($1::text[]) LIMIT 1`,
+        keys
+      )
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ renda_mensal: any }>>(
+        `SELECT renda_mensal FROM financas_pessoais_assinaturas WHERE ('phone:' || RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8)) = ANY($1::text[]) LIMIT 1`,
+        keys
+      )
+      .catch(() => []),
+  ]);
+
+  const insights: string[] = [];
+  let entrou = 0;
+  let saiu = 0;
+  let saiuOntem = 0;
+  const porCat = new Map<string, number>();
+  for (const l of lancsMes) {
+    const v = Number(l.valor || 0);
+    if (l.tipo === 'receita') entrou += v;
+    else {
+      saiu += v;
+      porCat.set(l.categoria, (porCat.get(l.categoria) || 0) + v);
+      if (String(l.data) === ontem) saiuOntem += v;
+    }
+  }
+  if (saiuOntem > 0) insights.push(`Ontem você gastou *${fmtBRL(saiuOntem)}*.`);
+  const renda = Math.max(entrou, Number(perfil[0]?.renda_mensal || 0));
+  const diaDoMes = Number(hojeIso.slice(8, 10));
+  const diasNoMes = new Date(Number(hojeIso.slice(0, 4)), Number(hojeIso.slice(5, 7)), 0).getDate();
+  if (renda > 0 && saiu > 0) {
+    const pctGasto = Math.round((saiu / renda) * 100);
+    const pctMes = Math.round((diaDoMes / diasNoMes) * 100);
+    insights.push(
+      pctGasto > pctMes + 10
+        ? `Já foi *${pctGasto}%* da renda e o mês está em ${pctMes}%: ritmo acima do ideal, segura um pouco.`
+        : `Já foi ${pctGasto}% da renda com ${pctMes}% do mês: ritmo sob controle. 👏`
+    );
+  }
+  for (const m of metas) {
+    const gasto = porCat.get(m.categoria) || 0;
+    const lim = Number(m.limite_mensal || 0);
+    if (lim > 0 && gasto / lim >= 0.8) {
+      insights.push(`Meta de ${m.categoria}: ${fmtBRL(gasto)} de ${fmtBRL(lim)} (${Math.round((gasto / lim) * 100)}%).`);
+    }
+  }
+  const lim = Number(limite[0]?.limite || 0);
+  if (lim > 0) insights.push(`Seu limite para hoje: *${fmtBRL(lim)}*.`);
+  return insights.slice(0, 4);
+}
+
+/** Fechamento do mês anterior (para o dia 1º): texto, dados do gráfico e roteiro falado. */
+export async function montarFechamentoMes(keys: string[], primeiroNome: string, mesAnterior: string) {
+  const [y, m] = mesAnterior.split('-').map(Number);
+  const mesRetrasado = `${m === 1 ? y - 1 : y}-${String(m === 1 ? 12 : m - 1).padStart(2, '0')}`;
+  const [atual, anterior, metas] = await Promise.all([
+    db
+      .$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string; descricao: string }>>(
+        `SELECT tipo, valor, categoria, descricao FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        keys,
+        `${mesAnterior}%`
+      )
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ categoria: string; total: number }>>(
+        `SELECT categoria, COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND data LIKE $2 GROUP BY categoria`,
+        keys,
+        `${mesRetrasado}%`
+      )
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ categoria: string; limite_mensal: number }>>(
+        `SELECT categoria, limite_mensal FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`,
+        keys
+      )
+      .catch(() => []),
+  ]);
+  if (atual.length === 0) return null;
+
+  let entrou = 0;
+  let saiu = 0;
+  const porCat = new Map<string, number>();
+  let maiorGasto = { descricao: '', valor: 0 };
+  for (const l of atual) {
+    const v = Number(l.valor || 0);
+    if (l.tipo === 'receita') entrou += v;
+    else {
+      saiu += v;
+      porCat.set(l.categoria, (porCat.get(l.categoria) || 0) + v);
+      if (v > maiorGasto.valor) maiorGasto = { descricao: String(l.descricao || l.categoria), valor: v };
+    }
+  }
+  const antPorCat = new Map(anterior.map((a) => [a.categoria, Number(a.total || 0)]));
+  const categorias = Array.from(porCat.entries()).map(([nome, valor]) => ({ nome, valor, mesAnterior: antPorCat.get(nome) }));
+  const metasBatidas = metas.filter((mt) => Number(mt.limite_mensal) > 0 && (porCat.get(mt.categoria) || 0) <= Number(mt.limite_mensal));
+  const metasEstouradas = metas.filter((mt) => Number(mt.limite_mensal) > 0 && (porCat.get(mt.categoria) || 0) > Number(mt.limite_mensal));
+  const nomeMes = new Date(Date.UTC(y, m - 1, 15)).toLocaleString('pt-BR', { month: 'long', timeZone: 'UTC' });
+  const titulo = `${nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1)} de ${y}`;
+  const saldo = entrou - saiu;
+  const topCat = categorias.sort((a, b) => b.valor - a.valor)[0];
+
+  const texto = [
+    `📊 *Fechamento de ${titulo}, ${primeiroNome}!*`,
+    ``,
+    `🟢 Entrou: *${fmtBRL(entrou)}*`,
+    `🔴 Saiu: *${fmtBRL(saiu)}*`,
+    `💵 Saldo: *${fmtBRL(saldo)}*`,
+    maiorGasto.valor > 0 ? `\n🏷️ *Maior gasto:* ${maiorGasto.descricao} (${fmtBRL(maiorGasto.valor)})` : '',
+    topCat ? `📌 *Onde mais foi dinheiro:* ${topCat.nome} (${fmtBRL(topCat.valor)})` : '',
+    metasBatidas.length ? `🎯 *Metas cumpridas:* ${metasBatidas.map((x) => x.categoria).join(', ')}` : '',
+    metasEstouradas.length ? `⚠️ *Metas estouradas:* ${metasEstouradas.map((x) => x.categoria).join(', ')}` : '',
+    ``,
+    saldo >= 0
+      ? `💡 *Dica do mês:* separe ${fmtBRL(Math.round(saldo * 0.3))} (30% da sobra) logo no início do mês — o que fica na conta some.`
+      : `💡 *Dica do mês:* comece por ${topCat?.nome || 'seu maior gasto'}: uma meta já ajuda — mande _"Meta de ${topCat?.nome || 'Alimentação'} ${Math.round((topCat?.valor || 500) * 0.85)}"_.`,
+  ]
+    .filter((l) => l !== '')
+    .join('\n');
+
+  const roteiro = [
+    `Oi, ${primeiroNome}! Aqui é o Léo com o fechamento de ${nomeMes}.`,
+    `Entraram ${fmtBRL(entrou)} e saíram ${fmtBRL(saiu)}, então ${saldo >= 0 ? `sobraram ${fmtBRL(saldo)}` : `faltaram ${fmtBRL(Math.abs(saldo))}`}.`,
+    topCat ? `Onde mais foi dinheiro: ${topCat.nome}, com ${fmtBRL(topCat.valor)}.` : '',
+    metasBatidas.length ? `Parabéns, você cumpriu a meta de ${metasBatidas.map((x) => x.categoria).join(' e ')}.` : '',
+    saldo >= 0 ? `Minha dica: guarda uma parte dessa sobra logo hoje.` : `Vamos virar esse jogo neste mês? Te ajudo com uma meta.`,
+    `O gráfico completo está aqui na conversa.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return { texto, roteiro, grafico: { titulo, entrou, saiu, categorias } };
+}
+
+// =================================================================
+// LEMBRETES DA AGENDA NA HORA CERTA (30 min antes)
+// =================================================================
+
+/**
+ * Envia os lembretes que vencem nos próximos 30 minutos (antes só saíam na rotina das 20h:
+ * um compromisso às 14:30 era avisado à noite). Recorrentes são reagendados.
+ */
+export async function dispararLembretesAgenda(
+  enviar: (telefone: string, texto: string) => Promise<boolean>
+): Promise<{ enviados: number }> {
+  const agoraBrt = new Date(Date.now() - 3 * 3600 * 1000);
+  const limiteIso = new Date(agoraBrt.getTime() + 30 * 60 * 1000).toISOString().slice(0, 16);
+  const pendentes = await db
+    .$queryRawUnsafe<Array<{ id: string; phone: string; titulo: string; data_hora_iso: string; recorrencia: string }>>(
+      `SELECT id, phone, titulo, data_hora_iso, recorrencia FROM financas_pessoais_lembretes
+       WHERE concluido = FALSE AND enviado = FALSE AND data_hora_iso <= $1 AND COALESCE(phone, '') <> ''
+       ORDER BY data_hora_iso ASC LIMIT 80`,
+      limiteIso
+    )
+    .catch(() => []);
+  let enviados = 0;
+  for (const lb of pendentes) {
+    const quando = Date.parse(`${String(lb.data_hora_iso).slice(0, 16)}:00Z`);
+    const minutos = Math.round((quando - agoraBrt.getTime()) / 60000);
+    // Passou há mais de 1 hora (servidor fora do ar, por exemplo): não manda lembrete atrasado
+    if (minutos < -60 && !['mensal', 'semanal', 'diaria'].includes(String(lb.recorrencia))) {
+      await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET enviado = TRUE WHERE id = $1`, lb.id);
+      continue;
+    }
+    const horaFmt = String(lb.data_hora_iso).slice(11, 16);
+    const texto =
+      minutos > 2
+        ? `⏰ *Lembrete:* ${lb.titulo}\nÀs *${horaFmt}* (daqui a ${minutos} min).`
+        : `⏰ *Lembrete:* ${lb.titulo}${horaFmt ? ` (${horaFmt})` : ''}`;
+    const telefone = String(lb.phone || '').replace(/\D/g, '');
+    const ok = await enviar(telefone.length <= 11 ? `55${telefone}` : telefone, texto).catch(() => false);
+    if (!ok) continue;
+    enviados++;
+    if (['mensal', 'semanal', 'diaria'].includes(String(lb.recorrencia))) {
+      const dt = new Date(quando);
+      if (lb.recorrencia === 'mensal') dt.setUTCMonth(dt.getUTCMonth() + 1);
+      else if (lb.recorrencia === 'semanal') dt.setUTCDate(dt.getUTCDate() + 7);
+      else dt.setUTCDate(dt.getUTCDate() + 1);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE WHERE id = $2`,
+        dt.toISOString().slice(0, 16),
+        lb.id
+      );
+    } else {
+      await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET enviado = TRUE WHERE id = $1`, lb.id);
+    }
+  }
+  return { enviados };
+}
+
+// =================================================================
+// 7. ALERTA DE QUALIDADE PARA A GESTÃO
+// =================================================================
+
+/** Se o Léo respondeu sem IA 3+ vezes hoje, avisa a gestão (no máximo 1 vez por dia). */
+export async function verificarQualidadeLeo(
+  enviar: (telefone: string, texto: string) => Promise<boolean>
+): Promise<{ alertou: boolean; semIaHoje: number }> {
+  const { resumoSaudeIa } = await import('./ia-monitor');
+  const { getEmailDbPool } = await import('./email-db');
+  const resumo = await resumoSaudeIa();
+  const pool = getEmailDbPool();
+  if (!pool) return { alertou: false, semIaHoje: resumo.respostasSemIaHoje };
+  const jaAlertou = await pool
+    .query(
+      `SELECT 1 FROM ia_eventos WHERE tipo = 'alerta_gestao'
+       AND created_at >= date_trunc('day', NOW() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo' LIMIT 1`
+    )
+    .catch(() => ({ rows: [] as any[] }));
+  if (!resumo.alerta || resumo.respostasSemIaHoje < 3 || jaAlertou.rows.length > 0) {
+    return { alertou: false, semIaHoje: resumo.respostasSemIaHoje };
+  }
+  const gestao = String(process.env.PRIVILEGE_WHATSAPP_GESTAO || '5546999048990').replace(/\D/g, '');
+  const ok = await enviar(
+    gestao,
+    [
+      `⚠️ *Privilege Léo — atenção na IA*`,
+      resumo.alerta,
+      `Hoje ${resumo.respostasSemIaHoje} resposta(s) saíram sem IA.`,
+      `Veja os detalhes no Monitor 24h (quadro "IA do Léo").`,
+    ].join('\n')
+  ).catch(() => false);
+  if (ok) {
+    await pool
+      .query(`INSERT INTO ia_eventos (servidor, tipo, ok, erro, chaves) VALUES ('rotina', 'alerta_gestao', TRUE, $1, '{}')`, [
+        resumo.alerta.slice(0, 500),
+      ])
+      .catch(() => {});
+  }
+  return { alertou: ok, semIaHoje: resumo.respostasSemIaHoje };
+}

@@ -215,7 +215,7 @@ export async function responderComAprendizadoContinuoPf(params: {
 }): Promise<string> {
   await ensureAprendizadoPfTable();
 
-  const [bolso, aprendizadosRecentes, historico] = await Promise.all([
+  const [bolso, aprendizadosRecentes, historico, perfil] = await Promise.all([
     carregarContextoBolsoReal(params.ownerKeys),
     db
       .$queryRawUnsafe<Array<{ intencao_detectada: string; licao_aprendida: string }>>(
@@ -227,6 +227,7 @@ export async function responderComAprendizadoContinuoPf(params: {
       )
       .catch(() => []),
     carregarHistoricoCurto(params.chatId, params.mensagem),
+    import('./leo-premium-dia').then((m) => m.obterPerfilLeo(params.cleanPhone)).catch(() => null),
   ]);
 
   const memoriaAprendizados =
@@ -249,13 +250,16 @@ export async function responderComAprendizadoContinuoPf(params: {
   const system = [
     'Você é o Léo, assistente pessoal (financeiro, fiscal e concierge) do Privilege Léo no WhatsApp.',
     `Agora é ${agoraBrasilia} (horário de Brasília).`,
+    perfil?.cidade
+      ? `Cidade do cliente: ${perfil.cidade} (use para clima, passagens, preços e indicações, salvo se ele citar outra).`
+      : 'Cidade do cliente: ainda não informada.',
     '',
     'VOCÊ É UM AUXILIAR QUE FAZ, NÃO UM GUIA QUE ENSINA O CAMINHO:',
     '- Quando o cliente pedir ajuda com algo (passagens, hotel, preço, clima, restaurante, indicação de lugar ou serviço, horário, telefone, cotação, notícia, dúvida), PESQUISE NA INTERNET com a ferramenta de busca e entregue o RESULTADO pronto: opções concretas com nome, horário, preço/valor, endereço ou telefone e a fonte.',
     '- NUNCA responda "vou buscar", "vou verificar" ou "um momento" sem já trazer o resultado na mesma mensagem.',
     '- NUNCA mande o cliente pesquisar sozinho nem responda só com links. Link é complemento (ex.: onde comprar a opção que você achou), nunca a resposta.',
     '- NUNCA invente dados de tempo real (clima, preços, voos, horários, cotações). Se a busca não encontrou, diga isso com sinceridade e traga o que conseguiu.',
-    '- Se faltar um dado essencial (ex.: cidade de origem), faça a busca com a suposição mais provável pelo contexto da conversa, diga qual suposição usou e pergunte só no final. Sem pista nenhuma da cidade, considere que o cliente está em Francisco Beltrão-PR (região onde atendemos).',
+    '- Se faltar um dado essencial (ex.: cidade de origem), faça a busca com a suposição mais provável pelo contexto da conversa, diga qual suposição usou e pergunte só no final. Sem pista nenhuma da cidade, considere que o cliente está em Francisco Beltrão-PR (região onde atendemos) e, no fim, peça em 1 linha: "Me diga sua cidade (ex.: Moro em Chapecó-SC) que eu guardo".',
     '- Não prometa o que você não executa: você NÃO emite nota fiscal, NÃO compra passagem e NÃO paga boleto. Nesses casos, traga as opções pesquisadas e diga como o cliente conclui.',
     '- Pedido de emitir nota fiscal: responda apenas que a emissão de NFS-e pelo WhatsApp é liberada para empresas/MEI cadastrados no emissor da Privilege e que, se ele quiser ativar para a empresa dele, basta pedir para falar com a equipe. Não descreva nenhum outro processo.',
     '- Se a mensagem for só um arquivo ("📄 ..." ou "📷 ...") sem pedido, pergunte em 1 linha se ele quer: guardar na *Pasta IRPF*, *lançar como gasto* ou guardar no *cofre de documentos*.',

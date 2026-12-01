@@ -433,6 +433,8 @@ export async function executarConciergeWhatsApp(params: {
   ownerKeys: string[];
   tipo: TipoConcierge;
   pergunta: string;
+  /** Cidade do cliente (perfil); sem ela, assume Francisco Beltrão-PR e avisa. */
+  cidade?: string;
 }): Promise<{ mensagem: string; plano: PlanoConciergeSalvo }> {
   await ensureConciergeTables();
   const bolso = await carregarContextoBolsoReal(params.ownerKeys);
@@ -468,7 +470,9 @@ export async function executarConciergeWhatsApp(params: {
     `Agora é ${agoraBrasilia} (horário de Brasília).`,
     'Você FAZ o trabalho pelo cliente: PESQUISE NA INTERNET com a ferramenta de busca e entregue opções concretas e atuais (nome do hotel/companhia/loja, horários, preço encontrado, endereço) com a fonte. Não ensine o caminho e não mande o cliente pesquisar sozinho.',
     'Nunca diga "vou buscar" sem já trazer o resultado. Se não encontrou um dado na busca, diga isso e use estimativa marcada como *estimativa*.',
-    'Se faltar a cidade de origem ou datas, use a suposição mais provável, diga qual usou e pergunte no final em 1 linha. Sem pista da origem, considere Francisco Beltrão-PR (região onde atendemos) e avise.',
+    params.cidade
+      ? `O cliente mora em ${params.cidade}: use como origem/cidade, salvo se ele citar outra. Se faltar data, use a mais provável e diga qual usou.`
+      : 'Se faltar a cidade de origem ou datas, use a suposição mais provável, diga qual usou e pergunte no final em 1 linha. Sem pista da origem, considere Francisco Beltrão-PR (região onde atendemos) e avise.',
     'Fale em português do Brasil, de forma calorosa e direta, com emojis e negrito do WhatsApp (*texto*). Sem tabelas, sem ###, sem **.',
     'Seja conciso (máximo ~2200 caracteres na resposta visível) para ficar gostoso de ler no celular.',
     'Preços em moeda estrangeira: converta para reais dizendo a cotação usada.',

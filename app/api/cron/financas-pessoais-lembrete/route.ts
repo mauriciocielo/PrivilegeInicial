@@ -36,6 +36,18 @@ import {
   temVozDoLeoConfigurada,
 } from '../../../../lib/financas-pessoais-premium-plus';
 import { ensureLimiteDiarioTable } from '../../../../lib/financas-pessoais-limite-moeda';
+import {
+  calcularInsightsDia,
+  climaDeHoje,
+  ensureLeoPremiumDiaTables,
+  montarFechamentoMes,
+  montarMensagemBomDia,
+  noticiasDoDia,
+  verificarAlertasPreco,
+  verificarQualidadeLeo,
+  dispararLembretesAgenda,
+} from '../../../../lib/leo-premium-dia';
+import { gerarGraficoMesPng } from '../../../../lib/leo-grafico';
 
 export const dynamic = 'force-dynamic';
 
@@ -457,6 +469,7 @@ async function executarResumoMatinalPf() {
   ]);
   await ensurePremiumPlusTables();
   await ensureLimiteDiarioTable().catch(() => {});
+  await ensureLeoPremiumDiaTables();
 
   const ownerId = await encontrarSessaoAdminPorNumero();
   if (!ownerId) return { ok: false, error: 'Nenhuma sessão WhatsApp conectada.', enviados: 0 };
@@ -480,6 +493,7 @@ async function executarResumoMatinalPf() {
 
   let enviados = 0;
   let audiosEnviados = 0;
+  let fechamentosEnviados = 0;
   const fmtV = (n: number) => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
 
   for (const a of assinantes) {
@@ -499,11 +513,11 @@ async function executarResumoMatinalPf() {
       mes: mesAtual,
     }).catch(() => {});
 
-    const [agendaHoje, recsProx, lancsMes] = await Promise.all([
+    const [agendaHoje, recsProx, lancsMes, codigosHoje] = await Promise.all([
       db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string }>>(
         `SELECT titulo, data_hora_iso FROM financas_pessoais_lembretes
          WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso LIKE $2
-         ORDER BY data_hora_iso ASC LIMIT 5`,
+         ORDER BY data_hora_iso ASC LIMIT 6`,
         keys,
         `${hoje}%`
       ),
@@ -520,6 +534,14 @@ async function executarResumoMatinalPf() {
         keys,
         `${mesAtual}%`
       ),
+      db
+        .$queryRawUnsafe<Array<{ descricao: string; codigo: string; valor: any }>>(
+          `SELECT descricao, codigo, valor FROM financas_pessoais_codigos_pagamento
+           WHERE owner_key = ANY($1::text[]) AND pago = FALSE AND vencimento = $2`,
+          keys,
+          hoje
+        )
+        .catch(() => [] as Array<{ descricao: string; codigo: string; valor: any }>),
     ]);
 
     let entrou = 0;
@@ -529,31 +551,39 @@ async function executarResumoMatinalPf() {
       else saiu += Number(l.valor || 0);
     }
 
-    const blocos: string[] = [
-      `☀️ *Bom dia, ${primeiroNome}! Seu resumo matinal Privilege:*`,
-      '',
-      `💰 *Finanças de ${mesAtual}:* Entrou ${fmtV(entrou)} · Saiu ${fmtV(saiu)} · Saldo *${fmtV(entrou - saiu)}*`,
-    ];
+    // Clima e notícias com pesquisa real (cache por cidade no dia) + insights do bolso
+    const cidadeCliente = String(a.cidade || '').trim();
+    const cidadeBusca = cidadeCliente || 'Francisco Beltrão-PR';
+    const [clima, noticias, insights] = await Promise.all([
+      climaDeHoje(cidadeBusca, hoje).catch(() => ''),
+      noticiasDoDia(cidadeBusca, hoje).catch(() => [] as string[]),
+      calcularInsightsDia(keys, hoje).catch(() => [] as string[]),
+    ]);
+    const hora = (iso: string) => String(iso).slice(11, 16);
+    const compromissos = agendaHoje.map((ag) => `${hora(ag.data_hora_iso) || 'Dia todo'} — ${ag.titulo}`);
+    const contasHoje = recsProx
+      .filter((r) => r.dia_vencimento === diaHoje)
+      .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) }));
+    const contasAmanha = recsProx
+      .filter((r) => r.dia_vencimento !== diaHoje)
+      .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) }));
 
-    if (recsProx.length > 0) {
-      blocos.push(
-        '',
-        `🔔 *Contas fixas vencendo:*`,
-        ...recsProx.map(
-          (r) => `• ${r.descricao} (${fmtV(r.valor)}) — vence ${r.dia_vencimento === diaHoje ? '*HOJE*' : 'amanhã'}`
-        )
-      );
-    }
-    if (agendaHoje.length > 0) {
-      blocos.push(
-        '',
-        `📅 *Sua agenda hoje:*`,
-        ...agendaHoje.map((ag) => `• ${String(ag.data_hora_iso).slice(11, 16) || 'Dia todo'} — ${ag.titulo}`)
-      );
-    }
-    blocos.push('', `_Se quiser pausar ou mudar o horário, mande "Manda o resumo do dia às 8h" ou "Para de mandar resumo matinal"._`);
+    const mensagem = montarMensagemBomDia({
+      primeiroNome,
+      cidade: cidadeBusca,
+      cidadeInformada: Boolean(cidadeCliente),
+      hojeIso: hoje,
+      diaSemana: new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date()),
+      compromissos,
+      contasHoje,
+      contasAmanha,
+      codigosHoje: codigosHoje.map((c) => ({ descricao: c.descricao, codigo: c.codigo })),
+      insights,
+      clima,
+      noticias,
+    });
 
-    const resWa = await sendBaileysLiveMessage(phoneNorm, blocos.join('\n'), undefined, ownerId).catch(() => null);
+    const resWa = await sendBaileysLiveMessage(phoneNorm, mensagem, undefined, ownerId).catch(() => null);
     if (resWa?.sent) {
       await db.$executeRawUnsafe(
         `UPDATE financas_pessoais_assinaturas SET ultimo_resumo_matinal_data = $1 WHERE id = $2`,
@@ -562,8 +592,51 @@ async function executarResumoMatinalPf() {
       );
       enviados++;
 
-      // Bom dia do Léo em áudio (~30 s), na voz dele. Só com voz masculina configurada e se o cliente não desligou.
-      if (a.resumo_matinal_audio !== false && temVozDoLeoConfigurada()) {
+      // Boleto/Pix guardado que vence hoje: o código vai sozinho numa mensagem, pronto pra copiar
+      for (const c of codigosHoje) {
+        await sendBaileysLiveMessage(
+          phoneNorm,
+          `🧾 *${c.descricao}* vence hoje${Number(c.valor) ? ` (${fmtV(Number(c.valor))})` : ''}. Código abaixo 👇`,
+          undefined,
+          ownerId
+        ).catch(() => null);
+        await sendBaileysLiveMessage(phoneNorm, c.codigo, undefined, ownerId).catch(() => null);
+      }
+
+      const querAudio = a.resumo_matinal_audio !== false && a.preferencia_resposta !== 'texto' && temVozDoLeoConfigurada();
+
+      // Dia 1º: fechamento do mês anterior (texto + gráfico + áudio)
+      const [yy, mm] = mesAtual.split('-').map(Number);
+      const mesAnterior = `${mm === 1 ? yy - 1 : yy}-${String(mm === 1 ? 12 : mm - 1).padStart(2, '0')}`;
+      if (diaHoje === 1 && String(a.ultimo_fechamento_mes || '') !== mesAnterior) {
+        try {
+          const fech = await montarFechamentoMes(keys, primeiroNome, mesAnterior);
+          if (fech) {
+            await sendBaileysLiveMessage(phoneNorm, fech.texto, undefined, ownerId).catch(() => null);
+            const png = await gerarGraficoMesPng(fech.grafico).catch(() => null);
+            if (png) {
+              await sendBaileysLiveMessage(phoneNorm, '📊 Seu mês em um gráfico', { mediaType: 'image', mediaUrl: png, mimeType: 'image/png' }, ownerId).catch(() => null);
+            }
+            if (querAudio) {
+              const audioFech = await gerarAudioDoLeo(fech.roteiro).catch(() => null);
+              if (audioFech) {
+                await sendBaileysLiveMessage(phoneNorm, '🎧 Fechamento do mês', { mediaType: 'audio', mediaUrl: audioFech.audioDataUrl, mimeType: audioFech.mimeType }, ownerId).catch(() => null);
+              }
+            }
+            fechamentosEnviados++;
+          }
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_assinaturas SET ultimo_fechamento_mes = $1 WHERE id = $2`,
+            mesAnterior,
+            String(a.id)
+          );
+        } catch (err) {
+          console.warn('[CronPF] Falha no fechamento do mês de', phoneNorm, err);
+        }
+      }
+
+      // Bom dia do Léo em áudio (~30 s), na voz dele
+      if (querAudio) {
         try {
           const limiteDiario = await db
             .$queryRawUnsafe<Array<{ limite: any }>>(
@@ -575,14 +648,12 @@ async function executarResumoMatinalPf() {
             primeiroNome,
             saldoMes: entrou - saiu,
             saiuMes: saiu,
-            contasHoje: recsProx
-              .filter((r) => r.dia_vencimento === diaHoje)
-              .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) })),
-            contasAmanha: recsProx.filter((r) => r.dia_vencimento !== diaHoje).length,
-            compromissosHoje: agendaHoje.map(
-              (ag) => `${String(ag.data_hora_iso).slice(11, 16) ? `às ${String(ag.data_hora_iso).slice(11, 16)}, ` : ''}${ag.titulo}`
-            ),
+            contasHoje,
+            contasAmanha: contasAmanha.length,
+            compromissosHoje: agendaHoje.map((ag) => `${hora(ag.data_hora_iso) ? `às ${hora(ag.data_hora_iso)}, ` : ''}${ag.titulo}`),
             limiteDiario: Number(limiteDiario[0]?.limite || 0),
+            clima,
+            manchete: noticias[0],
           });
           const audio = await gerarAudioDoLeo(roteiro);
           if (audio) {
@@ -600,13 +671,13 @@ async function executarResumoMatinalPf() {
       }
     }
   }
-
   return {
     ok: true,
     modo: 'matinal',
     totalElegiveis: assinantes.length,
     enviados,
     audiosEnviados,
+    fechamentosEnviados,
     audioDisponivel: temVozDoLeoConfigurada(),
   };
 }
@@ -628,9 +699,25 @@ export async function GET(request: Request) {
     }
 
     const url = new URL(request.url);
-    if (url.searchParams.get('modo') === 'matinal') {
+    const modo = url.searchParams.get('modo');
+    if (modo === 'matinal') {
       const resMatinal = await executarResumoMatinalPf();
       return NextResponse.json(resMatinal);
+    }
+
+    // Alertas de preço ("me avisa quando baixar") e alerta de qualidade para a gestão
+    if (modo === 'alertas' || modo === 'qualidade' || modo === 'lembretes') {
+      const ownerId = await encontrarSessaoAdminPorNumero();
+      if (!ownerId) return NextResponse.json({ ok: false, error: 'Nenhuma sessão WhatsApp conectada.' });
+      const enviar = async (telefone: string, texto: string) =>
+        Boolean((await sendBaileysLiveMessage(telefone, texto, undefined, ownerId).catch(() => null))?.sent);
+      const resultado =
+        modo === 'alertas'
+          ? await verificarAlertasPreco(enviar)
+          : modo === 'lembretes'
+            ? await dispararLembretesAgenda(enviar)
+            : await verificarQualidadeLeo(enviar);
+      return NextResponse.json({ ok: true, modo, ...resultado });
     }
 
     const res = await executarLembretesDiariosPf(url.origin);

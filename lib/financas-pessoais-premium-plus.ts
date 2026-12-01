@@ -145,8 +145,13 @@ export function montarRoteiroAudioMatinal(p: {
   contasAmanha: number;
   compromissosHoje: string[];
   limiteDiario?: number;
+  /** "Parcialmente nublado, mínima de 18 e máxima de 29 °C" */
+  clima?: string;
+  /** Uma manchete do dia, curta */
+  manchete?: string;
 }): string {
   const partes: string[] = [`Bom dia, ${p.primeiroNome}! Aqui é o Léo.`];
+  if (p.clima) partes.push(`O tempo hoje: ${p.clima.replace(/[.\s]+$/, '')}.`);
   if (p.contasHoje.length > 0) {
     const nomes = p.contasHoje.slice(0, 3).map((c) => `${c.descricao}, de ${fmtBRL(c.valor)}`);
     partes.push(`Hoje vence ${nomes.join(' e ')}. Não esquece.`);
@@ -165,6 +170,7 @@ export function montarRoteiroAudioMatinal(p: {
       `Na agenda: ${p.compromissosHoje.slice(0, 2).join(', ')}${p.compromissosHoje.length > 2 ? ', e mais coisas' : ''}.`
     );
   }
+  if (p.manchete) partes.push(`E uma notícia de hoje: ${p.manchete.replace(/\s*\([^)]*\)\s*$/, '').replace(/[.\s]+$/, '')}.`);
   partes.push('Qualquer gasto, é só me mandar um áudio. Bom dia!');
   return partes.join(' ');
 }
