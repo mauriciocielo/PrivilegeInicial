@@ -55,6 +55,13 @@ import {
   proximaEtapaOnboardingPf,
   type SituacaoParametrizacaoPf,
 } from './financas-pessoais-parametrizacao';
+import {
+  detectarAcaoRapidaConcierge,
+  detectarIntencaoConcierge,
+  executarAcaoRapidaConcierge,
+  executarConciergeWhatsApp,
+  obterUltimoPlanoConcierge,
+} from './financas-pessoais-concierge';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -2853,6 +2860,59 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       );
       return true;
     }
+  }
+
+  // 0.15 MODO CONCIERGE 360° (Pesquisa Web ao vivo + Bolso Real + Ações em 1 mensagem!)
+  // Ações rápidas sobre o último plano ("Salva como sonho", "Lança como conta a pagar", "Joga na lista de compras", "Manda em PDF")
+  const acaoConcierge = detectarAcaoRapidaConcierge(limpo);
+  if (acaoConcierge) {
+    const ultimoPlano = await obterUltimoPlanoConcierge(ownerKey);
+    if (ultimoPlano) {
+      await ensureFinancasPessoaisTables();
+      const resAcao = await executarAcaoRapidaConcierge({
+        ownerKey,
+        cleanPhone: params.cleanPhone,
+        acao: acaoConcierge,
+        plano: ultimoPlano,
+      });
+      if (resAcao.pdfBase64 && resAcao.pdfNome) {
+        await params.enviarMensagem(params.sendJid, resAcao.texto, {
+          mediaType: 'document',
+          mediaUrl: `data:application/pdf;base64,${resAcao.pdfBase64}`,
+          fileName: resAcao.pdfNome,
+          mimeType: 'application/pdf',
+        });
+      } else {
+        await params.enviarMensagem(params.sendJid, resAcao.texto);
+      }
+      return true;
+    }
+  }
+
+  // Pesquisa & Planejamento Inteligente (Viagem 360°, Hotel barato, Estrada/Combustível, Menor Preço, Cardápio, Financiamento vs Consórcio, Dia a Dia)
+  const tipoConcierge = detectarIntencaoConcierge(limpo);
+  if (tipoConcierge) {
+    await ensureFinancasPessoaisTables();
+    const sufixoConc = apenasDigitos(params.cleanPhone).slice(-8);
+    const uConc =
+      sufixoConc.length === 8
+        ? await db
+            .$queryRawUnsafe<Array<{ id: string }>>(
+              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
+              `%${sufixoConc}`
+            )
+            .catch(() => [])
+        : [];
+    const ownerKeysConc = uConc[0]?.id ? [ownerKey, `user:${uConc[0].id}`] : [ownerKey];
+
+    const { mensagem } = await executarConciergeWhatsApp({
+      ownerKey,
+      ownerKeys: ownerKeysConc,
+      tipo: tipoConcierge,
+      pergunta: limpo,
+    });
+    await params.enviarMensagem(params.sendJid, mensagem);
+    return true;
   }
 
   // 0. Relatório Mensal ou Pasta IRPF em PDF direto no WhatsApp!
