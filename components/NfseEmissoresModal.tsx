@@ -22,7 +22,29 @@ export interface EmpresaEmissora {
     procuracaoVerificadaEm: string | null;
     dadosImportadosEm: string | null;
     servicosConhecidos: unknown[] | null;
+    certValidoAte?: string | null;
+    certTitular?: string | null;
   } | null;
+}
+
+interface ItemCertificadoLote {
+  id: string;
+  arquivo: File;
+  senha: string;
+}
+
+interface ResultadoLoteCert {
+  id: string;
+  nomeArquivo: string;
+  ok: boolean;
+  texto: string;
+}
+
+/** Tenta sugerir a senha quando o nome do arquivo traz "senha 1234" ou "senha_1234". */
+function sugerirSenhaDoNome(nomeArquivo: string): string {
+  const semExt = nomeArquivo.replace(/\.(pfx|p12)$/i, '');
+  const m = semExt.match(/(?:senha|pass|pwd)[\s._:-]+([^\s._\-()]{3,32})/i);
+  return m?.[1]?.trim() || '';
 }
 
 interface ResultadoImportacao {
@@ -95,6 +117,12 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
   const [salvando, setSalvando] = useState(false);
   const [empresaAcessoModal, setEmpresaAcessoModal] = useState<EmpresaEmissora | null>(null);
   const cnpjsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // Upload em lote de certificados A1 dos clientes (sem precisar cadastrar antes)
+  const [filaCerts, setFilaCerts] = useState<ItemCertificadoLote[]>([]);
+  const [senhaPadraoLote, setSenhaPadraoLote] = useState('');
+  const [progressoLoteCert, setProgressoLoteCert] = useState<{ feitas: number; total: number } | null>(null);
+  const [resultadosLoteCert, setResultadosLoteCert] = useState<ResultadoLoteCert[]>([]);
+  const [arrastandoCert, setArrastandoCert] = useState(false);
 
   const carregar = useCallback(async (): Promise<EmpresaEmissora[] | null> => {
     setErro('');
@@ -184,17 +212,30 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
     }
   };
 
+  const empresaProntaParaEmitir = (e: EmpresaEmissora) => {
+    const c = e.nfseConfig;
+    if (!c) return false;
+    if (c.procuracaoStatus === 'ativa') return true;
+    if (c.usarProcuracao === false && c.certValidoAte && new Date(c.certValidoAte).getTime() >= Date.now()) {
+      return true;
+    }
+    return false;
+  };
+
   const visiveis = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     const digitos = termo.replace(/\D/g, '');
     return (empresas || [])
-      .filter(e => !soAtivas || e.nfseConfig?.procuracaoStatus === 'ativa')
+      .filter(e => !soAtivas || empresaProntaParaEmitir(e))
       .filter(e => !termo
         || e.razaoSocial.toLowerCase().includes(termo)
         || e.nomeFantasia.toLowerCase().includes(termo)
         || (!!digitos && e.cnpj.replace(/\D/g, '').includes(digitos)))
-      .sort((a, b) => ORDEM_STATUS[a.nfseConfig?.procuracaoStatus || 'nao_verificada'] - ORDEM_STATUS[b.nfseConfig?.procuracaoStatus || 'nao_verificada']
-        || a.razaoSocial.localeCompare(b.razaoSocial));
+      .sort((a, b) => {
+        const oa = empresaProntaParaEmitir(a) ? 0 : ORDEM_STATUS[a.nfseConfig?.procuracaoStatus || 'nao_verificada'];
+        const ob = empresaProntaParaEmitir(b) ? 0 : ORDEM_STATUS[b.nfseConfig?.procuracaoStatus || 'nao_verificada'];
+        return oa - ob || a.razaoSocial.localeCompare(b.razaoSocial);
+      });
   }, [empresas, busca, soAtivas]);
 
   const verificarTodas = async () => {
@@ -263,7 +304,101 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
     await carregar();
   };
 
-  const ocupado = !!progresso || !!verificando || !!progressoImportacao;
+  const adicionarArquivosLote = (files: FileList | File[]) => {
+    const lista = Array.from(files).filter((f) => /\.(pfx|p12)$/i.test(f.name));
+    if (lista.length === 0) {
+      toast.error('Selecione arquivos .pfx ou .p12.');
+      return;
+    }
+    setFilaCerts((atual) => {
+      const existentes = new Set(atual.map((i) => `${i.arquivo.name}:${i.arquivo.size}`));
+      const novos: ItemCertificadoLote[] = [];
+      for (const f of lista) {
+        const chave = `${f.name}:${f.size}`;
+        if (existentes.has(chave)) continue;
+        novos.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          arquivo: f,
+          senha: sugerirSenhaDoNome(f.name),
+        });
+      }
+      return [...atual, ...novos];
+    });
+  };
+
+  const importarCertificadosEmLote = async () => {
+    if (filaCerts.length === 0) return;
+    setResultadosLoteCert([]);
+    setProgressoLoteCert({ feitas: 0, total: filaCerts.length });
+    const falhasRestantes: ItemCertificadoLote[] = [];
+    let sucessos = 0;
+
+    for (let i = 0; i < filaCerts.length; i++) {
+      const item = filaCerts[i];
+      const senhaUsar = item.senha || senhaPadraoLote;
+      try {
+        const pfxBase64 = await lerArquivoBase64(item.arquivo);
+        const res = await fetch('/api/nfse/emissores/importar-certificado', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pfxBase64,
+            senha: senhaUsar,
+            nomeArquivo: item.arquivo.name,
+          }),
+        });
+        const dados = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          falhasRestantes.push(item);
+          setResultadosLoteCert((prev) => [
+            ...prev,
+            {
+              id: item.id,
+              nomeArquivo: item.arquivo.name,
+              ok: false,
+              texto: `${item.arquivo.name}: ${dados.error || 'Erro ao importar certificado.'}`,
+            },
+          ]);
+        } else {
+          sucessos++;
+          const validadeFmt = dados.validoAte
+            ? new Date(dados.validoAte).toLocaleDateString('pt-BR')
+            : '';
+          setResultadosLoteCert((prev) => [
+            ...prev,
+            {
+              id: item.id,
+              nomeArquivo: item.arquivo.name,
+              ok: true,
+              texto: `${dados.razaoSocial} (${dados.cnpj}): ${dados.criada ? 'cadastrada e ' : ''}certificado salvo${validadeFmt ? ` · válido até ${validadeFmt}` : ''}${dados.codigoMunicipio ? ` · IBGE ${dados.codigoMunicipio}` : ''}.`,
+            },
+          ]);
+        }
+      } catch {
+        falhasRestantes.push(item);
+        setResultadosLoteCert((prev) => [
+          ...prev,
+          {
+            id: item.id,
+            nomeArquivo: item.arquivo.name,
+            ok: false,
+            texto: `${item.arquivo.name}: falha de conexão com o servidor.`,
+          },
+        ]);
+      }
+      setProgressoLoteCert({ feitas: i + 1, total: filaCerts.length });
+    }
+
+    setProgressoLoteCert(null);
+    setFilaCerts(falhasRestantes);
+    if (sucessos > 0) {
+      toast.success(`${sucessos} empresa(s) importada(s) e pronta(s) para emitir!`);
+      onCertificadoAlterado();
+      await carregar();
+    }
+  };
+
+  const ocupado = !!progresso || !!verificando || !!progressoImportacao || !!progressoLoteCert;
 
   return (
     <div className="modal-overlay nfse-ui">
@@ -313,6 +448,150 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
 
         {podeAlterar && (
           <div style={{ background: 'var(--bg-card2)', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid var(--border-light)' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Enviar Certificados A1 dos clientes em lote (sem cadastrar antes)
+            </div>
+            <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.5 }}>
+              Arraste ou selecione vários arquivos <strong>.pfx / .p12</strong> de uma vez. O sistema lê automaticamente o <strong>CNPJ</strong>, busca razão social, município IBGE e regime na Receita Federal, cadastra a empresa e salva o certificado pronto para emitir NFS-e e buscar NF-e.
+            </div>
+
+            <div
+              onDragOver={(e) => { e.preventDefault(); setArrastandoCert(true); }}
+              onDragLeave={() => setArrastandoCert(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setArrastandoCert(false);
+                if (e.dataTransfer.files?.length) adicionarArquivosLote(e.dataTransfer.files);
+              }}
+              style={{
+                border: `2px dashed ${arrastandoCert ? 'var(--accent)' : 'var(--border-dark, #cbd5e1)'}`,
+                background: arrastandoCert ? 'rgba(96,0,0,0.05)' : 'var(--bg-card, #fff)',
+                borderRadius: 10,
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                <strong>Arraste os arquivos .pfx / .p12 aqui</strong> ou clique para selecionar vários de uma vez
+              </div>
+              <label className="btn btn-secondary" style={{ cursor: 'pointer', margin: 0, fontSize: 13.5 }}>
+                Selecionar Certificados (.pfx/.p12)
+                <input
+                  type="file"
+                  accept=".pfx,.p12"
+                  multiple
+                  disabled={!!progressoLoteCert}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files?.length) adicionarArquivosLote(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+
+            {filaCerts.length > 0 && (
+              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <label className="form-label" style={{ fontSize: 12.5 }}>
+                      Senha padrão (opcional — usada nos arquivos sem senha individual)
+                    </label>
+                    <input
+                      type="password"
+                      className="form-control"
+                      autoComplete="new-password"
+                      placeholder="Ex.: 123456"
+                      value={senhaPadraoLote}
+                      onChange={(e) => setSenhaPadraoLote(e.target.value)}
+                      disabled={!!progressoLoteCert}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={!!progressoLoteCert}
+                    onClick={() => setFilaCerts([])}
+                    style={{ fontSize: 13 }}
+                  >
+                    Limpar lista
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={ocupado || filaCerts.length === 0}
+                    onClick={importarCertificadosEmLote}
+                  >
+                    {progressoLoteCert
+                      ? `Importando ${Math.min(progressoLoteCert.feitas + 1, progressoLoteCert.total)} de ${progressoLoteCert.total}...`
+                      : `Importar ${filaCerts.length} certificado(s)`}
+                  </button>
+                </div>
+
+                <div style={{ maxHeight: 190, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {filaCerts.map((item) => (
+                    <div
+                      key={item.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        background: 'var(--bg-card, #fff)',
+                        border: '1px solid var(--border-light)',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                      }}
+                    >
+                      <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.arquivo.name}>
+                        {item.arquivo.name}
+                      </span>
+                      <input
+                        type="password"
+                        className="form-control"
+                        autoComplete="new-password"
+                        placeholder={senhaPadraoLote ? 'Usa senha padrão' : 'Senha deste .pfx'}
+                        value={item.senha}
+                        disabled={!!progressoLoteCert}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFilaCerts((prev) => prev.map((x) => (x.id === item.id ? { ...x, senha: val } : x)));
+                        }}
+                        style={{ width: 180, fontSize: 13, padding: '4px 8px' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={!!progressoLoteCert}
+                        onClick={() => setFilaCerts((prev) => prev.filter((x) => x.id !== item.id))}
+                        title="Remover da lista"
+                        style={{ padding: '4px 8px', fontSize: 12 }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {resultadosLoteCert.length > 0 && (
+              <div style={{ marginTop: 10, fontSize: 13.5, maxHeight: 150, overflowY: 'auto' }}>
+                {resultadosLoteCert.map((r) => (
+                  <div key={r.id} style={{ color: r.ok ? 'var(--green)' : 'var(--red)', marginBottom: 3 }}>
+                    {r.ok ? '✓' : '✕'} {r.texto}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {podeAlterar && (
+          <div style={{ background: 'var(--bg-card2)', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid var(--border-light)' }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Buscar empresas com procuração</div>
             <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.5 }}>
               Nenhuma API oficial lista quem outorgou procuração. Cole os CNPJs da aba <strong>Recebidas</strong> em Minhas Autorizações de Acesso (Portal de Serviços da Receita). O sistema confirma cada procuração e preenche município, regime e serviços pelas notas já emitidas, sem cadastrar a empresa como cliente.
@@ -348,7 +627,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14.5, cursor: 'pointer' }}>
             <input type="checkbox" checked={soAtivas} onChange={e => setSoAtivas(e.target.checked)} />
-            Só com procuração ativa
+            Só prontas para emitir (procuração ou A1)
           </label>
           <button className="btn btn-secondary" onClick={verificarTodas} disabled={ocupado || !certificado || certVencido || visiveis.length === 0}>
             {progresso ? `Verificando ${progresso.feitas + 1} de ${progresso.total}...` : `Verificar ${visiveis.length} empresa(s)`}
@@ -395,14 +674,29 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                     </td>
                     <td style={{ fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{e.cnpj}</td>
                     <td>
-                      {badgeStatus(c?.procuracaoStatus)}
-                      {c?.procuracaoVerificadaEm && (
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                          Verificada em {new Date(c.procuracaoVerificadaEm).toLocaleString('pt-BR')}
-                        </div>
-                      )}
-                      {c?.procuracaoStatus === 'indeterminada' && c.procuracaoMensagem && (
-                        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 3, maxWidth: 260 }}>{c.procuracaoMensagem}</div>
+                      {c?.usarProcuracao === false && c?.certValidoAte ? (
+                        <>
+                          {new Date(c.certValidoAte).getTime() >= Date.now() ? (
+                            <span className="badge badge-green">Certificado A1 próprio</span>
+                          ) : (
+                            <span className="badge badge-red">Certificado A1 vencido</span>
+                          )}
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                            Válido até {new Date(c.certValidoAte).toLocaleDateString('pt-BR')}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {badgeStatus(c?.procuracaoStatus)}
+                          {c?.procuracaoVerificadaEm && (
+                            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                              Verificada em {new Date(c.procuracaoVerificadaEm).toLocaleString('pt-BR')}
+                            </div>
+                          )}
+                          {c?.procuracaoStatus === 'indeterminada' && c.procuracaoMensagem && (
+                            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 3, maxWidth: 260 }}>{c.procuracaoMensagem}</div>
+                          )}
+                        </>
                       )}
                     </td>
                     <td>

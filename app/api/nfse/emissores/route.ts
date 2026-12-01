@@ -46,6 +46,7 @@ export async function GET(request: Request) {
               ambiente: true, usarProcuracao: true, codigoMunicipio: true,
               procuracaoStatus: true, procuracaoMensagem: true, procuracaoVerificadaEm: true,
               dadosImportadosEm: true, servicosConhecidos: true,
+              certValidoAte: true, certTitular: true,
             },
           },
         },
