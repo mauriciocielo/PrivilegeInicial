@@ -103,8 +103,13 @@ describe('Editar o último lançamento pelo WhatsApp', () => {
 
   it('tira o valor da descrição', () => {
     expect(limparDescricaoLancamento('50,00 combustivel')).toBe('Combustivel');
-    expect(limparDescricaoLancamento('Almoço R$ 45 no pix')).toBe('Almoço no pix');
+    // A forma de pagamento e a conta já ficam em campos próprios
+    expect(limparDescricaoLancamento('Almoço R$ 45 no pix')).toBe('Almoço');
     expect(limparDescricaoLancamento('1.250,00')).toBe('');
+    expect(limparDescricaoLancamento('Gastei 98 no pix')).toBe('');
+    expect(limparDescricaoLancamento('Gastei 10 reais em alimentação')).toBe('Alimentação');
+    expect(limparDescricaoLancamento('Paguei 85 no mercado pela Conta Sicredi')).toBe('Mercado');
+    expect(limparDescricaoLancamento('Comprei 120 de ração no cartão de crédito')).toBe('Ração');
   });
 });
 

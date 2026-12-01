@@ -231,7 +231,11 @@ export function detectarContaOuCartaoNoTexto(
   const lower = raw.toLowerCase();
 
   // 1) Verifica se cita exatamente alguma conta ou cartão já cadastrado pelo usuário
-  for (const nome of [...contasCadastradas, ...cartoesCadastrados]) {
+  // Nome mais longo primeiro: "Conta Sicredi PJ" tem prioridade sobre "Conta Sicredi"
+  const cadastradosPorTamanho = [...contasCadastradas, ...cartoesCadastrados].sort(
+    (a, b) => String(b || '').length - String(a || '').length
+  );
+  for (const nome of cadastradosPorTamanho) {
     const n = String(nome || '').trim();
     if (n.length >= 3 && lower.includes(n.toLowerCase())) {
       return n;

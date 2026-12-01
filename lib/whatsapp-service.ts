@@ -10,10 +10,12 @@ import {
   ehClientePrivilegeLeo,
   responderComAprendizadoContinuoPf,
   telefoneConfereComAssinaturaPf,
+  pedidoPareceBuscaNaWeb,
 } from './financas-pessoais-aprendizado';
 import { buildWhatsAppAiContext } from './whatsapp-ai-context';
 import { buscarNaInternetParaBot } from './web-search';
 import { formatarTextoParaWhatsApp } from './formatar-whatsapp';
+import { registrarEventoIa } from './ia-monitor';
 import {
   analisarImagemWhatsApp,
   enriquecerCrmAutomaticamente,
@@ -1024,10 +1026,11 @@ export async function sendMessage(params: {
     !config.api_url.includes('example')
   );
 
-  // 2. Se tiver API externa configurada (Zappfy ou Evolution API) e o Baileys não enviou (ou em paralelo), despacha e valida resposta real
+  // 2. API externa (Zappfy ou Evolution API) só como reserva, quando o Baileys não enviou.
+  // Antes ia sempre em paralelo: o cliente podia receber em dobro e cada resposta esperava até 8 s a mais.
   let externalSent = false;
   let externalErro = '';
-  if (hasExternalApi) {
+  if (hasExternalApi && !baileysSent) {
     try {
       let cleanNumber = params.chatId.replace(/^.*_chat_/, '').replace(/^chat_/, '').replace(/[^0-9]/g, '');
       if (cleanNumber.length === 10 || cleanNumber.length === 11) {
@@ -1563,7 +1566,8 @@ function isAiAvailable(config: WhatsAppConfig): boolean {
     config.gemini_api_key ||
     config.claude_api_key ||
     config.openai_api_key ||
-    (config.api_key && config.api_key.length > 20) ||
+    // api_key também guarda o token da API de WhatsApp (Zappfy): só conta se tiver formato de chave de IA
+    (config.api_key && /^(gsk_|csk-|AIza|sk-)/.test(config.api_key.trim())) ||
     process.env.GROQ_API_KEY ||
     process.env.CEREBRAS_API_KEY ||
     process.env.OLLAMA_BASE_URL ||
@@ -1971,6 +1975,14 @@ export async function processIncomingMessage(params: {
         openaiKey,
       }).catch(() => null);
     }
+
+    registrarEventoIa({
+      tipo: 'transcricao',
+      ok: Boolean(transcript),
+      erro: transcript
+        ? null
+        : `Sem transcrição (chaves: groq=${Boolean(groqKey)}, gemini=${Boolean(geminiKey)}, openai=${Boolean(openaiKey)})`,
+    });
 
     if (transcript) {
       cleanText = transcript;
@@ -2436,6 +2448,17 @@ export async function processIncomingMessage(params: {
     // Presença humana ("digitando..." ou "gravando áudio...") enquanto a IA pensa
     const sendTarget = params.remoteJid || params.phone;
     sendBaileysPresence(sendTarget, isIncomingAudio ? 'recording' : 'composing', ownerId).catch(() => { });
+
+    // Pesquisa real leva alguns segundos: avisa o cliente do Léo antes, para não parecer travado
+    if (pedidoPareceBuscaNaWeb(cleanText) && (await ehClientePrivilegeLeo(params.phone))) {
+      await dispatchBotReply({
+        chatId: params.chatId,
+        text: '🔎 Pesquisando pra você… já te mando o resultado.',
+        config,
+        isIncomingAudio: false,
+        ownerId,
+      }).catch(() => { });
+    }
 
     const { text: aiReply, handover } = await generateLeoReply(
       cleanText,

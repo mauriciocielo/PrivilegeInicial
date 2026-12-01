@@ -210,17 +210,10 @@ function formatarDataBr(iso: string): string {
 }
 
 async function resolverUserIdPorTelefone(cleanPhone: string): Promise<string | null> {
-  const ult8 = cleanPhone.replace(/\D/g, '').slice(-8);
-  if (ult8.length !== 8) return null;
-  try {
-    const rows = await db.$queryRawUnsafe<Array<{ id: string }>>(
-      `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
-      ult8
-    );
-    return rows[0]?.id ? String(rows[0].id) : null;
-  } catch {
-    return null;
-  }
+  // Mesmo final de 8 dígitos E mesmo DDD (ver buscarUsuariosPorTelefonePf)
+  const { buscarUsuariosPorTelefonePf } = await import('./financas-pessoais-aprendizado');
+  const rows = await buscarUsuariosPorTelefonePf(cleanPhone);
+  return rows[0]?.id ? String(rows[0].id) : null;
 }
 
 /**

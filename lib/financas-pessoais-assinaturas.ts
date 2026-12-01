@@ -832,12 +832,15 @@ export async function obterResumoIndicacoesPorTelefone(cleanPhone: string): Prom
   let nome = rows[0]?.nome || '';
 
   if (!userId) {
-    const uRows = await db.$queryRawUnsafe<Array<{ id: string; name: string }>>(
-      `SELECT id, name FROM "User"
-       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
-       LIMIT 1`,
-      sufixo
-    );
+    // Mesmo final de 8 dígitos E mesmo DDD, para não mostrar o link/placar de outra pessoa
+    const { buscarUsuariosPorTelefonePf } = await import('./financas-pessoais-aprendizado');
+    const dono = await buscarUsuariosPorTelefonePf(cleanPhone);
+    const uRows = dono[0]?.id
+      ? await db.$queryRawUnsafe<Array<{ id: string; name: string }>>(
+          `SELECT id, name FROM "User" WHERE id = $1 LIMIT 1`,
+          dono[0].id
+        )
+      : [];
     if (!uRows[0]) {
       return { encontrado: false, totalIndicados: 0, totalConvertidos: 0, diasGanhos: 0 };
     }

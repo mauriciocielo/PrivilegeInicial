@@ -43,6 +43,18 @@ export function clientePediuHumanoExplicitamente(texto: string): boolean {
   );
 }
 
+/**
+ * O pedido provavelmente vai exigir pesquisa na internet (demora alguns segundos)?
+ * Usado só para mandar um "pesquisando…" antes; errar aqui não muda a resposta.
+ */
+export function pedidoPareceBuscaNaWeb(texto: string): boolean {
+  const t = String(texto || '').toLowerCase();
+  if (t.length < 12) return false;
+  return /\b(ach[ae]|busc[ae]|procur[ae]|pesquis[ae]|encontr[ae]|indica|indique|recomend[ae]|passage(m|ns)|voo|voos|hotel|hot[eé]is|pousada|restaurante|clima|previs[aã]o\s+do\s+tempo|cota[cç][aã]o|d[oó]lar|euro|pre[cç]o|quanto\s+custa|onde\s+(fica|tem|compro|comprar)|hor[aá]rio\s+d[eo]|telefone\s+d[eo]|not[ií]cia)/i.test(
+    t
+  );
+}
+
 /** DDD de um telefone brasileiro ("5546999998888", "46999998888") ou '' se não der para saber. */
 export function extrairDddTelefone(telefone: string): string {
   let d = String(telefone || '').replace(/\D/g, '');
@@ -70,6 +82,32 @@ export async function telefoneConfereComAssinaturaPf(cleanPhone: string): Promis
     return dddsAssinatura.length === 0 || dddsAssinatura.includes(ddd);
   } catch {
     return true;
+  }
+}
+
+/**
+ * Usuário do painel dono deste WhatsApp: mesmos 8 últimos dígitos E mesmo DDD (quando os dois
+ * números têm DDD). Sem a conferência do DDD, alguém de outra região com o mesmo final veria as
+ * finanças do usuário. Retorna no máximo 1 linha, no formato das consultas antigas.
+ */
+export async function buscarUsuariosPorTelefonePf(cleanPhone: string): Promise<Array<{ id: string }>> {
+  const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
+  if (sufixo.length !== 8) return [];
+  const ddd = extrairDddTelefone(cleanPhone);
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ id: string; phone: string | null }>>(
+      `SELECT id, phone FROM "User"
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+       LIMIT 10`,
+      sufixo
+    );
+    const compativel = rows.find((r) => {
+      const dddUser = extrairDddTelefone(String(r.phone || ''));
+      return !ddd || !dddUser || dddUser === ddd;
+    });
+    return compativel ? [{ id: String(compativel.id) }] : [];
+  } catch {
+    return [];
   }
 }
 

@@ -17,6 +17,9 @@ import { GET as getAssessor, POST as postAssessor } from '../app/api/financas-pe
 import { GET as getPerfil, PUT as putPerfil } from '../app/api/financas-pessoais/perfil/route';
 import { POST as postMeta } from '../app/api/financas-pessoais/metas/route';
 
+// Banco remoto (Railway): cada etapa leva vários segundos, o limite padrão de 5 s derruba o teste
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
+
 const TEST_USER_ID = `e2e_user_${crypto.randomUUID().slice(0, 8)}`;
 const TEST_PHONE_DIGITS = `554699${String(Math.floor(1000000 + Math.random() * 8999999))}`;
 const TEST_ULT8 = TEST_PHONE_DIGITS.slice(-8);

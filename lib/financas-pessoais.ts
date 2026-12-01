@@ -21,6 +21,15 @@ import {
   obterResumoIndicacoesPorTelefone,
 } from './financas-pessoais-assinaturas';
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
+import { buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
+import {
+  cotacaoEmReais,
+  detectarValorMoedaEstrangeira,
+  formatarValorOriginal,
+  linhaLimiteDiarioAposGasto,
+  removerTrechoMoeda,
+  tratarComandoLimiteDiario,
+} from './financas-pessoais-limite-moeda';
 import {
   TETO_MEI_2026,
   TETO_MEI_PROXIMO_ANO,
@@ -391,13 +400,20 @@ export function interpretarEdicaoUltimoLancamento(texto: string): EdicaoLancamen
 }
 
 /**
- * Descrição limpa do lançamento: tira o valor e o "R$" ("50,00 combustivel" → "Combustivel").
- * Mantém o resto como o cliente escreveu; se só sobrar o valor, devolve vazio (o chamador usa a categoria).
+ * Descrição limpa do lançamento: tira o valor e o "R$" ("50,00 combustivel" → "Combustivel"),
+ * o verbo do começo ("Gastei 98 no mercado" → "Mercado") e a forma de pagamento/conta do fim
+ * ("no pix", "no crédito", "pela Conta Sicredi"), que já ficam em campos próprios.
+ * Se só sobrar o valor, devolve vazio (o chamador usa a categoria).
  */
 export function limparDescricaoLancamento(texto: string): string {
   const semValor = String(texto || '')
-    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila))?/i, ' ')
-    .replace(/^\s*(?:de|no|na|em|com)\s+/i, '')
+    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|d[oó]lares|euros))?/i, ' ')
+    .replace(/^\s*(?:eu\s+)?(?:gastei|paguei|comprei|torrei|recebi|ganhei|lancei|anota(?:r)?|lan[cç]a(?:r)?)\b\s*/i, '')
+    .replace(
+      /\s*\b(?:no|na|pelo|pela|via|em|com|de|do|da)\s+(?:pix|cr[eé]dito|d[eé]bito|dinheiro|esp[eé]cie|boleto|cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?(?:\s+[a-zà-ÿ0-9]+)?|conta(?:\s+[a-zà-ÿ0-9]+){1,2})\s*$/i,
+      ''
+    )
+    .replace(/^\s*(?:de|no|na|em|com|um|uma|o|a)\s+/i, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '')
     .trim()
@@ -405,10 +421,14 @@ export function limparDescricaoLancamento(texto: string): string {
   return semValor ? semValor.charAt(0).toUpperCase() + semValor.slice(1) : '';
 }
 
-function parseValor(texto: string): number {
-  const m = texto.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)/i);
+export function parseValor(texto: string): number {
+  // 1ª alternativa: milhar com ponto sem centavos ("1.500" = mil e quinhentos, não 1,50)
+  const m = texto.match(
+    /(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?![\d,])|\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)/i
+  );
   if (!m) return 0;
   const raw = m[1];
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) return parseFloat(raw.replace(/\./g, '')) || 0;
   return raw.includes(',') ? parseFloat(raw.replace(/\./g, '').replace(',', '.')) || 0 : parseFloat(raw) || 0;
 }
 
@@ -480,6 +500,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `✨ *Quer testar agora?* Mande um gasto por áudio ou texto, ou peça algo como _"Monta uma viagem de 3 dias pra Gramado com hotel barato"_!`,
       ].join('\n')
     );
+    return true;
+  }
+
+  // 0.02 Limite de gastos diário ("Meu limite diário é 150", "Quanto ainda posso gastar hoje?")
+  // Vem antes do lançamento: "limite diário 150" tem número e seria anotado como gasto.
+  const respLimite = await tratarComandoLimiteDiario(ownerKey, limpo).catch(() => null);
+  if (respLimite) {
+    await params.enviarMensagem(params.sendJid, respLimite);
     return true;
   }
 
@@ -925,7 +953,15 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               const idx = m.index || 0;
               const prefixo = limpo.slice(Math.max(0, idx - 18), idx).toLowerCase();
               const ehCartao = /cart[aã]o|cr[eé]dito/.test(prefixo);
-              const labelNorm = detectarContaOuCartaoNoTexto(ehCartao ? `Cartão ${nomeB}` : `Conta ${nomeB}`);
+              // "Sicredi PF" e "Sicredi PJ" são contas diferentes: mantém o PF/PJ que vier logo depois do banco
+              const sufixoTexto = limpo.slice(idx + nomeB.length, idx + nomeB.length + 16).toLowerCase();
+              const escopoConta = /^\s*(?:-\s*)?(?:pj\b|pessoa\s+jur[ií]dica|empresa\b|da\s+empresa|cnpj\b|mei\b)/.test(sufixoTexto)
+                ? 'PJ'
+                : /^\s*(?:-\s*)?(?:pf\b|pessoa\s+f[ií]sica|pessoal\b|cpf\b)/.test(sufixoTexto)
+                  ? 'PF'
+                  : '';
+              const labelBase = detectarContaOuCartaoNoTexto(ehCartao ? `Cartão ${nomeB}` : `Conta ${nomeB}`);
+              const labelNorm = labelBase && escopoConta ? `${labelBase} ${escopoConta}` : labelBase;
               if (!labelNorm || cadastrados.includes(labelNorm)) continue;
 
               if (ehCartao) {
@@ -936,7 +972,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
                   crypto.randomUUID(),
                   ownerKey,
                   labelNorm,
-                  labelNorm.replace(/^Cart[aã]o\s+/i, '')
+                  labelNorm.replace(/^Cart[aã]o\s+/i, '').replace(/\s+P[FJ]$/, '')
                 );
               } else {
                 await db.$executeRawUnsafe(
@@ -946,7 +982,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
                   crypto.randomUUID(),
                   ownerKey,
                   labelNorm,
-                  labelNorm.replace(/^Conta\s+/i, '')
+                  labelNorm.replace(/^Conta\s+/i, '').replace(/\s+P[FJ]$/, '')
                 );
               }
               cadastrados.push(labelNorm);
@@ -1056,11 +1092,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         ownerKey,
         `${mesAtual}%`
       ),
-      db.$queryRawUnsafe<Array<{ id: string; name: string; email: string }>>(
-        `SELECT id, name, email FROM "User"
-         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
-         LIMIT 1`,
-        apenasDigitos(params.cleanPhone).slice(-8)
+      buscarUsuariosPorTelefonePf(params.cleanPhone).then((u) =>
+        u[0]?.id
+          ? db.$queryRawUnsafe<Array<{ id: string; name: string; email: string }>>(
+              `SELECT id, name, email FROM "User" WHERE id = $1 LIMIT 1`,
+              u[0].id
+            )
+          : []
       ),
     ]);
     let entrou = 0;
@@ -1117,17 +1155,16 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   if (pedeSaldoBanco || pedeConectarBanco) {
     // Open Finance disponível exclusivamente para consultores / administradores
-    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
-    const consultorRows =
-      sufixoTel.length === 8
-        ? await db.$queryRawUnsafe<Array<{ role: string }>>(
-            `SELECT role FROM "User"
-             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
-               AND LOWER(COALESCE(role, '')) IN ('consultor', 'admin', 'administrador')
-             LIMIT 1`,
-            sufixoTel
-          )
-        : [];
+    // Confere o DDD: um número de outra região com o mesmo final não pode ver saldos bancários
+    const donoTel = await buscarUsuariosPorTelefonePf(params.cleanPhone);
+    const consultorRows = donoTel[0]?.id
+      ? await db.$queryRawUnsafe<Array<{ role: string }>>(
+          `SELECT role FROM "User"
+           WHERE id = $1 AND LOWER(COALESCE(role, '')) IN ('consultor', 'admin', 'administrador')
+           LIMIT 1`,
+          donoTel[0].id
+        )
+      : [];
     if (consultorRows.length === 0) {
       return false;
     }
@@ -1216,10 +1253,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
     const uMatch =
       sufixoTel.length === 8
-        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
-            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
-            sufixoTel
-          )
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
 
@@ -1275,10 +1309,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
     const uMatch =
       sufixoTel.length === 8
-        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
-            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
-            sufixoTel
-          )
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
 
@@ -1347,10 +1378,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
     const uMatch =
       sufixoTel.length === 8
-        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
-            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
-            sufixoTel
-          )
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
     const mesAtual = new Date().toISOString().slice(0, 7);
@@ -1687,10 +1715,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
     const uMatch =
       sufixoTel.length === 8
-        ? await db.$queryRawUnsafe<Array<{ id: string }>>(
-            `SELECT id FROM "User" WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
-            sufixoTel
-          )
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const keysBusca = uMatch[0]?.id ? [ownerKey, `user:${uMatch[0].id}`] : [ownerKey];
     const mesAtual = new Date().toISOString().slice(0, 7);
@@ -2930,12 +2955,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoSp = apenasDigitos(params.cleanPhone).slice(-8);
     const uSp =
       sufixoSp.length === 8
-        ? await db
-            .$queryRawUnsafe<Array<{ id: string }>>(
-              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
-              `%${sufixoSp}`
-            )
-            .catch(() => [])
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const keysSp = uSp[0]?.id ? [ownerKey, `user:${uSp[0].id}`] : [ownerKey];
     const respAssin = await executarCacadorAssinaturas(keysSp);
@@ -2948,12 +2968,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoCasal = apenasDigitos(params.cleanPhone).slice(-8);
     const uCasal =
       sufixoCasal.length === 8
-        ? await db
-            .$queryRawUnsafe<Array<{ id: string }>>(
-              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
-              `%${sufixoCasal}`
-            )
-            .catch(() => [])
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const keysCasal = uCasal[0]?.id ? [ownerKey, `user:${uCasal[0].id}`] : [ownerKey];
     const respCasal = await calcularAcertoCasalWhatsApp({ ownerKeys: keysCasal });
@@ -2966,12 +2981,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoInf = apenasDigitos(params.cleanPhone).slice(-8);
     const uInf =
       sufixoInf.length === 8
-        ? await db
-            .$queryRawUnsafe<Array<{ id: string }>>(
-              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
-              `%${sufixoInf}`
-            )
-            .catch(() => [])
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const keysInf = uInf[0]?.id ? [ownerKey, `user:${uInf[0].id}`] : [ownerKey];
     const respInf = await gerarRelatorioInflacaoPessoal(keysInf);
@@ -3047,14 +3057,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const sufixoConc = apenasDigitos(params.cleanPhone).slice(-8);
     const uConc =
       sufixoConc.length === 8
-        ? await db
-            .$queryRawUnsafe<Array<{ id: string }>>(
-              `SELECT id FROM "User" WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $1 LIMIT 1`,
-              `%${sufixoConc}`
-            )
-            .catch(() => [])
+        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
         : [];
     const ownerKeysConc = uConc[0]?.id ? [ownerKey, `user:${uConc[0].id}`] : [ownerKey];
+
+    // A pesquisa real leva de 10 a 30 s: avisa na hora para o cliente não achar que travou
+    await params
+      .enviarMensagem(params.sendJid, `🔎 Pesquisando as melhores opções pra você… já te mando tudo pronto.`)
+      .catch(() => {});
 
     const { mensagem } = await executarConciergeWhatsApp({
       ownerKey,
@@ -3961,6 +3971,25 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     limpo.replace(/\[Análise da imagem enviada pelo cliente:[\s\S]*$/i, '')
   );
 
+  // Gasto em moeda estrangeira ("Gastei 40 dólares no free shop"): converte pela cotação do dia
+  let linhaMoeda = '';
+  const valorEstrangeiro = ehFotoComprovante ? null : detectarValorMoedaEstrangeira(limpo);
+  if (valorEstrangeiro) {
+    const cotacao = await cotacaoEmReais(valorEstrangeiro.moeda);
+    const original = formatarValorOriginal(valorEstrangeiro.moeda, valorEstrangeiro.valor);
+    if (!cotacao) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `💱 Não consegui a cotação de *${original}* agora. Me manda o valor em reais (ex.: _"Gastei 215 no free shop"_) que eu anoto na hora.`
+      );
+      return true;
+    }
+    valor = Math.round(valorEstrangeiro.valor * cotacao * 100) / 100;
+    const descSemMoeda = limparDescricaoLancamento(removerTrechoMoeda(limpo, valorEstrangeiro.trecho));
+    descricao = `${descSemMoeda || categoria} (${original})`.slice(0, 120);
+    linhaMoeda = `• *Original:* ${original} × ${fmtBRL(cotacao)} (cotação de hoje)`;
+  }
+
   // Usa IA rápida para extrair com perfeição em áudios/fotos ou valores por extenso
   if (valor <= 0 || ehFotoComprovante) {
     try {
@@ -3993,8 +4022,23 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (!descricao) descricao = `${categoria} (${formaPagamento})`;
 
   await ensureFinancasPremiumTables();
-  const escopoLanc = detectarEscopoPfOuPj(limpo);
-  const contaOuCartao = detectarContaOuCartaoNoTexto(limpo);
+  let escopoLanc = detectarEscopoPfOuPj(limpo);
+  // Usa as contas/cartões cadastrados para reconhecer o nome completo ("Conta Sicredi PJ")
+  const [contasCad, cartoesCad] = await Promise.all([
+    db
+      .$queryRawUnsafe<Array<{ nome: string }>>(`SELECT nome FROM financas_pessoais_contas_bancarias WHERE owner_key = $1`, ownerKey)
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ nome: string }>>(`SELECT nome FROM financas_pessoais_cartoes WHERE owner_key = $1`, ownerKey)
+      .catch(() => []),
+  ]);
+  const contaOuCartao = detectarContaOuCartaoNoTexto(
+    limpo,
+    contasCad.map((c) => String(c.nome || '')),
+    cartoesCad.map((c) => String(c.nome || ''))
+  );
+  // Pago pela conta/cartão da empresa ("Conta Sicredi PJ") vai para o caixa PJ
+  if (/\sPJ$/i.test(contaOuCartao)) escopoLanc = 'pj';
   if (/^cart[aã]o\s+/i.test(contaOuCartao) && formaPagamento === 'PIX' && !/\bpix\b/i.test(lower)) {
     formaPagamento = 'Cartão de Crédito';
   }
@@ -4102,6 +4146,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     // coluna pode não existir em ambientes antigos
   }
 
+  // Limite de gastos diário (só gastos pessoais)
+  const linhaLimiteDiario =
+    tipo === 'despesa' && escopoLanc === 'pf' ? await linhaLimiteDiarioAposGasto(ownerKey) : '';
+
   // IA Ativa em Tempo Real: insight proativo imediato pós-gasto
   const dicaTempoReal =
     tipo === 'despesa' && categoria !== 'Outros'
@@ -4124,10 +4172,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           ? `🏢✅ *Despesa da Empresa (PJ) anotada!*`
           : `✅ *Gasto pessoal anotado!*`,
       `• *Valor:* ${fmtBRL(valor)} (${formaPagamento}${contaOuCartao ? ` · ${contaOuCartao}` : ''})`,
+      linhaMoeda,
       `• *Caixa:* ${escopoLanc === 'pj' ? 'Empresa (PJ / MEI)' : 'Pessoal (PF)'}`,
       `• *Categoria:* ${categoria}`,
       `• *Descrição:* ${descricao}`,
       linhaMeta,
+      linhaLimiteDiario,
       linhaIrpf,
       dicaTempoReal ? `\n${dicaTempoReal}` : '',
       linhaPedirCategoria,

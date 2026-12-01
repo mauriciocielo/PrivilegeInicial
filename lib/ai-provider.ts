@@ -26,7 +26,9 @@
  * no servidor Ollama, usa automaticamente o primeiro modelo instalado nele.
  */
 
-export type AiProviderName = 'groq' | 'cerebras' | 'ollama' | 'gemini' | 'claude' | 'openai';
+import { registrarEventoIa } from './ia-monitor';
+
+export type AiProviderName ='groq' | 'cerebras' | 'ollama' | 'gemini' | 'claude' | 'openai';
 
 export interface AiConfigSource {
   ai_provider?: string | null;
@@ -561,9 +563,13 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     )
   );
 
+  const inicio = Date.now();
   for (const provider of order) {
     const out = await callers[provider]();
-    if (out?.text) return out;
+    if (out?.text) {
+      registrarEventoIa({ tipo: 'texto', ok: true, provedor: out.provider, modelo: out.model, ms: Date.now() - inicio });
+      return out;
+    }
   }
 
   const labels: Record<AiProviderName, string> = { groq: 'Groq', cerebras: 'Cerebras', ollama: 'Ollama', gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI' };
@@ -574,5 +580,6 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
       .join(' | ') || IA_NAO_CONFIGURADA;
 
   console.warn('[AI] Todos os provedores falharam:', error);
+  registrarEventoIa({ tipo: 'texto', ok: false, ms: Date.now() - inicio, erro: error });
   return { text: null, error };
 }

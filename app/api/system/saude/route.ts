@@ -10,6 +10,7 @@ import {
 } from '../../../../lib/baileys-manager';
 import { iniciarWorkerFilaEmail } from '../../../../lib/email-queue';
 import { runWhatsAppBackgroundTick } from '../../../../lib/whatsapp-service';
+import { resumoSaudeIa } from '../../../../lib/ia-monitor';
 
 export const dynamic = 'force-dynamic';
 
@@ -157,8 +158,12 @@ async function coletarSaude() {
     smtp: Boolean(process.env.SMTP_HOST || process.env.EMAIL_USER),
   };
 
+  // 8. IA do bot (gravada pelo próprio servidor do WhatsApp — ver lib/ia-monitor.ts)
+  const ia = await resumoSaudeIa().catch(() => ({ servidores: [], respostasSemIaHoje: 0, alerta: null }));
+
   return {
     atualizadoEm: agora.toISOString(),
+    ia,
     uptimeSegundos: Math.round(process.uptime()),
     banco: { ok: dbOk, latencyMs: dbLatencyMs },
     whatsapp: {
@@ -241,6 +246,7 @@ export async function POST(request: Request) {
       `• *Campanhas WhatsApp:* ${saude.filas24h.campanhasAtivas} ativa(s) (${saude.filas24h.campanhasTotalRestante} envios pendentes)`,
       `• *Fila de E-mail 24h:* ${saude.filas24h.emailsPendentes} pendente(s) | ${saude.filas24h.emailsErros} falha(s)`,
       `• *NFS-e com erro:* ${saude.fiscal.nfseComErro}`,
+      `• *IA do Léo:* ${saude.ia.alerta ? `⚠️ ${saude.ia.alerta}` : 'OK'}`,
     ];
 
     if (saude.fiscal.certificadosAlerta.length > 0) {
