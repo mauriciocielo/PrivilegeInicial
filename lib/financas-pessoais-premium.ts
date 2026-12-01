@@ -184,6 +184,24 @@ export async function ensureFinancasPremiumTables() {
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_fp_contas_owner ON financas_pessoais_contas_bancarias(owner_key)`
   );
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_conciliacoes (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      conta_nome TEXT NOT NULL DEFAULT '',
+      nome_arquivo TEXT NOT NULL DEFAULT '',
+      total_lidas INTEGER NOT NULL DEFAULT 0,
+      novos_importados INTEGER NOT NULL DEFAULT 0,
+      baixados_pendentes INTEGER NOT NULL DEFAULT 0,
+      total_creditos DOUBLE PRECISION NOT NULL DEFAULT 0,
+      total_debitos DOUBLE PRECISION NOT NULL DEFAULT 0,
+      saldo_conta_apos DOUBLE PRECISION NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_conc_owner ON financas_pessoais_conciliacoes(owner_key, created_at DESC)`
+  );
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS resumo_matinal_ativo BOOLEAN NOT NULL DEFAULT TRUE`
   );

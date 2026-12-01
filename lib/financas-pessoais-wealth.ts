@@ -462,3 +462,8 @@ export function ehDescricaoTransferenciaExtrato(desc: string, nomeTitular?: stri
 
   return false;
 }
+
+export {
+  calcularResumoConciliacaoBancaria,
+  calcularSaldoAcumuladoExtrato,
+} from './financas-pessoais-conciliacao';

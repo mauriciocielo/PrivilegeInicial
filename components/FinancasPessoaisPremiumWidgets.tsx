@@ -44,8 +44,35 @@ export interface PremiumData {
     banco: string;
     tipo: string;
     saldoInicial: number;
+    saldoInicioMes?: number;
+    entradasMes?: number;
+    saidasMes?: number;
     saldoAtual: number;
     cor: string;
+    ultimaConciliacao?: {
+      id: string;
+      contaNome: string;
+      nomeArquivo: string;
+      totalLidas: number;
+      novosImportados: number;
+      baixadosPendentes: number;
+      totalCreditos: number;
+      totalDebitos: number;
+      saldoContaApos: number;
+      createdAt: string;
+    } | null;
+  }>;
+  conciliacoesRecentes?: Array<{
+    id: string;
+    contaNome: string;
+    nomeArquivo: string;
+    totalLidas: number;
+    novosImportados: number;
+    baixadosPendentes: number;
+    totalCreditos: number;
+    totalDebitos: number;
+    saldoContaApos: number;
+    createdAt: string;
   }>;
   empresaInfo?: {
     nomeEmpresa: string;
@@ -914,8 +941,13 @@ export function FinancasPessoaisPremiumTab({
                     {fmt.currency(cb.saldoAtual)}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)' }}>
-                    Saldo inicial: {fmt.currency(cb.saldoInicial)}
+                    Inicial: {fmt.currency(cb.saldoInicial)} · +{fmt.currency(cb.entradasMes || 0)} / -{fmt.currency(cb.saidasMes || 0)}
                   </div>
+                  {cb.ultimaConciliacao && (
+                    <div style={{ fontSize: 10.5, color: '#047857', fontWeight: 700, marginTop: 2 }}>
+                      ✓ {cb.ultimaConciliacao.nomeArquivo.slice(0, 22)} ({cb.ultimaConciliacao.createdAt.slice(0, 10)})
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

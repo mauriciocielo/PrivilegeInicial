@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -19,6 +19,7 @@ import {
   PiggyBank,
   Plus,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Target,
@@ -30,9 +31,14 @@ import {
   X,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import TermoLeoAceite from './TermoLeoAceite';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
+import {
+  calcularResumoConciliacaoBancaria,
+  calcularSaldoAcumuladoExtrato,
+} from '../lib/financas-pessoais-conciliacao';
 import { confirmAsync } from './ConfirmProvider';
 import {
   CartoesDividasTab,
@@ -118,6 +124,8 @@ interface ItemExtratoPreview {
   valor: number;
   descricao: string;
   jaLancado: boolean;
+  acaoConciliacao?: 'novo' | 'baixar_pendente' | 'ignorar';
+  lancamentoPendenteId?: string | null;
   motivoMatch: string | null;
   selecionado: boolean;
   categoria: string;
@@ -131,14 +139,18 @@ interface ItemExtratoPreview {
 
 interface PreviewExtratoState {
   nomeArquivo: string;
+  contaSugerida?: string;
   resumo: {
     totalLidas: number;
     novos: number;
+    baixarPendentes?: number;
     jaLancados: number;
     classificadosPorHistorico: number;
     classificadosPorIa: number;
     rendimentosDetectados: number;
     irpfDetectados: number;
+    totalCreditos?: number;
+    totalDebitos?: number;
   };
   itens: ItemExtratoPreview[];
 }
@@ -150,6 +162,20 @@ export default function FinancasPessoaisPainel() {
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
   const [confirmandoExtrato, setConfirmandoExtrato] = useState(false);
+  const [contaDestinoExtrato, setContaDestinoExtrato] = useState('');
+  const contaAlvoUploadRef = useRef<string>('');
+  const fileConciliacaoRef = useRef<HTMLInputElement>(null);
+
+  // Filtros de Extrato & Gestão de Saldos Bancários (Estilo Consultoria)
+  const [filtroConta, setFiltroConta] = useState('');
+  const [filtroTipoLanc, setFiltroTipoLanc] = useState<'todos' | 'receita' | 'despesa' | 'transferencia'>('todos');
+  const [filtroStatusLanc, setFiltroStatusLanc] = useState<'todos' | 'pago' | 'pendente'>('todos');
+  const [buscaLanc, setBuscaLanc] = useState('');
+  const [formContaAberta, setFormContaAberta] = useState(false);
+  const [editandoContaId, setEditandoContaId] = useState<string | null>(null);
+  const [novaContaNome, setNovaContaNome] = useState('');
+  const [novaContaSaldo, setNovaContaSaldo] = useState('0');
+  const [salvandoContaPainel, setSalvandoContaPainel] = useState(false);
   const { data: wealthData, recarregar: recarregarWealth } = useWealthData(mes);
   const { data: premiumData, recarregar: recarregarPremium } = useFinancasPremium(mes);
   const [carregando, setCarregando] = useState(true);
@@ -208,14 +234,14 @@ export default function FinancasPessoaisPainel() {
     return `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
   };
 
-  const abrirModalNovo = (modo: 'lancamento' | 'conta_pagar' | 'conta_proximo_mes' = 'lancamento') => {
+  const abrirModalNovo = (modo: 'lancamento' | 'conta_pagar' | 'conta_proximo_mes' | 'transferencia' = 'lancamento') => {
     setEditandoLancamentoId(null);
-    setTipo('despesa');
+    setTipo(modo === 'transferencia' ? 'transferencia' : 'despesa');
     setRepetirMeses(1);
     setValor('');
     setDescricao('');
-    setContaOuCartao('');
-    setContaOrigem('');
+    setContaOuCartao(filtroConta || '');
+    setContaOrigem(filtroConta || '');
     setContaDestino('');
     setDedutivelIrpf(false);
     setComprovanteData(null);
@@ -230,7 +256,7 @@ export default function FinancasPessoaisPainel() {
       setData(dataComMesesAdd(1, 10));
     } else {
       setStatusLancamento('pago');
-      setFormaPagamento('PIX');
+      setFormaPagamento(modo === 'transferencia' ? 'Transferência' : 'PIX');
       setData(dataComMesesAdd(0));
     }
     setModalNovo(true);
@@ -711,6 +737,7 @@ export default function FinancasPessoaisPainel() {
         toast.error(ehPdf ? 'Não foi possível ler texto nem imagem neste PDF.' : 'Arquivo vazio.');
         return;
       }
+      const contaExplicitada = contaAlvoUploadRef.current || filtroConta || '';
       const res = await fetch('/api/financas-pessoais/importar-extrato', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -720,6 +747,7 @@ export default function FinancasPessoaisPainel() {
           conteudo,
           imagens,
           nomeArquivo: file.name,
+          contaOuCartao: contaExplicitada,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -727,14 +755,19 @@ export default function FinancasPessoaisPainel() {
         toast.error(d.error || 'Não foi possível analisar o extrato.');
         return;
       }
+      const contaFinalPreview =
+        contaExplicitada || d.contaSugerida || premiumData?.contasBancarias?.[0]?.nome || '';
+      setContaDestinoExtrato(contaFinalPreview);
+      contaAlvoUploadRef.current = '';
       setPreviewExtrato({
         nomeArquivo: d.nomeArquivo || file.name,
+        contaSugerida: d.contaSugerida || '',
         resumo: d.resumo,
         itens: Array.isArray(d.itens) ? d.itens : [],
       });
       setMostrarJaLancados(true);
       toast.success(
-        `IA analisou ${d.resumo?.totalLidas || 0} lançamento(s): ${d.resumo?.novos || 0} novo(s) e ${d.resumo?.jaLancados || 0} já lançado(s).`
+        `IA analisou ${d.resumo?.totalLidas || 0} lançamento(s): ${d.resumo?.novos || 0} novo(s)${d.resumo?.baixarPendentes ? ` (${d.resumo.baixarPendentes} baixa(s) de pendente)` : ''} e ${d.resumo?.jaLancados || 0} já lançado(s).`
       );
     } catch {
       toast.error('Erro ao ler arquivo de extrato.');
@@ -755,7 +788,12 @@ export default function FinancasPessoaisPainel() {
       const res = await fetch('/api/financas-pessoais/importar-extrato', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ modo: 'confirmar', itens: selecionados }),
+        body: JSON.stringify({
+          modo: 'confirmar',
+          contaOuCartao: contaDestinoExtrato.trim(),
+          nomeArquivo: previewExtrato.nomeArquivo,
+          itens: selecionados,
+        }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -763,15 +801,53 @@ export default function FinancasPessoaisPainel() {
         return;
       }
       toast.success(
-        `Conciliação concluída! ${d.importados} lançado(s)${d.rendimentosCriados ? ` · ${d.rendimentosCriados} rendimento(s)` : ''}${d.irpfDetectados ? ` · ${d.irpfDetectados} dedutível(is) IRPF` : ''}.`
+        `Conciliação concluída! ${d.importados} lançado(s)${d.baixadosPendentes ? ` · ${d.baixadosPendentes} conta(s) baixada(s)` : ''}${d.rendimentosCriados ? ` · ${d.rendimentosCriados} rendimento(s)` : ''}${d.irpfDetectados ? ` · ${d.irpfDetectados} dedutível(is) IRPF` : ''}.`
       );
       setPreviewExtrato(null);
       carregar(mes);
       recarregarWealth();
+      recarregarPremium();
     } catch {
       toast.error('Erro de conexão ao confirmar conciliação.');
     } finally {
       setConfirmandoExtrato(false);
+    }
+  };
+
+  const handleSalvarContaPainel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nome = novaContaNome.trim();
+    if (!nome) {
+      toast.error('Informe o nome da conta bancária.');
+      return;
+    }
+    setSalvandoContaPainel(true);
+    try {
+      const saldoInicialNum = parseFloat(novaContaSaldo.replace(',', '.')) || 0;
+      const res = await fetch('/api/financas-pessoais/premium', {
+        method: editandoContaId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          editandoContaId
+            ? { acao: 'editar_conta_bancaria', id: editandoContaId, nome, saldoInicial: saldoInicialNum }
+            : { acao: 'conta_bancaria', nome, saldoInicial: saldoInicialNum }
+        ),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar conta bancária.');
+        return;
+      }
+      toast.success(editandoContaId ? `Conta "${nome}" atualizada!` : `Conta "${nome}" adicionada!`);
+      if (!contaDestinoExtrato) setContaDestinoExtrato(nome);
+      setEditandoContaId(null);
+      setNovaContaNome('');
+      setNovaContaSaldo('0');
+      setFormContaAberta(false);
+      recarregarPremium();
+      carregar(mes);
+    } finally {
+      setSalvandoContaPainel(false);
     }
   };
 
@@ -806,6 +882,8 @@ export default function FinancasPessoaisPainel() {
 
   return (
     <div className="page-body fp-shell" style={{ padding: '24px 32px', background: 'var(--bg-base, #f6f5f2)', minHeight: '100%' }}>
+      {/* LGPD: aceite obrigatório do termo + link sempre visível */}
+      <TermoLeoAceite />
       <style jsx global>{`
         .fp-tabs {
           display: flex;
@@ -1078,9 +1156,12 @@ export default function FinancasPessoaisPainel() {
             className="btn btn-secondary fp-acao-sec"
             style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', margin: 0 }}
             title="Importar e conciliar extrato bancário pessoal (PDF, OFX ou CSV) com IA sem duplicar"
+            onClick={() => {
+              contaAlvoUploadRef.current = filtroConta || '';
+            }}
           >
             <Upload size={14} /> {importandoExtrato ? 'Analisando com IA...' : 'Conciliar Extrato'}
-            <input type="file" accept=".pdf,.ofx,.csv,.txt,application/pdf" onChange={handleImportarExtrato} style={{ display: 'none' }} disabled={importandoExtrato} />
+            <input ref={fileConciliacaoRef} type="file" accept=".pdf,.ofx,.csv,.txt,application/pdf" onChange={handleImportarExtrato} style={{ display: 'none' }} disabled={importandoExtrato} />
           </label>
           <button
             type="button"
@@ -1429,6 +1510,247 @@ export default function FinancasPessoaisPainel() {
 
       {aba === 'geral' ? (
         <>
+          {/* Conciliação Bancária & Saldos em Contas (Estilo Consultoria: Portadores, Saldos & Extratos) */}
+          {(() => {
+            const contas = premiumData?.contasBancarias || [];
+            const conciliacoes = premiumData?.conciliacoesRecentes || [];
+            const saldoConsolidadoContas = Math.round(contas.reduce((acc, c) => acc + Number(c.saldoAtual || 0), 0) * 100) / 100;
+
+            return (
+              <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18, marginBottom: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <Landmark size={18} color="#600000" /> Conciliação Bancária, Saldos & Extratos
+                    </h3>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                      {contas.length > 0 ? (
+                        <>
+                          Saldo consolidado em contas ({contas.length}):{' '}
+                          <strong style={{ color: saldoConsolidadoContas >= 0 ? '#15803d' : '#b91c1c', fontSize: 13.5 }}>
+                            {fmt.currency(saldoConsolidadoContas)}
+                          </strong>
+                          {filtroConta && (
+                            <span style={{ marginLeft: 8, color: '#1d4ed8', fontWeight: 700 }}>
+                              · Filtrando extrato: {filtroConta}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        'Cadastre suas contas bancárias (Cresol, Sicredi, Caixa...) para acompanhar saldo inicial, extrato e conciliação.'
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {filtroConta && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setFiltroConta('')}
+                        style={{ fontSize: 12, padding: '6px 10px', borderRadius: 9 }}
+                      >
+                        Ver todas as contas
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        setEditandoContaId(null);
+                        setNovaContaNome('');
+                        setNovaContaSaldo('0');
+                        setFormContaAberta((v) => !v);
+                      }}
+                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700 }}
+                    >
+                      <Plus size={13} /> {formContaAberta ? 'Fechar' : 'Nova Conta'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => abrirModalNovo('transferencia')}
+                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700, borderColor: '#bfdbfe', color: '#1d4ed8', background: '#eff6ff' }}
+                    >
+                      🔄 Transferir
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={importandoExtrato}
+                      onClick={() => {
+                        contaAlvoUploadRef.current = filtroConta || contas[0]?.nome || '';
+                        fileConciliacaoRef.current?.click();
+                      }}
+                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700, background: 'var(--accent, #600000)', color: '#fff', border: 'none' }}
+                    >
+                      <Upload size={13} /> {importandoExtrato ? 'Lendo extrato...' : 'Conciliar Extrato'}
+                    </button>
+                  </div>
+                </div>
+
+                {formContaAberta && (
+                  <form
+                    onSubmit={handleSalvarContaPainel}
+                    style={{
+                      background: 'var(--bg-card2, #f3f2ee)',
+                      border: '1px solid var(--border, #e6e4de)',
+                      borderRadius: 12,
+                      padding: 12,
+                      marginBottom: 14,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {['Conta Cresol', 'Conta Sicredi', 'Conta Sicoob', 'Conta Caixa', 'Conta Nubank', 'Conta Itaú', 'Conta Bradesco'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setNovaContaNome(preset)}
+                          style={{
+                            padding: '3px 9px',
+                            borderRadius: 99,
+                            border: '1px solid var(--border-dark, #d3d0c8)',
+                            background: novaContaNome === preset ? 'var(--accent, #600000)' : '#fff',
+                            color: novaContaNome === preset ? '#fff' : 'var(--text-primary, #141413)',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 8 }}>
+                      <input
+                        className="form-control"
+                        required
+                        placeholder="Nome da Conta (ex.: Conta Sicredi)"
+                        value={novaContaNome}
+                        onChange={(e) => setNovaContaNome(e.target.value)}
+                      />
+                      <input
+                        className="form-control"
+                        placeholder="Saldo Inicial (R$)"
+                        value={novaContaSaldo}
+                        onChange={(e) => setNovaContaSaldo(e.target.value)}
+                      />
+                      <button type="submit" disabled={salvandoContaPainel} className="btn btn-primary" style={{ fontWeight: 700 }}>
+                        {salvandoContaPainel ? 'Salvando...' : editandoContaId ? 'Atualizar Conta' : 'Salvar Conta'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {contas.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
+                    {contas.map((cb) => {
+                      const ativa = filtroConta.toLowerCase() === cb.nome.toLowerCase();
+                      return (
+                        <div
+                          key={cb.id}
+                          style={{
+                            border: ativa ? '1.5px solid #1d4ed8' : '1px solid var(--border, #e6e4de)',
+                            borderRadius: 12,
+                            padding: '12px 14px',
+                            background: ativa ? '#eff6ff' : 'var(--bg-card2, #f3f2ee)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <strong style={{ fontSize: 14, color: 'var(--text-primary, #141413)' }}>🏦 {cb.nome}</strong>
+                            <button
+                              type="button"
+                              title="Editar nome ou saldo inicial"
+                              onClick={() => {
+                                setEditandoContaId(cb.id);
+                                setNovaContaNome(cb.nome);
+                                setNovaContaSaldo(String(cb.saldoInicial));
+                                setFormContaAberta(true);
+                              }}
+                              style={{ background: 'transparent', border: 'none', color: '#1d4ed8', cursor: 'pointer', padding: 2 }}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          </div>
+                          <div style={{ fontSize: 19, fontWeight: 900, color: cb.saldoAtual >= 0 ? '#15803d' : '#b91c1c' }}>
+                            {fmt.currency(cb.saldoAtual)}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', lineHeight: 1.4 }}>
+                            Início {mes}: <strong>{fmt.currency(cb.saldoInicioMes ?? cb.saldoInicial)}</strong> ·{' '}
+                            <span style={{ color: '#15803d' }}>+{fmt.currency(cb.entradasMes || 0)}</span> /{' '}
+                            <span style={{ color: '#b91c1c' }}>-{fmt.currency(cb.saidasMes || 0)}</span>
+                          </div>
+                          {cb.ultimaConciliacao && (
+                            <div style={{ fontSize: 11, color: '#047857', fontWeight: 700, background: '#ecfdf5', padding: '2px 7px', borderRadius: 6 }}>
+                              ✓ Conciliado: {cb.ultimaConciliacao.nomeArquivo.slice(0, 24)} ({cb.ultimaConciliacao.createdAt.slice(0, 10)})
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              onClick={() => setFiltroConta(ativa ? '' : cb.nome)}
+                              style={{ flex: 1, fontSize: 11.5, padding: '4px 8px', fontWeight: 700, color: ativa ? '#1d4ed8' : undefined }}
+                            >
+                              {ativa ? 'Extrato Ativo ✓' : 'Ver Extrato'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              disabled={importandoExtrato}
+                              onClick={() => {
+                                contaAlvoUploadRef.current = cb.nome;
+                                fileConciliacaoRef.current?.click();
+                              }}
+                              style={{ flex: 1, fontSize: 11.5, padding: '4px 8px', fontWeight: 700, borderColor: '#cbd5e1' }}
+                            >
+                              Conciliar
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {conciliacoes.length > 0 && (
+                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border-dark, #d3d0c8)' }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-secondary, #4a4945)', marginBottom: 6 }}>
+                      Últimos Extratos Conciliados
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {conciliacoes.slice(0, 5).map((conc) => (
+                        <div
+                          key={conc.id}
+                          style={{
+                            fontSize: 11.5,
+                            background: 'var(--bg-card2, #f3f2ee)',
+                            border: '1px solid var(--border, #e6e4de)',
+                            borderRadius: 8,
+                            padding: '5px 10px',
+                            color: 'var(--text-primary, #141413)',
+                          }}
+                        >
+                          <strong>{conc.contaNome || 'Sem conta'}</strong> · {conc.nomeArquivo.slice(0, 26)} ({conc.createdAt.slice(0, 10)}) ·{' '}
+                          <span style={{ color: '#15803d', fontWeight: 700 }}>+{conc.novosImportados} novos</span>
+                          {conc.baixadosPendentes > 0 && (
+                            <span style={{ color: '#1d4ed8', fontWeight: 700 }}> · {conc.baixadosPendentes} baixas</span>
+                          )}
+                          {conc.contaNome && ` · Saldo: ${fmt.currency(conc.saldoContaApos)}`}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Score de Saúde Financeira (0-100) + Previsão Fim do Mês + IA Ativa em Tempo Real */}
           <ScoreESugestoesIaBar premium={premiumData} onIrParaPremium={() => setAba('premium')} />
 
@@ -1634,37 +1956,172 @@ export default function FinancasPessoaisPainel() {
             </div>
           </div>
 
-          {/* Tabela de Lançamentos */}
-          <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, overflow: 'hidden' }}>
-            {lancamentos.length === 0 ? (
-              <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
-                Nenhum lançamento pessoal em {mes}. Mande um áudio ou mensagem no WhatsApp ou clique em <strong>Novo Lançamento</strong>!
-              </div>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Data</th>
-                      <th>Descrição</th>
-                      <th>Categoria</th>
-                      <th>Pagamento</th>
-                      <th>Origem</th>
-                      <th>Valor</th>
-                      <th style={{ textAlign: 'right' }}>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lancamentos.map((l) => (
+          {/* Tabela de Lançamentos & Extrato Bancário (Estilo Consultoria) */}
+          {(() => {
+            const contasFiltroOpts = Array.from(
+              new Set([
+                ...(premiumData?.contasBancarias || []).map((c) => c.nome),
+                ...lancamentos.map((l) => String(l.contaOuCartao || '').trim()).filter(Boolean),
+              ])
+            );
+            const lancamentosFiltrados = lancamentos.filter((l) => {
+              if (filtroConta && String(l.contaOuCartao || '').trim().toLowerCase() !== filtroConta.toLowerCase()) {
+                return false;
+              }
+              const ehTransf = String(l.origem || '').startsWith('transferencia') || /^transfer[êe]ncia/i.test(l.categoria || '');
+              if (filtroTipoLanc === 'receita' && (l.tipo !== 'receita' || ehTransf)) return false;
+              if (filtroTipoLanc === 'despesa' && (l.tipo !== 'despesa' || ehTransf)) return false;
+              if (filtroTipoLanc === 'transferencia' && !ehTransf) return false;
+              if (filtroStatusLanc !== 'todos' && l.status !== filtroStatusLanc) return false;
+              if (buscaLanc.trim()) {
+                const q = buscaLanc.trim().toLowerCase();
+                const hit =
+                  l.descricao.toLowerCase().includes(q) ||
+                  l.categoria.toLowerCase().includes(q) ||
+                  String(l.contaOuCartao || '').toLowerCase().includes(q);
+                if (!hit) return false;
+              }
+              return true;
+            });
+
+            const contaAtivaObj = filtroConta
+              ? (premiumData?.contasBancarias || []).find((c) => c.nome.toLowerCase() === filtroConta.toLowerCase())
+              : undefined;
+            const mostrarSaldoLinha = Boolean(contaAtivaObj);
+            const saldoMapa = mostrarSaldoLinha
+              ? calcularSaldoAcumuladoExtrato(
+                  lancamentosFiltrados,
+                  contaAtivaObj?.saldoInicioMes ?? contaAtivaObj?.saldoInicial ?? 0
+                )
+              : null;
+            const entFiltro = lancamentosFiltrados
+              .filter((l) => l.tipo === 'receita' && l.status === 'pago')
+              .reduce((a, l) => a + l.valor, 0);
+            const saiFiltro = lancamentosFiltrados
+              .filter((l) => l.tipo === 'despesa' && l.status === 'pago')
+              .reduce((a, l) => a + l.valor, 0);
+
+            return (
+              <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, overflow: 'hidden' }}>
+                <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, #e6e4de)', background: 'var(--bg-card2, #f3f2ee)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary, #141413)' }}>
+                      Extrato & Lançamentos ({lancamentosFiltrados.length}{lancamentosFiltrados.length !== lancamentos.length ? ` de ${lancamentos.length}` : ''})
+                    </div>
+                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5 }}>
+                      <span>Entradas: <strong style={{ color: '#15803d' }}>+{fmt.currency(entFiltro)}</strong></span>
+                      <span>Saídas: <strong style={{ color: '#b91c1c' }}>-{fmt.currency(saiFiltro)}</strong></span>
+                      <span>
+                        Saldo período:{' '}
+                        <strong style={{ color: entFiltro - saiFiltro >= 0 ? '#15803d' : '#b91c1c' }}>
+                          {fmt.currency(entFiltro - saiFiltro)}
+                        </strong>
+                      </span>
+                      {contaAtivaObj && (
+                        <span>
+                          Saldo Atual ({contaAtivaObj.nome}):{' '}
+                          <strong style={{ color: contaAtivaObj.saldoAtual >= 0 ? '#15803d' : '#b91c1c' }}>
+                            {fmt.currency(contaAtivaObj.saldoAtual)}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div style={{ position: 'relative', flex: '1 1 200px' }}>
+                      <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted, #6e6c66)' }} />
+                      <input
+                        className="form-control"
+                        style={{ paddingLeft: 30, fontSize: 13 }}
+                        placeholder="Buscar descrição, categoria ou banco..."
+                        value={buscaLanc}
+                        onChange={(e) => setBuscaLanc(e.target.value)}
+                      />
+                    </div>
+                    <select className="form-control" style={{ width: 'auto', fontSize: 13 }} value={filtroConta} onChange={(e) => setFiltroConta(e.target.value)}>
+                      <option value="">Todas as contas / cartões</option>
+                      {contasFiltroOpts.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <select className="form-control" style={{ width: 'auto', fontSize: 13 }} value={filtroTipoLanc} onChange={(e) => setFiltroTipoLanc(e.target.value as any)}>
+                      <option value="todos">Todos os tipos</option>
+                      <option value="receita">Entradas</option>
+                      <option value="despesa">Saídas</option>
+                      <option value="transferencia">Transferências</option>
+                    </select>
+                    <select className="form-control" style={{ width: 'auto', fontSize: 13 }} value={filtroStatusLanc} onChange={(e) => setFiltroStatusLanc(e.target.value as any)}>
+                      <option value="todos">Todos os status</option>
+                      <option value="pago">Pago (Realizado)</option>
+                      <option value="pendente">Pendente</option>
+                    </select>
+                    {(filtroConta || filtroTipoLanc !== 'todos' || filtroStatusLanc !== 'todos' || buscaLanc) && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ fontSize: 12, padding: '6px 10px' }}
+                        onClick={() => {
+                          setFiltroConta('');
+                          setFiltroTipoLanc('todos');
+                          setFiltroStatusLanc('todos');
+                          setBuscaLanc('');
+                        }}
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {lancamentosFiltrados.length === 0 ? (
+                  <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
+                    {lancamentos.length === 0
+                      ? `Nenhum lançamento pessoal em ${mes}. Mande um áudio ou mensagem no WhatsApp ou clique em Novo Lançamento!`
+                      : 'Nenhum lançamento encontrado com os filtros selecionados.'}
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Data</th>
+                          <th>Descrição</th>
+                          <th>Categoria</th>
+                          <th>Pagamento</th>
+                          <th>Origem</th>
+                          <th>Valor</th>
+                          {mostrarSaldoLinha && <th>Saldo Conta</th>}
+                          <th style={{ textAlign: 'right' }}>Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lancamentosFiltrados.map((l) => {
+                          const saldoLinha = saldoMapa ? saldoMapa.get(l.id) : null;
+                          return (
                       <tr key={l.id}>
                         <td style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', whiteSpace: 'nowrap' }}>{l.data}</td>
                         <td>
                           <div style={{ fontWeight: 700, color: 'var(--text-primary, #141413)', fontSize: 13.5 }}>{l.descricao}</div>
-                          {l.dedutivelIrpf && (
-                            <span style={{ fontSize: 10.5, fontWeight: 800, background: '#f0fdf4', color: '#15803d', padding: '1px 7px', borderRadius: 99 }}>
-                              Dedutível IRPF
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 800,
+                                background: l.status === 'pago' ? '#dcfce7' : '#fef3c7',
+                                color: l.status === 'pago' ? '#166534' : '#92400e',
+                                padding: '1px 7px',
+                                borderRadius: 99,
+                              }}
+                            >
+                              {l.status === 'pago' ? 'Pago' : 'Pendente'}
                             </span>
-                          )}
+                            {l.dedutivelIrpf && (
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#f0fdf4', color: '#15803d', padding: '1px 7px', borderRadius: 99 }}>
+                                Dedutível IRPF
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary, #4a4945)' }}>{l.categoria}</td>
                         <td style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
@@ -1716,6 +2173,11 @@ export default function FinancasPessoaisPainel() {
                         <td style={{ fontWeight: 800, color: l.tipo === 'receita' ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>
                           {l.tipo === 'receita' ? '+' : '-'} {fmt.currency(l.valor)}
                         </td>
+                        {mostrarSaldoLinha && (
+                          <td style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: 'nowrap', color: saldoLinha === null || saldoLinha === undefined ? '#94a3b8' : saldoLinha >= 0 ? '#15803d' : '#b91c1c' }}>
+                            {saldoLinha === null || saldoLinha === undefined ? 'Pendente' : fmt.currency(saldoLinha)}
+                          </td>
+                        )}
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             {l.temComprovante && (
@@ -1756,12 +2218,15 @@ export default function FinancasPessoaisPainel() {
                           </div>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
         </>
       ) : aba === 'premium' ? (
         <FinancasPessoaisPremiumTab
@@ -2186,15 +2651,79 @@ export default function FinancasPessoaisPainel() {
               </button>
             </div>
 
+            {/* Painel de Conta Destino & Saldos (Estilo Consultoria) */}
+            {(() => {
+              const contasModal = premiumData?.contasBancarias || [];
+              const contaAtualObj = contasModal.find(
+                (c) => c.nome.toLowerCase() === contaDestinoExtrato.trim().toLowerCase()
+              );
+              const saldoContaAtual = contaAtualObj ? Number(contaAtualObj.saldoAtual || 0) : 0;
+              const resumoConc = calcularResumoConciliacaoBancaria({
+                saldoAtualConta: saldoContaAtual,
+                itens: previewExtrato.itens,
+              });
+              return (
+                <div style={{ padding: '12px 22px', background: '#f8fafc', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 280px' }}>
+                      <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                        🏦 Conta Destino (Portador):
+                      </label>
+                      <select
+                        className="form-control"
+                        style={{ fontSize: 13, fontWeight: 700, minWidth: 190 }}
+                        value={contaDestinoExtrato}
+                        onChange={(e) => setContaDestinoExtrato(e.target.value)}
+                      >
+                        <option value="">Sem conta vinculada (geral)</option>
+                        {contasModal.map((cb) => (
+                          <option key={cb.id} value={cb.nome}>
+                            {cb.nome} (Saldo: {fmt.currency(cb.saldoAtual)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(120px, 1fr))', gap: 8, flex: '2 1 480px' }}>
+                      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b' }}>Saldo Atual Conta</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: saldoContaAtual >= 0 ? '#0f172a' : '#b91c1c' }}>
+                          {contaAtualObj ? fmt.currency(saldoContaAtual) : '—'}
+                        </div>
+                      </div>
+                      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#166534' }}>+ Créditos Extrato</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: '#15803d' }}>+{fmt.currency(resumoConc.totalCreditos)}</div>
+                      </div>
+                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#991b1b' }}>- Débitos Extrato</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: '#b91c1c' }}>-{fmt.currency(resumoConc.totalDebitos)}</div>
+                      </div>
+                      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1d4ed8' }}>Saldo Projetado</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: resumoConc.saldoProjetado >= 0 ? '#15803d' : '#b91c1c' }}>
+                          {contaAtualObj ? fmt.currency(resumoConc.saldoProjetado) : fmt.currency(resumoConc.resultadoLiquido)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Resumo em Badges */}
-            <div style={{ padding: '12px 22px', background: 'var(--bg-card2, #f3f2ee)', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ padding: '10px 22px', background: 'var(--bg-card2, #f3f2ee)', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--border, #e6e4de)', color: 'var(--text-primary, #141413)' }}>
                   Total lido: {previewExtrato.resumo.totalLidas}
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#dcfce7', color: '#166534' }}>
-                  Novos: {previewExtrato.resumo.novos}
+                  Novos / Baixas: {previewExtrato.resumo.novos}
                 </span>
+                {Number(previewExtrato.resumo.baixarPendentes || 0) > 0 && (
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#dbeafe', color: '#1d4ed8' }}>
+                    Baixas de Contas a Pagar: {previewExtrato.resumo.baixarPendentes}
+                  </span>
+                )}
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--bg-secondary, #efede8)', color: 'var(--text-secondary, #4a4945)' }}>
                   Já lançados (ignorados): {previewExtrato.resumo.jaLancados}
                 </span>
@@ -2262,7 +2791,17 @@ export default function FinancasPessoaisPainel() {
                                 Já lançado
                               </span>
                             )}
-                            {it.origemClassificacao === 'historico' && (
+                            {it.acaoConciliacao === 'baixar_pendente' && (
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#dbeafe', color: '#1d4ed8', padding: '1px 7px', borderRadius: 99 }}>
+                                Baixar Pendente
+                              </span>
+                            )}
+                            {it.categoria === 'Transferência entre Contas' && (
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#ccfbf1', color: '#0f766e', padding: '1px 7px', borderRadius: 99 }}>
+                                Transferência
+                              </span>
+                            )}
+                            {it.origemClassificacao === 'historico' && it.acaoConciliacao !== 'baixar_pendente' && (
                               <span style={{ fontSize: 10.5, fontWeight: 800, background: '#f3e8ff', color: '#6b21a8', padding: '1px 7px', borderRadius: 99 }}>
                                 Histórico
                               </span>

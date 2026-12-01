@@ -14,8 +14,10 @@ import {
   ensureFinancasWealthTables,
   parseExtratoBancarioPf,
   parseTextoExtratoPdfPf,
+  sincronizarBaixaParcelaDivida,
   type TransacaoExtratoPf,
 } from '../../../../lib/financas-pessoais-wealth';
+import { ensureFinancasPremiumTables } from '../../../../lib/financas-pessoais-premium';
 import { extrairTransacoesPdfComIA, transcreverImagensExtrato } from '../../../../lib/financas-pessoais-extrato';
 
 export const dynamic = 'force-dynamic';
@@ -139,12 +141,16 @@ function classificarHeuristica(desc: string, tipo: 'despesa' | 'receita', nomeTi
 }
 
 interface HistoricoItem {
+  id: string;
   data: string;
   tipo: string;
   valor: number;
   categoria: string;
   descricao: string;
   dedutivel_irpf: boolean;
+  status: string;
+  conta_ou_cartao: string;
+  origem: string;
 }
 
 function buscarNoHistorico(
@@ -300,23 +306,32 @@ export async function POST(request: Request) {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
 
-    await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasWealthTables()]);
+    await Promise.all([
+      ensureFinancasPessoaisTables(),
+      ensureFinancasWealthTables(),
+      ensureFinancasPremiumTables(),
+    ]);
     const { primaryKey, allKeys, phone } = await resolverChavesFinancasUsuario(auth.session.userId);
     const body = await request.json().catch(() => ({}));
     const modo = String(body?.modo || 'analisar');
 
     // =========================================================
-    // MODO CONFIRMAR: grava itens revisados pelo usuário
+    // MODO CONFIRMAR: grava itens revisados pelo usuário e dá baixa nos pendentes conciliados
     // =========================================================
     if (modo === 'confirmar') {
       const itens = Array.isArray(body?.itens) ? body.itens : [];
       if (itens.length === 0) {
         return NextResponse.json({ error: 'Nenhum item selecionado para lançar.' }, { status: 400 });
       }
+      const contaOuCartao = String(body?.contaOuCartao || '').trim().slice(0, 60);
+      const nomeArquivoConf = String(body?.nomeArquivo || 'Extrato Bancário').trim().slice(0, 120);
 
       let importados = 0;
+      let baixadosPendentes = 0;
       let rendimentosCriados = 0;
       let irpfDetectados = 0;
+      let totalCreditos = 0;
+      let totalDebitos = 0;
 
       for (const raw of itens) {
         const tipo: 'despesa' | 'receita' = raw?.tipo === 'receita' ? 'receita' : 'despesa';
@@ -330,6 +345,46 @@ export async function POST(request: Request) {
         const dedutivel = tipo === 'despesa' && Boolean(raw?.dedutivelIrpf || CATEGORIAS_DEDUTIVEIS_IRPF.has(categoria));
 
         if (valor <= 0) continue;
+        if (tipo === 'receita') totalCreditos += valor;
+        else totalDebitos += valor;
+
+        const lancPendenteId =
+          raw?.acaoConciliacao === 'baixar_pendente' && typeof raw?.lancamentoPendenteId === 'string'
+            ? raw.lancamentoPendenteId.trim()
+            : '';
+
+        if (lancPendenteId) {
+          const pendRows = await db.$queryRawUnsafe<Array<{ id: string; status: string; origem: string }>>(
+            `SELECT id, status, origem FROM financas_pessoais_lancamentos
+             WHERE id = $1 AND owner_key = ANY($2::text[]) LIMIT 1`,
+            lancPendenteId,
+            allKeys
+          );
+          const pRow = pendRows[0];
+          if (pRow && pRow.status === 'pendente') {
+            await db.$executeRawUnsafe(
+              `UPDATE financas_pessoais_lancamentos
+               SET status = 'pago',
+                   conta_ou_cartao = CASE WHEN $2 <> '' THEN $2 ELSE conta_ou_cartao END,
+                   dedutivel_irpf = (dedutivel_irpf OR $3)
+               WHERE id = $1 AND owner_key = ANY($4::text[])`,
+              pRow.id,
+              contaOuCartao,
+              dedutivel,
+              allKeys
+            );
+            await sincronizarBaixaParcelaDivida({
+              origem: pRow.origem,
+              statusAnterior: 'pendente',
+              statusNovo: 'pago',
+              valorPago: valor,
+              allKeys,
+            }).catch(() => null);
+            if (dedutivel) irpfDetectados++;
+            baixadosPendentes++;
+            continue;
+          }
+        }
 
         if (destino === 'rendimento_investimento' && tipo === 'receita') {
           const tipoRendimento = String(raw?.tipoRendimento || detectarTipoRendimento(descricao) || 'renda_fixa');
@@ -369,8 +424,8 @@ export async function POST(request: Request) {
         const ehTransfExtrato = destino !== 'rendimento_investimento' && categoria === 'Transferência entre Contas';
         await db.$executeRawUnsafe(
           `INSERT INTO financas_pessoais_lancamentos
-            (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pago', $11, $12, NOW())`,
+            (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pago', $12, $13, NOW())`,
           crypto.randomUUID(),
           primaryKey,
           auth.session.userId,
@@ -379,6 +434,7 @@ export async function POST(request: Request) {
           valor,
           destino === 'rendimento_investimento' ? 'Investimentos' : categoria,
           destino === 'rendimento_investimento' ? 'Rendimento' : ehTransfExtrato ? 'Transferência' : 'Extrato Bancário',
+          contaOuCartao,
           descricao,
           data,
           ehTransfExtrato ? false : dedutivel,
@@ -387,11 +443,60 @@ export async function POST(request: Request) {
         importados++;
       }
 
+      let saldoContaApos = 0;
+      if (contaOuCartao) {
+        const [contaRows, movRows] = await Promise.all([
+          db.$queryRawUnsafe<Array<{ saldo_inicial: number }>>(
+            `SELECT saldo_inicial FROM financas_pessoais_contas_bancarias
+             WHERE owner_key = ANY($1::text[]) AND LOWER(nome) = LOWER($2) LIMIT 1`,
+            allKeys,
+            contaOuCartao
+          ),
+          db.$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
+            `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total
+             FROM financas_pessoais_lancamentos
+             WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND LOWER(conta_ou_cartao) = LOWER($2)
+             GROUP BY tipo`,
+            allKeys,
+            contaOuCartao
+          ),
+        ]);
+        const saldoIni = Number(contaRows[0]?.saldo_inicial || 0);
+        let ent = 0;
+        let sai = 0;
+        for (const m of movRows) {
+          if (m.tipo === 'receita') ent += Number(m.total || 0);
+          else sai += Number(m.total || 0);
+        }
+        saldoContaApos = Math.round((saldoIni + ent - sai) * 100) / 100;
+      }
+
+      await db
+        .$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_conciliacoes
+            (id, owner_key, conta_nome, nome_arquivo, total_lidas, novos_importados, baixados_pendentes, total_creditos, total_debitos, saldo_conta_apos, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
+          crypto.randomUUID(),
+          primaryKey,
+          contaOuCartao,
+          nomeArquivoConf,
+          itens.length,
+          importados,
+          baixadosPendentes,
+          Math.round(totalCreditos * 100) / 100,
+          Math.round(totalDebitos * 100) / 100,
+          saldoContaApos
+        )
+        .catch(() => {});
+
       return NextResponse.json({
         ok: true,
         importados,
+        baixadosPendentes,
         rendimentosCriados,
         irpfDetectados,
+        contaOuCartao,
+        saldoContaApos,
       });
     }
 
@@ -428,9 +533,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const [historico, rendimentosExistentes, investimentosCadastrados, userRow] = await Promise.all([
+    const [historico, rendimentosExistentes, investimentosCadastrados, contasBancariasUser, userRow] = await Promise.all([
       db.$queryRawUnsafe<HistoricoItem[]>(
-        `SELECT data, tipo, valor, categoria, descricao, dedutivel_irpf
+        `SELECT id, data, tipo, valor, categoria, descricao, dedutivel_irpf, status, conta_ou_cartao, origem
          FROM financas_pessoais_lancamentos
          WHERE owner_key = ANY($1::text[])
          ORDER BY data DESC, created_at DESC
@@ -452,9 +557,22 @@ export async function POST(request: Request) {
          ORDER BY nome ASC`,
         allKeys
       ),
+      db.$queryRawUnsafe<Array<{ nome: string }>>(
+        `SELECT nome FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[]) ORDER BY created_at ASC`,
+        allKeys
+      ),
       db.user.findUnique({ where: { id: auth.session.userId }, select: { name: true } }).catch(() => null),
     ]);
     const nomeTitular = String(userRow?.name || '');
+    const arqLower = `${nomeArquivo} ${conteudo.slice(0, 400)}`.toLowerCase();
+    const contaSugerida =
+      String(body?.contaOuCartao || '').trim() ||
+      contasBancariasUser.find((cb) => {
+        const tok = cb.nome.toLowerCase().replace(/^conta\s+/i, '').trim();
+        return tok.length >= 3 && arqLower.includes(tok);
+      })?.nome ||
+      contasBancariasUser[0]?.nome ||
+      '';
 
     const encontrarInvestimentoNaDesc = (desc: string): string => {
       const low = normalizarTexto(desc);
@@ -467,19 +585,25 @@ export async function POST(request: Request) {
       return match?.id || investimentosCadastrados[0]?.id || '';
     };
 
-    // Passo 1: Detectar já lançados + aprender pelo histórico
+    // Passo 1: Detectar já lançados + pendentes para baixar + aprender pelo histórico
     const preliminares = transacoes.map((tr, idx) => {
       const centavos = Math.round(tr.valor * 100);
 
-      // 1a. Match exato ou próximo (±2 dias com mesmo valor e tipo)
-      const matchExato = historico.find(
-        (h) => h.tipo === tr.tipo && Math.round(Number(h.valor) * 100) === centavos && h.data === tr.data
-      );
-      const matchProximo =
-        matchExato ||
-        historico.find(
-          (h) => h.tipo === tr.tipo && Math.round(Number(h.valor) * 100) === centavos && diffDias(h.data, tr.data) <= 2
-        );
+      // 1a. Match já pago (exato ou ±2 dias) vs Conta a Pagar/Receber ainda pendente (±5 dias, estilo Consultoria)
+      const pagas = historico.filter((h) => h.status === 'pago');
+      const pendentes = historico.filter((h) => h.status === 'pendente');
+
+      const matchPago =
+        pagas.find((h) => h.tipo === tr.tipo && Math.round(Number(h.valor) * 100) === centavos && h.data === tr.data) ||
+        pagas.find((h) => h.tipo === tr.tipo && Math.round(Number(h.valor) * 100) === centavos && diffDias(h.data, tr.data) <= 2);
+
+      const matchPendente =
+        !matchPago
+          ? pendentes.find(
+              (h) => h.tipo === tr.tipo && Math.round(Number(h.valor) * 100) === centavos && diffDias(h.data, tr.data) <= 5
+            )
+          : undefined;
+
       const matchRendimento =
         tr.tipo === 'receita'
           ? rendimentosExistentes.find(
@@ -487,21 +611,31 @@ export async function POST(request: Request) {
             )
           : null;
 
-      const jaLancado = Boolean(matchProximo || matchRendimento);
-      const motivoMatch = matchProximo
-        ? `Já lançado em ${matchProximo.data}: ${matchProximo.descricao.slice(0, 40)} (${matchProximo.categoria})`
+      const jaLancado = Boolean(matchPago || matchRendimento);
+      const acaoConciliacao: 'ignorar' | 'baixar_pendente' | 'novo' = jaLancado
+        ? 'ignorar'
+        : matchPendente
+        ? 'baixar_pendente'
+        : 'novo';
+
+      const motivoMatch = matchPago
+        ? `Já lançado em ${matchPago.data}: ${matchPago.descricao.slice(0, 40)} (${matchPago.categoria})`
         : matchRendimento
         ? `Rendimento já lançado em ${matchRendimento.data}: ${matchRendimento.ativo_nome.slice(0, 40)}`
+        : matchPendente
+        ? `Baixa de conta pendente (${matchPendente.data}): ${matchPendente.descricao.slice(0, 40)}`
         : null;
 
       // 1b. Aprendizado pelo histórico do usuário
-      const hist = !jaLancado ? buscarNoHistorico(tr.descricao, tr.tipo, historico) : null;
+      const hist = !jaLancado && !matchPendente ? buscarNoHistorico(tr.descricao, tr.tipo, historico) : null;
       const heur = classificarHeuristica(tr.descricao, tr.tipo, nomeTitular);
 
       const destino: 'lancamento' | 'rendimento_investimento' =
-        tr.tipo === 'receita' && heur.destino === 'rendimento_investimento'
+        !matchPendente && tr.tipo === 'receita' && heur.destino === 'rendimento_investimento'
           ? 'rendimento_investimento'
           : 'lancamento';
+
+      const catFinal = matchPendente ? matchPendente.categoria : hist ? hist.categoria : heur.categoria;
 
       return {
         idx,
@@ -510,22 +644,28 @@ export async function POST(request: Request) {
         valor: tr.valor,
         descricao: tr.descricao,
         jaLancado,
+        acaoConciliacao,
+        lancamentoPendenteId: matchPendente?.id || null,
         motivoMatch,
         selecionado: !jaLancado,
-        categoria: hist ? hist.categoria : heur.categoria,
+        categoria: catFinal,
         destino,
         patrimonioId: destino === 'rendimento_investimento' ? encontrarInvestimentoNaDesc(tr.descricao) : '',
         tipoRendimento: heur.tipoRendimento,
-        dedutivelIrpf: hist
+        dedutivelIrpf: matchPendente
+          ? matchPendente.dedutivel_irpf
+          : hist
           ? hist.dedutivelIrpf
           : tr.tipo === 'despesa' && CATEGORIAS_DEDUTIVEIS_IRPF.has(heur.categoria),
-        origemClassificacao: (jaLancado ? 'existente' : hist ? 'historico' : 'regra') as
-          | 'existente'
-          | 'historico'
-          | 'ia'
-          | 'regra',
+        origemClassificacao: (jaLancado
+          ? 'existente'
+          : matchPendente || hist
+          ? 'historico'
+          : 'regra') as 'existente' | 'historico' | 'ia' | 'regra',
         motivoClassificacao: jaLancado
           ? motivoMatch || 'Já lançado anteriormente'
+          : matchPendente
+          ? motivoMatch || 'Conciliação automática com conta pendente'
           : hist
           ? `Aprendido do seu histórico ("${hist.referencia}")`
           : heur.motivo,
@@ -534,7 +674,7 @@ export async function POST(request: Request) {
 
     // Passo 2: Chamar IA para os itens novos que não tiveram match direto no histórico
     const pendentesIa = preliminares
-      .filter((p) => !p.jaLancado && p.origemClassificacao === 'regra')
+      .filter((p) => !p.jaLancado && p.acaoConciliacao !== 'baixar_pendente' && p.origemClassificacao === 'regra')
       .map((p) => ({ idx: p.idx, data: p.data, tipo: p.tipo, valor: p.valor, descricao: p.descricao }));
 
     // Amostra diversificada do histórico do usuário para a IA imitar o padrão dele
@@ -570,17 +710,25 @@ export async function POST(request: Request) {
     const resumo = {
       totalLidas: itensFinais.length,
       novos: itensFinais.filter((i) => !i.jaLancado).length,
+      baixarPendentes: itensFinais.filter((i) => i.acaoConciliacao === 'baixar_pendente').length,
       jaLancados: itensFinais.filter((i) => i.jaLancado).length,
       classificadosPorHistorico: itensFinais.filter((i) => i.origemClassificacao === 'historico').length,
       classificadosPorIa: itensFinais.filter((i) => i.origemClassificacao === 'ia').length,
       rendimentosDetectados: itensFinais.filter((i) => !i.jaLancado && i.destino === 'rendimento_investimento').length,
       irpfDetectados: itensFinais.filter((i) => !i.jaLancado && i.dedutivelIrpf).length,
+      totalCreditos: Math.round(
+        itensFinais.filter((i) => i.selecionado && i.tipo === 'receita').reduce((a, i) => a + i.valor, 0) * 100
+      ) / 100,
+      totalDebitos: Math.round(
+        itensFinais.filter((i) => i.selecionado && i.tipo === 'despesa').reduce((a, i) => a + i.valor, 0) * 100
+      ) / 100,
     };
 
     return NextResponse.json({
       ok: true,
       preview: true,
       nomeArquivo,
+      contaSugerida,
       resumo,
       itens: itensFinais,
     });

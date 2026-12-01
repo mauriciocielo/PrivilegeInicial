@@ -55,6 +55,8 @@ export async function GET(request: Request) {
       assinRaw,
       contasRaw,
       movContasRaw,
+      movContasPeriodoRaw,
+      conciliacoesRaw,
       recebiveisPjRaw,
     ] = await Promise.all([
       db.$queryRawUnsafe<any[]>(
@@ -103,6 +105,24 @@ export async function GET(request: Request) {
          GROUP BY conta_ou_cartao, tipo`,
         allKeys
       ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT conta_ou_cartao, tipo,
+           COALESCE(SUM(CASE WHEN data < $2 THEN valor ELSE 0 END), 0) AS total_antes,
+           COALESCE(SUM(CASE WHEN data LIKE $3 THEN valor ELSE 0 END), 0) AS total_mes
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND conta_ou_cartao <> ''
+         GROUP BY conta_ou_cartao, tipo`,
+        allKeys,
+        `${mes}-01`,
+        `${mes}%`
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_conciliacoes
+         WHERE owner_key = ANY($1::text[])
+         ORDER BY created_at DESC
+         LIMIT 12`,
+        allKeys
+      ).catch(() => []),
       db.$queryRawUnsafe<any[]>(
         `SELECT * FROM financas_pessoais_recebiveis_pj
          WHERE owner_key = ANY($1::text[])
@@ -199,6 +219,19 @@ export async function GET(request: Request) {
       totalDividas,
     });
 
+    const conciliacoesRecentes = conciliacoesRaw.map((c) => ({
+      id: String(c.id),
+      contaNome: String(c.conta_nome || ''),
+      nomeArquivo: String(c.nome_arquivo || ''),
+      totalLidas: Number(c.total_lidas || 0),
+      novosImportados: Number(c.novos_importados || 0),
+      baixadosPendentes: Number(c.baixados_pendentes || 0),
+      totalCreditos: Number(c.total_creditos || 0),
+      totalDebitos: Number(c.total_debitos || 0),
+      saldoContaApos: Number(c.saldo_conta_apos || 0),
+      createdAt: c.created_at ? new Date(c.created_at).toISOString() : '',
+    }));
+
     const contasBancarias = contasRaw.map((c) => {
       const nomeConta = String(c.nome || '').trim();
       const lowerNome = nomeConta.toLowerCase();
@@ -212,15 +245,38 @@ export async function GET(request: Request) {
           else saidasConta += Number(m.total || 0);
         }
       }
+      let entradasAntesMes = 0;
+      let saidasAntesMes = 0;
+      let entradasMes = 0;
+      let saidasMes = 0;
+      for (const mp of movContasPeriodoRaw) {
+        const mc = String(mp.conta_ou_cartao || '').trim().toLowerCase();
+        if (mc === lowerNome) {
+          if (mp.tipo === 'receita') {
+            entradasAntesMes += Number(mp.total_antes || 0);
+            entradasMes += Number(mp.total_mes || 0);
+          } else {
+            saidasAntesMes += Number(mp.total_antes || 0);
+            saidasMes += Number(mp.total_mes || 0);
+          }
+        }
+      }
+      const saldoInicioMes = Math.round((saldoInicial + entradasAntesMes - saidasAntesMes) * 100) / 100;
       const saldoAtual = Math.round((saldoInicial + entradasConta - saidasConta) * 100) / 100;
+      const ultimaConciliacao =
+        conciliacoesRecentes.find((conc) => conc.contaNome.trim().toLowerCase() === lowerNome) || null;
       return {
         id: String(c.id),
         nome: nomeConta,
         banco: String(c.banco || ''),
         tipo: String(c.tipo || 'corrente'),
         saldoInicial,
+        saldoInicioMes,
+        entradasMes: Math.round(entradasMes * 100) / 100,
+        saidasMes: Math.round(saidasMes * 100) / 100,
         saldoAtual,
         cor: String(c.cor || '#600000'),
+        ultimaConciliacao,
       };
     });
 
@@ -304,6 +360,7 @@ export async function GET(request: Request) {
       scoreInfo,
       sugestoesTempoReal,
       contasBancarias,
+      conciliacoesRecentes,
       empresaInfo,
       recebiveisPj,
       recorrencias: recsRaw.map((r) => ({
@@ -790,6 +847,48 @@ export async function PATCH(request: Request) {
         String(body.id),
         allKeys
       );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'editar_conta_bancaria' && body?.id) {
+      const contaId = String(body.id).trim();
+      const rows = await db.$queryRawUnsafe<Array<{ id: string; nome: string }>>(
+        `SELECT id, nome FROM financas_pessoais_contas_bancarias WHERE id = $1 AND owner_key = ANY($2::text[]) LIMIT 1`,
+        contaId,
+        allKeys
+      );
+      const atualConta = rows[0];
+      if (!atualConta) {
+        return NextResponse.json({ error: 'Conta bancária não encontrada.' }, { status: 404 });
+      }
+      const novoNome = String(body?.nome || atualConta.nome).trim().slice(0, 60);
+      if (!novoNome) {
+        return NextResponse.json({ error: 'Informe o nome da conta.' }, { status: 400 });
+      }
+      const novoSaldoInicial = Number(body?.saldoInicial ?? 0) || 0;
+      const novoBanco = String(body?.banco ?? '').trim().slice(0, 40);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_contas_bancarias
+         SET nome = $1, saldo_inicial = $2, banco = $3
+         WHERE id = $4 AND owner_key = ANY($5::text[])`,
+        novoNome,
+        novoSaldoInicial,
+        novoBanco,
+        contaId,
+        allKeys
+      );
+      if (novoNome.toLowerCase() !== atualConta.nome.trim().toLowerCase()) {
+        await db
+          .$executeRawUnsafe(
+            `UPDATE financas_pessoais_lancamentos
+             SET conta_ou_cartao = $1
+             WHERE owner_key = ANY($2::text[]) AND LOWER(conta_ou_cartao) = LOWER($3)`,
+            novoNome,
+            allKeys,
+            atualConta.nome
+          )
+          .catch(() => {});
+      }
       return NextResponse.json({ ok: true });
     }
 

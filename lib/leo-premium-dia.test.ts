@@ -32,7 +32,8 @@ describe('Compromisso não é gasto (caso real: "às 14:30" virou R$ 14,00)', ()
     expect(pareceCompromissoAgenda('almoço 45 no pix')).toBe(false);
     expect(pareceCompromissoAgenda('Paguei 5 reais de multa de trânsito')).toBe(false);
   });
-  it('horário e data não viram valor', async () => {
+  // Carrega o módulo grande do Léo: com a suíte inteira em paralelo passa de 5 s
+  it('horário e data não viram valor', { timeout: 60000 }, async () => {
     const { parseValor } = await import('./financas-pessoais');
     expect(parseValor('hoje tem gravação no alagado de uma casa, às 14:30')).toBe(0);
     expect(parseValor('uber 32 às 14h')).toBe(32);
@@ -322,6 +323,43 @@ describe('Categoria Juros, transferência entre contas e vencimento de dívidas'
     expect(ehDescricaoTransferenciaExtrato('TRANSF ENTRE CONTAS')).toBe(true);
     expect(ehDescricaoTransferenciaExtrato('PIX ENVIADO MAURICIO MATHEUS CIELO', 'Mauricio Cielo')).toBe(true);
     expect(ehDescricaoTransferenciaExtrato('SUPERMERCADO MODELO')).toBe(false);
+  });
+
+  it('calcula resumo projetado da conciliação e saldo acumulado linha a linha do extrato', async () => {
+    const { calcularResumoConciliacaoBancaria, calcularSaldoAcumuladoExtrato } = await import(
+      './financas-pessoais-conciliacao'
+    );
+
+    expect(
+      calcularResumoConciliacaoBancaria({
+        saldoAtualConta: 2500,
+        itens: [
+          { selecionado: true, tipo: 'receita', valor: 800, acaoConciliacao: 'novo' },
+          { selecionado: true, tipo: 'despesa', valor: 300, acaoConciliacao: 'baixar_pendente' },
+          { selecionado: false, tipo: 'despesa', valor: 500, acaoConciliacao: 'ignorar' },
+        ],
+      })
+    ).toEqual({
+      qtdSelecionados: 2,
+      qtdNovos: 1,
+      qtdBaixarPendentes: 1,
+      totalCreditos: 800,
+      totalDebitos: 300,
+      resultadoLiquido: 500,
+      saldoProjetado: 3000,
+    });
+
+    const mapa = calcularSaldoAcumuladoExtrato(
+      [
+        { id: 'l3', data: '2026-12-03', tipo: 'despesa', valor: 250, status: 'pendente' },
+        { id: 'l2', data: '2026-12-02', tipo: 'despesa', valor: 150, status: 'pago' },
+        { id: 'l1', data: '2026-12-01', tipo: 'receita', valor: 500, status: 'pago' },
+      ],
+      1000
+    );
+    expect(mapa.get('l1')).toBe(1500);
+    expect(mapa.get('l2')).toBe(1350);
+    expect(mapa.get('l3')).toBeNull();
   });
 });
 
