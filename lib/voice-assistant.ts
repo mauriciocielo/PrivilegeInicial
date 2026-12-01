@@ -86,12 +86,15 @@ export async function transcribeWhatsAppAudio(params: {
     Array.from(
       new Set(
         lista
-          .map((k) => (k || '').trim())
+          .map((k) => (k || '').trim().replace(/^["']+|["']+$/g, '').trim())
           .filter((k) => k.length > minLen)
       )
     );
 
-  const groqKeys = chavesUnicas([params.groqKey, process.env.GROQ_API_KEY], 15);
+  const groqKeys = chavesUnicas(
+    [params.groqKey, process.env.GROQ_API_KEY, process.env.GROQ_KEY, process.env.NEXT_PUBLIC_GROQ_API_KEY],
+    15
+  );
   const geminiKeys = chavesUnicas(
     [
       params.geminiKey,

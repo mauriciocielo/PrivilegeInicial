@@ -144,27 +144,36 @@ export function resolveOllamaTarget(configs: Array<AiConfigSource | null | undef
   return { url, model, explicit: !!configured };
 }
 
+function cleanKey(v: string | null | undefined): string {
+  return (v || '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 function resolveKeys(configs: Array<AiConfigSource | null | undefined>) {
-  const apiKeys = configs.map(c => (c?.api_key || '').trim());
+  const apiKeys = configs.map(c => cleanKey(c?.api_key));
   return {
-    gemini: first(
+    gemini: cleanKey(first(
       ...configs.map(c => c?.gemini_api_key),
       ...apiKeys.map(k => (k.startsWith('AIza') ? k : '')),
       process.env.GEMINI_API_KEY,
       process.env.NEXT_PUBLIC_GEMINI_API_KEY
-    ),
-    claude: first(
+    )),
+    claude: cleanKey(first(
       ...configs.map(c => c?.claude_api_key),
       ...apiKeys.map(k => (k.startsWith('sk-ant-') ? k : '')),
       process.env.ANTHROPIC_API_KEY,
       process.env.CLAUDE_API_KEY
-    ),
-    openai: first(
+    )),
+    openai: cleanKey(first(
       ...configs.map(c => c?.openai_api_key),
       ...apiKeys.map(k => (k.startsWith('sk-') && !k.startsWith('sk-ant-') ? k : '')),
       process.env.OPENAI_API_KEY
-    ),
-    groq: first(process.env.GROQ_API_KEY, ...apiKeys.map(k => (k.startsWith('gsk_') ? k : ''))),
+    )),
+    groq: cleanKey(first(
+      process.env.GROQ_API_KEY,
+      process.env.GROQ_KEY,
+      process.env.NEXT_PUBLIC_GROQ_API_KEY,
+      ...apiKeys.map(k => (k.startsWith('gsk_') ? k : ''))
+    )),
   };
 }
 
