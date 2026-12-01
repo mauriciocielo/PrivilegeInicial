@@ -35,6 +35,8 @@ export function diffDiasFatura(d1: string, d2: string): number {
 
 export function classificarCategoriaFatura(desc: string): string {
   const t = desc.toLowerCase();
+  if (/(financiamento\s+habitacional|habita[cç][aã]o|casa\s+pr[oó]pria|presta[cç][aã]o\s+imobili[aá]ria|hipoteca)/i.test(t)) return 'Moradia';
+  if (/(parcelamento\s+(?:de\s+|do\s+)?cart[aã]o|fatura\s+(?:de\s+|do\s+)?cart[aã]o|cart[aã]o\s+caixa)/i.test(t)) return 'Cartão de Crédito';
   if (/(mercado|supermercado|a[cç]ougue|padaria|restaurante|ifood|lanche|pizza|caf[eé]|bar\b)/i.test(t)) return 'Alimentação';
   if (/(posto|combust[ií]vel|gasolina|uber|99\s*(?:\*|app|pop|t[aá]xi)|cabify|estacionamento|ped[aá]gio)/i.test(t)) return 'Transporte';
   if (/(farm[aá]cia|drogaria|drogasil|m[eé]dic|dentista|cl[ií]nica|hospital|unimed|laborat[oó]rio)/i.test(t)) return 'Saúde';

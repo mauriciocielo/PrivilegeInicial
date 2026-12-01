@@ -42,6 +42,7 @@ import {
   vincularGastoViagem,
 } from './financas-pessoais-premium-plus';
 import {
+  atualizarVencimentoUltimoBoleto,
   detectarPedidoAlertaPreco,
   extrairCodigoPagamento,
   guardarCodigoPagamento,
@@ -611,6 +612,18 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       lista ? `🧾 *Boletos e Pix guardados:*\n\n${lista}` : `Você não tem boletos guardados. Mande a *foto ou PDF do boleto* com a legenda _"boleto da internet"_ que eu guardo e te entrego no dia.`
     );
     return true;
+  }
+
+  if (!params.mediaUrl) {
+    const respVencBoleto = await atualizarVencimentoUltimoBoleto({
+      ownerKey,
+      cleanPhone: params.cleanPhone,
+      texto: limpo,
+    }).catch(() => null);
+    if (respVencBoleto) {
+      await params.enviarMensagem(params.sendJid, respVencBoleto);
+      return true;
+    }
   }
 
   const pedidoContador = detectarPedidoContador(limpo);

@@ -5,6 +5,7 @@ import {
   extrairItemAlertaPreco,
   extrairPrecoPesquisa,
   extrairTodosCodigosPagamento,
+  extrairValorDeBoletoTexto,
   extrairVencimentoDeBoletoTexto,
   interpretarBoletoComIA,
   interpretarComandoPerfil,
@@ -153,6 +154,60 @@ R$ 114,99 30/11/2026 1140859 30766200001140859`;
     expect(interp.categoria).toBe('Contas Fixas');
     expect(interp.descricao).not.toContain('http');
     expect(interp.descricao.toLowerCase()).toContain('beltr');
+  });
+
+  it('casos reais Caixa Habitação (Data de Emissão 01/12 vs Vencimento 07/12, Valor 2.293,40) e Parcelamento Cartão Caixa (1300,97)', async () => {
+    const { interpretarFichaEscritaNfse } = await import('./nfse/whatsapp-emissor-bot');
+
+    const textoHabitacao = `Recibo de Pagamento – Habitação
+Beneficiário/CNPJ/CPF/Endereço: CAIXA ECONOMICA FEDERAL (HABITACAO)
+Data de Emissão Valor a Pagar Emitente Número documento Data Vencimento
+01/12/2026 2.293,4 8444444434837 07/12/2026
+Valor a Pagar
+07/12/2026 0,00 0,00 2.293,40 2.293,40`;
+    expect(extrairVencimentoDeBoletoTexto(textoHabitacao)).toBe('2026-12-07');
+    expect(extrairValorDeBoletoTexto(textoHabitacao)).toBe(2293.4);
+    const interpHab = await interpretarBoletoComIA({
+      conteudo: textoHabitacao,
+      textoUsuario: 'Boleto financiamento habitacional caixa',
+      fileName: 'CaixaHabitacao_boleto.pdf',
+      valorDetectado: extrairValorDeBoletoTexto(textoHabitacao),
+    });
+    expect(interpHab.vencimento).toBe('2026-12-07');
+    expect(interpHab.valor).toBe(2293.4);
+    expect(interpHab.categoria).toBe('Moradia');
+
+    const msgParcelamento = `Parcelamento Cartão Caixa Mauricio 10498.18824 62002.133544 70626.002185 7 00000000000000
+
+Vencimento 10/12 
+Valor: 1300,97
+[Análise da imagem enviada pelo cliente: Valor da parcela: R$ 1.300,97.]`;
+
+    // Nunca cai no emissor de NFS-e mesmo tendo 00000000000000 e "Valor:" / "cliente:"
+    expect(interpretarFichaEscritaNfse(msgParcelamento)).toBeNull();
+    expect(
+      interpretarFichaEscritaNfse(
+        'Parcelamento Cartão Caixa Mauricio - codigo de barras 10498.18824 62002.133544 70626.002185 7 00000000000000\n\nVencimento 10/12 \nValor: 1300,'
+      )
+    ).toBeNull();
+
+    // Captura como boleto em texto mesmo sem a palavra "guarda"
+    expect(pedidoGuardarBoleto(msgParcelamento, false)).toBe(true);
+    expect(extrairCodigoPagamento(msgParcelamento)).toEqual({
+      tipo: 'boleto',
+      codigo: '10498188246200213354470626002185700000000000000',
+    });
+    expect(extrairValorDeBoletoTexto(msgParcelamento)).toBe(1300.97);
+    expect(extrairVencimentoDeBoletoTexto(msgParcelamento)).toMatch(/^\d{4}-12-10$/);
+
+    const interpParc = await interpretarBoletoComIA({
+      conteudo: msgParcelamento,
+      textoUsuario: msgParcelamento,
+      valorDetectado: extrairValorDeBoletoTexto(msgParcelamento),
+    });
+    expect(interpParc.valor).toBe(1300.97);
+    expect(interpParc.vencimento).toMatch(/^\d{4}-12-10$/);
+    expect(interpParc.categoria).toBe('Cartão de Crédito');
   });
 });
 

@@ -2196,9 +2196,15 @@ export async function processIncomingMessage(params: {
       .catch(() => { });
   }
 
-  // Foto/PDF de fatura do cartão vai direto para o Léo: a descrição automática da imagem fala em
-  // "nota"/valores e o emissor de NFS-e confundia com pedido de emissão
-  const ehArquivoDeFatura = Boolean(params.mediaUrl) && /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b/i.test(`${params.text || ''} ${params.fileName || ''}`);
+  // Foto/PDF de fatura ou boleto (ou mensagem com código de barras/Pix copia e cola) vai direto para o Léo:
+  // evita que descrições automáticas ("nota", "Valor:", zeros do código de barras) caiam no emissor de NFS-e
+  const temCodigoBoletoOuPix = /\d[\d.\t -]{43,66}\d/.test(cleanText) || /000201[\x20-\x7E]{40,}6304[0-9A-Fa-f]{4}/.test(cleanText);
+  const ehArquivoDeFatura =
+    temCodigoBoletoOuPix ||
+    (Boolean(params.mediaUrl) &&
+      /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b|\bboleto\b|\bc[oó]digo\s+de\s+barras\b|\bparcelamento\b|\bvencimento\b/i.test(
+        `${params.text || ''} ${params.fileName || ''} ${cleanText}`
+      ));
 
   // Emissor de NFS-e via WhatsApp (funciona com TEXTO ou ÁUDIO transcrito, no privado ou em grupo vinculado à empresa!)
   if (cleanText && cleanText !== '🎤 Mensagem de áudio') {

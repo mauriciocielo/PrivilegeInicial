@@ -128,9 +128,15 @@ function interpretarComandoCancelamento(textoBruto: string): {
 
 function extrairDocumentoTexto(texto: string): string {
   const mCnpj = texto.match(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/);
-  if (mCnpj) return apenasDigitos(mCnpj[0]);
+  if (mCnpj) {
+    const dig = apenasDigitos(mCnpj[0]);
+    if (!/^(\d)\1+$/.test(dig)) return dig;
+  }
   const mCpf = texto.match(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/);
-  if (mCpf) return apenasDigitos(mCpf[0]);
+  if (mCpf) {
+    const dig = apenasDigitos(mCpf[0]);
+    if (!/^(\d)\1+$/.test(dig)) return dig;
+  }
   return '';
 }
 
@@ -149,7 +155,19 @@ function extrairEmailTexto(texto: string): string {
  * E-mail: financeiro@empresa.com
  */
 export function interpretarFichaEscritaNfse(textoBruto: string): PedidoEmissaoWhatsApp | null {
-  const limpo = textoBruto.replace(/^\[[^\]]+\]:\s*/, '').trim();
+  const limpo = textoBruto
+    .replace(/^\[[^\]]+\]:\s*/, '')
+    .replace(/\[An[aá]lise da imagem[\s\S]*$/i, '')
+    .trim();
+  const temPedidoExplicitoNota = /\b(nfse|nfs-e|nota\s+fiscal|emitir\s+nota|emiss[aã]o\s+de\s+nota|tomador)\b/i.test(limpo);
+  if (!temPedidoExplicitoNota) {
+    if (/\b(boleto|c[oó]digo\s+de\s+barras|linha\s+digit[aá]vel|vencimento|parcelamento|fatura)\b/i.test(limpo)) {
+      return null;
+    }
+    if (/000201[\x20-\x7E]{40,}6304[0-9A-Fa-f]{4}/.test(limpo) || /\d[\d.\t -]{43,66}\d/.test(limpo)) {
+      return null;
+    }
+  }
   const temValorLabel = /\bvalor\s*[:=-]/i.test(limpo);
   const temDocOuNomeLabel = /\b(cnpj|cpf|tomador|cliente|nome)\s*[:=-]/i.test(limpo);
   if (!temValorLabel && !temDocOuNomeLabel) return null;

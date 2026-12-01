@@ -417,10 +417,41 @@ export function vencimentoPorFatorBoleto(linha: string): string {
 export function pedidoGuardarBoleto(texto: string, temMidia: boolean, fileName?: string | null): boolean {
   const t = `${texto || ''} ${fileName || ''}`.toLowerCase();
   if (/\b(golpe|confi[aá]vel|seguro|verdadeiro|falso)\b/.test(t)) return false; // é para o Escudo Anti-Golpe
+  if (extrairCodigoPagamento(texto || '')) return true; // linha digitável ou Pix colado diretamente (texto ou legenda)
   return (
-    (temMidia && /\b(boleto|pix|c[oó]digo\s+de\s+barras|copia\s+e\s+cola|conta\s+de)\b/.test(t)) ||
+    (temMidia && /\b(boleto|pix|c[oó]digo\s+de\s+barras|copia\s+e\s+cola|conta\s+de|parcelamento|vencimento)\b/.test(t)) ||
     /\bguarda(r)?\s+(esse|este|o)\s+(boleto|pix|c[oó]digo)\b/.test(t)
   );
+}
+
+/** Extrai valor monetário de boleto/conta (ex.: "Valor: 1300,97", "Valor a Pagar ... 2.293,40", "2.293,4"). */
+export function extrairValorDeBoletoTexto(texto: string): number {
+  const t = String(texto || '');
+  if (!t) return 0;
+
+  // 1) Procura em janelas após rótulos explícitos de valor/total a pagar (pega o maior positivo, evitando 0,00 de juros/multa)
+  const candidatos: number[] = [];
+  const rxLabel = /\b(?:total\s+a\s+pagar|valor\s+a\s+pagar|valor\s+d[ao]\s+(?:documento|parcela)|valor)\b/gi;
+  let ml: RegExpExecArray | null;
+  while ((ml = rxLabel.exec(t)) !== null) {
+    const janela = t.slice(ml.index, ml.index + 160);
+    const rxNum = /((?:\d{1,3}(?:\.\d{3})+|\d+),\d{1,2})\b/g;
+    let mn: RegExpExecArray | null;
+    while ((mn = rxNum.exec(janela)) !== null) {
+      const n = parseNumeroBr(mn[1]);
+      if (n > 0) candidatos.push(n);
+    }
+  }
+  if (candidatos.length > 0) return Math.max(...candidatos);
+
+  // 2) Fallback: qualquer "R$ X.XXX,XX" ou "R$ XXXX,XX" no texto
+  const rxBrl = /R\$\s*((?:\d{1,3}(?:\.\d{3})+|\d+),\d{1,2})\b/gi;
+  let mb: RegExpExecArray | null;
+  while ((mb = rxBrl.exec(t)) !== null) {
+    const n = parseNumeroBr(mb[1]);
+    if (n > 0) candidatos.push(n);
+  }
+  return candidatos.length > 0 ? Math.max(...candidatos) : 0;
 }
 
 /** Extrai a data de vencimento (YYYY-MM-DD) de texto de boleto/conta, ignorando Data do Documento/Emissão. */
@@ -428,42 +459,56 @@ export function extrairVencimentoDeBoletoTexto(texto: string): string {
   const t = String(texto || '');
   if (!t) return '';
 
-  const normalizarData = (dd: string, mm: string, yyyy: string): string => {
+  const hoje = new Date();
+  const anoAtual = hoje.getUTCFullYear();
+  const mesAtual = hoje.getUTCMonth() + 1;
+
+  const normalizarData = (dd: string, mm: string, yyyy?: string): string => {
     const d = Number(dd);
     const m = Number(mm);
-    const y = Number(yyyy);
+    let y = yyyy ? Number(yyyy) : anoAtual;
+    if (!yyyy && m < mesAtual - 1) y = anoAtual + 1;
     if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) return '';
     if (d < 1 || d > 31 || m < 1 || m > 12 || y < 2020 || y > 2040) return '';
-    return `${yyyy}-${mm}-${dd}`;
+    return `${String(y).padStart(4, '0')}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
   };
 
   // Identifica datas associadas explicitamente a Data do Documento / Emissão / Processamento para não confundi-las
   const datasEmissao = new Set<string>();
-  const rxEmissao = /\b(?:data\s+d[eo]\s+documento|data\s+(?:de\s+)?emiss[aã]o|processamento|gerado\s+em)\b[\s\S]{0,60}?(\d{2})[\/.-](\d{2})[\/.-](\d{4})/gi;
+  const rxEmissao = /\b(?:data\s+d[eo]\s+documento|data\s+(?:de\s+)?emiss[aã]o|data\s+c[aá]lculo|processamento|gerado\s+em)\b[\s\S]{0,65}?(\d{2})[\/.-](\d{2})[\/.-](\d{4})/gi;
   let me: RegExpExecArray | null;
   while ((me = rxEmissao.exec(t)) !== null) {
     const iso = normalizarData(me[1], me[2], me[3]);
     if (iso) datasEmissao.add(iso);
   }
 
-  // Procura após rótulos explícitos de vencimento (permite até ~120 chars de cabeçalhos entre o rótulo e a data)
+  // Procura após rótulos explícitos de vencimento (primeiro DD/MM/AAAA, depois DD/MM)
   const candidatos: string[] = [];
+  const candidatosSemAno: string[] = [];
   const rxVenc = /\b(?:data\s+d[eo]\s+)?venc(?:imento)?\b|pague\s+at[eé]|pagar\s+at[eé]|vence\s+em/gi;
   let mv: RegExpExecArray | null;
   while ((mv = rxVenc.exec(t)) !== null) {
     const janela = t.slice(mv.index, mv.index + 140);
-    const rxData = /(\d{2})[\/.-](\d{2})[\/.-](\d{4})/g;
+    const rxDataFull = /(\d{2})[\/.-](\d{2})[\/.-](\d{4})/g;
     let md: RegExpExecArray | null;
-    while ((md = rxData.exec(janela)) !== null) {
+    while ((md = rxDataFull.exec(janela)) !== null) {
       const prefixo = janela.slice(Math.max(0, md.index - 55), md.index);
       if (/\b(?:data\s+d[eo]\s+documento|emiss[aã]o|processamento|gerado\s+em)\b/i.test(prefixo)) continue;
       const iso = normalizarData(md[1], md[2], md[3]);
       if (iso) candidatos.push(iso);
     }
+    const rxDataCurta = /\b(\d{2})\/(\d{2})(?![\/.-]\d)/g;
+    let mc: RegExpExecArray | null;
+    while ((mc = rxDataCurta.exec(janela)) !== null) {
+      const prefixo = janela.slice(Math.max(0, mc.index - 55), mc.index);
+      if (/\b(?:data\s+d[eo]\s+documento|emiss[aã]o|processamento|gerado\s+em)\b/i.test(prefixo)) continue;
+      const iso = normalizarData(mc[1], mc[2]);
+      if (iso) candidatosSemAno.push(iso);
+    }
   }
 
   const naoEmissao = candidatos.find((d) => !datasEmissao.has(d));
-  return naoEmissao || candidatos[0] || '';
+  return naoEmissao || candidatos[0] || candidatosSemAno.find((d) => !datasEmissao.has(d)) || candidatosSemAno[0] || '';
 }
 
 /** Concilia o vencimento priorizando o fator do código de barras (quando válido) ou o rótulo Vencimento do texto/IA. */
@@ -670,8 +715,7 @@ export async function guardarCodigoPagamento(p: {
   const vencimentoFator = cods.boleto ? vencimentoPorFatorBoleto(cods.boleto) : '';
 
   if (!valor) {
-    const mValor = conteudo.match(/(?:total\s+a\s+pagar|valor\s+do\s+documento|valor|total)[^\d]{0,30}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
-    if (mValor) valor = parseNumeroBr(mValor[1]);
+    valor = extrairValorDeBoletoTexto(conteudo);
   }
 
   const interpretado = await interpretarBoletoComIA({
@@ -702,18 +746,138 @@ export async function guardarCodigoPagamento(p: {
     categoria
   );
 
+  // Também já lança automaticamente no controle (financas_pessoais_lancamentos) como conta a pagar pendente!
+  let lancadoNoSistema = false;
+  let jaEstavaLancado = false;
+  const dataLanc = vencimento || new Date().toISOString().slice(0, 10);
+  if (valor > 0) {
+    const centavos = Math.round(valor * 100);
+    const formaPagamento = cod.tipo === 'pix' ? 'PIX' : 'Boleto';
+    const dup = await db
+      .$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND tipo = 'despesa' AND ROUND(valor * 100) = $2 AND data = $3
+         LIMIT 1`,
+        p.ownerKey,
+        centavos,
+        dataLanc
+      )
+      .catch(() => []);
+    if (dup[0]?.id) {
+      jaEstavaLancado = true;
+    } else {
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, 'pendente', $9, 'boleto_whatsapp', NOW())`,
+        crypto.randomUUID(),
+        p.ownerKey,
+        p.cleanPhone || '',
+        valor,
+        categoria,
+        formaPagamento,
+        descricao.slice(0, 140),
+        dataLanc,
+        avaliarDespesaDedutivelIrpf(descricao, categoria).dedutivel
+      );
+      lancadoNoSistema = true;
+    }
+  }
+
   const vencFmt = vencimento ? vencimento.split('-').reverse().join('/') : '';
   return [
-    `🧾 *${cod.tipo === 'pix' ? 'Pix' : 'Boleto'} guardado: ${descricao}*`,
+    `🧾 *${cod.tipo === 'pix' ? 'Pix' : 'Boleto'} guardado${lancadoNoSistema ? ' e lançado no sistema' : ''}: ${descricao}*`,
     valor ? `• *Valor:* ${fmtBRL(valor)}` : '',
     vencFmt ? `• *Vencimento:* ${vencFmt}` : '',
     `• *Categoria:* ${categoria}`,
+    lancadoNoSistema ? `• *Status:* Conta a pagar (pendente)` : jaEstavaLancado ? `• *Status:* Já constava no seu controle` : '',
     vencFmt
-      ? `No dia ${vencFmt} eu te mando o código pronto pra copiar e pagar.\n👉 Se quiser já lançar como conta a pagar no seu controle, responda *"lançar boleto"* (ou *"paguei ${descricao.toLowerCase()}"* quando pagar).`
-      : `Não achei a data de vencimento. Me diga, por exemplo: _"vence dia 10"_ — ou responda *"lançar boleto"* / *"meus boletos"*.`,
+      ? `No dia ${vencFmt} eu te mando o código pronto pra copiar e pagar. Quando pagar, é só me dizer _"paguei ${descricao.toLowerCase()}"_.`
+      : `Não achei a data de vencimento. Me diga, por exemplo: _"vencimento 07/12/2026"_ ou _"vence dia 10"_.`,
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+/** Atualiza o vencimento do último boleto/Pix salvo nas últimas 24h (ex.: "Vencimento é 07/12/2026" ou "vence dia 10"). */
+export async function atualizarVencimentoUltimoBoleto(p: {
+  ownerKey: string;
+  cleanPhone?: string;
+  texto: string;
+}): Promise<string | null> {
+  const m = p.texto.match(
+    /^(?:o\s+)?(?:vencimento|vence)(?:\s+[eé]|\s+dia|\s+em|\s+para|\s*:)?\s+(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{2,4}))?)?[.!]?$/i
+  );
+  if (!m) return null;
+
+  await ensureLeoPremiumDiaTables();
+  const rows = await db.$queryRawUnsafe<
+    Array<{ id: string; descricao: string; valor: any; vencimento: string | null; categoria: string | null; tipo: string }>
+  >(
+    `SELECT id, descricao, valor, vencimento, categoria, tipo
+     FROM financas_pessoais_codigos_pagamento
+     WHERE owner_key = $1 AND pago = FALSE AND created_at >= NOW() - INTERVAL '24 hours'
+     ORDER BY created_at DESC LIMIT 1`,
+    p.ownerKey
+  );
+  if (!rows[0]) return null;
+
+  const hoje = new Date();
+  const dd = Number(m[1]);
+  const mm = m[2] ? Number(m[2]) : hoje.getUTCMonth() + 1;
+  let yyyy = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : hoje.getUTCFullYear();
+  if (!m[3] && mm < hoje.getUTCMonth() + 1 - 1) yyyy += 1;
+  if (dd < 1 || dd > 31 || mm < 1 || mm > 12 || yyyy < 2020 || yyyy > 2040) return null;
+
+  const novaData = `${String(yyyy).padStart(4, '0')}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  const antigoVenc = rows[0].vencimento;
+
+  await db.$executeRawUnsafe(`UPDATE financas_pessoais_codigos_pagamento SET vencimento = $1 WHERE id = $2`, novaData, rows[0].id);
+
+  // Sincroniza também no lançamento pendente (ou cria se tinha valor > 0 e ainda não havia sido lançado)
+  const valor = Math.round(Math.abs(Number(rows[0].valor || 0)) * 100) / 100;
+  if (valor > 0) {
+    const centavos = Math.round(valor * 100);
+    const upd = await db
+      .$queryRawUnsafe<Array<{ id: string }>>(
+        `UPDATE financas_pessoais_lancamentos
+         SET data = $1
+         WHERE id = (
+           SELECT id FROM financas_pessoais_lancamentos
+           WHERE owner_key = $2 AND status = 'pendente' AND ROUND(valor * 100) = $3
+             AND (data = $4 OR LOWER(descricao) = LOWER($5))
+           ORDER BY created_at DESC LIMIT 1
+         )
+         RETURNING id`,
+        novaData,
+        p.ownerKey,
+        centavos,
+        antigoVenc || novaData,
+        rows[0].descricao
+      )
+      .catch(() => []);
+
+    if (!upd[0]?.id) {
+      const cat = rows[0].categoria || classificarCategoriaFatura(rows[0].descricao) || 'Contas Fixas';
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+         VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, 'pendente', $9, 'boleto_whatsapp', NOW())`,
+        crypto.randomUUID(),
+        p.ownerKey,
+        p.cleanPhone || '',
+        valor,
+        cat,
+        rows[0].tipo === 'pix' ? 'PIX' : 'Boleto',
+        String(rows[0].descricao || 'Boleto').slice(0, 140),
+        novaData,
+        avaliarDespesaDedutivelIrpf(String(rows[0].descricao || ''), cat).dedutivel
+      );
+    }
+  }
+
+  const vencFmt = novaData.split('-').reverse().join('/');
+  return `✅ Atualizei o vencimento de *${rows[0].descricao}* para *${vencFmt}* (inclusive no seu controle).\nNo dia ${vencFmt} eu te mando o código pronto pra copiar e pagar.`;
 }
 
 /** "Lançar boleto" / "lançar fatura de internet": lança o último boleto/Pix pendente como despesa a pagar em financas_pessoais_lancamentos. */
