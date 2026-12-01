@@ -230,6 +230,21 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     expect(enviados.some((e) => e.media?.mediaType === 'image')).toBe(true);
   }, 120000);
 
+  it('versículo: só liga com o comando explícito e desliga a qualquer momento', async () => {
+    const db = (await import('./prisma')).default;
+    const r0 = await perguntar('sim');
+    expect(r0).not.toMatch(/Versículo do dia/);
+    const r1 = await perguntar('VERSÍCULO SIM');
+    expect(r1).toMatch(/Versículo do dia/);
+    const ass = await db.$queryRawUnsafe<Array<{ ativo: boolean }>>(
+      `SELECT versiculo_ativo AS ativo FROM financas_pessoais_assinaturas WHERE id = $1`,
+      ASSINATURA_ID
+    );
+    expect(ass[0]?.ativo).toBe(true);
+    const r2 = await perguntar('PARAR VERSÍCULOS');
+    expect(r2).toMatch(/não mando mais versículos/i);
+  }, 180000);
+
   it('cancelar a assinatura da Netflix não é cancelar o Léo', async () => {
     const r = await perguntar('quero cancelar a assinatura da Netflix');
     semRespostaProibida(r);

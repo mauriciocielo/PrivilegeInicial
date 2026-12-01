@@ -50,6 +50,7 @@ import {
 } from '../../../../lib/leo-premium-dia';
 import { gerarGraficoMesPng } from '../../../../lib/leo-grafico';
 import { montarPlanoDaSemana } from '../../../../lib/leo-plano-semana';
+import { ensureVersiculoColumns, meditacaoDoDia, mensagemMeditacao, versiculoDoDia } from '../../../../lib/leo-versiculo';
 import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable, mensagemPedidoAceite } from '../../../../lib/leo-lgpd';
 
 export const dynamic = 'force-dynamic';
@@ -474,6 +475,7 @@ async function executarResumoMatinalPf() {
   await ensureLimiteDiarioTable().catch(() => {});
   await ensureLeoPremiumDiaTables();
   await ensureAceitesLgpdTable();
+  await ensureVersiculoColumns();
 
   const ownerId = await encontrarSessaoAdminPorNumero();
   if (!ownerId) return { ok: false, error: 'Nenhuma sessão WhatsApp conectada.', enviados: 0 };
@@ -487,7 +489,8 @@ async function executarResumoMatinalPf() {
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio,
             cidade, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em,
-            renda_mensal, dia_pagamento
+            renda_mensal, dia_pagamento, onboarding_etapa,
+            versiculo_ativo, meditacao_ativa, versiculo_perguntado_em
      FROM financas_pessoais_assinaturas
      WHERE status IN ('trial', 'ativo')
        AND valido_ate >= $1
@@ -614,16 +617,26 @@ async function executarResumoMatinalPf() {
       insights,
       clima,
       noticias,
+      versiculo: a.versiculo_ativo ? versiculoDoDia(hoje) : null,
+      // Pergunta uma vez só, para quem já terminou o cadastro
+      perguntarVersiculo: !a.versiculo_ativo && !a.versiculo_perguntado_em && Number(a.onboarding_etapa || 0) >= 4,
     });
+    const perguntouVersiculo = !a.versiculo_ativo && !a.versiculo_perguntado_em && Number(a.onboarding_etapa || 0) >= 4;
 
     const resWa = await sendBaileysLiveMessage(phoneNorm, mensagem, undefined, ownerId).catch(() => null);
     if (resWa?.sent) {
       await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_assinaturas SET ultimo_resumo_matinal_data = $1 WHERE id = $2`,
+        `UPDATE financas_pessoais_assinaturas SET ultimo_resumo_matinal_data = $1${perguntouVersiculo ? ', versiculo_perguntado_em = NOW()' : ''} WHERE id = $2`,
         hoje,
         String(a.id)
       );
       enviados++;
+
+      // Meditação do dia (só para quem pediu): mensagem separada; sem texto aprovado, não manda nada
+      if (a.versiculo_ativo && a.meditacao_ativa) {
+        const med = await meditacaoDoDia(hoje).catch(() => null);
+        if (med) await sendBaileysLiveMessage(phoneNorm, mensagemMeditacao(versiculoDoDia(hoje), med), undefined, ownerId).catch(() => null);
+      }
 
       // Boleto/Pix guardado que vence hoje: o código vai sozinho numa mensagem, pronto pra copiar
       for (const c of codigosHoje) {

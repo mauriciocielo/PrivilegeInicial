@@ -12,6 +12,7 @@ import db from './prisma';
 import { generateText, stripJsonFences } from './ai-provider';
 import { CATEGORIAS_VALIDAS_FATURA, classificarCategoriaFatura } from './financas-pessoais-fatura';
 import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
+import { blocoVersiculo, perguntaVersiculo } from './leo-versiculo';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -1160,6 +1161,10 @@ export interface DadosBomDia {
   insights: string[];
   clima: string;
   noticias: string[];
+  /** Só para quem consentiu (lib/leo-versiculo.ts) */
+  versiculo?: { ref: string; texto: string } | null;
+  /** Pergunta única, para quem nunca foi perguntado */
+  perguntarVersiculo?: boolean;
 }
 
 export function montarMensagemBomDia(d: DadosBomDia): string {
@@ -1174,9 +1179,11 @@ export function montarMensagemBomDia(d: DadosBomDia): string {
   if (d.codigosHoje.length > 0) blocos.push(`_Os códigos para pagar chegam na próxima mensagem._`);
   if (d.insights.length > 0) blocos.push('', `💡 *Seus números:*`, ...d.insights.map((i) => `• ${i}`));
   if (d.noticias.length > 0) blocos.push('', `📰 *Notícias do dia:*`, ...d.noticias.map((n) => `• ${n}`));
+  if (d.versiculo) blocos.push('', blocoVersiculo(d.versiculo));
   if (!d.cidadeInformada) {
     blocos.push('', `📍 _Me diga sua cidade ("Moro em Chapecó-SC") que o clima e as pesquisas saem certinhos._`);
   }
+  if (!d.versiculo && d.perguntarVersiculo) blocos.push('', perguntaVersiculo());
   blocos.push('', `_Bom dia sem áudio? Mande "resumo sem áudio". Pausar: "Para de mandar resumo matinal"._`);
   return blocos.join('\n');
 }

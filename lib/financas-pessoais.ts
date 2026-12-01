@@ -607,6 +607,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  // Versículo do dia e meditação (opcionais, consentimento separado): "VERSÍCULO SIM", "PARAR VERSÍCULOS"
+  const { tratarComandoVersiculo } = await import('./leo-versiculo');
+  const respVersiculo = await tratarComandoVersiculo(params.cleanPhone, limpo).catch(() => null);
+  if (respVersiculo) {
+    await params.enviarMensagem(params.sendJid, respVersiculo);
+    return true;
+  }
+
   // Perfil: cidade ("Moro em Chapecó-SC") e preferência de resposta ("responde sempre em áudio")
   const respPerfil = await tratarComandoPerfil(params.cleanPhone, limpo).catch(() => null);
   if (respPerfil) {
