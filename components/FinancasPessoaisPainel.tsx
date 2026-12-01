@@ -43,6 +43,7 @@ import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
 import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
 import FinancasPessoaisStartupTab from './FinancasPessoaisStartupTab';
+import FinancasPessoaisConciergeCard from './FinancasPessoaisConciergeCard';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
 import {
@@ -1617,7 +1618,15 @@ export default function FinancasPessoaisPainel() {
       ) : aba === 'investimentos' ? (
         <InvestimentosWealthTab wealth={wealthData} onAtualizado={recarregarWealth} />
       ) : aba === 'relatorios' ? (
-        <RelatoriosConsultorIaTab wealth={wealthData} mes={mes} />
+        <>
+          <FinancasPessoaisConciergeCard
+            onAtualizarPainel={() => {
+              carregar(mes);
+              recarregarPremium();
+            }}
+          />
+          <RelatoriosConsultorIaTab wealth={wealthData} mes={mes} />
+        </>
       ) : aba === 'assessor' ? (
         <FinancasPessoaisAssessorTab />
       ) : aba === 'perfil' ? (

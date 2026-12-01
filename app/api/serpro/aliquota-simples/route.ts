@@ -3,6 +3,7 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { buscarAliquotaSimplesNacional, apenasDigitos } from '../../../../lib/serpro/integra-contador';
+import { obterEscritorioDaEmpresa, obterEscritorioDoUsuario } from '../../../../lib/nfse/escritorios-terceiros';
 
 export async function GET(request: Request) {
   try {
@@ -32,7 +33,12 @@ export async function GET(request: Request) {
       );
     }
 
-    const resultado = await buscarAliquotaSimplesNacional(cnpj);
+    const vinculoTerceiro = await obterEscritorioDoUsuario(auth.session.userId);
+    const escritorioId =
+      vinculoTerceiro?.escritorioId ||
+      (empresaId ? await obterEscritorioDaEmpresa(empresaId) : undefined);
+
+    const resultado = await buscarAliquotaSimplesNacional(cnpj, escritorioId);
 
     if (!resultado.sucesso) {
       return NextResponse.json(

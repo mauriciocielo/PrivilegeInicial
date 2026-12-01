@@ -277,6 +277,14 @@ export function IndiqueContadorTab() {
   const [linkIndicacao, setLinkIndicacao] = useState('');
   const [descontoPorIndicacao, setDescontoPorIndicacao] = useState(100);
   const [resumo, setResumo] = useState({ total: 0, pendentes: 0, ativas: 0, descontoMensalTotal: 0 });
+  const [privilegeLeo, setPrivilegeLeo] = useState<{
+    codigoLeo: string;
+    linkPrivilegeLeo: string;
+    totalCadastros: number;
+    totalAtivos: number;
+    comissaoPorAtivo: number;
+    comissaoMensalEstimada: number;
+  } | null>(null);
   const [indicacoes, setIndicacoes] = useState<IndicacaoItem[]>([]);
 
   const [indicadoNome, setIndicadoNome] = useState('');
@@ -296,6 +304,7 @@ export function IndiqueContadorTab() {
         setLinkIndicacao(data.linkIndicacao || '');
         setDescontoPorIndicacao(Number(data.descontoPorIndicacao || 100));
         setResumo(data.resumo || { total: 0, pendentes: 0, ativas: 0, descontoMensalTotal: 0 });
+        setPrivilegeLeo(data.privilegeLeo || null);
         setIndicacoes(Array.isArray(data.indicacoes) ? data.indicacoes : []);
       }
     } catch {
@@ -389,6 +398,63 @@ export function IndiqueContadorTab() {
           </button>
         </div>
       </div>
+
+      {/* Canal B2B2C: Indicar o Privilege Léo (Finanças Pessoais & MEI) para os clientes do escritório */}
+      {privilegeLeo && (
+        <div style={{ background: '#fffdf7', border: '1px solid #e5d5a8', borderRadius: 16, padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+            <div style={{ maxWidth: 620 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#600000', display: 'flex', alignItems: 'center', gap: 8 }}>
+                🤖 Indique o Privilege Léo (PF & MEI) para seus Clientes
+              </h2>
+              <p style={{ margin: '6px 0 0', fontSize: 13.5, color: '#4b5563', lineHeight: 1.5 }}>
+                Seus clientes controlam finanças pessoais, Pasta IRPF (NFS-e), limite MEI e contas a pagar direto no WhatsApp — e você ganha{' '}
+                <strong>{fmt.currency(privilegeLeo.comissaoPorAtivo)}/mês recorrente</strong> por cada assinante ativo indicado pelo seu link!
+              </p>
+            </div>
+            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 18px', textAlign: 'right' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Receita Recorrente Léo</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d' }}>
+                {fmt.currency(privilegeLeo.comissaoMensalEstimada)}/mês
+              </div>
+              <div style={{ fontSize: 12, color: '#166534' }}>
+                {privilegeLeo.totalAtivos} assinante(s) · {privilegeLeo.totalCadastros} cadastro(s)
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+            <input
+              className="form-control"
+              readOnly
+              value={privilegeLeo.linkPrivilegeLeo}
+              style={{ flex: '1 1 300px', fontFamily: 'monospace', fontSize: 12.5, background: '#fff' }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                navigator.clipboard.writeText(privilegeLeo.linkPrivilegeLeo);
+                toast.success(`Link do Privilege Léo copiado! (${privilegeLeo.codigoLeo})`);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+            >
+              <Copy size={14} /> Copiar Link Léo
+            </button>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `Olá! Nosso escritório liberou acesso ao *Privilege Léo* — seu assistente financeiro e de IRPF/MEI direto no WhatsApp (7 dias grátis).\n\nCadastre-se em 30 segundos pelo nosso link:\n${privilegeLeo.linkPrivilegeLeo}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn"
+              style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              Compartilhar no WhatsApp
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Formulário de Indicação Direta */}
       <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>

@@ -84,11 +84,33 @@ export async function GET(request: Request) {
     const ativas = indicacoes.filter((i) => i.status === 'ativo');
     const descontoMensalTotal = ativas.reduce((acc, i) => acc + i.descontoMensal, 0);
     const codigoRef = `PARCEIRO-${escritorioId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase()}`;
+    const codigoLeo = `LEO-${escritorioId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase()}`;
 
     const origin =
       request.headers.get('origin') ||
       (request.headers.get('host') ? `https://${request.headers.get('host')}` : 'https://privilegecontabilidade.cnt.br');
-    const linkIndicacao = `${origin.replace(/\/$/, '')}/?ref=${codigoRef}`;
+    const baseClean = origin.replace(/\/$/, '');
+    const linkIndicacao = `${baseClean}/?ref=${codigoRef}`;
+    const linkPrivilegeLeo = `${baseClean}/financas-pessoais?utm_source=contador_parceiro&utm_campaign=${encodeURIComponent(codigoLeo)}`;
+
+    // Rastreamento B2B2C: quantos clientes PF/MEI se cadastraram e assinaram pelo link do contador parceiro
+    let leoCadastros = 0;
+    let leoAtivos = 0;
+    try {
+      const leoStats = await db.$queryRawUnsafe<Array<{ total: number; ativos: number }>>(
+        `SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE status = 'ativo')::int AS ativos
+         FROM financas_pessoais_assinaturas
+         WHERE utm_campaign = $1`,
+        codigoLeo
+      );
+      leoCadastros = Number(leoStats[0]?.total || 0);
+      leoAtivos = Number(leoStats[0]?.ativos || 0);
+    } catch {
+      /* tabela ainda pode não existir em ambiente virgem */
+    }
+    const comissaoLeoPorAtivo = 10; // R$ 10/mês recorrente por cliente PF/MEI ativo
 
     return NextResponse.json({
       ehAdminGeral,
@@ -100,6 +122,14 @@ export async function GET(request: Request) {
         pendentes: indicacoes.filter((i) => i.status === 'pendente' || i.status === 'em_negociacao').length,
         ativas: ativas.length,
         descontoMensalTotal,
+      },
+      privilegeLeo: {
+        codigoLeo,
+        linkPrivilegeLeo,
+        totalCadastros: leoCadastros,
+        totalAtivos: leoAtivos,
+        comissaoPorAtivo: comissaoLeoPorAtivo,
+        comissaoMensalEstimada: leoAtivos * comissaoLeoPorAtivo,
       },
       indicacoes,
     });
