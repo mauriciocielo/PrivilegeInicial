@@ -5,6 +5,11 @@ import { sendBaileysLiveMessage, sendBaileysPresence, sendBaileysReaction, editB
 import { runTriageStep, handoverToTeam, saveDemandForAi, isValidContactName } from './triage-agent';
 import { processarRespostaLeadComercial } from './comercial-funil-ia';
 import { generateText } from './ai-provider';
+import {
+  clientePediuHumanoExplicitamente,
+  ehClientePrivilegeLeo,
+  responderComAprendizadoContinuoPf,
+} from './financas-pessoais-aprendizado';
 import { buildWhatsAppAiContext } from './whatsapp-ai-context';
 import { buscarNaInternetParaBot } from './web-search';
 import {
@@ -1689,7 +1694,36 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
     const handover = HANDOVER_MARKER.test(ai.text);
     HANDOVER_MARKER.lastIndex = 0;
     const text = ai.text.replace(HANDOVER_MARKER, '').replace(WEB_SEARCH_MARKER, '').trim();
+    if (text && (!handover || !phone || clientePediuHumanoExplicitamente(userMessage))) {
+      return { text, handover };
+    }
+    // Cliente usando o Privilege Léo (PF/MEI): mesmo quando a IA geral marcar handover,
+    // nunca abandona o cliente sem tentar entender e aprender (salvo se pediu humano explicitamente).
+    if (phone && !clientePediuHumanoExplicitamente(userMessage) && (await ehClientePrivilegeLeo(phone))) {
+      const suf = phone.replace(/\D/g, '').slice(-8);
+      const ownerKey = `phone:${suf}`;
+      const respPf = await responderComAprendizadoContinuoPf({
+        ownerKey,
+        ownerKeys: [ownerKey],
+        cleanPhone: phone,
+        mensagem: userMessage,
+      });
+      return { text: respPf, handover: false };
+    }
     if (text) return { text, handover };
+  }
+
+  // Sem resposta da IA geral: se for cliente do Privilege Léo, tenta entender e aprender com Groq antes de qualquer fallback
+  if (phone && !clientePediuHumanoExplicitamente(userMessage) && (await ehClientePrivilegeLeo(phone))) {
+    const suf = phone.replace(/\D/g, '').slice(-8);
+    const ownerKey = `phone:${suf}`;
+    const respPf = await responderComAprendizadoContinuoPf({
+      ownerKey,
+      ownerKeys: [ownerKey],
+      cleanPhone: phone,
+      mensagem: userMessage,
+    });
+    return { text: respPf, handover: false };
   }
 
   // Sem resposta da IA: encaminha para o consultor (handover = true)
