@@ -194,6 +194,89 @@ export async function criarEventoGoogleCalendarUsuario(params: {
   }
 }
 
+export interface EventoGoogleCalendarResumo {
+  id: string;
+  titulo: string;
+  dataHoraIso: string; // YYYY-MM-DDTHH:mm ou YYYY-MM-DD (dia inteiro)
+  diaInteiro: boolean;
+  local?: string;
+}
+
+/**
+ * Lista os próximos compromissos do Google Agenda do usuário (fuso America/Sao_Paulo).
+ */
+export async function listarEventosGoogleCalendarUsuario(params: {
+  userId: string;
+  dias?: number;
+  maxResults?: number;
+}): Promise<EventoGoogleCalendarResumo[]> {
+  const token = await obterGoogleCalendarAccessToken(params.userId);
+  if (!token) return [];
+
+  try {
+    const agora = Date.now();
+    const dias = Math.max(1, Math.min(30, Number(params.dias || 14)));
+    const maxResults = Math.max(1, Math.min(25, Number(params.maxResults || 15)));
+    const timeMin = new Date(agora - 60 * 60 * 1000).toISOString();
+    const timeMax = new Date(agora + dias * 24 * 60 * 60 * 1000).toISOString();
+
+    const url =
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events` +
+      `?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}` +
+      `&singleEvents=true&orderBy=startTime&maxResults=${maxResults}`;
+
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => ({}));
+    const items = Array.isArray(json?.items) ? json.items : [];
+
+    const out: EventoGoogleCalendarResumo[] = [];
+    for (const it of items) {
+      if (it?.status === 'cancelled') continue;
+      const id = String(it?.id || '').trim();
+      const titulo = String(it?.summary || 'Compromisso').trim();
+      const startDt = typeof it?.start?.dateTime === 'string' ? it.start.dateTime : '';
+      const startDate = typeof it?.start?.date === 'string' ? it.start.date : '';
+      if (!id || (!startDt && !startDate)) continue;
+
+      let dataHoraIso = startDate;
+      let diaInteiro = true;
+      if (startDt) {
+        diaInteiro = false;
+        const d = new Date(startDt);
+        if (Number.isFinite(d.getTime())) {
+          const brt = new Intl.DateTimeFormat('sv-SE', {
+            timeZone: 'America/Sao_Paulo',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          }).format(d);
+          dataHoraIso = brt.replace(' ', 'T').slice(0, 16);
+        } else {
+          dataHoraIso = startDt.slice(0, 16);
+        }
+      }
+
+      out.push({
+        id,
+        titulo,
+        dataHoraIso,
+        diaInteiro,
+        local: typeof it?.location === 'string' && it.location.trim() ? it.location.trim() : undefined,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function inferirPastaDocumento(texto: string): string {
   const t = texto.toLowerCase();
   if (/(irpf|imposto\s+de\s+renda|recibo\s+m[eé]dic|escola|faculdade)/i.test(t)) return 'IRPF';
@@ -205,16 +288,60 @@ function inferirPastaDocumento(texto: string): string {
 }
 
 function formatarDataBr(iso: string): string {
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
   if (!m) return iso;
-  return `${m[3]}/${m[2]}/${m[1]} às ${m[4]}:${m[5]}`;
+  return m[4] ? `${m[3]}/${m[2]}/${m[1]} às ${m[4]}:${m[5]}` : `${m[3]}/${m[2]}/${m[1]} (dia inteiro)`;
+}
+
+/**
+ * Resolve o user_id dono do telefone no painel, priorizando a conta que possui o Google Agenda conectado
+ * (ex.: usuário administrador + usuário cliente PF da mesma pessoa).
+ */
+export async function resolverUsuarioGoogleCalendarPorTelefone(
+  cleanPhone: string
+): Promise<{ userId: string | null; conectado: boolean }> {
+  const { buscarTodosUsuariosPorTelefonePf, extrairDddTelefone } = await import('./financas-pessoais-aprendizado');
+  const candidatosSet = new Set<string>();
+
+  const usuarios = await buscarTodosUsuariosPorTelefonePf(cleanPhone);
+  for (const u of usuarios) candidatosSet.add(u.id);
+
+  // Também considera user_id ligado à assinatura PF compatível pelo final + DDD
+  const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
+  const ddd = extrairDddTelefone(cleanPhone);
+  if (sufixo.length === 8) {
+    try {
+      const assRows = await db.$queryRawUnsafe<Array<{ user_id: string | null; phone: string | null }>>(
+        `SELECT user_id, phone FROM financas_pessoais_assinaturas
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+           AND user_id IS NOT NULL`,
+        sufixo
+      );
+      for (const r of assRows) {
+        const dddAss = extrairDddTelefone(String(r.phone || ''));
+        if (!ddd || !dddAss || dddAss === ddd) {
+          if (r.user_id) candidatosSet.add(String(r.user_id));
+        }
+      }
+    } catch {
+      // ignora
+    }
+  }
+
+  const candidatos = Array.from(candidatosSet);
+  for (const uid of candidatos) {
+    const token = await obterGoogleCalendarAccessToken(uid);
+    if (token) {
+      return { userId: uid, conectado: true };
+    }
+  }
+
+  return { userId: candidatos[0] || null, conectado: false };
 }
 
 async function resolverUserIdPorTelefone(cleanPhone: string): Promise<string | null> {
-  // Mesmo final de 8 dígitos E mesmo DDD (ver buscarUsuariosPorTelefonePf)
-  const { buscarUsuariosPorTelefonePf } = await import('./financas-pessoais-aprendizado');
-  const rows = await buscarUsuariosPorTelefonePf(cleanPhone);
-  return rows[0]?.id ? String(rows[0].id) : null;
+  const res = await resolverUsuarioGoogleCalendarPorTelefone(cleanPhone);
+  return res.userId;
 }
 
 /**
@@ -416,29 +543,99 @@ export async function processarComandoAssessorPfWhatsApp(params: {
   // =========================================================================
   // 2. AGENDA & LEMBRETES PESSOAIS (+ GOOGLE AGENDA)
   // =========================================================================
-  if (/\b(?:minha\s+agenda|meus\s+lembretes|meus\s+compromissos|o\s+que\s+tenho\s+(?:hoje|essa\s+semana|amanh[aã]))(?![a-zà-ÿ])/i.test(lower)) {
+  const pedeConectarGoogle =
+    /\b(google\s*agenda|google\s*calendar|agenda\s+do\s+google)\b/i.test(lower) &&
+    /\b(conect[ae](r)?|vincul[ae](r)?|sincroniz[ae](r)?|integr[ae](r)?|ativ[ae](r)?|lig[ae](r)?|status)\b/i.test(lower);
+
+  const pedeVerAgenda =
+    /\b(?:minha\s+agenda|agenda\s+do\s+google|google\s*agenda|google\s*calendar|meus\s+lembretes|meus\s+compromissos|o\s+que\s+tenho\s+(?:hoje|essa\s+semana|amanh[aã]))(?![a-zà-ÿ])/i.test(lower);
+
+  if (pedeConectarGoogle || pedeVerAgenda) {
     await ensureFinancasAssessorTables();
+    const { userId, conectado } = await resolverUsuarioGoogleCalendarPorTelefone(params.cleanPhone);
     const agoraIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
-    const lembs = await db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; recorrencia: string }>>(
-      `SELECT titulo, data_hora_iso, recorrencia
-       FROM financas_pessoais_lembretes
-       WHERE owner_key = $1 AND concluido = FALSE AND data_hora_iso >= $2
-       ORDER BY data_hora_iso ASC
-       LIMIT 10`,
-      ownerKey,
-      agoraIso
-    );
-    if (lembs.length === 0) {
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
+
+    const [lembs, eventosGoogle] = await Promise.all([
+      db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; recorrencia: string; google_event_id: string | null; local: string | null }>>(
+        `SELECT titulo, data_hora_iso, recorrencia, google_event_id, local
+         FROM financas_pessoais_lembretes
+         WHERE owner_key = $1 AND concluido = FALSE AND data_hora_iso >= $2
+         ORDER BY data_hora_iso ASC
+         LIMIT 15`,
+        ownerKey,
+        agoraIso
+      ),
+      userId && conectado ? listarEventosGoogleCalendarUsuario({ userId, dias: 14, maxResults: 15 }) : Promise.resolve([]),
+    ]);
+
+    if (pedeConectarGoogle && !conectado) {
       await params.enviarMensagem(
         params.sendJid,
-        `📅 Você não tem lembretes futuros agendados.\nPara criar um, diga: _"Me lembra amanhã às 9h de pagar a escola"_.`
+        [
+          `📅 *Conectar seu Google Agenda*`,
+          ``,
+          `Para autorizar com segurança (1 vez só):`,
+          `1️⃣ Acesse ${baseUrl}/cliente/financas-pessoais`,
+          `2️⃣ Entre na aba *Agenda, Cofre & Lista*`,
+          `3️⃣ Clique no botão azul *Conectar meu Google Agenda*`,
+          ``,
+          `Depois disso, tudo que você agendar aqui comigo vai direto pro seu Google Agenda e eu também leio seus compromissos de lá!`,
+        ].join('\n')
       );
       return true;
     }
-    const linhas = lembs.map(
-      (l) => `• *${formatarDataBr(l.data_hora_iso)}* — ${l.titulo}${l.recorrencia !== 'nenhuma' ? ` (${l.recorrencia})` : ''}`
+
+    const idsNoGoogle = new Set(eventosGoogle.map((e) => e.id));
+    const itensCombinados: Array<{ dataHoraIso: string; linha: string }> = [];
+
+    for (const ev of eventosGoogle) {
+      itensCombinados.push({
+        dataHoraIso: ev.dataHoraIso.length === 10 ? `${ev.dataHoraIso}T00:00` : ev.dataHoraIso,
+        linha: `• *${formatarDataBr(ev.dataHoraIso)}* — ${ev.titulo}${ev.local ? ` _(${ev.local})_` : ''} _(Google Agenda)_`,
+      });
+    }
+    for (const l of lembs) {
+      if (l.google_event_id && idsNoGoogle.has(l.google_event_id)) continue;
+      itensCombinados.push({
+        dataHoraIso: l.data_hora_iso,
+        linha: `• *${formatarDataBr(l.data_hora_iso)}* — ${l.titulo}${l.local ? ` _(${l.local})_` : ''}${l.recorrencia !== 'nenhuma' ? ` (${l.recorrencia})` : ''}`,
+      });
+    }
+
+    itensCombinados.sort((a, b) => a.dataHoraIso.localeCompare(b.dataHoraIso));
+    const topItens = itensCombinados.slice(0, 15).map((i) => i.linha);
+
+    if (pedeConectarGoogle && conectado) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `✅ *Seu Google Agenda já está conectado e sincronizado!*`,
+          ``,
+          topItens.length > 0
+            ? `📅 *Seus próximos compromissos:*\n${topItens.join('\n')}`
+            : `📅 Sua agenda está livre nos próximos 14 dias!`,
+          ``,
+          `_Para agendar algo novo (já salvando no Google Agenda), diga: "Me lembra amanhã às 15h de reunião"._`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    if (topItens.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        conectado
+          ? `📅 Sua agenda e seu *Google Agenda* estão livres nos próximos 14 dias!\nPara criar um compromisso, diga: _"Me lembra amanhã às 9h de pagar a escola"_.`
+          : `📅 Você não tem lembretes futuros agendados.\nPara criar um, diga: _"Me lembra amanhã às 9h de pagar a escola"_.\n\n_Dica: para conectar seu *Google Agenda*, acesse ${baseUrl}/cliente/financas-pessoais → aba *Agenda, Cofre & Lista* → *Conectar meu Google Agenda*._`
+      );
+      return true;
+    }
+
+    await params.enviarMensagem(
+      params.sendJid,
+      `📅 *Seus próximos compromissos${conectado ? ' (Agenda + Google Agenda)' : ''}:*\n\n${topItens.join('\n')}`
     );
-    await params.enviarMensagem(params.sendJid, `📅 *Seus próximos compromissos e lembretes:*\n\n${linhas.join('\n')}`);
     return true;
   }
 

@@ -581,7 +581,6 @@ export function FinancasPessoaisPremiumTab({
       }
       if (!d.conectado) {
         toast.info('Conecte seu Google Agenda primeiro na aba "Agenda, Cofre & Lista"!');
-        window.location.href = '/api/financas-pessoais/google-calendar/auth';
         return;
       }
       if (d.sincronizadasAgora > 0) {

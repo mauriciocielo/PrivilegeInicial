@@ -21,7 +21,7 @@ import {
   obterResumoIndicacoesPorTelefone,
 } from './financas-pessoais-assinaturas';
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
-import { buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
+import { buscarTodosUsuariosPorTelefonePf, buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
 import {
   cotacaoEmReais,
   detectarValorMoedaEstrangeira,
@@ -1306,15 +1306,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (pedeSaldoBanco || pedeConectarBanco) {
     // Open Finance disponível exclusivamente para consultores / administradores
     // Confere o DDD: um número de outra região com o mesmo final não pode ver saldos bancários
-    const donoTel = await buscarUsuariosPorTelefonePf(params.cleanPhone);
-    const consultorRows = donoTel[0]?.id
-      ? await db.$queryRawUnsafe<Array<{ role: string }>>(
-          `SELECT role FROM "User"
-           WHERE id = $1 AND LOWER(COALESCE(role, '')) IN ('consultor', 'admin', 'administrador')
-           LIMIT 1`,
-          donoTel[0].id
-        )
-      : [];
+    const donosTel = await buscarTodosUsuariosPorTelefonePf(params.cleanPhone);
+    const idsTel = donosTel.map((u) => u.id);
+    const consultorRows =
+      idsTel.length > 0
+        ? await db.$queryRawUnsafe<Array<{ role: string }>>(
+            `SELECT role FROM "User"
+             WHERE id = ANY($1::text[]) AND LOWER(COALESCE(role, '')) IN ('consultor', 'admin', 'administrador')
+             LIMIT 1`,
+            idsTel
+          )
+        : [];
     if (consultorRows.length === 0) {
       return false;
     }
@@ -1397,17 +1399,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // 0.10A0 Colocar vencimentos das Contas Fixas no Google Agenda pelo WhatsApp!
   if (
     /\b(google\s*agenda|google\s*calendar|agenda\s+do\s+google)\b/i.test(lower) &&
-    /\b(contas?\s+fixas?|vencimentos?|recorrentes?|coloca|p[oõ]e|sincroniza|adiciona)\b/i.test(lower)
+    /\b(contas?\s+fixas?|vencimentos?|recorrentes?)\b/i.test(lower)
   ) {
     await ensureFinancasPremiumTables();
-    const sufixoTel = apenasDigitos(params.cleanPhone).slice(-8);
-    const uMatch =
-      sufixoTel.length === 8
-        ? await buscarUsuariosPorTelefonePf(params.cleanPhone)
-        : [];
+    const { resolverUsuarioGoogleCalendarPorTelefone } = await import('./financas-pessoais-assessor');
+    const gcalUser = await resolverUsuarioGoogleCalendarPorTelefone(params.cleanPhone);
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
 
-    if (!uMatch[0]?.id) {
+    if (!gcalUser.userId) {
       await params.enviarMensagem(
         params.sendJid,
         `📅 Para sincronizar seus vencimentos no *Google Agenda*, conecte sua conta em ${baseUrl}/cliente/financas-pessoais (aba *Agenda, Cofre & Lista*).`
@@ -1416,14 +1415,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
 
     const resSync = await sincronizarContasFixasGoogleAgenda({
-      userId: uMatch[0].id,
-      allKeys: [ownerKey, `user:${uMatch[0].id}`],
+      userId: gcalUser.userId,
+      allKeys: [ownerKey, `user:${gcalUser.userId}`],
     });
 
     if (!resSync.conectado) {
       await params.enviarMensagem(
         params.sendJid,
-        `📅 Seu *Google Agenda* ainda não está conectado!\n\nConecte em 1 clique acessando:\n${baseUrl}/api/financas-pessoais/google-calendar/auth\n\nDepois volte aqui e mande *"Coloca minhas contas fixas no Google Agenda"*!`
+        `📅 Seu *Google Agenda* ainda não está conectado!\n\nPara conectar em 1 clique:\n1️⃣ Acesse ${baseUrl}/cliente/financas-pessoais\n2️⃣ Abra a aba *Agenda, Cofre & Lista*\n3️⃣ Clique em *Conectar meu Google Agenda*\n\nDepois volte aqui e mande *"Coloca minhas contas fixas no Google Agenda"*!`
       );
       return true;
     }

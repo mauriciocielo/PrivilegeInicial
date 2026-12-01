@@ -87,11 +87,10 @@ export async function telefoneConfereComAssinaturaPf(cleanPhone: string): Promis
 }
 
 /**
- * Usuário do painel dono deste WhatsApp: mesmos 8 últimos dígitos E mesmo DDD (quando os dois
- * números têm DDD). Sem a conferência do DDD, alguém de outra região com o mesmo final veria as
- * finanças do usuário. Retorna no máximo 1 linha, no formato das consultas antigas.
+ * Todos os usuários do painel com o mesmo final de 8 dígitos E mesmo DDD (quando os dois
+ * números têm DDD). Útil quando a mesma pessoa tem usuário consultor/admin e usuário cliente.
  */
-export async function buscarUsuariosPorTelefonePf(cleanPhone: string): Promise<Array<{ id: string }>> {
+export async function buscarTodosUsuariosPorTelefonePf(cleanPhone: string): Promise<Array<{ id: string }>> {
   const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
   if (sufixo.length !== 8) return [];
   const ddd = extrairDddTelefone(cleanPhone);
@@ -102,14 +101,25 @@ export async function buscarUsuariosPorTelefonePf(cleanPhone: string): Promise<A
        LIMIT 10`,
       sufixo
     );
-    const compativel = rows.find((r) => {
-      const dddUser = extrairDddTelefone(String(r.phone || ''));
-      return !ddd || !dddUser || dddUser === ddd;
-    });
-    return compativel ? [{ id: String(compativel.id) }] : [];
+    return rows
+      .filter((r) => {
+        const dddUser = extrairDddTelefone(String(r.phone || ''));
+        return !ddd || !dddUser || dddUser === ddd;
+      })
+      .map((r) => ({ id: String(r.id) }));
   } catch {
     return [];
   }
+}
+
+/**
+ * Usuário do painel dono deste WhatsApp: mesmos 8 últimos dígitos E mesmo DDD (quando os dois
+ * números têm DDD). Sem a conferência do DDD, alguém de outra região com o mesmo final veria as
+ * finanças do usuário. Retorna no máximo 1 linha, no formato das consultas antigas.
+ */
+export async function buscarUsuariosPorTelefonePf(cleanPhone: string): Promise<Array<{ id: string }>> {
+  const todos = await buscarTodosUsuariosPorTelefonePf(cleanPhone);
+  return todos[0] ? [todos[0]] : [];
 }
 
 /** Verifica se o telefone pertence a um cliente/assinante ativo ou em trial do Privilege Léo (PF). */
