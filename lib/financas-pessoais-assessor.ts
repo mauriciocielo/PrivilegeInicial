@@ -168,8 +168,16 @@ export async function criarEventoGoogleCalendarUsuario(params: {
             ? [
                 { method: 'popup', minutes: params.lembreteMinutos },
                 { method: 'popup', minutes: 30 },
+                { method: 'popup', minutes: 15 },
+                { method: 'popup', minutes: 10 },
+                { method: 'popup', minutes: 5 },
               ]
-            : [{ method: 'popup', minutes: params.lembreteMinutos || 15 }],
+            : [
+                { method: 'popup', minutes: 30 },
+                { method: 'popup', minutes: 15 },
+                { method: 'popup', minutes: 10 },
+                { method: 'popup', minutes: 5 },
+              ],
       },
     };
     if (Array.isArray(params.recurrence) && params.recurrence.length > 0) {
@@ -720,7 +728,7 @@ export async function processarComandoAssessorPfWhatsApp(params: {
               `• *Quando:* ${horarioInformado ? formatarDataBr(dataHoraIso) : `${formatarDataBr(dataHoraIso).split(' ')[0]} _(horário a confirmar)_`}${recorrencia !== 'nenhuma' ? ` (repete: ${recorrencia})` : ''}`,
               local ? `• *Onde:* ${local}` : '',
               observacoes ? `• *Detalhes:* ${observacoes}` : '',
-              `⏰ Te aviso aqui *30 min antes* e ele aparece no seu *bom dia*.`,
+              `⏰ Te aviso aqui *30, 15, 10 e 5 min antes* e ele aparece no seu *bom dia*.`,
               googleEventId
                 ? `✅ Também coloquei no seu *Google Agenda*.`
                 : googleConectado

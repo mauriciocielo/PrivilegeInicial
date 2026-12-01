@@ -92,7 +92,7 @@ function agendarRotinasLeo(port) {
     if (hora === horaBomDia) umaVez(`matinal|${dia}`, () => chamar('matinal'));
     if (hora === 10 || hora === 18) umaVez(`alertas|${dia}|${hora}`, () => chamar('alertas'));
     if (hora >= 8 && hora <= 22 && (minuto === 0 || minuto === 30)) umaVez(`qualidade|${dia}|${hora}|${minuto}`, () => chamar('qualidade'));
-    // Lembretes da agenda: a cada 5 min (avisa 30 min antes do compromisso)
+    // Lembretes da agenda: a cada 5 min (avisa em 30, 15, 10 e 5 min antes do compromisso)
     if (minuto % 5 === 0) umaVez(`lembretes|${dia}|${hora}|${minuto}`, () => chamar('lembretes'));
     if (feitos.size > 500) feitos.clear();
   }, 60 * 1000);

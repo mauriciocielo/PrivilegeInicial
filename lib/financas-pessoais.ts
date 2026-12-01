@@ -1515,7 +1515,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     await params.enviarMensagem(
       params.sendJid,
       resSync.sincronizadasAgora > 0
-        ? `📅 *Pronto! ${resSync.sincronizadasAgora} conta(s) fixa(s) adicionada(s) no seu Google Agenda!* (eventos mensais recorrentes com lembrete 1 dia antes e 30 min antes de cada vencimento ✅)`
+        ? `📅 *Pronto! ${resSync.sincronizadasAgora} conta(s) fixa(s) adicionada(s) no seu Google Agenda!* (eventos mensais recorrentes com lembrete 1 dia antes e 30, 15, 10 e 5 min antes de cada vencimento ✅)`
         : `📅 Todas as suas *${resSync.totalFixas} conta(s) fixa(s)* já estão sincronizadas no seu Google Agenda com repetição mensal! ✅`
     );
     return true;

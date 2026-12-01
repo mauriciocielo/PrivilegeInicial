@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  atualizarEstagiosLembreteTexto,
   detectarPedidoAlertaPreco,
   extrairCodigoPagamento,
   extrairItemAlertaPreco,
@@ -11,6 +12,7 @@ import {
   interpretarComandoPerfil,
   montarMensagemBomDia,
   pedidoGuardarBoleto,
+  proximoEstagioLembreteAgenda,
   reconciliarVencimentoBoleto,
   vencimentoPorFatorBoleto,
 } from './leo-premium-dia';
@@ -209,6 +211,34 @@ Valor: 1300,97
     expect(interpParc.valor).toBe(1300.97);
     expect(interpParc.vencimento).toMatch(/^\d{4}-12-10$/);
     expect(interpParc.categoria).toBe('Cartão de Crédito');
+  });
+});
+
+describe('Lembretes da agenda em 30, 15, 10 e 5 min', () => {
+  it('dispara todos os 4 estágios sem repetir para qualquer minuto inicial de evento com cron a cada 5 min', () => {
+    for (let offset = 0; offset < 5; offset++) {
+      let enviados = '';
+      const disparados: number[] = [];
+      for (let rest = 40 + offset; rest >= 0; rest -= 5) {
+        const est = proximoEstagioLembreteAgenda(rest, enviados);
+        if (est) {
+          disparados.push(est);
+          enviados = atualizarEstagiosLembreteTexto(enviados, est);
+        }
+      }
+      expect(disparados).toEqual([30, 15, 10, 5]);
+      expect(enviados).toBe('30,15,10,5');
+    }
+  });
+
+  it('se evento entra perto da hora (ex.: 12 min antes), avisa em 10 e depois em 5 sem voltar para 30/15', () => {
+    const e1 = proximoEstagioLembreteAgenda(12, null);
+    expect(e1).toBe(10);
+    const marca1 = atualizarEstagiosLembreteTexto(null, e1!);
+    expect(marca1).toBe('30,15,10');
+    expect(proximoEstagioLembreteAgenda(10, marca1)).toBeNull();
+    const e2 = proximoEstagioLembreteAgenda(5, marca1);
+    expect(e2).toBe(5);
   });
 });
 

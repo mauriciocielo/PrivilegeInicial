@@ -41,6 +41,7 @@ export async function ensureLeoPremiumDiaTables() {
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS observacoes TEXT`).catch(() => {});
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS aguardando_info TEXT`).catch(() => {});
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS aguardando_desde TIMESTAMP`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS lembretes_enviados TEXT`).catch(() => {});
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_alertas_preco (
       id TEXT PRIMARY KEY,
@@ -1312,7 +1313,7 @@ export async function tratarComplementoAgenda(ownerKey: string, texto: string): 
 
   if (/^(ok|okay|beleza|blz|n[aã]o|nao\s+precisa|n[aã]o\s+precisa|s[oó]\s+isso|pular|tudo\s+certo|certo|t[aá]\s+bom|show)[.!]*$/i.test(t)) {
     await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET aguardando_info = NULL WHERE id = $1`, lb.id);
-    return `👍 Fechado! *${lb.titulo}* está na agenda e eu te aviso 30 min antes.`;
+    return `👍 Fechado! *${lb.titulo}* está na agenda e eu te aviso 30, 15, 10 e 5 min antes.`;
   }
 
   if (lb.aguardando_info === 'horario') {
@@ -1320,7 +1321,7 @@ export async function tratarComplementoAgenda(ownerKey: string, texto: string): 
     if (!hora) return null;
     const novaData = `${String(lb.data_hora_iso).slice(0, 10)}T${hora}`;
     await db.$executeRawUnsafe(
-      `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE, aguardando_info = $2, aguardando_desde = NOW() WHERE id = $3`,
+      `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE, lembretes_enviados = NULL, aguardando_info = $2, aguardando_desde = NOW() WHERE id = $3`,
       novaData,
       lb.local ? null : 'local',
       lb.id
@@ -1328,7 +1329,7 @@ export async function tratarComplementoAgenda(ownerKey: string, texto: string): 
     return [
       `🕐 Certo: *${lb.titulo}* às *${hora}* (${novaData.slice(0, 10).split('-').reverse().join('/')}).`,
       lb.local
-        ? `Te aviso aqui 30 min antes. ⏰`
+        ? `Te aviso aqui 30, 15, 10 e 5 min antes. ⏰`
         : `📍 *E onde vai ser?* Se tiver algo pra levar ou alguém junto, me conta também. _(Se não precisar, responda "ok".)_`,
     ].join('\n');
   }
@@ -1347,50 +1348,123 @@ export async function tratarComplementoAgenda(ownerKey: string, texto: string): 
     `📍 Anotado na agenda: *${lb.titulo}*`,
     local ? `• *Onde:* ${local}` : '',
     observacoes ? `• *Detalhes:* ${observacoes}` : '',
-    `⏰ Te aviso aqui 30 min antes.`,
+    `⏰ Te aviso aqui 30, 15, 10 e 5 min antes.`,
   ]
     .filter(Boolean)
     .join('\n');
 }
 
 // =================================================================
-// LEMBRETES DA AGENDA NA HORA CERTA (30 min antes)
+// LEMBRETES DA AGENDA NA HORA CERTA (30, 15, 10 e 5 min antes)
 // =================================================================
 
+export const ESTAGIOS_LEMBRETE_AGENDA = [30, 15, 10, 5] as const;
+export type EstagioLembreteAgenda = (typeof ESTAGIOS_LEMBRETE_AGENDA)[number];
+
 /**
- * Envia os lembretes que vencem nos próximos 30 minutos (antes só saíam na rotina das 20h:
- * um compromisso às 14:30 era avisado à noite). Recorrentes são reagendados.
+ * Decide qual estágio de lembrete (30, 15, 10 ou 5 min antes) deve ser enviado agora,
+ * cobrindo execuções a cada 5 min sem repetir nem enviar estágios já ultrapassados.
+ */
+export function proximoEstagioLembreteAgenda(
+  minutosRestantes: number,
+  estagiosEnviadosRaw?: string | null
+): EstagioLembreteAgenda | null {
+  const jaEnviados = new Set(
+    String(estagiosEnviadosRaw || '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n))
+  );
+
+  let alvo: EstagioLembreteAgenda | null = null;
+  if (minutosRestantes <= 7 && minutosRestantes >= -60) alvo = 5;
+  else if (minutosRestantes <= 12 && minutosRestantes > 7) alvo = 10;
+  else if (minutosRestantes <= 17 && minutosRestantes > 12) alvo = 15;
+  else if (minutosRestantes <= 32 && minutosRestantes > 17) alvo = 30;
+
+  if (!alvo || jaEnviados.has(alvo)) return null;
+  return alvo;
+}
+
+export function atualizarEstagiosLembreteTexto(
+  estagiosEnviadosRaw: string | null | undefined,
+  estagioDisparado: EstagioLembreteAgenda
+): string {
+  const set = new Set(
+    String(estagiosEnviadosRaw || '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => ESTAGIOS_LEMBRETE_AGENDA.includes(n as EstagioLembreteAgenda))
+  );
+  for (const e of ESTAGIOS_LEMBRETE_AGENDA) {
+    if (e >= estagioDisparado) set.add(e);
+  }
+  return ESTAGIOS_LEMBRETE_AGENDA.filter((e) => set.has(e)).join(',');
+}
+
+/**
+ * Envia os lembretes da agenda em 30, 15, 10 e 5 minutos antes do compromisso.
+ * Recorrentes são reagendados após o último aviso (5 min).
  */
 export async function dispararLembretesAgenda(
   enviar: (telefone: string, texto: string) => Promise<boolean>
 ): Promise<{ enviados: number }> {
   await ensureLeoPremiumDiaTables();
   const agoraBrt = new Date(Date.now() - 3 * 3600 * 1000);
-  const limiteIso = new Date(agoraBrt.getTime() + 30 * 60 * 1000).toISOString().slice(0, 16);
+  const limiteIso = new Date(agoraBrt.getTime() + 32 * 60 * 1000).toISOString().slice(0, 16);
   const pendentes = await db
     .$queryRawUnsafe<
-      Array<{ id: string; phone: string; titulo: string; data_hora_iso: string; recorrencia: string; local: string | null; observacoes: string | null }>
+      Array<{
+        id: string;
+        phone: string;
+        titulo: string;
+        data_hora_iso: string;
+        recorrencia: string;
+        local: string | null;
+        observacoes: string | null;
+        lembretes_enviados: string | null;
+      }>
     >(
-      `SELECT id, phone, titulo, data_hora_iso, recorrencia, local, observacoes FROM financas_pessoais_lembretes
+      `SELECT id, phone, titulo, data_hora_iso, recorrencia, local, observacoes, lembretes_enviados
+       FROM financas_pessoais_lembretes
        WHERE concluido = FALSE AND enviado = FALSE AND data_hora_iso <= $1 AND COALESCE(phone, '') <> ''
        ORDER BY data_hora_iso ASC LIMIT 80`,
       limiteIso
     )
     .catch(() => []);
+
   let enviados = 0;
   for (const lb of pendentes) {
     const quando = Date.parse(`${String(lb.data_hora_iso).slice(0, 16)}:00Z`);
     const minutos = Math.round((quando - agoraBrt.getTime()) / 60000);
+
     // Passou há mais de 1 hora (servidor fora do ar, por exemplo): não manda lembrete atrasado
-    if (minutos < -60 && !['mensal', 'semanal', 'diaria'].includes(String(lb.recorrencia))) {
-      await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET enviado = TRUE WHERE id = $1`, lb.id);
+    if (minutos < -60) {
+      if (['mensal', 'semanal', 'diaria'].includes(String(lb.recorrencia))) {
+        const dt = new Date(quando);
+        if (lb.recorrencia === 'mensal') dt.setUTCMonth(dt.getUTCMonth() + 1);
+        else if (lb.recorrencia === 'semanal') dt.setUTCDate(dt.getUTCDate() + 7);
+        else dt.setUTCDate(dt.getUTCDate() + 1);
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE, lembretes_enviados = NULL WHERE id = $2`,
+          dt.toISOString().slice(0, 16),
+          lb.id
+        );
+      } else {
+        await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET enviado = TRUE WHERE id = $1`, lb.id);
+      }
       continue;
     }
+
+    const estagio = proximoEstagioLembreteAgenda(minutos, lb.lembretes_enviados);
+    if (!estagio) continue;
+
     const horaFmt = String(lb.data_hora_iso).slice(11, 16);
+    const minExibir = Math.max(1, minutos);
     const texto = [
-      minutos > 2
-        ? `⏰ *Lembrete:* ${lb.titulo}\nÀs *${horaFmt}* (daqui a ${minutos} min).`
-        : `⏰ *Lembrete:* ${lb.titulo}${horaFmt ? ` (${horaFmt})` : ''}`,
+      minutos > 1
+        ? `⏰ *Lembrete (${minExibir} min):* ${lb.titulo}\nÀs *${horaFmt}* (daqui a ${minExibir} min).`
+        : `⏰ *Lembrete agora:* ${lb.titulo}${horaFmt ? ` (${horaFmt})` : ''}`,
       lb.local ? `📍 ${lb.local}` : '',
       lb.observacoes ? `📝 ${lb.observacoes}` : '',
     ]
@@ -1399,19 +1473,34 @@ export async function dispararLembretesAgenda(
     const telefone = String(lb.phone || '').replace(/\D/g, '');
     const ok = await enviar(telefone.length <= 11 ? `55${telefone}` : telefone, texto).catch(() => false);
     if (!ok) continue;
+
     enviados++;
-    if (['mensal', 'semanal', 'diaria'].includes(String(lb.recorrencia))) {
-      const dt = new Date(quando);
-      if (lb.recorrencia === 'mensal') dt.setUTCMonth(dt.getUTCMonth() + 1);
-      else if (lb.recorrencia === 'semanal') dt.setUTCDate(dt.getUTCDate() + 7);
-      else dt.setUTCDate(dt.getUTCDate() + 1);
+    const novosEstagios = atualizarEstagiosLembreteTexto(lb.lembretes_enviados, estagio);
+
+    if (estagio === 5) {
+      if (['mensal', 'semanal', 'diaria'].includes(String(lb.recorrencia))) {
+        const dt = new Date(quando);
+        if (lb.recorrencia === 'mensal') dt.setUTCMonth(dt.getUTCMonth() + 1);
+        else if (lb.recorrencia === 'semanal') dt.setUTCDate(dt.getUTCDate() + 7);
+        else dt.setUTCDate(dt.getUTCDate() + 1);
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE, lembretes_enviados = NULL WHERE id = $2`,
+          dt.toISOString().slice(0, 16),
+          lb.id
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_lembretes SET enviado = TRUE, lembretes_enviados = $1 WHERE id = $2`,
+          novosEstagios,
+          lb.id
+        );
+      }
+    } else {
       await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE WHERE id = $2`,
-        dt.toISOString().slice(0, 16),
+        `UPDATE financas_pessoais_lembretes SET lembretes_enviados = $1 WHERE id = $2`,
+        novosEstagios,
         lb.id
       );
-    } else {
-      await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET enviado = TRUE WHERE id = $1`, lb.id);
     }
   }
   return { enviados };

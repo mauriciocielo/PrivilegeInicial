@@ -109,7 +109,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
           else if (lb.recorrencia === 'semanal') dt.setUTCDate(dt.getUTCDate() + 7);
           else dt.setUTCDate(dt.getUTCDate() + 1);
           await db.$executeRawUnsafe(
-            `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE WHERE id = $2`,
+            `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE, lembretes_enviados = NULL WHERE id = $2`,
             dt.toISOString().slice(0, 16),
             String(lb.id)
           );
