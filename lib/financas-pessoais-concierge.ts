@@ -146,9 +146,9 @@ export function detectarIntencaoConcierge(texto: string): TipoConcierge | null {
 
   // 1. Planejador de Viagem 360° (hotel barato, roteiro, aéreo, ônibus, hospedagem, alimentação)
   if (
-    /\b(monta(r)?|planeja(r)?|organiza(r)?|roteiro|or[cç]amento)\b.*\b(viagem|viajar|f[eé]rias|passeio|trip|fim\s+de\s+semana)\b/i.test(lower) ||
+    /\b(mont[ae](r)?|planej[ae](r)?|organiz[ae](r)?|faz(er)?|fa[cç]a|cri[ae](r)?|roteiro|or[cç]amento)\b.*\b(viagem|viajar|f[eé]rias|passeio|trip|fim\s+de\s+semana)\b/i.test(lower) ||
     /\b(hotel|pousada|hospedagem|airbnb|hostel)\s+(barat[oa]s?|econ[oô]mic[oa]s?|em\s+conta|perto|em\s+[a-zà-ÿ])/i.test(lower) ||
-    /\b(acha(r)?|busca(r)?|pesquisa(r|e)?|procura(r)?)\b.*\b(hotel|pousada|hospedagem|passagem\s+a[eé]rea|passagem\s+de\s+[oô]nibus|voo|viagem)\b/i.test(lower) ||
+    /\b(ach[ae](r)?|busc[ae](r)?|busque|pesquis[ae](r)?|procur[ae](r)?)\b.*\b(hotel|pousada|hospedagem|passagem\s+a[eé]rea|passagem\s+de\s+[oô]nibus|voo|viagem)\b/i.test(lower) ||
     /\b(viagem|viajar)\b.*\b(hospedagem|hotel|alimenta[cç][aã]o|combust[ií]vel|a[eé]reo|[oô]nibus|barat[oa])\b/i.test(lower)
   ) {
     return 'viagem';
