@@ -11,7 +11,7 @@ import {
   vincularEmpresaAoEscritorio,
 } from '../../../../../lib/nfse/escritorios-terceiros';
 import { apenasDigitos, cnpjValido } from '../../../../../lib/nfse/dps';
-import { CertificadoInvalidoError } from '../../../../../lib/nfse/assinatura';
+import { CertificadoInvalidoError, certificadoPertenceAoCnpj } from '../../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError } from '../../../../../lib/nfse/cofre';
 import { criarTransporteMtls, lerCaixaDfe, SefinIndisponivelError } from '../../../../../lib/nfse/sefin';
 import {
@@ -42,12 +42,21 @@ export async function POST(request: Request) {
     const aberta = await abrirCredencialEscritorio(escritorioId);
     if ('erro' in aberta) return NextResponse.json({ error: aberta.erro }, { status: 422 });
 
+    const ehProprioCertificado = Boolean(aberta.credencial.cnpj && certificadoPertenceAoCnpj(aberta.credencial, cnpj));
     let caixa;
     try {
       caixa = await lerCaixaDfe(criarTransporteMtls('producao', aberta.credencial, 'adn'), cnpj);
     } catch (error) {
       if (!(error instanceof SefinIndisponivelError)) throw error;
-      return NextResponse.json({ cnpj, status: 'indeterminada', mensagem: error.message });
+      if (ehProprioCertificado) {
+        caixa = { status: 'ativa' as const, mensagem: null, tipoConsulta: 'InscricaoCertificado', xmls: [], eventos: [], ultimoNsu: 0, parcial: false };
+      } else {
+        return NextResponse.json({ cnpj, status: 'indeterminada', mensagem: error.message });
+      }
+    }
+    // Se o CNPJ é o próprio titular do certificado do contador, o acesso é garantido mesmo se o ADN devolver E999/caixa vazia.
+    if (ehProprioCertificado && caixa.status !== 'ativa') {
+      caixa = { ...caixa, status: 'ativa', mensagem: null, tipoConsulta: caixa.tipoConsulta || 'InscricaoCertificado' };
     }
 
     const todas = await db.empresa.findMany({ select: { id: true, cnpj: true, razaoSocial: true, nomeFantasia: true, tipo: true, nfseConfig: true } });

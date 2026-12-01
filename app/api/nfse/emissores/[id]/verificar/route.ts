@@ -5,7 +5,7 @@ import { captureError } from '../../../../../../lib/sentry-helper';
 import { abrirCredencialEscritorio, acessoNegado } from '../../../../../../lib/nfse/servidor';
 import { obterEscritorioDaEmpresa, obterEscritorioDoUsuario, vincularEmpresaAoEscritorio } from '../../../../../../lib/nfse/escritorios-terceiros';
 import { apenasDigitos } from '../../../../../../lib/nfse/dps';
-import { CertificadoInvalidoError } from '../../../../../../lib/nfse/assinatura';
+import { CertificadoInvalidoError, certificadoPertenceAoCnpj } from '../../../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError } from '../../../../../../lib/nfse/cofre';
 import { criarTransporteMtls, SefinIndisponivelError, verificarProcuracao, type StatusProcuracao } from '../../../../../../lib/nfse/sefin';
 import { consultarCnpjPublico } from '../../../../../../lib/nfse/emissor';
@@ -31,6 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if ('erro' in aberta) return NextResponse.json({ error: aberta.erro }, { status: 422 });
 
     const cnpjLimpo = apenasDigitos(empresa.cnpj);
+    const ehProprioCertificado = Boolean(aberta.credencial.cnpj && certificadoPertenceAoCnpj(aberta.credencial, cnpjLimpo));
     let resultado: { status: StatusProcuracao; mensagem: string | null };
     try {
       // As procurações reais valem em produção. A consulta só lê: não emite nem altera nada.
@@ -38,6 +39,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     } catch (error) {
       if (!(error instanceof SefinIndisponivelError)) throw error;
       resultado = { status: 'indeterminada', mensagem: error.message };
+    }
+    if (ehProprioCertificado && resultado.status !== 'ativa') {
+      resultado = { status: 'ativa', mensagem: null };
     }
 
     const faltaNome = /^Empresa\s+\d/.test(empresa.razaoSocial || '');
