@@ -121,6 +121,37 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     expect(r).toMatch(/lembrete|agend/i);
   }, 120000);
 
+  it('agenda completa: pergunta o horário e o local que faltam', async () => {
+    const r1 = await perguntar('amanhã tenho reunião com o cliente da obra');
+    semRespostaProibida(r1);
+    expect(r1).toMatch(/agenda/i);
+    expect(r1).toMatch(/que horas/i);
+    const r2 = await perguntar('às 15h');
+    semRespostaProibida(r2);
+    expect(r2).toMatch(/15:00/);
+    expect(r2).not.toMatch(/gasto\s+pessoal\s+anotado/i);
+    const r3 = await perguntar('Rua Tenente Camargo, 1200, levar o projeto impresso');
+    semRespostaProibida(r3);
+    expect(r3).not.toMatch(/gasto\s+pessoal\s+anotado|R\$\s*1\.?200/i);
+    expect(r3).toMatch(/Tenente Camargo|projeto/i);
+  }, 180000);
+
+  it('cliente vinculado a um CNPJ recebe a prévia da nota (sem emitir)', async () => {
+    const db = (await import('./prisma')).default;
+    const empresa = await db.empresa.findFirst({ where: { nfseConfig: { isNot: null } }, select: { id: true } });
+    if (!empresa) return;
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET empresa_nfse_id = $1 WHERE phone = $2`, empresa.id, PHONE);
+    try {
+      const r = await perguntar('Emitir nota\nCNPJ ou CPF: 06074953910\nValor: R$ 10,00\nDescrição do serviço: teste de regressão');
+      expect(r).not.toMatch(/n[aã]o identifiquei (uma )?empresa/i);
+      expect(r.length).toBeGreaterThan(20);
+    } finally {
+      // Nunca responde SIM: apaga o rascunho da prévia
+      await db.$executeRawUnsafe(`DELETE FROM nfse_whatsapp_rascunhos WHERE jid = $1`, `${PHONE}@s.whatsapp.net`).catch(() => {});
+      await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET empresa_nfse_id = NULL WHERE phone = $1`, PHONE);
+    }
+  }, 180000);
+
   it('responde "o que você faz" sem chamar a equipe', async () => {
     semRespostaProibida(await perguntar('me fala tudo que você faz, pra mim saber'));
   }, 120000);

@@ -193,6 +193,18 @@ function resolveKeys(configs: Array<AiConfigSource | null | undefined>) {
   };
 }
 
+/** Segundos até poder tentar de novo após um 429 da Groq ("Please try again in 6.5s" / Retry-After). 0 se não souber. */
+export function segundosParaTentarDeNovo(retryAfter: string | null, mensagem: string): number {
+  const cab = Number(retryAfter);
+  if (Number.isFinite(cab) && cab > 0) return Math.ceil(cab);
+  const m = mensagem.match(/try again in\s+(?:(\d+)m)?\s*([\d.]+)\s*(ms|s)\b/i);
+  if (!m) return 0;
+  const minutos = Number(m[1] || 0);
+  const valor = Number(m[2] || 0);
+  const segundos = m[3].toLowerCase() === 'ms' ? valor / 1000 : valor;
+  return Math.ceil(minutos * 60 + segundos);
+}
+
 /** Chaves de IA salvas na configuração padrão do WhatsApp (cache de 5 min por processo). */
 let cacheConfigIaPadrao: { valor: AiConfigSource | null; em: number } | null = null;
 
@@ -328,7 +340,9 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
       ...(webSearch && !jsonMode ? GROQ_WEB_SEARCH_MODELS.map(model => ({ model, busca: true })) : []),
       ...normais.map(model => ({ model, busca: false })),
     ];
-    for (const { model, busca } of tentativas) {
+    const jaEsperou = new Set<string>();
+    for (let i = 0; i < tentativas.length; i++) {
+      const { model, busca } = tentativas[i];
       try {
         const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
@@ -356,6 +370,17 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
         } else {
           errors.groq = `${model} (${res.status}): ${data?.error?.message || 'erro'}`;
           if (res.status === 401 || res.status === 403) break; // chave inválida
+          // Limite por minuto numa busca na web: se a Groq pede para esperar poucos segundos, espera e
+          // repete a MESMA busca (cair para um modelo sem busca faria o Léo responder sem pesquisar)
+          if (res.status === 429 && busca && !jaEsperou.has(model)) {
+            const espera = segundosParaTentarDeNovo(res.headers.get('retry-after'), String(data?.error?.message || ''));
+            if (espera > 0 && espera <= 10) {
+              jaEsperou.add(model);
+              await new Promise(r => setTimeout(r, espera * 1000 + 300));
+              i--;
+              continue;
+            }
+          }
           // 429 (limite gratuito), 413 (texto grande demais) ou 5xx: tenta o próximo modelo
         }
       } catch (err: any) {

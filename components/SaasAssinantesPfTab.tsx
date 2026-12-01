@@ -29,6 +29,14 @@ interface AssinantePf {
   validoAte: string;
   origem: string;
   gateway: string;
+  empresaNfseId?: string;
+  empresaNfseNome?: string;
+}
+
+interface EmpresaNfseOpcao {
+  id: string;
+  nome: string;
+  cnpj: string;
 }
 
 interface CupomPf {
@@ -54,6 +62,7 @@ export default function SaasAssinantesPfTab() {
   const [carregando, setCarregando] = useState(true);
   const [kpis, setKpis] = useState({ total: 0, ativos: 0, emTrial: 0, expirados: 0, mrr: 0 });
   const [assinantes, setAssinantes] = useState<AssinantePf[]>([]);
+  const [empresasNfse, setEmpresasNfse] = useState<EmpresaNfseOpcao[]>([]);
   const [cupons, setCupons] = useState<CupomPf[]>([]);
 
   // Form Novo Cupom PF
@@ -105,6 +114,7 @@ export default function SaasAssinantesPfTab() {
       if (res.ok) {
         setKpis(d.kpis || { total: 0, ativos: 0, emTrial: 0, expirados: 0, mrr: 0 });
         setAssinantes(Array.isArray(d.assinantes) ? d.assinantes : []);
+        setEmpresasNfse(Array.isArray(d.empresasNfse) ? d.empresasNfse : []);
       }
       if (resCup.ok) {
         setCupons(Array.isArray(dc.cupons) ? dc.cupons : []);
@@ -209,6 +219,33 @@ export default function SaasAssinantesPfTab() {
       return;
     }
     toast.success(msgOk);
+    carregar();
+  };
+
+  // Vincula o cliente do Léo a uma empresa (CNPJ) com NFS-e: ele passa a emitir as notas dela pelo WhatsApp
+  const handleVincularEmpresa = async (a: AssinantePf, empresaId: string) => {
+    if (empresaId) {
+      const emp = empresasNfse.find((e) => e.id === empresaId);
+      const ok = await confirmAsync(
+        `Liberar "${a.nome}" (${a.phone || 'sem WhatsApp'}) para emitir notas fiscais da empresa "${emp?.nome}" (${emp?.cnpj}) pelo WhatsApp? Ele recebe uma mensagem com o modelo de pedido.`
+      );
+      if (!ok) return;
+    }
+    const res = await fetch('/api/financas-pessoais/assinantes', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.id, acao: 'vincular_empresa', empresaId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao vincular empresa.');
+      return;
+    }
+    toast.success(
+      empresaId
+        ? `Vinculado à ${d.empresaNfseNome}!${d.whatsappEnviado ? ' Cliente avisado no WhatsApp.' : ''}`
+        : 'Vínculo de emissão de notas removido.'
+    );
     carregar();
   };
 
@@ -501,6 +538,7 @@ export default function SaasAssinantesPfTab() {
                   <th>Plano</th>
                   <th>Status</th>
                   <th>Válido até</th>
+                  <th title="Empresa (CNPJ com NFS-e) que o cliente pode emitir notas pelo WhatsApp">Empresa (notas)</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
                 </tr>
               </thead>
@@ -531,6 +569,23 @@ export default function SaasAssinantesPfTab() {
                         </span>
                       </td>
                       <td style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{a.validoAte}</td>
+                      <td>
+                        <select
+                          className="form-control"
+                          value={a.empresaNfseId || ''}
+                          onChange={(e) => handleVincularEmpresa(a, e.target.value)}
+                          disabled={!a.phone || empresasNfse.length === 0}
+                          title={!a.phone ? 'Cadastre o WhatsApp do cliente para liberar a emissão' : 'Emissão de NFS-e pelo WhatsApp'}
+                          style={{ fontSize: 12, padding: '4px 6px', maxWidth: 210 }}
+                        >
+                          <option value="">— Sem emissão de notas —</option>
+                          {empresasNfse.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.nome} · {e.cnpj}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', gap: 5 }}>
                           <button

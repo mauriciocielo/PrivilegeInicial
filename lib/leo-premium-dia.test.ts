@@ -35,6 +35,19 @@ describe('Compromisso não é gasto (caso real: "às 14:30" virou R$ 14,00)', ()
   });
 });
 
+describe('Agenda: horário na resposta', () => {
+  it('entende os jeitos comuns de dizer a hora', async () => {
+    const { extrairHorario } = await import('./leo-premium-dia');
+    expect(extrairHorario('às 15h')).toBe('15:00');
+    expect(extrairHorario('15:30')).toBe('15:30');
+    expect(extrairHorario('14h30')).toBe('14:30');
+    expect(extrairHorario('3 da tarde')).toBe('15:00');
+    expect(extrairHorario('9 da manhã')).toBe('09:00');
+    expect(extrairHorario('meio-dia')).toBe('12:00');
+    expect(extrairHorario('Rua Tenente Camargo')).toBe('');
+  });
+});
+
 describe('Perfil do cliente', () => {
   it('entende a cidade', () => {
     expect(interpretarComandoPerfil('Moro em Chapecó-SC')).toEqual({ cidade: 'Chapecó-SC' });

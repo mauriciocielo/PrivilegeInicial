@@ -24,6 +24,31 @@ describe('generateText', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  describe('Limite por minuto da Groq', () => {
+    it('lê o tempo de espera da mensagem ou do cabeçalho', async () => {
+      const { segundosParaTentarDeNovo } = await import('./ai-provider');
+      expect(segundosParaTentarDeNovo(null, 'Rate limit reached ... Please try again in 6.52s. Need more tokens?')).toBe(7);
+      expect(segundosParaTentarDeNovo(null, 'Please try again in 850ms')).toBe(1);
+      expect(segundosParaTentarDeNovo(null, 'Please try again in 1m12.5s')).toBe(73);
+      expect(segundosParaTentarDeNovo('4', '')).toBe(4);
+      expect(segundosParaTentarDeNovo(null, 'outro erro')).toBe(0);
+    });
+
+    it('espera e repete a mesma busca em vez de cair para um modelo sem busca', async () => {
+      process.env.GROQ_API_KEY = 'gsk_teste_123456789012345';
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Please try again in 0.1s' } }), { status: 429 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'com busca' } }] }), { status: 200 }));
+      vi.stubGlobal('fetch', fetch);
+
+      const r = await generateText({ ...pergunta, webSearch: true });
+
+      expect(r).toMatchObject({ text: 'com busca', model: 'openai/gpt-oss-120b+busca' });
+      expect(JSON.parse(fetch.mock.calls[1][1].body).tools).toEqual([{ type: 'browser_search' }]);
+    });
+  });
+
   describe('Groq + Cerebras', () => {
     const resposta = (status: number, corpo: any) => new Response(JSON.stringify(corpo), { status });
 

@@ -9,6 +9,7 @@ import {
   ensureFinancasAssinaturasTable,
   enviarBoasVindasPfWhatsApp,
 } from '../../../../lib/financas-pessoais-assinaturas';
+import { ensureLeoPremiumDiaTables } from '../../../../lib/leo-premium-dia';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,16 @@ export async function GET(request: Request) {
     }
 
     await ensureFinancasAssinaturasTable();
+    await ensureLeoPremiumDiaTables();
+
+    // Empresas com NFS-e configurada, para vincular o cliente do Léo e emitir notas pelo WhatsApp
+    const empresasNfse = await db.empresa.findMany({
+      where: { nfseConfig: { isNot: null } },
+      select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true },
+      orderBy: { razaoSocial: 'asc' },
+    });
+    const nomeEmpresa = new Map(empresasNfse.map((e) => [e.id, e.nomeFantasia || e.razaoSocial]));
+
     const rows = await db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_assinaturas ORDER BY created_at DESC LIMIT 500`
     );
@@ -53,6 +64,8 @@ export async function GET(request: Request) {
         origem: String(r.origem || 'painel'),
         gateway: String(r.gateway || ''),
         createdAt: r.created_at,
+        empresaNfseId: r.empresa_nfse_id ? String(r.empresa_nfse_id) : '',
+        empresaNfseNome: r.empresa_nfse_id ? nomeEmpresa.get(String(r.empresa_nfse_id)) || '' : '',
       };
     });
 
@@ -66,6 +79,11 @@ export async function GET(request: Request) {
     return NextResponse.json({
       kpis: { total: assinantes.length, ativos, emTrial, expirados, mrr },
       assinantes,
+      empresasNfse: empresasNfse.map((e) => ({
+        id: e.id,
+        nome: e.nomeFantasia || e.razaoSocial,
+        cnpj: e.cnpj,
+      })),
     });
   } catch (error) {
     console.error('Erro em GET /api/financas-pessoais/assinantes:', error);
@@ -162,6 +180,73 @@ export async function PATCH(request: Request) {
         appUrl: origin,
       });
       return NextResponse.json({ ok: true, whatsappEnviado: ok });
+    }
+
+    // Vincula o cliente do Léo a uma empresa (CNPJ) já cadastrada com NFS-e: ele passa a emitir notas
+    // dessa empresa pelo WhatsApp. Só o consultor faz isso (o cliente não pode se vincular sozinho).
+    if (acao === 'vincular_empresa') {
+      await ensureLeoPremiumDiaTables();
+      const empresaId = String(body?.empresaId || '').trim();
+      if (!empresaId) {
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_assinaturas SET empresa_nfse_id = NULL, updated_at = NOW() WHERE id = $1`,
+          id
+        );
+        return NextResponse.json({ ok: true, empresaNfseId: '' });
+      }
+      const empresa = await db.empresa.findUnique({
+        where: { id: empresaId },
+        select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true, nfseConfig: { select: { id: true } } },
+      });
+      if (!empresa?.nfseConfig) {
+        return NextResponse.json({ error: 'Empresa não encontrada ou sem NFS-e configurada.' }, { status: 400 });
+      }
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_assinaturas SET empresa_nfse_id = $1, updated_at = NOW() WHERE id = $2`,
+        empresa.id,
+        id
+      );
+
+      // Avisa o cliente no WhatsApp com o modelo de pedido de nota
+      let whatsappEnviado = false;
+      if (body?.avisarCliente !== false && atual.phone) {
+        try {
+          const { encontrarSessaoAdminPorNumero } = await import('../../../../lib/nfse/enviar-whatsapp-nfse');
+          const { sendBaileysLiveMessage } = await import('../../../../lib/baileys-manager');
+          const { normalizarTelefoneBr } = await import('../../../../lib/financas-pessoais-assinaturas');
+          const ownerId = await encontrarSessaoAdminPorNumero();
+          const tel = normalizarTelefoneBr(String(atual.phone));
+          if (ownerId && tel) {
+            const primeiroNome = String(atual.nome || '').trim().split(/\s+/)[0] || 'Cliente';
+            const nomeEmp = empresa.nomeFantasia || empresa.razaoSocial;
+            const res = await sendBaileysLiveMessage(
+              tel,
+              [
+                `🧾 *${primeiroNome}, agora você emite as notas da ${nomeEmp} aqui pelo WhatsApp!*`,
+                ``,
+                `É só me mandar assim (texto ou áudio):`,
+                `_Emitir nota_`,
+                `_CNPJ ou CPF do cliente: 00.000.000/0001-00_`,
+                `_Valor: R$ 1.500,00_`,
+                `_Descrição do serviço: Manutenção elétrica_`,
+                ``,
+                `Eu te mostro a prévia e só emito depois do seu *SIM*. 👍`,
+              ].join('\n'),
+              undefined,
+              ownerId
+            );
+            whatsappEnviado = Boolean(res?.sent);
+          }
+        } catch (err) {
+          console.warn('Falha ao avisar cliente do vínculo de NFS-e:', err);
+        }
+      }
+      return NextResponse.json({
+        ok: true,
+        empresaNfseId: empresa.id,
+        empresaNfseNome: empresa.nomeFantasia || empresa.razaoSocial,
+        whatsappEnviado,
+      });
     }
 
     if (acao === 'renovar_30d' || acao === 'renovar_365d') {

@@ -514,8 +514,8 @@ async function executarResumoMatinalPf() {
     }).catch(() => {});
 
     const [agendaHoje, recsProx, lancsMes, codigosHoje] = await Promise.all([
-      db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string }>>(
-        `SELECT titulo, data_hora_iso FROM financas_pessoais_lembretes
+      db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; local: string | null }>>(
+        `SELECT titulo, data_hora_iso, local FROM financas_pessoais_lembretes
          WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso LIKE $2
          ORDER BY data_hora_iso ASC LIMIT 6`,
         keys,
@@ -560,7 +560,9 @@ async function executarResumoMatinalPf() {
       calcularInsightsDia(keys, hoje).catch(() => [] as string[]),
     ]);
     const hora = (iso: string) => String(iso).slice(11, 16);
-    const compromissos = agendaHoje.map((ag) => `${hora(ag.data_hora_iso) || 'Dia todo'} — ${ag.titulo}`);
+    const compromissos = agendaHoje.map(
+      (ag) => `${hora(ag.data_hora_iso) || 'Dia todo'} — ${ag.titulo}${ag.local ? ` (📍 ${ag.local})` : ''}`
+    );
     const contasHoje = recsProx
       .filter((r) => r.dia_vencimento === diaHoje)
       .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) }));

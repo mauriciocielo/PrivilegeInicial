@@ -32,6 +32,13 @@ export async function ensureLeoPremiumDiaTables() {
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS cidade TEXT`);
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS preferencia_resposta TEXT`);
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS ultimo_fechamento_mes TEXT`);
+  // Empresa (CNPJ já cadastrado com NFS-e) vinculada pelo consultor para o cliente emitir notas pelo WhatsApp
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS empresa_nfse_id TEXT`);
+  // Agenda mais completa: local, detalhes e a pergunta que o Léo está esperando a resposta
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS local TEXT`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS observacoes TEXT`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS aguardando_info TEXT`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS aguardando_desde TIMESTAMP`).catch(() => {});
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_alertas_preco (
       id TEXT PRIMARY KEY,
@@ -155,7 +162,8 @@ export function pareceCompromissoAgenda(texto: string): boolean {
     /\b(gastei|gasto|paguei|pagar|comprei|recebi|ganhei|custou|custa|reais|real|conto|pila|pix|cart[aã]o|cr[eé]dito|d[eé]bito|dinheiro|boleto|fatura|parcela)\b|r\$/.test(t);
   if (temDinheiro) return false;
   const temHorario = /\b(?:[àa]s\s+)?\d{1,2}(?::\d{2}|h\d{0,2}|\s*horas?)\b|\b(?:meio[-\s]dia|meia[-\s]noite)\b/.test(t);
-  const temDia = /\b(hoje|amanh[aã]|depois\s+de\s+amanh[aã]|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})\b/.test(t);
+  // Fim de palavra com (?![a-zà-ÿ0-9]) e não \b: em JS o \b não vê "ã" como letra ("amanhã" nunca casava)
+  const temDia = /\b(hoje|amanh[aã]|depois\s+de\s+amanh[aã]|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})(?![a-zà-ÿ0-9])/.test(t);
   const temAgenda =
     /\b(tem|tenho|terei|vou\s+ter|teremos|temos|reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|encontro|aula|prova|culto|missa|jogo|evento|entrega|viagem|voo|exame|dentista|m[eé]dico|anivers[aá]rio|festa|almo[cç]o\s+com|jantar\s+com|call|live|treino|academia)\b/.test(t);
   return temAgenda && (temHorario || (temDia && /\b(reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|exame|dentista|m[eé]dico|prova|entrega)\b/.test(t)));
@@ -751,6 +759,95 @@ export async function montarFechamentoMes(keys: string[], primeiroNome: string, 
 }
 
 // =================================================================
+// AGENDA MAIS COMPLETA: RESPOSTA ÀS PERGUNTAS DO LÉO (horário / local)
+// =================================================================
+
+/** "às 15h" / "15:30" / "3 da tarde" → "15:30". '' se não achar horário. */
+export function extrairHorario(texto: string): string {
+  const t = texto.toLowerCase();
+  const m = t.match(/\b(\d{1,2})\s*(?::|h|hs|horas?)\s*(\d{2})?\b/) || t.match(/\b[àa]s\s+(\d{1,2})\b/);
+  if (m) {
+    let h = Number(m[1]);
+    const min = Number(m[2] || 0);
+    if (/\b(da\s+tarde|da\s+noite|pm)\b/.test(t) && h < 12) h += 12;
+    if (h <= 23 && min <= 59) return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  }
+  const m2 = t.match(/\b(\d{1,2})\s+da\s+(manh[aã]|tarde|noite)(?![a-zà-ÿ])/);
+  if (m2) {
+    let h = Number(m2[1]);
+    if (m2[2] !== 'manhã' && m2[2] !== 'manha' && h < 12) h += 12;
+    if (h <= 23) return `${String(h).padStart(2, '0')}:00`;
+  }
+  if (/\bmeio[-\s]dia\b/.test(t)) return '12:00';
+  return '';
+}
+
+/**
+ * Se o Léo perguntou o horário ou o local de um compromisso (até 30 min atrás), a resposta do cliente
+ * completa a agenda. Retorna a resposta ao cliente, ou null se a mensagem não for essa resposta.
+ */
+export async function tratarComplementoAgenda(ownerKey: string, texto: string): Promise<string | null> {
+  const t = texto.trim();
+  if (!t || t.length > 200) return null;
+  // Outro pedido (gasto, resumo, pergunta, novo lembrete) não é resposta à pergunta da agenda
+  if (/\b(gastei|paguei|comprei|recebi|resumo|quanto|me\s+lembr|agend|meta|limite|fatura|boleto)\b|\?/i.test(t)) return null;
+  await ensureLeoPremiumDiaTables();
+  const rows = await db
+    .$queryRawUnsafe<Array<{ id: string; titulo: string; data_hora_iso: string; local: string | null; observacoes: string | null; aguardando_info: string }>>(
+      `SELECT id, titulo, data_hora_iso, local, observacoes, aguardando_info FROM financas_pessoais_lembretes
+       WHERE owner_key = $1 AND concluido = FALSE AND aguardando_info IS NOT NULL
+         AND aguardando_desde >= NOW() - INTERVAL '30 minutes'
+       ORDER BY aguardando_desde DESC LIMIT 1`,
+      ownerKey
+    )
+    .catch(() => []);
+  const lb = rows[0];
+  if (!lb) return null;
+
+  if (/^(ok|okay|beleza|blz|n[aã]o|nao\s+precisa|n[aã]o\s+precisa|s[oó]\s+isso|pular|tudo\s+certo|certo|t[aá]\s+bom|show)[.!]*$/i.test(t)) {
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_lembretes SET aguardando_info = NULL WHERE id = $1`, lb.id);
+    return `👍 Fechado! *${lb.titulo}* está na agenda e eu te aviso 30 min antes.`;
+  }
+
+  if (lb.aguardando_info === 'horario') {
+    const hora = extrairHorario(t);
+    if (!hora) return null;
+    const novaData = `${String(lb.data_hora_iso).slice(0, 10)}T${hora}`;
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_lembretes SET data_hora_iso = $1, enviado = FALSE, aguardando_info = $2, aguardando_desde = NOW() WHERE id = $3`,
+      novaData,
+      lb.local ? null : 'local',
+      lb.id
+    );
+    return [
+      `🕐 Certo: *${lb.titulo}* às *${hora}* (${novaData.slice(0, 10).split('-').reverse().join('/')}).`,
+      lb.local
+        ? `Te aviso aqui 30 min antes. ⏰`
+        : `📍 *E onde vai ser?* Se tiver algo pra levar ou alguém junto, me conta também. _(Se não precisar, responda "ok".)_`,
+    ].join('\n');
+  }
+
+  // aguardando 'local': guarda o lugar; "levar X" / "com Fulano" vira detalhe
+  const detalhe = /\b(levar|lev[ao]|com\s+[A-ZÀ-Ÿa-zà-ÿ]+|junto)\b/i.test(t);
+  const local = detalhe && !/\b(rua|av\.?|avenida|bairro|n[ºo°]|centro|sala|pr[eé]dio|escrit[oó]rio|casa|loja|cl[ií]nica|hospital|empresa)\b/i.test(t) ? lb.local : t;
+  const observacoes = detalhe ? [lb.observacoes, t].filter(Boolean).join(' · ').slice(0, 240) : lb.observacoes;
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_lembretes SET local = $1, observacoes = $2, aguardando_info = NULL WHERE id = $3`,
+    local || null,
+    observacoes || null,
+    lb.id
+  );
+  return [
+    `📍 Anotado na agenda: *${lb.titulo}*`,
+    local ? `• *Onde:* ${local}` : '',
+    observacoes ? `• *Detalhes:* ${observacoes}` : '',
+    `⏰ Te aviso aqui 30 min antes.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+// =================================================================
 // LEMBRETES DA AGENDA NA HORA CERTA (30 min antes)
 // =================================================================
 
@@ -761,11 +858,14 @@ export async function montarFechamentoMes(keys: string[], primeiroNome: string, 
 export async function dispararLembretesAgenda(
   enviar: (telefone: string, texto: string) => Promise<boolean>
 ): Promise<{ enviados: number }> {
+  await ensureLeoPremiumDiaTables();
   const agoraBrt = new Date(Date.now() - 3 * 3600 * 1000);
   const limiteIso = new Date(agoraBrt.getTime() + 30 * 60 * 1000).toISOString().slice(0, 16);
   const pendentes = await db
-    .$queryRawUnsafe<Array<{ id: string; phone: string; titulo: string; data_hora_iso: string; recorrencia: string }>>(
-      `SELECT id, phone, titulo, data_hora_iso, recorrencia FROM financas_pessoais_lembretes
+    .$queryRawUnsafe<
+      Array<{ id: string; phone: string; titulo: string; data_hora_iso: string; recorrencia: string; local: string | null; observacoes: string | null }>
+    >(
+      `SELECT id, phone, titulo, data_hora_iso, recorrencia, local, observacoes FROM financas_pessoais_lembretes
        WHERE concluido = FALSE AND enviado = FALSE AND data_hora_iso <= $1 AND COALESCE(phone, '') <> ''
        ORDER BY data_hora_iso ASC LIMIT 80`,
       limiteIso
@@ -781,10 +881,15 @@ export async function dispararLembretesAgenda(
       continue;
     }
     const horaFmt = String(lb.data_hora_iso).slice(11, 16);
-    const texto =
+    const texto = [
       minutos > 2
         ? `⏰ *Lembrete:* ${lb.titulo}\nÀs *${horaFmt}* (daqui a ${minutos} min).`
-        : `⏰ *Lembrete:* ${lb.titulo}${horaFmt ? ` (${horaFmt})` : ''}`;
+        : `⏰ *Lembrete:* ${lb.titulo}${horaFmt ? ` (${horaFmt})` : ''}`,
+      lb.local ? `📍 ${lb.local}` : '',
+      lb.observacoes ? `📝 ${lb.observacoes}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
     const telefone = String(lb.phone || '').replace(/\D/g, '');
     const ok = await enviar(telefone.length <= 11 ? `55${telefone}` : telefone, texto).catch(() => false);
     if (!ok) continue;

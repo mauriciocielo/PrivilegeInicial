@@ -50,6 +50,7 @@ import {
   obterPerfilLeo,
   pararAlertasPreco,
   pareceCompromissoAgenda,
+  tratarComplementoAgenda,
   pedidoGuardarBoleto,
   registrarAlertaPreco,
   tratarComandoPerfil,
@@ -532,6 +533,16 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       ].join('\n')
     );
     return true;
+  }
+
+  // 0.01 Resposta a uma pergunta da agenda ("Que horas é?" / "Onde vai ser?"): completa o compromisso.
+  // Vem antes de tudo: "Rua X, 120" ou "às 15h" não podem virar gasto.
+  if (!params.mediaUrl) {
+    const respAgenda = await tratarComplementoAgenda(ownerKey, limpo).catch(() => null);
+    if (respAgenda) {
+      await params.enviarMensagem(params.sendJid, respAgenda);
+      return true;
+    }
   }
 
   // 0.02 Limite de gastos diário ("Meu limite diário é 150", "Quanto ainda posso gastar hoje?")

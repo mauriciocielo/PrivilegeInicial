@@ -416,7 +416,7 @@ export async function processarComandoAssessorPfWhatsApp(params: {
   // =========================================================================
   // 2. AGENDA & LEMBRETES PESSOAIS (+ GOOGLE AGENDA)
   // =========================================================================
-  if (/\b(?:minha\s+agenda|meus\s+lembretes|meus\s+compromissos|o\s+que\s+tenho\s+(?:hoje|essa\s+semana|amanh[aã]))\b/i.test(lower)) {
+  if (/\b(?:minha\s+agenda|meus\s+lembretes|meus\s+compromissos|o\s+que\s+tenho\s+(?:hoje|essa\s+semana|amanh[aã]))(?![a-zà-ÿ])/i.test(lower)) {
     await ensureFinancasAssessorTables();
     const agoraIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
     const lembs = await db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; recorrencia: string }>>(
@@ -459,8 +459,9 @@ export async function processarComandoAssessorPfWhatsApp(params: {
         timeoutMs: 12000,
         system:
           `Extraia um lembrete/compromisso pessoal em JSON. Data atual no Brasil (BRT): ${hojeStr}, hora atual: ${horaStr}.\n` +
-          `Retorne estritamente: {"ehLembrete": true/false, "titulo": "descrição curta", "dataHoraIso": "YYYY-MM-DDTHH:mm", "recorrencia": "nenhuma"|"diaria"|"semanal"|"mensal"}.\n` +
-          `Se o usuário não informar a hora, use 09:00. Se disser "amanhã", some 1 dia à data atual. Se disser "todo dia 10", use recorrencia="mensal".`,
+          `Retorne estritamente: {"ehLembrete": true/false, "titulo": "descrição curta", "dataHoraIso": "YYYY-MM-DDTHH:mm", "horarioInformado": true/false, "local": "endereço ou lugar, ou vazio", "observacoes": "o que levar, com quem, detalhes, ou vazio", "presencial": true/false, "recorrencia": "nenhuma"|"diaria"|"semanal"|"mensal"}.\n` +
+          `Se o usuário não informar a hora, use 09:00 e horarioInformado=false. Se disser "amanhã", some 1 dia à data atual. Se disser "todo dia 10", use recorrencia="mensal". ` +
+          `presencial=true quando exige ir a algum lugar (gravação, visita, consulta, reunião presencial, obra, evento); false para tarefas como pagar conta ou ligar.`,
         prompt: limpo,
       });
 
@@ -472,16 +473,33 @@ export async function processarComandoAssessorPfWhatsApp(params: {
           const recorrencia = ['diaria', 'semanal', 'mensal'].includes(String(parsed.recorrencia))
             ? String(parsed.recorrencia)
             : 'nenhuma';
+          const local = String(parsed.local || '').trim().slice(0, 160);
+          const observacoes = String(parsed.observacoes || '').trim().slice(0, 240);
+          const horarioInformado = parsed.horarioInformado !== false;
+
+          // O que ainda falta para a agenda ficar completa: 1 pergunta por vez (primeiro o horário)
+          const aguardando = !horarioInformado ? 'horario' : parsed.presencial && !local ? 'local' : '';
 
           const userId = await resolverUserIdPorTelefone(params.cleanPhone);
-          const googleEventId = userId
-            ? await criarEventoGoogleCalendarUsuario({ userId, titulo, dataHoraIso })
-            : null;
+          const googleConectado = userId ? Boolean(await obterGoogleCalendarAccessToken(userId)) : false;
+          const googleEventId =
+            userId && googleConectado
+              ? await criarEventoGoogleCalendarUsuario({
+                  userId,
+                  titulo,
+                  dataHoraIso,
+                  descricao: [local ? `Local: ${local}` : '', observacoes, 'Agendado pelo Privilege Léo (WhatsApp)'].filter(Boolean).join('\n'),
+                  lembreteMinutos: 30,
+                })
+              : null;
 
+          const { ensureLeoPremiumDiaTables } = await import('./leo-premium-dia');
+          await ensureLeoPremiumDiaTables();
           await db.$executeRawUnsafe(
             `INSERT INTO financas_pessoais_lembretes
-              (id, owner_key, user_id, phone, titulo, data_hora_iso, recorrencia, enviado, concluido, google_event_id, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8, NOW())`,
+              (id, owner_key, user_id, phone, titulo, data_hora_iso, recorrencia, enviado, concluido, google_event_id,
+               local, observacoes, aguardando_info, aguardando_desde, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8, $9, $10, $11, $12, NOW())`,
             crypto.randomUUID(),
             ownerKey,
             userId,
@@ -489,19 +507,36 @@ export async function processarComandoAssessorPfWhatsApp(params: {
             titulo,
             dataHoraIso,
             recorrencia,
-            googleEventId
+            googleEventId,
+            local || null,
+            observacoes || null,
+            aguardando || null,
+            aguardando ? new Date() : null
           );
 
+          const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
           await params.enviarMensagem(
             params.sendJid,
             [
-              `⏰ *Lembrete agendado!*`,
+              `📅 *Anotado na sua agenda!*`,
               `• *O quê:* ${titulo}`,
-              `• *Quando:* ${formatarDataBr(dataHoraIso)}${recorrencia !== 'nenhuma' ? ` (repete: ${recorrencia})` : ''}`,
+              `• *Quando:* ${horarioInformado ? formatarDataBr(dataHoraIso) : `${formatarDataBr(dataHoraIso).split(' ')[0]} _(horário a confirmar)_`}${recorrencia !== 'nenhuma' ? ` (repete: ${recorrencia})` : ''}`,
+              local ? `• *Onde:* ${local}` : '',
+              observacoes ? `• *Detalhes:* ${observacoes}` : '',
+              `⏰ Te aviso aqui *30 min antes* e ele aparece no seu *bom dia*.`,
               googleEventId
-                ? `• 📅 *Google Agenda:* Sincronizado automaticamente!`
-                : `• _Dica: conecte seu Google Agenda na aba Assessor do painel para sincronizar automaticamente!_`,
-            ].join('\n')
+                ? `✅ Também coloquei no seu *Google Agenda*.`
+                : googleConectado
+                  ? ''
+                  : `\n📲 *Quer que apareça também no seu Google Agenda (com alerta no celular)?* Conecte uma vez no painel: ${baseUrl}/cliente/financas-pessoais → aba *Assessor* → *Conectar meu Google Agenda*. Depois disso eu coloco tudo lá sozinho.`,
+              aguardando === 'horario'
+                ? `\n🕐 *Que horas é?* (ex.: "às 15h" ou "15:30")`
+                : aguardando === 'local'
+                  ? `\n📍 *Onde vai ser?* Se tiver algo pra levar ou alguém junto, me conta também. _(Se não precisar, responda "ok".)_`
+                  : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
           );
           return true;
         }

@@ -403,6 +403,28 @@ async function localizarEmpresaPorChat(
     if (escolhida) return escolhida;
   }
 
+  // Cliente do Privilege Léo vinculado pelo consultor a uma empresa (CNPJ) com NFS-e configurada.
+  // Confere o DDD para que outro número com o mesmo final não emita nota por essa empresa.
+  try {
+    const { extrairDddTelefone } = await import('../financas-pessoais-aprendizado');
+    const vinculos = await db.$queryRawUnsafe<Array<{ phone: string | null; empresa_nfse_id: string | null }>>(
+      `SELECT phone, empresa_nfse_id FROM financas_pessoais_assinaturas
+       WHERE empresa_nfse_id IS NOT NULL AND RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1`,
+      ult8
+    );
+    const dddRemetente = extrairDddTelefone(cleanPhone);
+    const vinculo = vinculos.find((v) => {
+      const dddAssinante = extrairDddTelefone(String(v.phone || ''));
+      return !dddRemetente || !dddAssinante || dddAssinante === dddRemetente;
+    });
+    if (vinculo?.empresa_nfse_id) {
+      const empresaVinculada = candidatas.find((e) => e.id === String(vinculo.empresa_nfse_id));
+      if (empresaVinculada) return empresaVinculada;
+    }
+  } catch {
+    // coluna ainda não criada neste ambiente
+  }
+
   const porTelefoneEmpresa = candidatas.find((e) => apenasDigitos(e.telefone).endsWith(ult8));
   if (porTelefoneEmpresa) return porTelefoneEmpresa;
 
