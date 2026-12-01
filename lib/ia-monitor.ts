@@ -33,7 +33,15 @@ export function chavesIaPresentes(): Record<string, boolean> {
     openai: tem(/^sk-(?!ant-)/, 'OPENAI_API_KEY'),
     ollama: tem(/^https?:\/\//, 'OLLAMA_BASE_URL'),
     // Voz do Léo nas respostas em áudio e no bom dia
-    elevenlabs: tem(/^\S{20,}$/, 'ELEVENLABS_API_KEY'),
+    elevenlabs: tem(
+      /^\S{20,}$/,
+      'ELEVENLABS_API_KEY',
+      'ELEVEN_LABS_API_KEY',
+      'ELEVENLABS_KEY',
+      'ELEVEN_API_KEY',
+      'ELEVENLABS_TOKEN',
+      'XI_API_KEY'
+    ),
   };
 }
 

@@ -328,6 +328,29 @@ async function encodePcm16ToMp3Buffer(pcmBuffer: Buffer, sampleRate = 24000): Pr
   return Buffer.concat(mp3Chunks);
 }
 
+/** Nomes aceitos para a chave da ElevenLabs (o painel do Railway costuma receber variações). */
+export const NOMES_CHAVE_ELEVENLABS = [
+  'ELEVENLABS_API_KEY',
+  'ELEVEN_LABS_API_KEY',
+  'ELEVENLABS_KEY',
+  'ELEVEN_API_KEY',
+  'ELEVENLABS_TOKEN',
+  'XI_API_KEY',
+];
+
+/** Chave da ElevenLabs (sem aspas/espaços) e o nome da variável onde ela foi achada. */
+export function chaveElevenLabsComOrigem(): { chave: string; variavel: string } {
+  for (const nome of NOMES_CHAVE_ELEVENLABS) {
+    const v = String(process.env[nome] || '').trim().replace(/^["']+|["']+$/g, '').trim();
+    if (v.length > 20) return { chave: v, variavel: nome };
+  }
+  return { chave: '', variavel: '' };
+}
+
+export function chaveElevenLabs(): string {
+  return chaveElevenLabsComOrigem().chave;
+}
+
 /** Voz escolhida por gênero (cache do processo), para não consultar a lista a cada áudio. */
 const vozElevenLabsCache = new Map<string, string | null>();
 
@@ -387,7 +410,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
   });
 
   const cleanEnv = (v: string | undefined | null) => (v || '').trim().replace(/^["']+|["']+$/g, '').trim();
-  const elevenKey = cleanEnv(process.env.ELEVENLABS_API_KEY);
+  const elevenKey = chaveElevenLabs();
   const openaiKey = cleanEnv(params.openaiKey || process.env.OPENAI_API_KEY);
   const geminiKey = cleanEnv(
     params.geminiKey ||

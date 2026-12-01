@@ -128,7 +128,9 @@ export function temVozDoLeoConfigurada(): boolean {
   // Confere o formato da chave, não só o tamanho: um texto de exemplo ("COLE_SUA_CHAVE...") não é chave
   const env = (k: string) => String(process.env[k] || '').trim().replace(/^["']+|["']+$/g, '');
   return (
-    env('ELEVENLABS_API_KEY').length > 20 ||
+    ['ELEVENLABS_API_KEY', 'ELEVEN_LABS_API_KEY', 'ELEVENLABS_KEY', 'ELEVEN_API_KEY', 'ELEVENLABS_TOKEN', 'XI_API_KEY'].some(
+      (k) => env(k).length > 20
+    ) ||
     /^sk-(?!ant-)/.test(env('OPENAI_API_KEY')) ||
     ['GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'NEXT_PUBLIC_GEMINI_API_KEY'].some((k) => /^AIza/.test(env(k)))
   );
