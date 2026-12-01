@@ -171,6 +171,7 @@ export async function tratarTravaLgpdWhatsApp(p: {
           `🔐 *Seus dados e seus direitos (LGPD)*`,
           `📄 Termo de Uso e Política de Privacidade: ${urlTermoLeo()}`,
           `Você pode pedir a qualquer momento para *ver, corrigir, levar (portabilidade) ou apagar* seus dados: no painel, aba *Perfil*, ou pelo e-mail contato@privilegecontabilidade.cnt.br.`,
+          `🗑️ Para apagar tudo por aqui mesmo, mande *"apagar meus dados"*.`,
         ].join('\n')
       );
       return true;

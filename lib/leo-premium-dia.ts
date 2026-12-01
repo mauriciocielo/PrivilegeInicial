@@ -1185,10 +1185,10 @@ export function montarMensagemBomDia(d: DadosBomDia): string {
 export async function calcularInsightsDia(keys: string[], hojeIso: string): Promise<string[]> {
   const mes = hojeIso.slice(0, 7);
   const ontem = new Date(Date.parse(`${hojeIso}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
-  const [lancsMes, metas, limite, perfil] = await Promise.all([
+  const [lancsMes, metas, limite, perfil, recorrencias] = await Promise.all([
     db
-      .$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string; data: string }>>(
-        `SELECT tipo, valor, categoria, data FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+      .$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string; data: string; status: string }>>(
+        `SELECT tipo, valor, categoria, data, status FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
         keys,
         `${mes}%`
       )
@@ -1206,8 +1206,15 @@ export async function calcularInsightsDia(keys: string[], hojeIso: string): Prom
       )
       .catch(() => []),
     db
-      .$queryRawUnsafe<Array<{ renda_mensal: any }>>(
-        `SELECT renda_mensal FROM financas_pessoais_assinaturas WHERE ('phone:' || RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8)) = ANY($1::text[]) LIMIT 1`,
+      .$queryRawUnsafe<Array<{ renda_mensal: any; dia_pagamento: any }>>(
+        `SELECT renda_mensal, dia_pagamento FROM financas_pessoais_assinaturas WHERE ('phone:' || RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8)) = ANY($1::text[]) LIMIT 1`,
+        keys
+      )
+      .catch(() => []),
+    db
+      .$queryRawUnsafe<Array<{ descricao: string; valor: number; dia_vencimento: number }>>(
+        `SELECT descricao, valor, dia_vencimento FROM financas_pessoais_recorrencias
+         WHERE owner_key = ANY($1::text[]) AND ativo = TRUE AND tipo = 'despesa'`,
         keys
       )
       .catch(() => []),
@@ -1216,6 +1223,7 @@ export async function calcularInsightsDia(keys: string[], hojeIso: string): Prom
   const insights: string[] = [];
   let entrou = 0;
   let saiu = 0;
+  let saiuPago = 0;
   let saiuOntem = 0;
   const porCat = new Map<string, number>();
   for (const l of lancsMes) {
@@ -1223,10 +1231,22 @@ export async function calcularInsightsDia(keys: string[], hojeIso: string): Prom
     if (l.tipo === 'receita') entrou += v;
     else {
       saiu += v;
+      if (l.status !== 'pendente') saiuPago += v;
       porCat.set(l.categoria, (porCat.get(l.categoria) || 0) + v);
       if (String(l.data) === ontem) saiuOntem += v;
     }
   }
+  // Aviso antecipado: contas dos próximos dias chegam antes do salário e o saldo não cobre
+  const { alertaSalarioContas } = await import('./leo-plano-semana');
+  const alertaSal = alertaSalarioContas({
+    hojeIso,
+    diaPagamento: Number(perfil[0]?.dia_pagamento || 0),
+    rendaMensal: Number(perfil[0]?.renda_mensal || 0),
+    entrouMes: entrou,
+    saiuPagoMes: saiuPago,
+    recorrencias,
+  });
+  if (alertaSal) insights.push(alertaSal);
   if (saiuOntem > 0) insights.push(`Ontem você gastou *${fmtBRL(saiuOntem)}*.`);
   const renda = Math.max(entrou, Number(perfil[0]?.renda_mensal || 0));
   const diaDoMes = Number(hojeIso.slice(8, 10));

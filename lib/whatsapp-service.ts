@@ -2197,6 +2197,18 @@ export async function processIncomingMessage(params: {
   // LGPD: assinante do Léo sem aceite da versão vigente do termo não tem os dados tratados.
   // Ele recebe o pedido de aceite (com o link do termo); "ACEITO" registra e libera tudo.
   if (!ehGrupo && params.phone && cleanText) {
+    // "Apagar meus dados" (com confirmação APAGAR TUDO) e "cancelar assinatura" (com motivo)
+    try {
+      const { tratarSaidaClienteWhatsApp } = await import('./leo-saida-cliente');
+      const tratadoSaida = await tratarSaidaClienteWhatsApp({
+        cleanPhone: params.phone,
+        texto: cleanText,
+        enviar: (texto) => dispatchBotReply({ chatId: params.chatId, text: texto, config, isIncomingAudio: false, ownerId }),
+      });
+      if (tratadoSaida) return { source: 'rule' };
+    } catch (err) {
+      console.warn('[WhatsApp] Falha no pedido de exclusão/cancelamento do Léo:', err);
+    }
     try {
       const { tratarTravaLgpdWhatsApp } = await import('./leo-lgpd');
       const tratadoLgpd = await tratarTravaLgpdWhatsApp({

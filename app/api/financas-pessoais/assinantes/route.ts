@@ -11,6 +11,7 @@ import {
 } from '../../../../lib/financas-pessoais-assinaturas';
 import { ensureLeoPremiumDiaTables } from '../../../../lib/leo-premium-dia';
 import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable } from '../../../../lib/leo-lgpd';
+import { MOTIVOS_CANCELAMENTO, ensureSaidaClienteColumns } from '../../../../lib/leo-saida-cliente';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
     await ensureFinancasAssinaturasTable();
     await ensureLeoPremiumDiaTables();
     await ensureAceitesLgpdTable();
+    await ensureSaidaClienteColumns();
 
     // Empresas com NFS-e configurada, para vincular o cliente do Léo e emitir notas pelo WhatsApp
     const empresasNfse = await db.empresa.findMany({
@@ -92,8 +94,33 @@ export async function GET(request: Request) {
         perfilCompleto: Number(r.onboarding_etapa || 0) >= 4,
         lancamentos: lancsMap.get(`phone:${String(r.phone || '').replace(/\D/g, '').slice(-8)}`) || 0,
         ativo7d: ativosSet.has(String(r.phone || '').replace(/\D/g, '').slice(-8)),
+        npsNota: r.nps_nota !== null && r.nps_nota !== undefined ? Number(r.nps_nota) : null,
+        motivoCancelamento: r.motivo_cancelamento ? String(r.motivo_cancelamento) : '',
+        motivoCancelamentoTexto: r.motivo_cancelamento_texto ? String(r.motivo_cancelamento_texto) : '',
+        cancelamentoSolicitadoEm: r.cancelamento_solicitado_em || null,
+        dadosExcluidos: Boolean(r.dados_excluidos_em),
       };
     });
+
+    // Retenção: NPS (0 a 10) e por que os clientes saem
+    const notas = assinantes.map((a) => a.npsNota).filter((n): n is number => n !== null);
+    const promotores = notas.filter((n) => n >= 9).length;
+    const detratores = notas.filter((n) => n <= 6).length;
+    const contagemMotivos = new Map<string, number>();
+    for (const a of assinantes) {
+      if (a.motivoCancelamento) contagemMotivos.set(a.motivoCancelamento, (contagemMotivos.get(a.motivoCancelamento) || 0) + 1);
+    }
+    const retencao = {
+      npsRespostas: notas.length,
+      npsMedia: notas.length ? Math.round((notas.reduce((s, n) => s + n, 0) / notas.length) * 10) / 10 : null,
+      nps: notas.length ? Math.round(((promotores - detratores) / notas.length) * 100) : null,
+      motivos: Array.from(contagemMotivos.entries())
+        .map(([codigo, qtd]) => ({ codigo, rotulo: MOTIVOS_CANCELAMENTO[codigo] || (codigo === 'exclusao_lgpd' ? 'Apagou os dados (LGPD)' : codigo), qtd }))
+        .sort((x, y) => y.qtd - x.qtd),
+      pedidosCancelamento: assinantes
+        .filter((a) => a.cancelamentoSolicitadoEm && a.status !== 'cancelado')
+        .map((a) => ({ id: a.id, nome: a.nome, phone: a.phone, motivo: MOTIVOS_CANCELAMENTO[a.motivoCancelamento] || a.motivoCancelamento, texto: a.motivoCancelamentoTexto, em: a.cancelamentoSolicitadoEm })),
+    };
 
     const funil = {
       cadastrados: assinantes.length,
@@ -113,6 +140,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       kpis: { total: assinantes.length, ativos, emTrial, expirados, mrr },
       funil,
+      retencao,
       assinantes,
       empresasNfse: empresasNfse.map((e) => ({
         id: e.id,
@@ -302,10 +330,18 @@ export async function PATCH(request: Request) {
     }
 
     if (body?.status && ['ativo', 'trial', 'suspenso', 'cancelado'].includes(String(body.status))) {
+      const novoStatus = String(body.status);
+      const motivo = String(body?.motivo || '').trim();
+      await ensureSaidaClienteColumns();
       await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_assinaturas SET status = $1, updated_at = NOW() WHERE id = $2`,
-        String(body.status),
-        id
+        `UPDATE financas_pessoais_assinaturas
+         SET status = $1, updated_at = NOW(),
+             motivo_cancelamento = CASE WHEN $3::text <> '' THEN $3::text ELSE motivo_cancelamento END,
+             cancelamento_solicitado_em = CASE WHEN $1 = 'ativo' THEN NULL ELSE cancelamento_solicitado_em END
+         WHERE id = $2`,
+        novoStatus,
+        id,
+        (novoStatus === 'cancelado' || novoStatus === 'suspenso') && MOTIVOS_CANCELAMENTO[motivo] ? motivo : ''
       );
       return NextResponse.json({ ok: true, status: String(body.status) });
     }

@@ -29,6 +29,7 @@ import { encontrarSessaoAdminPorNumero } from '../../../../lib/nfse/enviar-whats
 import { sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
 import {
   DAS_MEI_2026,
+  avisarPedidosContadorAtrasados,
   ensurePremiumPlusTables,
   gerarAudioDoLeo,
   montarLembreteDasMei,
@@ -48,6 +49,7 @@ import {
   dispararLembretesAgenda,
 } from '../../../../lib/leo-premium-dia';
 import { gerarGraficoMesPng } from '../../../../lib/leo-grafico';
+import { montarPlanoDaSemana } from '../../../../lib/leo-plano-semana';
 import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable, mensagemPedidoAceite } from '../../../../lib/leo-lgpd';
 
 export const dynamic = 'force-dynamic';
@@ -484,7 +486,8 @@ async function executarResumoMatinalPf() {
 
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio,
-            cidade, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em
+            cidade, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em,
+            renda_mensal, dia_pagamento
      FROM financas_pessoais_assinaturas
      WHERE status IN ('trial', 'ativo')
        AND valido_ate >= $1
@@ -497,8 +500,9 @@ async function executarResumoMatinalPf() {
   let enviados = 0;
   let audiosEnviados = 0;
   let fechamentosEnviados = 0;
+  let planosSemanaEnviados = 0;
   let pedidosAceite = 0;
-  const fmtV = (n: number) => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
+  const fmtV =(n: number) => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
 
   for (const a of assinantes) {
     const phoneNorm = normalizarTelefoneBr(String(a.phone || ''));
@@ -664,6 +668,23 @@ async function executarResumoMatinalPf() {
         }
       }
 
+      // Domingo: plano da semana (contas e agenda dos próximos 7 dias, gasto por dia, salário x contas, meta sugerida)
+      if (agoraBrt.getUTCDay() === 0) {
+        try {
+          const plano = await montarPlanoDaSemana({
+            keys,
+            primeiroNome,
+            hojeIso: hoje,
+            rendaMensal: Number(a.renda_mensal || 0),
+            diaPagamento: Number(a.dia_pagamento || 0),
+          });
+          const resPlano = await sendBaileysLiveMessage(phoneNorm, plano, undefined, ownerId).catch(() => null);
+          if (resPlano?.sent) planosSemanaEnviados++;
+        } catch (err) {
+          console.warn('[CronPF] Falha no plano da semana de', phoneNorm, err);
+        }
+      }
+
       // Bom dia do Léo em áudio (~30 s), na voz dele
       if (querAudio) {
         try {
@@ -707,6 +728,7 @@ async function executarResumoMatinalPf() {
     enviados,
     audiosEnviados,
     fechamentosEnviados,
+    planosSemanaEnviados,
     pedidosAceite,
     audioDisponivel: temVozDoLeoConfigurada(),
   };
@@ -747,7 +769,10 @@ export async function GET(request: Request) {
           : modo === 'lembretes'
             ? await dispararLembretesAgenda(enviar)
             : await verificarQualidadeLeo(enviar);
-      return NextResponse.json({ ok: true, modo, ...resultado });
+      // Na rotina de qualidade: pedidos do contador que passaram do prazo prometido vão para a equipe
+      const pedidosAtrasadosAvisados =
+        modo === 'qualidade' ? await avisarPedidosContadorAtrasados().catch(() => 0) : undefined;
+      return NextResponse.json({ ok: true, modo, ...resultado, pedidosAtrasadosAvisados });
     }
 
     const res = await executarLembretesDiariosPf(url.origin);

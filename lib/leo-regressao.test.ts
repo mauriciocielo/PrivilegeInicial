@@ -4,6 +4,7 @@
 // Perguntas reais de clientes passando pelo fluxo completo do WhatsApp (processIncomingMessage),
 // com banco e IA reais; só o envio ao WhatsApp é simulado. Consome chamadas de IA, então só roda com:
 //   LEO_REGRESSAO=1 npx vitest run lib/leo-regressao.test.ts
+// Rode uma vez antes de publicar, não em loop: a cota diária da Groq é compartilhada com os clientes.
 // Cria um assinante de teste com telefone aleatório e apaga tudo no final.
 
 import 'dotenv/config';
@@ -11,6 +12,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import crypto from 'crypto';
 
 const RODAR = process.env.LEO_REGRESSAO === '1';
+
+// As buscas na web gastam a cota DIÁRIA da Groq (200 mil tokens nos modelos com busca), a mesma dos
+// clientes. Com GROQ_API_KEY_TESTES no .env (outra conta da Groq), o teste não tira a pesquisa de ninguém.
+if (RODAR && process.env.GROQ_API_KEY_TESTES) process.env.GROQ_API_KEY = process.env.GROQ_API_KEY_TESTES;
 const enviados: Array<{ texto: string; media?: any }> = [];
 
 vi.mock('./baileys-manager', () => ({
@@ -43,6 +48,7 @@ globalThis.fetch = (async (url: any, init?: any) =>
 const PHONE = `554699${String(Math.floor(1000000 + Math.random() * 8999999))}`;
 const CHAT = `chat_${PHONE}`;
 const KEYS = [`phone:${PHONE.slice(-8)}`];
+const ASSINATURA_ID = crypto.randomUUID();
 
 /** Respostas que nunca podem aparecer para o cliente. */
 const PROIBIDO = [
@@ -86,7 +92,7 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_assinaturas (id, user_id, nome, email, phone, plano, valor_mensal, status, valido_ate, origem, onboarding_etapa, created_at, updated_at)
        VALUES ($1, $2, 'Regressao Leo', $3, $4, 'trial_7d', 0, 'trial', '2027-12-31', 'e2e_test', 4, NOW(), NOW())`,
-      crypto.randomUUID(),
+      ASSINATURA_ID,
       `regressao_${PHONE.slice(-8)}`,
       `regressao_${PHONE.slice(-8)}@teste-e2e.privilege.local`,
       PHONE
@@ -108,7 +114,8 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
       await db.$executeRawUnsafe(`DELETE FROM ${t} WHERE owner_key = ANY($1::text[])`, KEYS).catch(() => {});
     }
     await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_aceites WHERE phone = $1`, PHONE).catch(() => {});
-    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_assinaturas WHERE phone = $1`, PHONE).catch(() => {});
+    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_aceites WHERE assinatura_id = $1`, ASSINATURA_ID).catch(() => {});
+    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_assinaturas WHERE phone = $1 OR id = $2`, PHONE, ASSINATURA_ID).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM whatsapp_messages WHERE chat_id = $1`, CHAT).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM whatsapp_chats WHERE id = $1`, CHAT).catch(() => {});
   }, 60000);
@@ -222,4 +229,62 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     semRespostaProibida(enviados.map((e) => e.texto).join('\n'));
     expect(enviados.some((e) => e.media?.mediaType === 'image')).toBe(true);
   }, 120000);
+
+  it('cancelar a assinatura da Netflix não é cancelar o Léo', async () => {
+    const r = await perguntar('quero cancelar a assinatura da Netflix');
+    semRespostaProibida(r);
+    expect(r).not.toMatch(/me conta o motivo/i);
+  }, 120000);
+
+  it('cancelamento pede o motivo; um gasto no meio não vira motivo', async () => {
+    const db = (await import('./prisma')).default;
+    const r1 = await perguntar('quero cancelar minha assinatura');
+    expect(r1).toMatch(/me conta o motivo/i);
+    const r2 = await perguntar('gastei 20 na padaria');
+    expect(r2).toMatch(/gasto\s+pessoal\s+anotado/i);
+    await perguntar('quero cancelar minha assinatura');
+    const r3 = await perguntar('1');
+    expect(r3).toMatch(/anotado/i);
+    const st = await db.$queryRawUnsafe<Array<{ motivo: string | null; status: string }>>(
+      `SELECT motivo_cancelamento AS motivo, status FROM financas_pessoais_assinaturas WHERE id = $1`,
+      ASSINATURA_ID
+    );
+    expect(st[0]?.motivo).toBe('preco');
+    expect(st[0]?.status).toBe('trial'); // quem cancela de fato é a equipe
+  }, 240000);
+
+  // Por último: apaga o cliente de teste
+  it('apagar meus dados: pede confirmação, "não" desiste, "APAGAR TUDO" apaga e guarda o aceite', async () => {
+    const db = (await import('./prisma')).default;
+    const r1 = await perguntar('apagar meus dados');
+    expect(r1).toMatch(/APAGAR TUDO/);
+    const r2 = await perguntar('não');
+    expect(r2).toMatch(/não apaguei nada/i);
+    const antes = await db.$queryRawUnsafe<Array<{ n: number }>>(
+      `SELECT COUNT(*)::int AS n FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[])`,
+      KEYS
+    );
+    expect(Number(antes[0]?.n)).toBeGreaterThan(0);
+
+    await perguntar('apagar meus dados');
+    const r3 = await perguntar('APAGAR TUDO');
+    expect(r3).toMatch(/dados foram apagados/i);
+    const depois = await db.$queryRawUnsafe<Array<{ n: number }>>(
+      `SELECT COUNT(*)::int AS n FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[])`,
+      KEYS
+    );
+    expect(Number(depois[0]?.n)).toBe(0);
+    const ass = await db.$queryRawUnsafe<Array<{ nome: string; phone: string | null; status: string }>>(
+      `SELECT nome, phone, status FROM financas_pessoais_assinaturas WHERE id = $1`,
+      ASSINATURA_ID
+    );
+    expect(ass[0]?.nome).toMatch(/excluído/i);
+    expect(ass[0]?.phone || '').toBe('');
+    expect(ass[0]?.status).toBe('cancelado');
+    const aceites = await db.$queryRawUnsafe<Array<{ n: number }>>(
+      `SELECT COUNT(*)::int AS n FROM financas_pessoais_aceites WHERE assinatura_id = $1`,
+      ASSINATURA_ID
+    );
+    expect(Number(aceites[0]?.n)).toBeGreaterThan(0);
+  }, 240000);
 });

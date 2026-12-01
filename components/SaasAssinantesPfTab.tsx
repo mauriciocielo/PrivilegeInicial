@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
 import { confirmAsync } from './ConfirmProvider';
+import FilaContadorPf from './FilaContadorPf';
 
 interface AssinantePf {
   id: string;
@@ -35,6 +36,14 @@ interface AssinantePf {
   perfilCompleto?: boolean;
   lancamentos?: number;
   ativo7d?: boolean;
+}
+
+interface RetencaoPf {
+  npsRespostas: number;
+  npsMedia: number | null;
+  nps: number | null;
+  motivos: Array<{ codigo: string; rotulo: string; qtd: number }>;
+  pedidosCancelamento: Array<{ id: string; nome: string; phone: string; motivo: string; texto: string; em: string }>;
 }
 
 interface EmpresaNfseOpcao {
@@ -69,6 +78,7 @@ export default function SaasAssinantesPfTab() {
   const [empresasNfse, setEmpresasNfse] = useState<EmpresaNfseOpcao[]>([]);
   const [funil, setFunil] = useState({ cadastrados: 0, aceitaramTermo: 0, perfilCompleto: 0, primeiroLancamento: 0, ativos7d: 0 });
   const [cupons, setCupons] = useState<CupomPf[]>([]);
+  const [retencao, setRetencao] = useState<RetencaoPf | null>(null);
 
   // Form Novo Cupom PF
   const [cupomCodigo, setCupomCodigo] = useState('');
@@ -121,6 +131,7 @@ export default function SaasAssinantesPfTab() {
         setAssinantes(Array.isArray(d.assinantes) ? d.assinantes : []);
         setEmpresasNfse(Array.isArray(d.empresasNfse) ? d.empresasNfse : []);
         if (d.funil) setFunil(d.funil);
+        if (d.retencao) setRetencao(d.retencao);
       }
       if (resCup.ok) {
         setCupons(Array.isArray(dc.cupons) ? dc.cupons : []);
@@ -517,6 +528,9 @@ export default function SaasAssinantesPfTab() {
         )}
       </div>
 
+      {/* Pedidos dos clientes do Léo ao contador (DAS-MEI, IRPF) com prazo */}
+      <FilaContadorPf />
+
       {/* Lista de Assinantes PF */}
       <div className="card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -550,6 +564,54 @@ export default function SaasAssinantesPfTab() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Retenção: NPS e por que os clientes saem */}
+        {!carregando && retencao && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8, marginBottom: 14 }}>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>NPS (nota de 0 a 10 no WhatsApp)</div>
+              {retencao.npsRespostas === 0 ? (
+                <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Ainda sem respostas. O Léo pergunta depois do 15º lançamento.</div>
+              ) : (
+                <div style={{ fontSize: 20, fontWeight: 800, color: (retencao.nps ?? 0) >= 50 ? '#15803d' : (retencao.nps ?? 0) >= 0 ? '#b45309' : '#b91c1c' }}>
+                  {retencao.nps}{' '}
+                  <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>
+                    média {retencao.npsMedia} · {retencao.npsRespostas} resposta(s)
+                  </span>
+                </div>
+              )}
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Motivos de saída</div>
+              {retencao.motivos.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Nenhum cancelamento com motivo registrado.</div>
+              ) : (
+                <div style={{ fontSize: 13, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {retencao.motivos.map((m) => (
+                    <span key={m.codigo}>
+                      <strong>{m.qtd}</strong> · {m.rotulo}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            {retencao.pedidosCancelamento.length > 0 && (
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fca5a5' }}>
+                <div style={{ fontSize: 11.5, color: '#b91c1c', fontWeight: 700 }}>
+                  Pediram para cancelar pelo WhatsApp ({retencao.pedidosCancelamento.length})
+                </div>
+                <div style={{ fontSize: 13, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {retencao.pedidosCancelamento.map((p) => (
+                    <span key={p.id}>
+                      <strong>{p.nome}</strong> ({p.phone}) · {p.motivo}
+                      {p.texto && !/^\s*[1-5]\s*$/.test(p.texto) ? ` — “${p.texto}”` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -665,7 +727,15 @@ export default function SaasAssinantesPfTab() {
                               className="btn btn-secondary"
                               title="Suspender acesso"
                               style={{ fontSize: 11.5, padding: '4px 8px', color: '#b45309' }}
-                              onClick={() => handleAcao(a.id, { status: 'suspenso' }, 'Assinatura suspensa.')}
+                              onClick={() => {
+                                const r = window.prompt(
+                                  'Motivo da suspensão (vai para o painel de retenção):\n1 Preço · 2 Não usou / sem tempo · 3 Faltou função · 4 Erro ou problema · 5 Outro\n\nDeixe em branco se não souber.',
+                                  ''
+                                );
+                                if (r === null) return;
+                                const codigos = ['', 'preco', 'sem_uso', 'faltou_funcao', 'problema', 'outro'];
+                                handleAcao(a.id, { status: 'suspenso', motivo: codigos[Number(r.trim())] || '' }, 'Assinatura suspensa.');
+                              }}
                             >
                               <ShieldAlert size={12} />
                             </button>

@@ -79,7 +79,8 @@ export interface GenerateTextResult {
 const PROVIDERS: AiProviderName[] = ['groq', 'cerebras', 'ollama', 'gemini', 'claude', 'openai'];
 /** Modelos da Cerebras em ordem de preferência; se nenhum existir na conta, usa os que a API listar. */
 const CEREBRAS_MODELS = ['gpt-oss-120b', 'llama-3.3-70b', 'qwen-3-32b', 'llama3.1-8b'];
-const GROQ_MODELS = ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+// llama-3.3-70b-versatile saiu da Groq (404 desde dez/2026)
+const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 /** Modelos da Groq que aceitam a ferramenta nativa de pesquisa na internet (browser_search). */
 const GROQ_WEB_SEARCH_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 const DEFAULT_OLLAMA_MODEL = 'gemma2:2b';

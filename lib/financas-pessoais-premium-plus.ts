@@ -81,6 +81,18 @@ export async function ensurePremiumPlusTables() {
       created_at TIMESTAMP NOT NULL DEFAULT NOW()
     )
   `);
+  // Fila do contador: prazo prometido (SLA), observação da equipe e conclusão avisada ao cliente
+  for (const col of [
+    'prazo_em TIMESTAMP',
+    "observacao TEXT NOT NULL DEFAULT ''",
+    'atualizado_em TIMESTAMP',
+    'concluido_em TIMESTAMP',
+    'responsavel TEXT',
+    'cliente_avisado BOOLEAN NOT NULL DEFAULT FALSE',
+    'atraso_avisado BOOLEAN NOT NULL DEFAULT FALSE',
+  ]) {
+    await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_pedidos_contador ADD COLUMN IF NOT EXISTS ${col}`);
+  }
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS resumo_matinal_audio BOOLEAN DEFAULT TRUE`
   );
@@ -249,6 +261,76 @@ export function detectarPedidoContador(texto: string): 'revisao_irpf' | 'das_mei
   return null;
 }
 
+/** Dias úteis prometidos por tipo de pedido. */
+export const SLA_DIAS_UTEIS_CONTADOR: Record<string, number> = { das_mei: 1, revisao_irpf: 2 };
+
+const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/**
+ * Prazo do pedido: N dias úteis depois da abertura, às 18h de Brasília (21h UTC).
+ * Sábado e domingo não contam.
+ */
+export function prazoSlaPedidoContador(tipo: string, criadoEm: Date): Date {
+  const dias = SLA_DIAS_UTEIS_CONTADOR[tipo] ?? 2;
+  const brt = new Date(criadoEm.getTime() - 3 * 60 * 60 * 1000);
+  let restantes = dias;
+  while (restantes > 0) {
+    brt.setUTCDate(brt.getUTCDate() + 1);
+    const dow = brt.getUTCDay();
+    if (dow !== 0 && dow !== 6) restantes--;
+  }
+  return new Date(Date.UTC(brt.getUTCFullYear(), brt.getUTCMonth(), brt.getUTCDate(), 21, 0, 0));
+}
+
+/** "quinta (03/12), até as 18h" */
+export function descreverPrazo(prazo: Date): string {
+  const brt = new Date(prazo.getTime() - 3 * 60 * 60 * 1000);
+  const dd = String(brt.getUTCDate()).padStart(2, '0');
+  const mm = String(brt.getUTCMonth() + 1).padStart(2, '0');
+  return `${DIAS_SEMANA[brt.getUTCDay()]} (${dd}/${mm}), até as 18h`;
+}
+
+const NOME_TIPO_PEDIDO: Record<string, string> = { das_mei: 'emissão do DAS-MEI', revisao_irpf: 'revisão do Imposto de Renda' };
+
+/** Mensagem ao cliente quando o contador conclui o pedido no painel. */
+export function montarAvisoPedidoConcluido(p: { nome: string; tipo: string; observacao?: string }): string {
+  const primeiroNome = String(p.nome || '').trim().split(/\s+/)[0] || 'Cliente';
+  const obs = String(p.observacao || '').trim();
+  return [
+    `✅ *${primeiroNome}, seu pedido de ${NOME_TIPO_PEDIDO[p.tipo] || 'atendimento contábil'} foi concluído pela equipe da Privilege!*`,
+    obs ? `\n📝 *Recado do contador:* ${obs}` : '',
+    `\nQualquer dúvida, é só me chamar aqui. 👍`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** Avisa a equipe (uma vez por pedido) quando um pedido passa do prazo prometido ao cliente. */
+export async function avisarPedidosContadorAtrasados(): Promise<number> {
+  await ensurePremiumPlusTables();
+  const atrasados = await db.$queryRawUnsafe<Array<{ id: string; nome: string; phone: string; tipo: string; prazo_em: Date }>>(
+    `SELECT id, nome, phone, tipo, prazo_em FROM financas_pessoais_pedidos_contador
+     WHERE status IN ('novo', 'em_andamento') AND prazo_em IS NOT NULL AND prazo_em < NOW() AND atraso_avisado = FALSE
+     ORDER BY prazo_em ASC LIMIT 20`
+  );
+  if (atrasados.length === 0) return 0;
+  const ok = await avisarEquipeContabil(
+    [
+      `⏰ *Privilege Léo — ${atrasados.length} pedido(s) do contador fora do prazo*`,
+      ...atrasados.map((a) => `• ${NOME_TIPO_PEDIDO[a.tipo] || a.tipo} — ${a.nome} (${a.phone}), prazo era ${descreverPrazo(new Date(a.prazo_em))}`),
+      ``,
+      `Conclua em Assinantes PF → Fila do contador (o cliente é avisado na hora).`,
+    ].join('\n')
+  );
+  if (ok) {
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_pedidos_contador SET atraso_avisado = TRUE WHERE id = ANY($1::text[])`,
+      atrasados.map((a) => a.id)
+    );
+  }
+  return ok ? atrasados.length : 0;
+}
+
 export async function registrarPedidoContador(p: {
   ownerKeys: string[];
   ownerKey: string;
@@ -264,13 +346,15 @@ export async function registrarPedidoContador(p: {
   // Pedido já aberto nas últimas 24h: não duplica nem avisa a equipe de novo
   const jaAberto = await db.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT id FROM financas_pessoais_pedidos_contador
-     WHERE owner_key = $1 AND tipo = $2 AND status = 'novo' AND created_at >= NOW() - INTERVAL '24 hours' LIMIT 1`,
+     WHERE owner_key = $1 AND tipo = $2 AND status IN ('novo', 'em_andamento') LIMIT 1`,
     p.ownerKey,
     p.tipo
   );
   if (jaAberto[0]) {
     return `✅ Seu pedido já está com a equipe, *${primeiroNome}*. Um contador da Privilege te chama aqui mesmo em breve.`;
   }
+  const prazo = prazoSlaPedidoContador(p.tipo, new Date());
+  const linhaPrazo = `⏱️ *Prazo:* ${descreverPrazo(prazo)}. Eu te aviso aqui quando ficar pronto.`;
 
   let resumo = '';
   let respostaCliente = '';
@@ -300,6 +384,8 @@ export async function registrarPedidoContador(p: {
         ? `📋 *O que ele vai receber:* ${fmtBRL(totalDed)} em despesas dedutíveis de ${ano}${semDoc > 0 ? `, com *${semDoc}* sem documento anexado` : ', todas com documento'}.`
         : `📋 Ainda não há despesas dedutíveis lançadas este ano. Pode ir me mandando recibos de saúde e educação que eu organizo.`,
       semDoc > 0 ? `💡 Já adianta: me mande as notas/recibos que faltam (foto ou PDF) que eu anexo.` : '',
+      ``,
+      linhaPrazo,
     ]
       .filter(Boolean)
       .join('\n');
@@ -310,19 +396,22 @@ export async function registrarPedidoContador(p: {
       `🏢 *Pedido do DAS enviado, ${primeiroNome}!*`,
       `Um contador da Privilege emite sua guia e te manda o boleto/Pix aqui mesmo.`,
       `_Se ainda não passou o seu CNPJ para a equipe, já pode mandar aqui._`,
+      ``,
+      linhaPrazo,
     ].join('\n');
   }
 
   const id = crypto.randomUUID();
   await db.$executeRawUnsafe(
-    `INSERT INTO financas_pessoais_pedidos_contador (id, owner_key, phone, nome, tipo, resumo, status, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'novo', NOW())`,
+    `INSERT INTO financas_pessoais_pedidos_contador (id, owner_key, phone, nome, tipo, resumo, status, prazo_em, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'novo', $7, NOW())`,
     id,
     p.ownerKey,
     telefoneFmt,
     nome,
     p.tipo,
-    resumo.slice(0, 1500)
+    resumo.slice(0, 1500),
+    prazo
   );
 
   // Ao escritório vão só nome, telefone e o resumo deste cliente
@@ -332,8 +421,9 @@ export async function registrarPedidoContador(p: {
       `• *Cliente:* ${nome}`,
       `• *WhatsApp:* ${telefoneFmt}`,
       `• *Resumo:* ${resumo}`,
+      `• *Prazo prometido:* ${descreverPrazo(prazo)}`,
       ``,
-      `Responda o cliente direto pelo WhatsApp dele.`,
+      `Acompanhe e conclua em Assinantes PF → Fila do contador (o cliente é avisado ao concluir).`,
     ].join('\n')
   );
   if (notificado) {
