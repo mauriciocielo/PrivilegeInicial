@@ -2184,13 +2184,11 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
-  // Confirmação instantânea para o cliente do Léo: reage com 👀 e mostra "gravando…"/"digitando…"
-  // enquanto pesquisa — ele sente na hora que foi ouvido, mesmo quando a resposta leva 20 s
-  if (!ehGrupo && params.waKey?.id && params.phone) {
+  // Mostra "gravando…"/"digitando…" imediatamente para o cliente do Léo enquanto processa a resposta
+  if (!ehGrupo && params.phone) {
     ehClientePrivilegeLeo(params.phone)
       .then((ehLeo) => {
         if (!ehLeo) return;
-        sendBaileysReaction(params.chatId, '👀', params.waKey, ownerId).catch(() => { });
         sendBaileysPresence(params.remoteJid || params.phone, isIncomingAudio ? 'recording' : 'composing', ownerId).catch(() => { });
       })
       .catch(() => { });
