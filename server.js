@@ -91,6 +91,8 @@ function agendarRotinasLeo(port) {
     };
     if (hora === horaBomDia) umaVez(`matinal|${dia}`, () => chamar('matinal'));
     if (hora === 10 || hora === 18) umaVez(`alertas|${dia}|${hora}`, () => chamar('alertas'));
+    // Avisos automáticos às empresas (só envia se estiverem ligados no sistema)
+    if (hora === 9) umaVez(`avisos|${dia}`, () => chamar('avisos'));
     if (hora >= 8 && hora <= 22 && (minuto === 0 || minuto === 30)) umaVez(`qualidade|${dia}|${hora}|${minuto}`, () => chamar('qualidade'));
     // Lembretes da agenda: a cada 5 min (avisa em 30, 15, 10 e 5 min antes do compromisso)
     if (minuto % 5 === 0) umaVez(`lembretes|${dia}|${hora}|${minuto}`, () => chamar('lembretes'));

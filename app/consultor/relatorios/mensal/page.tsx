@@ -7,6 +7,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { Building2 as IcoBuilding2, FileDown as IcoFileDown, MessageSquare as IcoMessage } from 'lucide-react';
 import { store, type Empresa, type Lancamento, type PlanoConta } from '../../../../lib/store';
 import { fmt } from '../../../../lib/reports';
+import AvisosAutomaticosConfig from '../../../../components/AvisosAutomaticosConfig';
 
 const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -37,6 +38,10 @@ export default function RelatorioMensalPage() {
   const [planoContas, setPlanoContas] = useState<PlanoConta[]>([]);
   const hoje = new Date().toISOString().slice(0, 10);
   const [mes, setMes] = useState(mesAnterior(hoje.slice(0, 7)));
+  const [ehAdmin, setEhAdmin] = useState(false);
+  useEffect(() => {
+    setEhAdmin(store.getCurrentUser()?.role === 'administrador');
+  }, []);
 
   const load = useCallback((eId: string) => {
     if (!eId || eId.startsWith('grupo:')) {
@@ -284,6 +289,8 @@ export default function RelatorioMensalPage() {
             ))}
           </div>
         </div>
+
+        {ehAdmin && <AvisosAutomaticosConfig empresaAtualId={empresaId} />}
       </div>
     </>
   );

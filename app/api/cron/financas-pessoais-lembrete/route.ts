@@ -757,6 +757,12 @@ export async function GET(request: Request) {
       return NextResponse.json(resMatinal);
     }
 
+    // Avisos automáticos às empresas (configurados em Financeiro → Relatório Mensal; desligados por padrão)
+    if (modo === 'avisos') {
+      const { executarAvisosAutomaticos } = await import('../../../../lib/avisos-automaticos');
+      return NextResponse.json({ ok: true, modo, ...(await executarAvisosAutomaticos()) });
+    }
+
     // Alertas de preço ("me avisa quando baixar") e alerta de qualidade para a gestão
     if (modo === 'alertas' || modo === 'qualidade' || modo === 'lembretes') {
       const ownerId = await encontrarSessaoAdminPorNumero();
