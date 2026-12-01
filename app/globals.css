@@ -2555,6 +2555,25 @@ table th {
   .nfse-hero-wpp-btn {
     display: none !important;
   }
+  /* Escolha da empresa: no celular a tabela vira lista (CNPJ abaixo do nome, sem a coluna Situação). */
+  .nfse-escolha-card {
+    margin: 16px auto !important;
+    padding: 22px 16px !important;
+  }
+  .nfse-escolha-tabela th:nth-child(2),
+  .nfse-escolha-tabela td:nth-child(2),
+  .nfse-escolha-tabela th:nth-child(3),
+  .nfse-escolha-tabela td:nth-child(3) {
+    display: none !important;
+  }
+  .nfse-escolha-cnpj-celular {
+    display: block !important;
+  }
+  .nfse-btn-quebra {
+    white-space: normal !important;
+    width: 100% !important;
+    justify-content: center !important;
+  }
 }
 
 /* ============================================================
