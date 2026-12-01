@@ -32,6 +32,8 @@ export function chavesIaPresentes(): Record<string, boolean> {
     claude: tem(/^sk-ant-/, 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY'),
     openai: tem(/^sk-(?!ant-)/, 'OPENAI_API_KEY'),
     ollama: tem(/^https?:\/\//, 'OLLAMA_BASE_URL'),
+    // Voz do Léo nas respostas em áudio e no bom dia
+    elevenlabs: tem(/^\S{20,}$/, 'ELEVENLABS_API_KEY'),
   };
 }
 

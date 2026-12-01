@@ -12,6 +12,7 @@ import crypto from 'crypto';
 import db from './prisma';
 import { generateText } from './ai-provider';
 import { carregarContextoBolsoReal } from './financas-pessoais-concierge';
+import { temVozDoLeoConfigurada } from './financas-pessoais-premium-plus';
 
 let tabelaAprendizadoGarantida = false;
 
@@ -264,6 +265,11 @@ export async function responderComAprendizadoContinuoPf(params: {
     'PRIVACIDADE (OBRIGATÓRIO):',
     '- Nas pesquisas na internet use só termos genéricos (cidade, produto, data). NUNCA coloque nome, telefone, CPF/CNPJ, e-mail, valores ou qualquer dado pessoal do cliente no texto da busca.',
     '- Você só conhece os dados DESTE cliente. Nunca cite, compare ou invente dados de outros clientes.',
+    '',
+    'ÁUDIO:',
+    temVozDoLeoConfigurada()
+      ? '- Quando o cliente manda áudio, sua resposta curta já sai automaticamente em áudio, na sua voz. Se ele pedir para ouvir sua voz, responda com uma frase curta e simpática (ela vai em áudio). Nunca diga que não consegue mandar áudio.'
+      : '- A resposta em áudio (a voz do Léo) ainda está sendo ativada. Se o cliente pedir áudio, diga com sinceridade que por enquanto você responde por texto e que a sua voz chega em breve. Nunca diga que o WhatsApp não permite áudio e nunca ofereça outro canal.',
     '',
     'REGRAS:',
     '- NUNCA diga "vou chamar alguém da equipe" a menos que o cliente peça explicitamente para falar com um humano.',

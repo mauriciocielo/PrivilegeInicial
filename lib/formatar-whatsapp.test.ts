@@ -31,6 +31,15 @@ describe('formatarTextoParaWhatsApp', () => {
     );
   });
 
+  it('desfaz negrito dentro de negrito (caso real da previsão do tempo)', () => {
+    expect(
+      formatarTextoParaWhatsApp('*Previsão do tempo para *Francisco Beltrão (PR)* – hoje, 1 de dezembro de 2026*')
+    ).toBe('*Previsão do tempo para Francisco Beltrão (PR) – hoje, 1 de dezembro de 2026*');
+    // Dois negritos lado a lado (mensagem fixa) continuam iguais
+    expect(formatarTextoParaWhatsApp('• *Dia 05* — Netflix: *R$ 55,00*')).toBe('• *Dia 05* — Netflix: *R$ 55,00*');
+    expect(formatarTextoParaWhatsApp('*Dia 05* — Netflix: *R$ 55,00*')).toBe('*Dia 05* — Netflix: *R$ 55,00*');
+  });
+
   it('tira a marca de citação', () => {
     expect(formatarTextoParaWhatsApp('> *Obs.:* plano com roteador')).toBe('*Obs.:* plano com roteador');
   });
