@@ -12,6 +12,7 @@ import {
   categoriaPorTipoDivida,
   ensureFinancasWealthTables,
 } from '../../../../lib/financas-pessoais-wealth';
+import { sincronizarLancamentosPendentesGoogleAgenda } from '../../../../lib/financas-pessoais-assessor';
 
 export const dynamic = 'force-dynamic';
 
@@ -331,6 +332,7 @@ export async function POST(request: Request) {
       );
 
       let contasGeradas = 0;
+      let googleEventosCriados = 0;
       const valorParcelaEfetivo = valorParcela > 0 ? valorParcela : parcelasRestantes === 1 ? saldoDevedor : 0;
       if (gerarContasAPagar && valorParcelaEfetivo > 0) {
         const datas = calcularVencimentosDivida({
@@ -360,9 +362,17 @@ export async function POST(request: Request) {
           );
           contasGeradas++;
         }
+
+        const gcalSync = await sincronizarLancamentosPendentesGoogleAgenda({
+          userId: auth.session.userId,
+          cleanPhone: phone,
+          allKeys,
+          limit: 12,
+        }).catch(() => null);
+        googleEventosCriados = Number(gcalSync?.sincronizadosAgora || 0);
       }
 
-      return NextResponse.json({ ok: true, id, contasGeradas });
+      return NextResponse.json({ ok: true, id, contasGeradas, googleEventosCriados });
     }
 
     if (recurso === 'rendimento') {
@@ -550,6 +560,115 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais/wealth:', error);
     return NextResponse.json({ error: 'Erro ao salvar registro.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasWealthTables()]);
+    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const body = await request.json().catch(() => ({}));
+    const recurso = String(body?.recurso || '').trim();
+    const id = String(body?.id || '').trim();
+    if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
+
+    if (recurso === 'divida') {
+      const credor = String(body?.credor || '').trim();
+      const saldoDevedor = Math.max(0, Number(body?.saldoDevedor || 0));
+      if (!credor) {
+        return NextResponse.json({ error: 'Informe o credor/banco.' }, { status: 400 });
+      }
+      const tipoDivida = String(body?.tipo || 'emprestimo').trim();
+      const taxaJurosMensal = Math.max(0, Number(body?.taxaJurosMensal || 0));
+      const valorParcela = Math.max(0, Number(body?.valorParcela || 0));
+      const parcelasRestantes = Math.max(0, Math.trunc(Number(body?.parcelasRestantes ?? 1)));
+      const diaVencimento = Math.min(31, Math.max(1, Number(body?.diaVencimento || 10)));
+
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_dividas
+         SET credor = $1, tipo = $2, saldo_devedor = $3, taxa_juros_mensal = $4,
+             valor_parcela = $5, parcelas_restantes = $6, dia_vencimento = $7, updated_at = NOW()
+         WHERE id = $8 AND owner_key = ANY($9::text[])`,
+        credor,
+        tipoDivida,
+        saldoDevedor,
+        taxaJurosMensal,
+        valorParcela,
+        parcelasRestantes,
+        diaVencimento,
+        id,
+        allKeys
+      );
+
+      if (body?.atualizarParcelasPendentes !== false && valorParcela > 0) {
+        const catDiv = categoriaPorTipoDivida(tipoDivida);
+        await db
+          .$executeRawUnsafe(
+            `UPDATE financas_pessoais_lancamentos
+             SET valor = $1, categoria = $2
+             WHERE owner_key = ANY($3::text[]) AND origem = $4 AND status = 'pendente'`,
+            Math.round(valorParcela * 100) / 100,
+            catDiv,
+            allKeys,
+            `divida:${id}`
+          )
+          .catch(() => {});
+      }
+
+      return NextResponse.json({ ok: true });
+    }
+
+    if (recurso === 'cartao') {
+      const nome = String(body?.nome || '').trim();
+      const limiteTotal = Math.max(0, Number(body?.limiteTotal || 0));
+      if (!nome || limiteTotal <= 0) {
+        return NextResponse.json({ error: 'Informe nome do cartão e limite total.' }, { status: 400 });
+      }
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_cartoes
+         SET nome = $1, banco = $2, limite_total = $3, dia_fechamento = $4, dia_vencimento = $5, cor = $6
+         WHERE id = $7 AND owner_key = ANY($8::text[])`,
+        nome,
+        String(body?.banco || '').trim(),
+        limiteTotal,
+        Number(body?.diaFechamento || 5),
+        Number(body?.diaVencimento || 15),
+        String(body?.cor || '#1d4ed8'),
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (recurso === 'patrimonio') {
+      const nome = String(body?.nome || '').trim();
+      if (!nome) return NextResponse.json({ error: 'Informe o nome do investimento/ativo.' }, { status: 400 });
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_patrimonio
+         SET classe = $1, nome = $2, instituicao = $3, quantidade = $4,
+             valor_aplicado = $5, valor_atual = $6, taxa_ou_detalhe = $7, data_referencia = $8, updated_at = NOW()
+         WHERE id = $9 AND owner_key = ANY($10::text[])`,
+        String(body?.classe || 'renda_fixa').trim(),
+        nome,
+        String(body?.instituicao || '').trim(),
+        Number(body?.quantidade || 1),
+        Number(body?.valorAplicado || 0),
+        Number(body?.valorAtual || 0),
+        String(body?.taxaOuDetalhe || '').trim(),
+        String(body?.dataReferencia || new Date().toISOString().slice(0, 10)),
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: 'Recurso inválido para edição.' }, { status: 400 });
+  } catch (error) {
+    console.error('Erro em PATCH /api/financas-pessoais/wealth:', error);
+    return NextResponse.json({ error: 'Erro ao atualizar registro.' }, { status: 500 });
   }
 }
 

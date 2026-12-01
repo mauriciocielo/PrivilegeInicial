@@ -10,6 +10,7 @@ import {
   resolverChavesFinancasUsuario,
 } from '../../../../lib/financas-pessoais';
 import {
+  ehDescricaoTransferenciaExtrato,
   ensureFinancasWealthTables,
   parseExtratoBancarioPf,
   parseTextoExtratoPdfPf,
@@ -34,6 +35,7 @@ const CATEGORIAS_VALIDAS = [
   'Previdência',
   'Salário / Pró-labore',
   'Renda Extra',
+  'Transferência entre Contas',
   'Outros',
 ];
 
@@ -73,12 +75,20 @@ function detectarTipoRendimento(desc: string): string | null {
   return null;
 }
 
-function classificarHeuristica(desc: string, tipo: 'despesa' | 'receita'): {
+function classificarHeuristica(desc: string, tipo: 'despesa' | 'receita', nomeTitular?: string): {
   categoria: string;
   destino: 'lancamento' | 'rendimento_investimento';
   tipoRendimento: string;
   motivo: string;
 } {
+  if (ehDescricaoTransferenciaExtrato(desc, nomeTitular)) {
+    return {
+      categoria: 'Transferência entre Contas',
+      destino: 'lancamento',
+      tipoRendimento: 'dividendo',
+      motivo: 'Transferência entre contas próprias (não infla totais do mês)',
+    };
+  }
   const t = desc.toLowerCase();
   if (tipo === 'receita') {
     const tipoRend = detectarTipoRendimento(desc);
@@ -356,10 +366,11 @@ export async function POST(request: Request) {
 
         if (dedutivel) irpfDetectados++;
 
+        const ehTransfExtrato = destino !== 'rendimento_investimento' && categoria === 'Transferência entre Contas';
         await db.$executeRawUnsafe(
           `INSERT INTO financas_pessoais_lancamentos
             (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pago', $11, 'extrato', NOW())`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pago', $11, $12, NOW())`,
           crypto.randomUUID(),
           primaryKey,
           auth.session.userId,
@@ -367,10 +378,11 @@ export async function POST(request: Request) {
           tipo,
           valor,
           destino === 'rendimento_investimento' ? 'Investimentos' : categoria,
-          destino === 'rendimento_investimento' ? 'Rendimento' : 'Extrato Bancário',
+          destino === 'rendimento_investimento' ? 'Rendimento' : ehTransfExtrato ? 'Transferência' : 'Extrato Bancário',
           descricao,
           data,
-          dedutivel
+          ehTransfExtrato ? false : dedutivel,
+          ehTransfExtrato ? 'transferencia' : 'extrato'
         );
         importados++;
       }
@@ -416,7 +428,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const [historico, rendimentosExistentes, investimentosCadastrados] = await Promise.all([
+    const [historico, rendimentosExistentes, investimentosCadastrados, userRow] = await Promise.all([
       db.$queryRawUnsafe<HistoricoItem[]>(
         `SELECT data, tipo, valor, categoria, descricao, dedutivel_irpf
          FROM financas_pessoais_lancamentos
@@ -440,7 +452,9 @@ export async function POST(request: Request) {
          ORDER BY nome ASC`,
         allKeys
       ),
+      db.user.findUnique({ where: { id: auth.session.userId }, select: { name: true } }).catch(() => null),
     ]);
+    const nomeTitular = String(userRow?.name || '');
 
     const encontrarInvestimentoNaDesc = (desc: string): string => {
       const low = normalizarTexto(desc);
@@ -482,7 +496,7 @@ export async function POST(request: Request) {
 
       // 1b. Aprendizado pelo histórico do usuário
       const hist = !jaLancado ? buscarNoHistorico(tr.descricao, tr.tipo, historico) : null;
-      const heur = classificarHeuristica(tr.descricao, tr.tipo);
+      const heur = classificarHeuristica(tr.descricao, tr.tipo, nomeTitular);
 
       const destino: 'lancamento' | 'rendimento_investimento' =
         tr.tipo === 'receita' && heur.destino === 'rendimento_investimento'

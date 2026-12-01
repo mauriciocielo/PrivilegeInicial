@@ -282,6 +282,47 @@ describe('Categoria Juros, transferência entre contas e vencimento de dívidas'
     expect(categoriaPorTipoDivida('financiamento_imovel')).toBe('Moradia');
     expect(categoriaPorTipoDivida('cheque_especial')).toBe('Juros');
   });
+
+  it('abate e estorna dívida corretamente ao pagar/reabrir parcela, pareia transferências e detecta transferência no extrato', async () => {
+    const { ehLancamentoTransferencia, extrairGrupoTransferencia } = await import('./financas-pessoais');
+    const {
+      calcularAbatimentoDivida,
+      ehDescricaoTransferenciaExtrato,
+      extrairIdDividaOrigem,
+    } = await import('./financas-pessoais-wealth');
+
+    expect(extrairIdDividaOrigem('divida:abc-123')).toBe('abc-123');
+    expect(extrairIdDividaOrigem('whatsapp')).toBeNull();
+
+    expect(
+      calcularAbatimentoDivida({
+        saldoDevedor: 12000,
+        parcelasRestantes: 12,
+        valorParcela: 1000,
+        valorPago: 1000,
+        direcao: 'pagar',
+      })
+    ).toEqual({ novoSaldoDevedor: 11000, novasParcelasRestantes: 11 });
+
+    expect(
+      calcularAbatimentoDivida({
+        saldoDevedor: 11000,
+        parcelasRestantes: 11,
+        valorParcela: 1000,
+        valorPago: 1000,
+        direcao: 'estornar',
+      })
+    ).toEqual({ novoSaldoDevedor: 12000, novasParcelasRestantes: 12 });
+
+    expect(extrairGrupoTransferencia('transferencia:grp-1')).toBe('grp-1');
+    expect(extrairGrupoTransferencia('transferencia')).toBeNull();
+    expect(ehLancamentoTransferencia({ origem: 'transferencia:grp-1', categoria: 'Transferência entre Contas' })).toBe(true);
+
+    expect(ehDescricaoTransferenciaExtrato('PIX MESMA TITULARIDADE SICREDI')).toBe(true);
+    expect(ehDescricaoTransferenciaExtrato('TRANSF ENTRE CONTAS')).toBe(true);
+    expect(ehDescricaoTransferenciaExtrato('PIX ENVIADO MAURICIO MATHEUS CIELO', 'Mauricio Cielo')).toBe(true);
+    expect(ehDescricaoTransferenciaExtrato('SUPERMERCADO MODELO')).toBe(false);
+  });
 });
 
 describe('Bom dia completo', () => {

@@ -352,6 +352,151 @@ async function resolverUserIdPorTelefone(cleanPhone: string): Promise<string | n
   return res.userId;
 }
 
+let colunaGoogleEventLancGarantida = false;
+async function ensureColunaGoogleEventLancamentos() {
+  if (colunaGoogleEventLancGarantida) return;
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS google_event_id TEXT`)
+    .catch(() => {});
+  colunaGoogleEventLancGarantida = true;
+}
+
+/**
+ * Resolve qual userId possui Google Agenda conectado a partir do userId logado ou do telefone vinculado
+ * (cobre o caso em que o usuário conectou o Google Agenda em outra conta com o mesmo telefone).
+ */
+export async function resolverGoogleCalendarParaUsuarioOuTelefone(params: {
+  userId?: string | null;
+  cleanPhone?: string | null;
+}): Promise<{ userId: string | null; conectado: boolean }> {
+  const uid = String(params.userId || '').trim();
+  if (uid) {
+    const token = await obterGoogleCalendarAccessToken(uid);
+    if (token) return { userId: uid, conectado: true };
+  }
+  let phone = String(params.cleanPhone || '').trim();
+  if (!phone && uid) {
+    const uRow = await db
+      .$queryRawUnsafe<Array<{ phone: string | null }>>(`SELECT phone FROM "User" WHERE id = $1 LIMIT 1`, uid)
+      .catch(() => []);
+    phone = String(uRow[0]?.phone || '').trim();
+  }
+  if (phone) {
+    const resTel = await resolverUsuarioGoogleCalendarPorTelefone(phone);
+    if (resTel.conectado && resTel.userId) return resTel;
+    return { userId: uid || resTel.userId, conectado: false };
+  }
+  return { userId: uid || null, conectado: false };
+}
+
+/** Cria evento de vencimento (boleto, parcela ou dívida) no Google Agenda e grava google_event_id no lançamento. */
+export async function sincronizarEventoLancamentoGoogleAgenda(params: {
+  userId?: string | null;
+  cleanPhone?: string | null;
+  lancamentoId: string;
+  descricao: string;
+  valor: number;
+  data: string; // YYYY-MM-DD
+  categoria?: string;
+  origem?: string;
+}): Promise<string | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(params.data || ''))) return null;
+  const hojeBrt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (params.data < hojeBrt) return null;
+
+  const gcal = await resolverGoogleCalendarParaUsuarioOuTelefone({
+    userId: params.userId,
+    cleanPhone: params.cleanPhone,
+  });
+  if (!gcal.conectado || !gcal.userId) return null;
+
+  await ensureColunaGoogleEventLancamentos();
+  const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  const ehDivida = String(params.origem || '').startsWith('divida:');
+  const prefixo = ehDivida ? '🏦 Parcela Dívida' : '📄 Vencimento';
+  const titulo = `${prefixo}: ${params.descricao} (${fmtBRL(Number(params.valor || 0))})`;
+  const desc = [
+    `Categoria: ${params.categoria || 'Contas a Pagar'}`,
+    `Valor: ${fmtBRL(Number(params.valor || 0))}`,
+    'Gerenciado pelo Privilege Léo (Contas a Pagar).',
+  ].join(' · ');
+
+  const eventId = await criarEventoGoogleCalendarUsuario({
+    userId: gcal.userId,
+    titulo,
+    dataHoraIso: `${params.data}T09:00`,
+    descricao: desc,
+    lembreteMinutos: 1440,
+  });
+  if (eventId && params.lancamentoId) {
+    await db
+      .$executeRawUnsafe(
+        `UPDATE financas_pessoais_lancamentos SET google_event_id = $1 WHERE id = $2`,
+        eventId,
+        params.lancamentoId
+      )
+      .catch(() => {});
+  }
+  return eventId;
+}
+
+/** Sincroniza lançamentos pendentes futuros (boletos, dívidas e contas a pagar) ainda sem evento no Google Agenda. */
+export async function sincronizarLancamentosPendentesGoogleAgenda(params: {
+  userId?: string | null;
+  cleanPhone?: string | null;
+  allKeys: string[];
+  limit?: number;
+}): Promise<{ conectado: boolean; totalPendentes: number; sincronizadosAgora: number }> {
+  const gcal = await resolverGoogleCalendarParaUsuarioOuTelefone({
+    userId: params.userId,
+    cleanPhone: params.cleanPhone,
+  });
+  if (!gcal.conectado || !gcal.userId) {
+    return { conectado: false, totalPendentes: 0, sincronizadosAgora: 0 };
+  }
+  await ensureColunaGoogleEventLancamentos();
+  const hojeBrt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const limite = Math.min(24, Math.max(1, Number(params.limit || 12)));
+
+  const pendentes = await db.$queryRawUnsafe<
+    Array<{
+      id: string;
+      descricao: string;
+      valor: number;
+      data: string;
+      categoria: string;
+      origem: string;
+      google_event_id: string | null;
+    }>
+  >(
+    `SELECT id, descricao, valor, data, categoria, origem, google_event_id
+     FROM financas_pessoais_lancamentos
+     WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND status = 'pendente'
+       AND data >= $2 AND COALESCE(google_event_id, '') = ''
+     ORDER BY data ASC
+     LIMIT $3`,
+    params.allKeys,
+    hojeBrt,
+    limite
+  );
+
+  let sincronizadosAgora = 0;
+  for (const p of pendentes) {
+    const eid = await sincronizarEventoLancamentoGoogleAgenda({
+      userId: gcal.userId,
+      lancamentoId: p.id,
+      descricao: p.descricao,
+      valor: Number(p.valor || 0),
+      data: p.data,
+      categoria: p.categoria,
+      origem: p.origem,
+    });
+    if (eid) sincronizadosAgora++;
+  }
+
+  return { conectado: true, totalPendentes: pendentes.length, sincronizadosAgora };
+}
+
 /**
  * Processa comandos do Assessor Pessoal no WhatsApp:
  * 1. Lembretes & Agenda (+ sincronização automática no Google Agenda!)

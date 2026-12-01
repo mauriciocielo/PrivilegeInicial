@@ -339,3 +339,126 @@ export function calcularVencimentosDivida(params: {
   }
   return datas;
 }
+
+/** Extrai o ID da dívida quando `origem` tem o formato `divida:<id>`. */
+export function extrairIdDividaOrigem(origem?: string | null): string | null {
+  const s = String(origem || '').trim();
+  if (!s.startsWith('divida:')) return null;
+  const id = s.slice('divida:'.length).trim();
+  return id || null;
+}
+
+/** Calcula novo saldo devedor e parcelas restantes ao pagar ou estornar uma parcela de dívida. */
+export function calcularAbatimentoDivida(params: {
+  saldoDevedor: number;
+  parcelasRestantes: number;
+  valorParcela: number;
+  valorPago?: number;
+  direcao: 'pagar' | 'estornar';
+}): { novoSaldoDevedor: number; novasParcelasRestantes: number } {
+  const saldoAtual = Math.max(0, Number(params.saldoDevedor) || 0);
+  const parcelasAtuais = Math.max(0, Math.trunc(Number(params.parcelasRestantes) || 0));
+  const amortizacao =
+    Number(params.valorPago || 0) > 0
+      ? Number(params.valorPago)
+      : Math.max(0, Number(params.valorParcela) || 0);
+
+  if (params.direcao === 'pagar') {
+    const novasParcelasRestantes = Math.max(0, parcelasAtuais - 1);
+    const novoSaldoDevedor = Math.max(0, Math.round((saldoAtual - amortizacao) * 100) / 100);
+    return { novoSaldoDevedor, novasParcelasRestantes };
+  }
+
+  return {
+    novoSaldoDevedor: Math.round((saldoAtual + amortizacao) * 100) / 100,
+    novasParcelasRestantes: Math.max(1, parcelasAtuais + 1),
+  };
+}
+
+/** Sincroniza automaticamente o pagamento/estorno de uma parcela `divida:<id>` na tabela `financas_pessoais_dividas`. */
+export async function sincronizarBaixaParcelaDivida(params: {
+  origem?: string | null;
+  statusAnterior: string;
+  statusNovo: string;
+  valorPago?: number;
+  allKeys: string[];
+}): Promise<{ id: string; credor: string; novoSaldoDevedor: number; novasParcelasRestantes: number } | null> {
+  const dividaId = extrairIdDividaOrigem(params.origem);
+  if (!dividaId || params.statusAnterior === params.statusNovo) return null;
+  if (params.statusNovo !== 'pago' && !(params.statusAnterior === 'pago' && params.statusNovo === 'pendente')) {
+    return null;
+  }
+
+  await ensureFinancasWealthTables();
+  const rows = await db.$queryRawUnsafe<
+    Array<{ id: string; credor: string; saldo_devedor: number; valor_parcela: number; parcelas_restantes: number }>
+  >(
+    `SELECT id, credor, saldo_devedor, valor_parcela, parcelas_restantes
+     FROM financas_pessoais_dividas
+     WHERE id = $1 AND owner_key = ANY($2::text[])
+     LIMIT 1`,
+    dividaId,
+    params.allKeys
+  );
+  const d = rows[0];
+  if (!d) return null;
+
+  const { novoSaldoDevedor, novasParcelasRestantes } = calcularAbatimentoDivida({
+    saldoDevedor: Number(d.saldo_devedor || 0),
+    parcelasRestantes: Number(d.parcelas_restantes || 0),
+    valorParcela: Number(d.valor_parcela || 0),
+    valorPago: params.valorPago,
+    direcao: params.statusNovo === 'pago' ? 'pagar' : 'estornar',
+  });
+
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_dividas
+     SET saldo_devedor = $1, parcelas_restantes = $2, updated_at = NOW()
+     WHERE id = $3 AND owner_key = ANY($4::text[])`,
+    novoSaldoDevedor,
+    novasParcelasRestantes,
+    d.id,
+    params.allKeys
+  );
+
+  return {
+    id: String(d.id),
+    credor: String(d.credor || 'Dívida'),
+    novoSaldoDevedor,
+    novasParcelasRestantes,
+  };
+}
+
+/** Detecta descrições típicas de transferência entre contas da própria titularidade em extratos bancários. */
+export function ehDescricaoTransferenciaExtrato(desc: string, nomeTitular?: string): boolean {
+  const s = String(desc || '').trim();
+  if (!s) return false;
+  const norm = s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (
+    /\b(?:transferencia\s+entre\s+contas?|transf(?:erencia)?\s+(?:mesma\s+titularidade|conta\s+propria|para\s+si\s+mesm[oa]|entre\s+contas?)|trans\.?\s*entre\s*contas?|mesma\s+titularidade|conta\s+propria)\b/i.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+
+  const titularNorm = String(nomeTitular || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const tokensTitular = titularNorm.split(/\s+/).filter((p) => p.length >= 3);
+  if (tokensTitular.length >= 2 && /\b(?:pix|ted|doc|transf)/i.test(norm)) {
+    const primeiro = tokensTitular[0];
+    const ultimo = tokensTitular[tokensTitular.length - 1];
+    if (norm.includes(primeiro) && norm.includes(ultimo)) {
+      return true;
+    }
+  }
+
+  return false;
+}

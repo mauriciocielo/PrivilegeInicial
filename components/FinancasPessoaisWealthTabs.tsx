@@ -8,6 +8,7 @@ import {
   CreditCard,
   Landmark,
   MessageSquare,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -200,6 +201,7 @@ export function CartoesDividasTab({
   const [limiteCartao, setLimiteCartao] = useState('');
   const [diaFech, setDiaFech] = useState('5');
   const [diaVenc, setDiaVenc] = useState('15');
+  const [editandoCartaoId, setEditandoCartaoId] = useState<string | null>(null);
 
   // Conferência de Fatura PDF com IA
   const [cartaoFaturaId, setCartaoFaturaId] = useState('');
@@ -227,13 +229,15 @@ export function CartoesDividasTab({
     return `${h.getUTCFullYear()}-${String(h.getUTCMonth() + 1).padStart(2, '0')}-10`;
   });
   const [gerarContasDivida, setGerarContasDivida] = useState(true);
+  const [editandoDividaId, setEditandoDividaId] = useState<string | null>(null);
 
   const handleAddCartao = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/financas-pessoais/wealth', {
-      method: 'POST',
+      method: editandoCartaoId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: editandoCartaoId || undefined,
         recurso: 'cartao',
         nome: nomeCartao,
         banco: bancoCartao,
@@ -246,7 +250,8 @@ export function CartoesDividasTab({
       toast.error('Preencha nome e limite do cartão.');
       return;
     }
-    toast.success('Cartão cadastrado!');
+    toast.success(editandoCartaoId ? 'Cartão atualizado!' : 'Cartão cadastrado!');
+    setEditandoCartaoId(null);
     setNomeCartao('');
     setBancoCartao('');
     setLimiteCartao('');
@@ -256,16 +261,17 @@ export function CartoesDividasTab({
   const handleAddDivida = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/financas-pessoais/wealth', {
-      method: 'POST',
+      method: editandoDividaId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: editandoDividaId || undefined,
         recurso: 'divida',
         credor,
         tipo: tipoDivida,
         saldoDevedor: parseFloat(saldoDevedor.replace(',', '.')) || 0,
         taxaJurosMensal: parseFloat(taxaJuros.replace(',', '.')) || 0,
         valorParcela: parseFloat(valorParcela.replace(',', '.')) || 0,
-        parcelasRestantes: Number(parcelasRestantes) || 1,
+        parcelasRestantes: Number(parcelasRestantes) || 0,
         primeiroVencimento: primeiroVencDivida,
         diaVencimento: Number(primeiroVencDivida.slice(8, 10)) || 10,
         gerarContasAPagar: gerarContasDivida,
@@ -277,10 +283,13 @@ export function CartoesDividasTab({
       return;
     }
     toast.success(
-      Number(d.contasGeradas || 0) > 0
+      editandoDividaId
+        ? 'Dívida atualizada!'
+        : Number(d.contasGeradas || 0) > 0
         ? `Dívida cadastrada e ${d.contasGeradas} parcela(s) configurada(s) no Contas a Pagar!`
         : 'Empréstimo/dívida cadastrado!'
     );
+    setEditandoDividaId(null);
     setCredor('');
     setSaldoDevedor('');
     setTaxaJuros('');
@@ -511,9 +520,25 @@ export function CartoesDividasTab({
           <input className="form-control" required placeholder="Limite R$ (ex.: 15000)" value={limiteCartao} onChange={(e) => setLimiteCartao(e.target.value)} />
           <input className="form-control" type="number" min={1} max={31} placeholder="Dia fechamento" value={diaFech} onChange={(e) => setDiaFech(e.target.value)} />
           <input className="form-control" type="number" min={1} max={31} placeholder="Dia vencimento" value={diaVenc} onChange={(e) => setDiaVenc(e.target.value)} />
-          <button type="submit" className="btn" style={{ background: '#1d4ed8', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>
-            <Plus size={14} /> Cartão
-          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="submit" className="btn" style={{ background: '#1d4ed8', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, flex: 1 }}>
+              <Plus size={14} /> {editandoCartaoId ? 'Salvar' : 'Cartão'}
+            </button>
+            {editandoCartaoId && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setEditandoCartaoId(null);
+                  setNomeCartao('');
+                  setBancoCartao('');
+                  setLimiteCartao('');
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </form>
 
         {(wealth?.cartoes || []).length === 0 ? (
@@ -524,9 +549,26 @@ export function CartoesDividasTab({
               <div key={c.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, background: '#f8fafc' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: 14.5, color: '#0f172a' }}>{c.nome}</strong>
-                  <button type="button" onClick={() => handleExcluir('cartao', c.id, c.nome)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
-                    <Trash2 size={14} />
-                  </button>
+                  <div style={{ display: 'inline-flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      title="Editar cartão"
+                      onClick={() => {
+                        setEditandoCartaoId(c.id);
+                        setNomeCartao(c.nome);
+                        setBancoCartao(c.banco || '');
+                        setLimiteCartao(String(c.limiteTotal));
+                        setDiaFech(String(c.diaFechamento || 5));
+                        setDiaVenc(String(c.diaVencimento || 15));
+                      }}
+                      style={{ background: 'transparent', border: 'none', color: '#1d4ed8', cursor: 'pointer' }}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button type="button" onClick={() => handleExcluir('cartao', c.id, c.nome)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                   {c.banco || 'Cartão de Crédito'} · Fecha dia {c.diaFechamento} · Vence dia {c.diaVencimento}
@@ -812,13 +854,32 @@ export function CartoesDividasTab({
             value={primeiroVencDivida}
             onChange={(e) => setPrimeiroVencDivida(e.target.value)}
           />
-          <button type="submit" className="btn" style={{ background: '#b91c1c', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>
-            <Plus size={14} /> Dívida
-          </button>
-          <label style={{ gridColumn: '1 / -1', display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
-            <input type="checkbox" checked={gerarContasDivida} onChange={(e) => setGerarContasDivida(e.target.checked)} />
-            Configurar automaticamente as parcelas no Contas a Pagar na data de vencimento
-          </label>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="submit" className="btn" style={{ background: '#b91c1c', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, flex: 1 }}>
+              <Plus size={14} /> {editandoDividaId ? 'Salvar' : 'Dívida'}
+            </button>
+            {editandoDividaId && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setEditandoDividaId(null);
+                  setCredor('');
+                  setSaldoDevedor('');
+                  setTaxaJuros('');
+                  setValorParcela('');
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          {!editandoDividaId && (
+            <label style={{ gridColumn: '1 / -1', display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
+              <input type="checkbox" checked={gerarContasDivida} onChange={(e) => setGerarContasDivida(e.target.checked)} />
+              Configurar automaticamente as parcelas no Contas a Pagar na data de vencimento
+            </label>
+          )}
         </form>
 
         {(wealth?.dividas || []).length === 0 ? (
@@ -857,10 +918,32 @@ export function CartoesDividasTab({
                     <td style={{ fontWeight: 800, color: '#b91c1c' }}>{fmt.currency(d.saldoDevedor)}</td>
                     <td>{fmt.currency(d.valorParcela)}/mês</td>
                     <td>{d.parcelasRestantes}x</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button type="button" className="btn btn-secondary" style={{ color: '#b91c1c', padding: '4px 8px' }} onClick={() => handleExcluir('divida', d.id, d.credor)}>
-                        <Trash2 size={13} />
-                      </button>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          title="Editar dívida"
+                          style={{ color: '#1d4ed8', padding: '4px 8px' }}
+                          onClick={() => {
+                            setEditandoDividaId(d.id);
+                            setCredor(d.credor);
+                            setTipoDivida(d.tipo || 'emprestimo');
+                            setSaldoDevedor(String(d.saldoDevedor));
+                            setTaxaJuros(String(d.taxaJurosMensal || 0));
+                            setValorParcela(String(d.valorParcela || 0));
+                            setParcelasRestantes(String(d.parcelasRestantes ?? 1));
+                            const h = new Date();
+                            const dia = String(Math.min(28, Math.max(1, d.diaVencimento || 10))).padStart(2, '0');
+                            setPrimeiroVencDivida(`${h.getUTCFullYear()}-${String(h.getUTCMonth() + 1).padStart(2, '0')}-${dia}`);
+                          }}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button type="button" className="btn btn-secondary" style={{ color: '#b91c1c', padding: '4px 8px' }} onClick={() => handleExcluir('divida', d.id, d.credor)}>
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -887,6 +970,7 @@ export function InvestimentosWealthTab({
   const [valorAplicado, setValorAplicado] = useState('');
   const [valorAtual, setValorAtual] = useState('');
   const [taxaOuDetalhe, setTaxaOuDetalhe] = useState('');
+  const [editandoPatrimonioId, setEditandoPatrimonioId] = useState<string | null>(null);
 
   // Form Rendimento / Provento (vinculado a investimento cadastrado)
   const [rendAtivoId, setRendAtivoId] = useState('');
@@ -953,9 +1037,10 @@ export function InvestimentosWealthTab({
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/financas-pessoais/wealth', {
-      method: 'POST',
+      method: editandoPatrimonioId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: editandoPatrimonioId || undefined,
         recurso: 'patrimonio',
         classe,
         nome,
@@ -969,7 +1054,8 @@ export function InvestimentosWealthTab({
       toast.error('Preencha os dados do investimento.');
       return;
     }
-    toast.success('Ativo / operação adicionado!');
+    toast.success(editandoPatrimonioId ? 'Investimento atualizado!' : 'Ativo / operação adicionado!');
+    setEditandoPatrimonioId(null);
     setNome('');
     setInstituicao('');
     setValorAplicado('');
@@ -1161,9 +1247,27 @@ export function InvestimentosWealthTab({
           <input className="form-control" required placeholder={classe === 'day_trade' ? 'Custo / Entrada R$' : 'Valor Aplicado/Pago R$'} value={valorAplicado} onChange={(e) => setValorAplicado(e.target.value)} />
           <input className="form-control" required placeholder={classe === 'day_trade' ? 'Saída / Final R$' : 'Valor Atual / Carta R$'} value={valorAtual} onChange={(e) => setValorAtual(e.target.value)} />
           <input className="form-control" placeholder="Detalhe (110% CDI / 48x rest.)" value={taxaOuDetalhe} onChange={(e) => setTaxaOuDetalhe(e.target.value)} />
-          <button type="submit" className="btn" style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>
-            <Plus size={14} /> Adicionar
-          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="submit" className="btn" style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, flex: 1 }}>
+              <Plus size={14} /> {editandoPatrimonioId ? 'Salvar' : 'Adicionar'}
+            </button>
+            {editandoPatrimonioId && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setEditandoPatrimonioId(null);
+                  setNome('');
+                  setInstituicao('');
+                  setValorAplicado('');
+                  setValorAtual('');
+                  setTaxaOuDetalhe('');
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </form>
       </div>
 
@@ -1249,6 +1353,23 @@ export function InvestimentosWealthTab({
                               + Rend.
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            title="Editar ativo"
+                            style={{ color: '#1d4ed8', padding: '4px 8px' }}
+                            onClick={() => {
+                              setEditandoPatrimonioId(p.id);
+                              setClasse(p.classe || 'renda_fixa');
+                              setNome(p.nome);
+                              setInstituicao(p.instituicao || '');
+                              setValorAplicado(String(p.valorAplicado || 0));
+                              setValorAtual(String(p.valorAtual || 0));
+                              setTaxaOuDetalhe(p.taxaOuDetalhe || '');
+                            }}
+                          >
+                            <Pencil size={13} />
+                          </button>
                           <button type="button" className="btn btn-secondary" style={{ color: '#b91c1c', padding: '4px 8px' }} onClick={() => handleExcluir(p.id, p.nome)}>
                             <Trash2 size={13} />
                           </button>

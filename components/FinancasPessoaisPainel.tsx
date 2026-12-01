@@ -15,6 +15,7 @@ import {
   Gift,
   Landmark,
   MessageSquare,
+  Pencil,
   PiggyBank,
   Plus,
   RefreshCw,
@@ -69,6 +70,8 @@ const CATEGORIAS = [
   'Renda Extra',
   'Outros',
 ];
+
+const CATEGORIAS_EXTRATO = [...CATEGORIAS, 'Transferência entre Contas'];
 
 const CORES_PIZZA = ['#1d4ed8', '#15803d', '#b45309', '#7c3aed', '#be123c', '#0f766e', '#c2410c', 'var(--text-secondary, #4a4945)'];
 
@@ -178,6 +181,7 @@ export default function FinancasPessoaisPainel() {
 
   // Modal Novo Lançamento / Conta a Pagar
   const [modalNovo, setModalNovo] = useState(false);
+  const [editandoLancamentoId, setEditandoLancamentoId] = useState<string | null>(null);
   const [isConsultor, setIsConsultor] = useState(false);
   const [modalOpenFinance, setModalOpenFinance] = useState(false);
   const [tipo, setTipo] = useState<'despesa' | 'receita' | 'transferencia'>('despesa');
@@ -205,8 +209,17 @@ export default function FinancasPessoaisPainel() {
   };
 
   const abrirModalNovo = (modo: 'lancamento' | 'conta_pagar' | 'conta_proximo_mes' = 'lancamento') => {
+    setEditandoLancamentoId(null);
     setTipo('despesa');
     setRepetirMeses(1);
+    setValor('');
+    setDescricao('');
+    setContaOuCartao('');
+    setContaOrigem('');
+    setContaDestino('');
+    setDedutivelIrpf(false);
+    setComprovanteData(null);
+    setComprovanteNome(null);
     if (modo === 'conta_pagar') {
       setStatusLancamento('pendente');
       setFormaPagamento('Boleto');
@@ -220,6 +233,23 @@ export default function FinancasPessoaisPainel() {
       setFormaPagamento('PIX');
       setData(dataComMesesAdd(0));
     }
+    setModalNovo(true);
+  };
+
+  const abrirModalEditar = (l: LancamentoPf) => {
+    setEditandoLancamentoId(l.id);
+    setTipo(l.tipo);
+    setStatusLancamento(l.status);
+    setRepetirMeses(1);
+    setValor(String(l.valor));
+    setCategoria(l.categoria || 'Outros');
+    setFormaPagamento(l.formaPagamento || 'PIX');
+    setContaOuCartao(l.contaOuCartao || '');
+    setDescricao(l.descricao || '');
+    setData(l.data || dataComMesesAdd(0));
+    setDedutivelIrpf(Boolean(l.dedutivelIrpf));
+    setComprovanteData(null);
+    setComprovanteNome(l.comprovanteNome || null);
     setModalNovo(true);
   };
 
@@ -467,8 +497,21 @@ export default function FinancasPessoaisPainel() {
     e.preventDefault();
     setSalvando(true);
     try {
-      const payload =
-        tipo === 'transferencia'
+      const payload = editandoLancamentoId
+        ? {
+            id: editandoLancamentoId,
+            tipo: tipo === 'receita' ? 'receita' : 'despesa',
+            status: statusLancamento,
+            valor: parseFloat(valor.replace(',', '.')) || 0,
+            categoria,
+            formaPagamento,
+            contaOuCartao: contaOuCartao.trim(),
+            descricao,
+            data,
+            dedutivelIrpf,
+            ...(comprovanteData ? { comprovanteData, comprovanteNome } : {}),
+          }
+        : tipo === 'transferencia'
           ? {
               tipo: 'transferencia',
               valor: parseFloat(valor.replace(',', '.')) || 0,
@@ -492,7 +535,7 @@ export default function FinancasPessoaisPainel() {
               comprovanteNome,
             };
       const res = await fetch('/api/financas-pessoais', {
-        method: 'POST',
+        method: editandoLancamentoId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -502,17 +545,26 @@ export default function FinancasPessoaisPainel() {
         return;
       }
       const qtd = Number(d.totalCriados || 1);
-      toast.success(
-        tipo === 'transferencia'
-          ? 'Transferência entre contas registrada!'
-          : statusLancamento === 'pendente'
-          ? qtd > 1
-            ? `Conta a pagar salva em ${qtd} meses!`
-            : 'Conta a pagar agendada com sucesso!'
-          : qtd > 1
-            ? `Lançamento salvo em ${qtd} meses!`
-            : 'Lançamento pessoal salvo!'
-      );
+      if (editandoLancamentoId) {
+        toast.success(
+          d.dividaAtualizada
+            ? `Lançamento atualizado! Dívida ${d.dividaAtualizada.credor}: ${d.dividaAtualizada.novasParcelasRestantes} parcela(s) restante(s).`
+            : 'Lançamento atualizado!'
+        );
+      } else {
+        toast.success(
+          tipo === 'transferencia'
+            ? 'Transferência entre contas registrada!'
+            : statusLancamento === 'pendente'
+            ? qtd > 1
+              ? `Conta a pagar salva em ${qtd} meses!`
+              : 'Conta a pagar agendada com sucesso!'
+            : qtd > 1
+              ? `Lançamento salvo em ${qtd} meses!`
+              : 'Lançamento pessoal salvo!'
+        );
+      }
+      setEditandoLancamentoId(null);
       setModalNovo(false);
       setValor('');
       setDescricao('');
@@ -522,6 +574,7 @@ export default function FinancasPessoaisPainel() {
       setStatusLancamento('pago');
       setRepetirMeses(1);
       recarregarPremium();
+      recarregarWealth();
       setDedutivelIrpf(false);
       setComprovanteData(null);
       setComprovanteNome(null);
@@ -556,19 +609,37 @@ export default function FinancasPessoaisPainel() {
 
   const handleAlternarStatus = async (l: LancamentoPf) => {
     const novo = l.status === 'pago' ? 'pendente' : 'pago';
-    await fetch('/api/financas-pessoais', {
+    const res = await fetch('/api/financas-pessoais', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: l.id, status: novo }),
     });
+    const d = await res.json().catch(() => ({}));
+    if (d?.dividaAtualizada) {
+      toast.success(
+        d.dividaAtualizada.novasParcelasRestantes === 0
+          ? `Parabéns! Dívida "${d.dividaAtualizada.credor}" quitada!`
+          : `Parcela atualizada! ${d.dividaAtualizada.credor}: ${d.dividaAtualizada.novasParcelasRestantes} restante(s).`
+      );
+    }
+    recarregarWealth();
+    recarregarPremium();
     carregar(mes);
   };
 
   const handleExcluir = async (l: LancamentoPf) => {
-    const ok = await confirmAsync(`Excluir "${l.descricao}" (${fmt.currency(l.valor)})?`);
+    const ehTransf = String(l.origem || '').startsWith('transferencia:');
+    const ok = await confirmAsync(
+      ehTransf
+        ? `Excluir transferência "${l.descricao}" (${fmt.currency(l.valor)})? Os dois lados (origem e destino) serão removidos juntos.`
+        : `Excluir "${l.descricao}" (${fmt.currency(l.valor)})?`
+    );
     if (!ok) return;
-    await fetch(`/api/financas-pessoais?id=${encodeURIComponent(l.id)}`, { method: 'DELETE' });
-    toast.success('Lançamento removido.');
+    const res = await fetch(`/api/financas-pessoais?id=${encodeURIComponent(l.id)}`, { method: 'DELETE' });
+    const d = await res.json().catch(() => ({}));
+    toast.success(Number(d.removidos || 1) > 1 ? 'Transferência (saída e entrada) removida!' : 'Lançamento removido.');
+    recarregarPremium();
+    recarregarWealth();
     carregar(mes);
   };
 
@@ -1463,8 +1534,17 @@ export default function FinancasPessoaisPainel() {
                               {c.categoria} · {c.formaPagamento}{c.contaOuCartao ? ` (${c.contaOuCartao})` : ''}
                             </span>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <strong style={{ fontSize: 14, color: '#b91c1c' }}>{fmt.currency(c.valor)}</strong>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              title="Editar conta / escolher conta bancária"
+                              onClick={() => abrirModalEditar(c)}
+                              style={{ padding: '4px 8px', fontSize: 12, color: '#1d4ed8' }}
+                            >
+                              <Pencil size={12} />
+                            </button>
                             <button
                               type="button"
                               className="btn"
@@ -1608,9 +1688,30 @@ export default function FinancasPessoaisPainel() {
                           )}
                         </td>
                         <td>
-                          <span style={{ fontSize: 11.5, fontWeight: 700, color: l.origem === 'whatsapp' ? '#15803d' : '#1d4ed8' }}>
-                            {l.origem === 'whatsapp' ? 'WhatsApp' : 'Painel Web'}
-                          </span>
+                          {(() => {
+                            const orig = String(l.origem || '');
+                            const labelOrig =
+                              orig === 'whatsapp'
+                                ? 'WhatsApp'
+                                : orig === 'boleto_whatsapp'
+                                ? 'Boleto WA'
+                                : orig.startsWith('transferencia')
+                                ? 'Transferência'
+                                : orig.startsWith('divida:')
+                                ? 'Dívida'
+                                : orig === 'extrato'
+                                ? 'Extrato'
+                                : 'Painel Web';
+                            const corOrig =
+                              orig.includes('whatsapp')
+                                ? '#15803d'
+                                : orig.startsWith('divida:')
+                                ? '#b45309'
+                                : orig.startsWith('transferencia')
+                                ? '#0f766e'
+                                : '#1d4ed8';
+                            return <span style={{ fontSize: 11.5, fontWeight: 700, color: corOrig }}>{labelOrig}</span>;
+                          })()}
                         </td>
                         <td style={{ fontWeight: 800, color: l.tipo === 'receita' ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>
                           {l.tipo === 'receita' ? '+' : '-'} {fmt.currency(l.valor)}
@@ -1627,6 +1728,15 @@ export default function FinancasPessoaisPainel() {
                                 <Download size={12} />
                               </a>
                             )}
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              title="Editar lançamento"
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: '#1d4ed8' }}
+                              onClick={() => abrirModalEditar(l)}
+                            >
+                              <Pencil size={12} />
+                            </button>
                             <button
                               type="button"
                               className="btn btn-secondary"
@@ -2214,7 +2324,7 @@ export default function FinancasPessoaisPainel() {
                             value={it.categoria}
                             onChange={(e) => atualizarItemPreview(it.idx, { categoria: e.target.value })}
                           >
-                            {CATEGORIAS.map((c) => (
+                            {CATEGORIAS_EXTRATO.map((c) => (
                               <option key={c} value={c}>{c}</option>
                             ))}
                           </select>
@@ -2275,7 +2385,9 @@ export default function FinancasPessoaisPainel() {
           <div className="fp-modal-card" style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-                {tipo === 'transferencia'
+                {editandoLancamentoId
+                  ? 'Editar Lançamento Pessoal'
+                  : tipo === 'transferencia'
                   ? '🔄 Transferência entre Contas'
                   : statusLancamento === 'pendente' && tipo === 'despesa'
                     ? 'Nova Conta a Pagar'
@@ -2284,7 +2396,7 @@ export default function FinancasPessoaisPainel() {
               <button type="button" onClick={() => setModalNovo(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
             </div>
             <form onSubmit={handleSalvarLancamento} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: editandoLancamentoId ? '1fr 1fr' : '1fr 1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
                   onClick={() => setTipo('despesa')}
@@ -2299,17 +2411,19 @@ export default function FinancasPessoaisPainel() {
                 >
                   Receita (Entrada)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTipo('transferencia');
-                    setStatusLancamento('pago');
-                    setRepetirMeses(1);
-                  }}
-                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'transferencia' ? '#1d4ed8' : 'var(--bg-secondary, #efede8)', color: tipo === 'transferencia' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
-                >
-                  🔄 Transferência
-                </button>
+                {!editandoLancamentoId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTipo('transferencia');
+                      setStatusLancamento('pago');
+                      setRepetirMeses(1);
+                    }}
+                    style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'transferencia' ? '#1d4ed8' : 'var(--bg-secondary, #efede8)', color: tipo === 'transferencia' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                  >
+                    🔄 Transferência
+                  </button>
+                )}
               </div>
               {tipo !== 'transferencia' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -2398,7 +2512,7 @@ export default function FinancasPessoaisPainel() {
                       <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Saiu da Conta</label>
                       <input
                         className="form-control"
-                        list="lista-contas-cartoes-pf"
+                        list="lista-contas-transf-pf"
                         required
                         value={contaOrigem}
                         onChange={(e) => setContaOrigem(e.target.value)}
@@ -2409,7 +2523,7 @@ export default function FinancasPessoaisPainel() {
                       <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Entrou na Conta</label>
                       <input
                         className="form-control"
-                        list="lista-contas-cartoes-pf"
+                        list="lista-contas-transf-pf"
                         required
                         value={contaDestino}
                         onChange={(e) => setContaDestino(e.target.value)}
@@ -2421,9 +2535,9 @@ export default function FinancasPessoaisPainel() {
                     <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Observação (opcional)</label>
                     <input className="form-control" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Ajuste de caixa / reserva" />
                   </div>
-                  <datalist id="lista-contas-cartoes-pf">
+                  <datalist id="lista-contas-transf-pf">
                     {(premiumData?.contasBancarias || []).map((c) => (
-                      <option key={`cb-${c.id}`} value={c.nome} />
+                      <option key={`cb-tr-${c.id}`} value={c.nome} />
                     ))}
                     <option value="Conta Cresol" />
                     <option value="Conta Sicredi" />
@@ -2434,6 +2548,7 @@ export default function FinancasPessoaisPainel() {
                 </>
               ) : (
               <>
+              {!editandoLancamentoId && (
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
                   Repetir / Parcelar nos próximos meses
@@ -2473,6 +2588,7 @@ export default function FinancasPessoaisPainel() {
                   </span>
                 </div>
               </div>
+              )}
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Descrição</label>
                 <input className="form-control" required value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Supermercado / Consulta médica" />

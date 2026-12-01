@@ -810,11 +810,12 @@ export async function guardarCodigoPagamento(p: {
     if (dup[0]?.id) {
       jaEstavaLancado = true;
     } else {
+      const lancId = crypto.randomUUID();
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
          VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, 'pendente', $9, 'boleto_whatsapp', NOW())`,
-        crypto.randomUUID(),
+        lancId,
         p.ownerKey,
         p.cleanPhone || '',
         valor,
@@ -825,6 +826,18 @@ export async function guardarCodigoPagamento(p: {
         avaliarDespesaDedutivelIrpf(descricao, categoria).dedutivel
       );
       lancadoNoSistema = true;
+      if (vencimento && p.cleanPhone) {
+        const { sincronizarEventoLancamentoGoogleAgenda } = await import('./financas-pessoais-assessor');
+        await sincronizarEventoLancamentoGoogleAgenda({
+          cleanPhone: p.cleanPhone,
+          lancamentoId: lancId,
+          descricao,
+          valor,
+          data: vencimento,
+          categoria,
+          origem: 'boleto_whatsapp',
+        }).catch(() => null);
+      }
     }
   }
 
@@ -901,13 +914,15 @@ export async function atualizarVencimentoUltimoBoleto(p: {
       )
       .catch(() => []);
 
-    if (!upd[0]?.id) {
+    let lancIdSync = upd[0]?.id || '';
+    if (!lancIdSync) {
+      lancIdSync = crypto.randomUUID();
       const cat = rows[0].categoria || classificarCategoriaFatura(rows[0].descricao) || 'Contas Fixas';
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
          VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, 'pendente', $9, 'boleto_whatsapp', NOW())`,
-        crypto.randomUUID(),
+        lancIdSync,
         p.ownerKey,
         p.cleanPhone || '',
         valor,
@@ -917,6 +932,18 @@ export async function atualizarVencimentoUltimoBoleto(p: {
         novaData,
         avaliarDespesaDedutivelIrpf(String(rows[0].descricao || ''), cat).dedutivel
       );
+    }
+    if (p.cleanPhone) {
+      const { sincronizarEventoLancamentoGoogleAgenda } = await import('./financas-pessoais-assessor');
+      await sincronizarEventoLancamentoGoogleAgenda({
+        cleanPhone: p.cleanPhone,
+        lancamentoId: lancIdSync,
+        descricao: String(rows[0].descricao || 'Boleto'),
+        valor,
+        data: novaData,
+        categoria: rows[0].categoria || 'Contas Fixas',
+        origem: 'boleto_whatsapp',
+      }).catch(() => null);
     }
   }
 

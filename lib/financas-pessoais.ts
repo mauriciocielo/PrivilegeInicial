@@ -81,6 +81,7 @@ import {
   calcularVencimentosDivida,
   categoriaPorTipoDivida,
   ensureFinancasWealthTables,
+  sincronizarBaixaParcelaDivida,
 } from './financas-pessoais-wealth';
 import {
   CATEGORIAS_DEDUTIVEIS_IRPF,
@@ -134,10 +135,19 @@ export const CATEGORIAS_PF = [
 ] as const;
 
 export function ehLancamentoTransferencia(l: { origem?: string | null; categoria?: string | null }): boolean {
+  const orig = String(l.origem || '').trim();
   return (
-    String(l.origem || '') === 'transferencia' ||
+    orig === 'transferencia' ||
+    orig.startsWith('transferencia:') ||
     /^transfer[êe]ncia/i.test(String(l.categoria || '').trim())
   );
+}
+
+export function extrairGrupoTransferencia(origem?: string | null): string | null {
+  const orig = String(origem || '').trim();
+  if (!orig.startsWith('transferencia:')) return null;
+  const gid = orig.slice('transferencia:'.length).trim();
+  return gid || null;
 }
 
 export function resolverNomeContaBancaria(raw: string, contasCadastradas: string[] = []): string {
@@ -195,6 +205,9 @@ export async function ensureFinancasPessoaisTables() {
   );
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS escopo TEXT NOT NULL DEFAULT 'pf'`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_lancamentos ADD COLUMN IF NOT EXISTS google_event_id TEXT`
   );
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_fp_lanc_owner_data ON financas_pessoais_lancamentos(owner_key, data DESC)`
@@ -1502,13 +1515,16 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
   }
 
-  // 0.10A0 Colocar vencimentos das Contas Fixas no Google Agenda pelo WhatsApp!
+  // 0.10A0 Colocar vencimentos das Contas Fixas, Dívidas e Boletos no Google Agenda pelo WhatsApp!
   if (
     /\b(google\s*agenda|google\s*calendar|agenda\s+do\s+google)\b/i.test(lower) &&
-    /\b(contas?\s+fixas?|vencimentos?|recorrentes?)\b/i.test(lower)
+    /\b(contas?\s+fixas?|vencimentos?|recorrentes?|d[ií]vidas?|parcelas?|boletos?|contas?\s+a\s+pagar)\b/i.test(lower)
   ) {
     await ensureFinancasPremiumTables();
-    const { resolverUsuarioGoogleCalendarPorTelefone } = await import('./financas-pessoais-assessor');
+    const {
+      resolverUsuarioGoogleCalendarPorTelefone,
+      sincronizarLancamentosPendentesGoogleAgenda,
+    } = await import('./financas-pessoais-assessor');
     const gcalUser = await resolverUsuarioGoogleCalendarPorTelefone(params.cleanPhone);
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
 
@@ -1520,10 +1536,19 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       return true;
     }
 
-    const resSync = await sincronizarContasFixasGoogleAgenda({
-      userId: gcalUser.userId,
-      allKeys: [ownerKey, `user:${gcalUser.userId}`],
-    });
+    const keysSync = [ownerKey, `user:${gcalUser.userId}`];
+    const [resSync, resPend] = await Promise.all([
+      sincronizarContasFixasGoogleAgenda({
+        userId: gcalUser.userId,
+        allKeys: keysSync,
+      }),
+      sincronizarLancamentosPendentesGoogleAgenda({
+        userId: gcalUser.userId,
+        cleanPhone: params.cleanPhone,
+        allKeys: keysSync,
+        limit: 12,
+      }),
+    ]);
 
     if (!resSync.conectado) {
       await params.enviarMensagem(
@@ -1533,19 +1558,21 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       return true;
     }
 
-    if (resSync.totalFixas === 0) {
+    const totalPend = resPend.sincronizadosAgora;
+    if (resSync.totalFixas === 0 && totalPend === 0) {
       await params.enviarMensagem(
         params.sendJid,
-        `📅 Seu Google Agenda está conectado, mas você ainda não cadastrou contas fixas!\n\nMande agora: _"Minhas contas fixas: aluguel 1200 dia 5, internet 150 dia 10"_ e depois eu coloco todas lá!`
+        `📅 Seu Google Agenda está conectado, mas você ainda não tem contas fixas ou parcelas pendentes para sincronizar!\n\nMande agora: _"Minhas contas fixas: aluguel 1200 dia 5, internet 150 dia 10"_ e depois eu coloco todas lá!`
       );
       return true;
     }
 
+    const totalNovos = resSync.sincronizadasAgora + totalPend;
     await params.enviarMensagem(
       params.sendJid,
-      resSync.sincronizadasAgora > 0
-        ? `📅 *Pronto! ${resSync.sincronizadasAgora} conta(s) fixa(s) adicionada(s) no seu Google Agenda!* (eventos mensais recorrentes com lembrete 1 dia antes e 30, 15, 10 e 5 min antes de cada vencimento ✅)`
-        : `📅 Todas as suas *${resSync.totalFixas} conta(s) fixa(s)* já estão sincronizadas no seu Google Agenda com repetição mensal! ✅`
+      totalNovos > 0
+        ? `📅 *Pronto! Sincronizado no seu Google Agenda:*\n• Contas fixas adicionadas: *${resSync.sincronizadasAgora}*\n• Boletos/parcelas de dívidas adicionados: *${totalPend}*\n_(Com lembrete 1 dia antes e 30, 15, 10 e 5 min antes de cada vencimento ✅)_`
+        : `📅 Todas as suas *${resSync.totalFixas} conta(s) fixa(s)* e parcelas pendentes já estão sincronizadas no seu Google Agenda! ✅`
     );
     return true;
   }
@@ -1825,29 +1852,32 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const destConta = resolverNomeContaBancaria(mTransferenciaContas[3], nomesContas);
     if (valTransf > 0 && origConta && destConta && origConta.toLowerCase() !== destConta.toLowerCase()) {
       const hoje = new Date().toISOString().slice(0, 10);
+      const origemTransf = `transferencia:${crypto.randomUUID()}`;
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, 'despesa', $4, 'Transferência entre Contas', 'Transferência', $5, $6, $7, 'pago', FALSE, 'transferencia', NOW())`,
+         VALUES ($1, $2, $3, 'despesa', $4, 'Transferência entre Contas', 'Transferência', $5, $6, $7, 'pago', FALSE, $8, NOW())`,
         crypto.randomUUID(),
         ownerKey,
         params.cleanPhone,
         valTransf,
         origConta,
         `Transferência para ${destConta}`,
-        hoje
+        hoje,
+        origemTransf
       );
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, 'receita', $4, 'Transferência entre Contas', 'Transferência', $5, $6, $7, 'pago', FALSE, 'transferencia', NOW())`,
+         VALUES ($1, $2, $3, 'receita', $4, 'Transferência entre Contas', 'Transferência', $5, $6, $7, 'pago', FALSE, $8, NOW())`,
         crypto.randomUUID(),
         ownerKey,
         params.cleanPhone,
         valTransf,
         destConta,
         `Transferência vinda de ${origConta}`,
-        hoje
+        hoje,
+        origemTransf
       );
       await params.enviarMensagem(
         params.sendJid,
@@ -3955,13 +3985,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       const contaDetectada = detectarContaOuCartaoNoTexto(limpo);
       const fpDetectada = inferirFormaPagamento(limpo, '');
 
-      // 1) Procura lançamento pendente neste mês com essa descrição
+      // 1) Procura lançamento pendente neste mês (ou próxima parcela em aberto) com essa descrição
       const pendRows = await db.$queryRawUnsafe<any[]>(
-        `SELECT id, descricao, valor, categoria, forma_pagamento, conta_ou_cartao
+        `SELECT id, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, origem
          FROM financas_pessoais_lancamentos
          WHERE owner_key = $1 AND tipo = 'despesa' AND status = 'pendente'
-           AND data LIKE $2 AND LOWER(descricao) LIKE $3
-         ORDER BY data ASC LIMIT 1`,
+           AND LOWER(descricao) LIKE $3
+         ORDER BY CASE WHEN data LIKE $2 THEN 0 ELSE 1 END ASC, data ASC
+         LIMIT 1`,
         ownerKey,
         `${mesAtual}%`,
         `%${termoAlvo.toLowerCase()}%`
@@ -4002,6 +4033,20 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             pendRows[0].id,
             avaliarDespesaDedutivelIrpf(descFinal, String(pendRows[0].categoria || '')).dedutivel
           );
+
+          const divAtualizada = await sincronizarBaixaParcelaDivida({
+            origem: pendRows[0].origem,
+            statusAnterior: 'pendente',
+            statusNovo: 'pago',
+            valorPago: valorFinal,
+            allKeys: [ownerKey],
+          }).catch(() => null);
+          if (divAtualizada) {
+            msgParcela =
+              divAtualizada.novasParcelasRestantes === 0
+                ? `\n🎉 *PARABÉNS! Dívida ${divAtualizada.credor} quitada!* Saldo restante: *${fmtBRL(divAtualizada.novoSaldoDevedor)}*.`
+                : `\n🏦 *Dívida atualizada (${divAtualizada.credor}):* faltam *${divAtualizada.novasParcelasRestantes} parcela(s)* · saldo restante *${fmtBRL(divAtualizada.novoSaldoDevedor)}*.`;
+          }
         }
 
         if (recRows[0]) {
@@ -4115,11 +4160,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           const avBol = avaliarDespesaDedutivelIrpf(`${descBol} ${limpo}`, catBol);
           const irpfBol = avBol.dedutivel && detectarEscopoPfOuPj(limpo) === 'pf';
 
+          const bolId = crypto.randomUUID();
           await db.$executeRawUnsafe(
             `INSERT INTO financas_pessoais_lancamentos
               (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, linha_digitavel, descricao, data, status, dedutivel_irpf, origem, created_at)
              VALUES ($1, $2, $3, 'despesa', $4, $5, 'Boleto', $6, $7, $8, $9, 'pendente', $10, 'whatsapp', NOW())`,
-            crypto.randomUUID(),
+            bolId,
             ownerKey,
             params.cleanPhone,
             valBol,
@@ -4130,6 +4176,18 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
             vencBol,
             irpfBol
           );
+          if (parsedBol?.vencimento) {
+            const { sincronizarEventoLancamentoGoogleAgenda } = await import('./financas-pessoais-assessor');
+            await sincronizarEventoLancamentoGoogleAgenda({
+              cleanPhone: params.cleanPhone,
+              lancamentoId: bolId,
+              descricao: descBol,
+              valor: valBol,
+              data: vencBol,
+              categoria: catBol,
+              origem: 'boleto_whatsapp',
+            }).catch(() => null);
+          }
 
           await params.enviarMensagem(
             params.sendJid,
@@ -4217,6 +4275,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         parcelasRestantes: qtdParcDiv,
       });
       const catDiv = categoriaPorTipoDivida(tipoDiv);
+      const { sincronizarLancamentosPendentesGoogleAgenda } = await import('./financas-pessoais-assessor');
       for (let i = 0; i < datas.length; i++) {
         const descParc = qtdParcDiv > 1 ? `${credor} (${i + 1}/${qtdParcDiv})`.slice(0, 140) : credor;
         await db.$executeRawUnsafe(
@@ -4233,6 +4292,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           `divida:${divId}`
         );
       }
+      await sincronizarLancamentosPendentesGoogleAgenda({
+        cleanPhone: params.cleanPhone,
+        allKeys: [ownerKey],
+        limit: 12,
+      }).catch(() => null);
 
       const primFmt = datas[0] ? datas[0].split('-').reverse().join('/') : `dia ${diaVenc}`;
       await params.enviarMensagem(

@@ -571,10 +571,11 @@ export async function POST(request: Request) {
       if (contaOrigem.toLowerCase() === contaDestino.toLowerCase()) {
         return NextResponse.json({ error: 'As contas de origem e destino devem ser diferentes.' }, { status: 400 });
       }
+      const origemTransf = `transferencia:${crypto.randomUUID()}`;
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, $9, NOW())`,
         crypto.randomUUID(),
         primaryKey,
         auth.session.userId,
@@ -582,12 +583,13 @@ export async function POST(request: Request) {
         valor,
         contaOrigem,
         `Transferência para ${contaDestino}`,
-        dataTransf
+        dataTransf,
+        origemTransf
       );
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, $4, 'receita', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+         VALUES ($1, $2, $3, $4, 'receita', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, $9, NOW())`,
         crypto.randomUUID(),
         primaryKey,
         auth.session.userId,
@@ -595,7 +597,8 @@ export async function POST(request: Request) {
         valor,
         contaDestino,
         `Transferência vinda de ${contaOrigem}`,
-        dataTransf
+        dataTransf,
+        origemTransf
       );
       return NextResponse.json({ ok: true });
     }

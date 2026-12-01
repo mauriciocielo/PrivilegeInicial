@@ -7,9 +7,12 @@ import {
   CATEGORIAS_DEDUTIVEIS_IRPF,
   ehLancamentoTransferencia,
   ensureFinancasPessoaisTables,
+  extrairGrupoTransferencia,
   resolverChavesFinancasUsuario,
 } from '../../../lib/financas-pessoais';
 import { ensureFinancasAssinaturasTable, precosAssinaturaPf } from '../../../lib/financas-pessoais-assinaturas';
+import { sincronizarBaixaParcelaDivida } from '../../../lib/financas-pessoais-wealth';
+import { sincronizarEventoLancamentoGoogleAgenda } from '../../../lib/financas-pessoais-assessor';
 
 export const dynamic = 'force-dynamic';
 
@@ -230,10 +233,11 @@ export async function POST(request: Request) {
       }
       const idSaida = crypto.randomUUID();
       const idEntrada = crypto.randomUUID();
+      const origemTransf = `transferencia:${crypto.randomUUID()}`;
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, $9, NOW())`,
         idSaida,
         primaryKey,
         auth.session.userId,
@@ -241,12 +245,13 @@ export async function POST(request: Request) {
         valorTransf,
         contaOrigem,
         obs ? `Transferência para ${contaDestino} (${obs})`.slice(0, 140) : `Transferência para ${contaDestino}`,
-        data
+        data,
+        origemTransf
       );
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, $4, 'receita', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, 'transferencia', NOW())`,
+         VALUES ($1, $2, $3, $4, 'receita', $5, 'Transferência entre Contas', 'Transferência', $6, $7, $8, 'pago', FALSE, $9, NOW())`,
         idEntrada,
         primaryKey,
         auth.session.userId,
@@ -254,7 +259,8 @@ export async function POST(request: Request) {
         valorTransf,
         contaDestino,
         obs ? `Transferência vinda de ${contaOrigem} (${obs})`.slice(0, 140) : `Transferência vinda de ${contaOrigem}`,
-        data
+        data,
+        origemTransf
       );
       return NextResponse.json({ ok: true, ids: [idSaida, idEntrada], totalCriados: 2 });
     }
@@ -326,6 +332,18 @@ export async function POST(request: Request) {
         i === 0 ? comprovanteData : null,
         i === 0 ? comprovanteNome : null
       );
+      if (statusParcela === 'pendente' && tipo === 'despesa' && i < 12) {
+        await sincronizarEventoLancamentoGoogleAgenda({
+          userId: auth.session.userId,
+          cleanPhone: phone,
+          lancamentoId: id,
+          descricao: descParcela,
+          valor,
+          data: dataParcela,
+          categoria,
+          origem: 'web',
+        }).catch(() => null);
+      }
     }
 
     return NextResponse.json({ ok: true, id: idsCriados[0], ids: idsCriados, totalCriados: idsCriados.length });
@@ -347,22 +365,108 @@ export async function PATCH(request: Request) {
     const id = String(body?.id || '').trim();
     if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
 
-    if (body?.status === 'pago' || body?.status === 'pendente') {
-      await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_lancamentos SET status = $2 WHERE id = $1 AND owner_key = ANY($3::text[])`,
-        id,
-        body.status,
-        allKeys
-      );
+    const existentes = await db.$queryRawUnsafe<
+      Array<{
+        id: string;
+        tipo: string;
+        valor: number;
+        categoria: string;
+        forma_pagamento: string;
+        conta_ou_cartao: string;
+        descricao: string;
+        data: string;
+        status: string;
+        dedutivel_irpf: boolean;
+        origem: string;
+      }>
+    >(
+      `SELECT id, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem
+       FROM financas_pessoais_lancamentos
+       WHERE id = $1 AND owner_key = ANY($2::text[])
+       LIMIT 1`,
+      id,
+      allKeys
+    );
+    const atual = existentes[0];
+    if (!atual) {
+      return NextResponse.json({ error: 'Lançamento não encontrado.' }, { status: 404 });
     }
-    if (typeof body?.dedutivelIrpf === 'boolean') {
-      await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_lancamentos SET dedutivel_irpf = $2 WHERE id = $1 AND owner_key = ANY($3::text[])`,
-        id,
-        body.dedutivelIrpf,
-        allKeys
-      );
+
+    const novoTipo = body?.tipo === 'receita' || body?.tipo === 'despesa' ? String(body.tipo) : String(atual.tipo);
+    const novoValor =
+      body?.valor !== undefined && Number(body.valor) > 0
+        ? Math.round(Number(body.valor) * 100) / 100
+        : Number(atual.valor || 0);
+    const novaCategoria =
+      typeof body?.categoria === 'string' && body.categoria.trim()
+        ? body.categoria.trim().slice(0, 60)
+        : String(atual.categoria || 'Outros');
+    const novaFormaPagamento =
+      typeof body?.formaPagamento === 'string' && body.formaPagamento.trim()
+        ? body.formaPagamento.trim().slice(0, 40)
+        : String(atual.forma_pagamento || 'PIX');
+    const novaContaOuCartao =
+      typeof body?.contaOuCartao === 'string'
+        ? body.contaOuCartao.trim().slice(0, 60)
+        : String(atual.conta_ou_cartao || '');
+    const novaDescricao =
+      typeof body?.descricao === 'string' && body.descricao.trim()
+        ? body.descricao.trim().slice(0, 140)
+        : String(atual.descricao || '');
+    const novaData = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.data || ''))
+      ? String(body.data)
+      : String(atual.data || '');
+    const novoStatus =
+      body?.status === 'pago' || body?.status === 'pendente'
+        ? String(body.status)
+        : String(atual.status || 'pago');
+    const novoDedutivelIrpf =
+      typeof body?.dedutivelIrpf === 'boolean'
+        ? body.dedutivelIrpf
+        : Boolean(atual.dedutivel_irpf);
+
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_lancamentos
+       SET tipo = $2, valor = $3, categoria = $4, forma_pagamento = $5,
+           conta_ou_cartao = $6, descricao = $7, data = $8, status = $9, dedutivel_irpf = $10
+       WHERE id = $1 AND owner_key = ANY($11::text[])`,
+      id,
+      novoTipo,
+      novoValor,
+      novaCategoria,
+      novaFormaPagamento,
+      novaContaOuCartao,
+      novaDescricao,
+      novaData,
+      novoStatus,
+      novoDedutivelIrpf,
+      allKeys
+    );
+
+    if (extrairGrupoTransferencia(atual.origem)) {
+      await db
+        .$executeRawUnsafe(
+          `UPDATE financas_pessoais_lancamentos
+           SET valor = $1, data = $2, status = $3
+           WHERE owner_key = ANY($4::text[]) AND origem = $5 AND id <> $6`,
+          novoValor,
+          novaData,
+          novoStatus,
+          allKeys,
+          atual.origem,
+          id
+        )
+        .catch(() => {});
     }
+
+    const dividaAtualizada = await sincronizarBaixaParcelaDivida({
+      origem: atual.origem,
+      statusAnterior: String(atual.status || 'pendente'),
+      statusNovo: novoStatus,
+      valorPago: novoValor,
+      allKeys,
+    }).catch(() => null);
+
     if (
       typeof body?.comprovanteData === 'string' &&
       body.comprovanteData.startsWith('data:') &&
@@ -379,7 +483,7 @@ export async function PATCH(request: Request) {
         allKeys
       );
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, dividaAtualizada });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais:', error);
     return NextResponse.json({ error: 'Erro ao atualizar lançamento.' }, { status: 500 });
@@ -397,12 +501,30 @@ export async function DELETE(request: Request) {
     const id = (url.searchParams.get('id') || '').trim();
     if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
 
-    await db.$executeRawUnsafe(
-      `DELETE FROM financas_pessoais_lancamentos WHERE id = $1 AND owner_key = ANY($2::text[])`,
+    const rows = await db.$queryRawUnsafe<Array<{ origem: string | null }>>(
+      `SELECT origem FROM financas_pessoais_lancamentos WHERE id = $1 AND owner_key = ANY($2::text[]) LIMIT 1`,
       id,
       allKeys
     );
-    return NextResponse.json({ ok: true });
+    const origem = rows[0]?.origem || '';
+    let removidos = 0;
+
+    if (extrairGrupoTransferencia(origem)) {
+      const resDel = await db.$executeRawUnsafe(
+        `DELETE FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND origem = $2`,
+        allKeys,
+        origem
+      );
+      removidos = Number(resDel || 0);
+    } else {
+      const resDel = await db.$executeRawUnsafe(
+        `DELETE FROM financas_pessoais_lancamentos WHERE id = $1 AND owner_key = ANY($2::text[])`,
+        id,
+        allKeys
+      );
+      removidos = Number(resDel || 0);
+    }
+    return NextResponse.json({ ok: true, removidos });
   } catch (error) {
     console.error('Erro em DELETE /api/financas-pessoais:', error);
     return NextResponse.json({ error: 'Erro ao excluir lançamento.' }, { status: 500 });
