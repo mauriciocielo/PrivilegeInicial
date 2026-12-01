@@ -399,30 +399,43 @@ export async function synthesizeVoiceReplyPtBr(params: {
   // 0. ElevenLabs (ultra-realista, opcional via ELEVENLABS_API_KEY)
   if (elevenKey && elevenKey.length > 15) {
     try {
-      // Voz fixa pela variável; senão, uma voz brasileira do gênero certo encontrada na conta
+      const envVoice = cleanEnv(
+        effectiveGender === 'female' ? process.env.ELEVENLABS_FEMALE_VOICE_ID : process.env.ELEVENLABS_MALE_VOICE_ID
+      );
       const elevenVoice =
-        cleanEnv(effectiveGender === 'female' ? process.env.ELEVENLABS_FEMALE_VOICE_ID : process.env.ELEVENLABS_MALE_VOICE_ID) ||
-        (await escolherVozBrasileiraElevenLabs(elevenKey, effectiveGender)) ||
-        (effectiveGender === 'female' ? 'EXAVITQu4vr4xnSDxMaL' : 'pNInz6obpgDQGcFmaJgB');
-      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${elevenVoice}?output_format=mp3_44100_128`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'xi-api-key': elevenKey,
-        },
-        body: JSON.stringify({
-          text: spokenText.slice(0, 900),
-          model_id: cleanEnv(process.env.ELEVENLABS_MODEL) || 'eleven_multilingual_v2',
-          // Menos estabilidade + um pouco de estilo = entonação mais viva, menos "locutor robô"
-          voice_settings: {
-            stability: 0.4,
-            similarity_boost: 0.8,
-            style: 0.3,
-            use_speaker_boost: true,
+        envVoice ||
+        (effectiveGender === 'male'
+          ? 'CstacWqMhJQlnfLPxRG4'
+          : (await escolherVozBrasileiraElevenLabs(elevenKey, 'female')) || 'EXAVITQu4vr4xnSDxMaL');
+
+      const chamarElevenLabs = (voiceId: string) =>
+        fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'xi-api-key': elevenKey,
           },
-        }),
-        signal: AbortSignal.timeout(25000),
-      });
+          body: JSON.stringify({
+            text: spokenText.slice(0, 900),
+            model_id: cleanEnv(process.env.ELEVENLABS_MODEL) || 'eleven_multilingual_v2',
+            // Menos estabilidade + um pouco de estilo = entonação mais viva, menos "locutor robô"
+            voice_settings: {
+              stability: 0.4,
+              similarity_boost: 0.8,
+              style: 0.3,
+              use_speaker_boost: true,
+            },
+          }),
+          signal: AbortSignal.timeout(25000),
+        });
+
+      let res = await chamarElevenLabs(elevenVoice);
+      if (!res.ok && !envVoice && effectiveGender === 'male') {
+        const altVoice = await escolherVozBrasileiraElevenLabs(elevenKey, 'male');
+        if (altVoice && altVoice !== elevenVoice) {
+          res = await chamarElevenLabs(altVoice);
+        }
+      }
       if (res.ok) {
         const arrBuf = await res.arrayBuffer();
         const b64 = Buffer.from(arrBuf).toString('base64');
