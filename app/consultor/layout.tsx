@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { store, User } from '../../lib/store';
 import Sidebar from '../../components/Sidebar';
+import TermoSistemaAceite from '../../components/TermoSistemaAceite';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
 
@@ -151,6 +152,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
           </div>
         )}
       </main>
+      <TermoSistemaAceite />
       <FloatingCopilot />
       <WhatsAppGlobalNotifier whatsappHref="/consultor/whatsapp" />
     </div>

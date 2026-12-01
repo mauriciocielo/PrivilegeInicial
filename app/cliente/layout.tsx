@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { store, User } from '../../lib/store';
 import Sidebar from '../../components/Sidebar';
+import TermoSistemaAceite from '../../components/TermoSistemaAceite';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
 import PedirWhatsAppPf from '../../components/PedirWhatsAppPf';
@@ -150,6 +151,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       {!acessoNfse.liberado && !acessoNfse.carregando && <FloatingCopilot />}
       <WhatsAppGlobalNotifier whatsappHref="/cliente/whatsapp" />
       {authorized && <PedirWhatsAppPf />}
+      <TermoSistemaAceite />
     </div>
   );
 }

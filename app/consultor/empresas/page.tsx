@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { confirmAsync } from '../../../components/ConfirmProvider';
 import { formatarCpfCnpj } from '../../../lib/formatar-documento';
 import { Building2 as IcoBuilding2 } from 'lucide-react';
-import { Pencil as IcoPencil, Trash2 as IcoTrash2 } from 'lucide-react';
+import { Download as IcoDownload, Pencil as IcoPencil, Trash2 as IcoTrash2 } from 'lucide-react';
 
 interface ApiKeyResumo {
   id: string;
@@ -426,6 +426,14 @@ ${result.portadoresAdded} portadores criados`);
                           </button>
                         )}
                         <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(e)}><IcoPencil size={16} strokeWidth={2} aria-hidden /></button>
+                        <a
+                          className="btn btn-ghost btn-sm btn-icon"
+                          href={`/api/lgpd/exportar-empresa?empresaId=${encodeURIComponent(e.id)}`}
+                          title="Exportar todos os dados desta empresa (LGPD). Senhas e certificados não saem; a exportação fica registrada."
+                          aria-label={`Exportar dados de ${e.nomeFantasia || e.razaoSocial}`}
+                        >
+                          <IcoDownload size={16} strokeWidth={2} aria-hidden />
+                        </a>
                         <button className="btn btn-danger btn-sm btn-icon" onClick={() => handleDelete(e.id)}><IcoTrash2 size={16} strokeWidth={2} aria-hidden /></button>
                       </div>
                     </td>
