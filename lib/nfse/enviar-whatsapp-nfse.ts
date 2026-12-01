@@ -53,6 +53,23 @@ export async function encontrarSessaoAdminPorNumero(
   let encontrada = buscarEmMemoria();
   if (encontrada) return encontrada;
 
+  // Em ambiente serverless (Vercel/Netlify), o Baileys roda no Railway compartilhando o mesmo PostgreSQL.
+  // Não tentamos abrir socket aqui (para não derrubar o Railway): retornamos a sessão conectada do banco
+  // para que sendBaileysLiveMessage enfileire na `whatsapp_outbox` e o Railway entregue em ~3s.
+  if (process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    try {
+      const rows = await db.$queryRawUnsafe<Array<{ id: string; phone_number: string | null }>>(
+        `SELECT id, phone_number FROM whatsapp_config WHERE status = 'conectado' ORDER BY updated_at DESC`
+      );
+      const match = rows.find((r) => ult8 && apenasDigitos(r.phone_number || '').endsWith(ult8));
+      if (match?.id) return match.id;
+      if (rows[0]?.id) return rows[0].id;
+    } catch {
+      /* fallback */
+    }
+    return ownerIdPreferencial || 'default';
+  }
+
   // Caso ainda não tenha subido ou esteja reconectando, inicializa e aguarda abrir
   const booted = await bootAllSavedBaileysSessions().catch(() => [] as string[]);
   const candidatos = new Set<string>();
