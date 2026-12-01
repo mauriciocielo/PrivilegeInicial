@@ -219,7 +219,11 @@ export function parseTextoExtratoPdfPf(texto: string): TransacaoExtratoPf[] {
   if (mAno) anoRef = Number(mAno[1]);
 
   for (const linha of linhas) {
-    if (/(saldo\s+(anterior|atual|final|bloqueado|dispon[ií]vel|total)|total\s+de\s+(entradas|sa[ií]das)|extrato\s+de\s+conta)/i.test(linha)) {
+    if (
+      /(saldo\s+(anterior|atual|final|bloqueado|dispon[ií]vel|total|(?:do\s+)?dia)|per[ií]odo\s+dos\s+lan[cç]amentos|total\s+de\s+(entradas|sa[ií]das)|extrato\s+de\s+conta)/i.test(
+        linha
+      )
+    ) {
       continue;
     }
 

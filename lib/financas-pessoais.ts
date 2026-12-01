@@ -31,6 +31,7 @@ import {
   tratarComandoLimiteDiario,
 } from './financas-pessoais-limite-moeda';
 import {
+  analisarExtratoWhatsApp,
   analisarFaturaWhatsApp,
   detectarPedidoContador,
   lancarFaturaPendente,
@@ -449,8 +450,10 @@ export function limparDescricaoLancamento(texto: string): string {
 }
 
 export function parseValor(textoOriginal: string): number {
-  // Horários e datas não são valor: "às 14:30", "14h", "15/12", "dia 10" (caso real: 14:30 virou R$ 14,00)
+  // Horários, datas ISO (YYYY-MM-DD, inclusive após "_") e datas DD/MM não são valor
   const texto = String(textoOriginal || '')
+    .replace(/\.(?:pdf|jpe?g|png|ofx|csv)\b/gi, ' ')
+    .replace(/(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?:[_T-]\d{4,6})?(?!\d)/g, ' ')
     .replace(/\b\d{1,2}[:h]\d{2}\b/gi, ' ')
     .replace(/\b\d{1,2}\s*h(?:oras?)?\b/gi, ' ')
     .replace(/\b[àa]s\s+\d{1,2}\b/gi, ' ')
@@ -648,12 +651,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   }
 
   const mLancarDoc = limpo.match(
-    /^(?:pode\s+|sim,?\s*)?lan[cç]a(?:r)?\s+(?:a\s+|o\s+|essa\s+|esta\s+|esse\s+|este\s+)?(?:minha\s+|meu\s+)?(fatura|boleto|conta)(?:\s+(?:d[aeo]|do|da)\s+(.+?))?[.!]?$/i
+    /^(?:pode\s+|sim,?\s*)?lan[cç]a(?:r)?\s+(?:a\s+|o\s+|essa\s+|esta\s+|esse\s+|este\s+|as\s+|os\s+)?(?:minha\s+|meu\s+|meus\s+)?(fatura|boleto|conta|extrato|movimenta[cç][oõ]es)(?:\s+(?:d[aeo]|do|da)\s+(.+?))?[.!]?$/i
   );
   if (mLancarDoc) {
     const tipoDoc = mLancarDoc[1].toLowerCase();
     const filtroDoc = (mLancarDoc[2] || '').trim();
-    const prefereBoleto = tipoDoc === 'boleto' || tipoDoc === 'conta' || filtroDoc.length >= 3;
+    const prefereBoleto = tipoDoc === 'boleto' || tipoDoc === 'conta' || (tipoDoc !== 'extrato' && filtroDoc.length >= 3);
     const respLanc = prefereBoleto
       ? (await lancarUltimoCodigoPagamento({ ownerKey, cleanPhone: params.cleanPhone, filtro: filtroDoc })) ||
         (await lancarFaturaPendente({ ownerKey, cleanPhone: params.cleanPhone }))
@@ -667,19 +670,21 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
-  // Fatura do cartão por PDF ou foto: com "fatura" na legenda/nome, ou PDF que seja de fato uma fatura
+  // Fatura do cartão ou extrato bancário por PDF/foto (inclui PDFs escaneados em imagem via Vision AI)
   if (params.mediaUrl) {
     const citaFatura = pareceFaturaCartao(limpo, params.fileName);
+    const citaExtrato = /\bextrato\b/i.test(`${limpo} ${params.fileName || ''}`);
     const ehPdf = params.mediaUrl.startsWith('data:application/pdf');
-    if (citaFatura || ehPdf) {
-      const donoFatura = await buscarUsuariosPorTelefonePf(params.cleanPhone);
-      const keysFatura = donoFatura[0]?.id ? [ownerKey, `user:${donoFatura[0].id}`] : [ownerKey];
+    const donoDoc = citaFatura || citaExtrato || ehPdf ? await buscarUsuariosPorTelefonePf(params.cleanPhone) : [];
+    const keysDoc = donoDoc[0]?.id ? [ownerKey, `user:${donoDoc[0].id}`] : [ownerKey];
+
+    if ((citaFatura || ehPdf) && !citaExtrato) {
       if (citaFatura) {
         await params.enviarMensagem(params.sendJid, `💳 Lendo sua fatura… em alguns segundos te mando o raio-X.`).catch(() => {});
       }
       const respFatura = await analisarFaturaWhatsApp({
         ownerKey,
-        ownerKeys: keysFatura,
+        ownerKeys: keysDoc,
         mediaUrl: params.mediaUrl,
         fileName: params.fileName,
         texto: limpo,
@@ -693,6 +698,27 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         return true;
       }
     }
+
+    if ((ehPdf || citaExtrato) && !detectarPedidoAntiGolpe(limpo)) {
+      if (citaExtrato) {
+        await params.enviarMensagem(params.sendJid, `📊 Lendo seu extrato… em alguns segundos te mando o resumo.`).catch(() => {});
+      }
+      const respExtrato = await analisarExtratoWhatsApp({
+        ownerKey,
+        ownerKeys: keysDoc,
+        mediaUrl: params.mediaUrl,
+        fileName: params.fileName,
+        texto: limpo,
+      }).catch((err) => {
+        console.warn('[Léo] Falha ao ler extrato:', err);
+        return null;
+      });
+      if (respExtrato) {
+        await params.enviarMensagem(params.sendJid, respExtrato);
+        return true;
+      }
+    }
+
     if (
       ehPdf &&
       !detectarPedidoAntiGolpe(limpo) &&

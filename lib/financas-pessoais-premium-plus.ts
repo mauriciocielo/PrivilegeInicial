@@ -11,12 +11,16 @@ import crypto from 'crypto';
 import db from './prisma';
 import { generateText } from './ai-provider';
 import {
+  classificarCategoriaFatura,
   diffDiasFatura,
   extrairItensFatura,
   extrairTextoPdfServidor,
   transcreverFotoFatura,
   type ItemFaturaBruto,
 } from './financas-pessoais-fatura';
+import { extrairTransacoesPdfComIA } from './financas-pessoais-extrato';
+import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
+import { parseTextoExtratoPdfPf } from './financas-pessoais-wealth';
 import { extrairCodigoPagamento } from './leo-premium-dia';
 
 function fmtBRL(v: number): string {
@@ -583,6 +587,139 @@ interface ItemFaturaAnalisado extends ItemFaturaBruto {
   jaLancado: boolean;
   jaEhAssinatura: boolean;
   aumentoAssinatura: number;
+  tipo?: 'despesa' | 'receita';
+  formaPagamento?: string;
+  origem?: string;
+}
+
+/** Reconhece um extrato bancário (com movimentações de entrada/saída, saldo anterior, etc.). */
+export function pareceExtratoBancario(
+  conteudo: string,
+  textoUsuario?: string | null,
+  fileName?: string | null
+): boolean {
+  const combinado = `${textoUsuario || ''} ${fileName || ''} ${conteudo || ''}`;
+  if (pareceDocumentoBoleto(conteudo, textoUsuario, fileName)) return false;
+  if (
+    /\b(cart[aã]o\s+de\s+cr[eé]dito|limite\s+(dispon[ií]vel|total|de\s+cr[eé]dito)|pagamento\s+m[ií]nimo|cr[eé]dito\s+rotativo)\b/i.test(
+      conteudo || ''
+    )
+  ) {
+    return false;
+  }
+  return /\b(extrato(?:\s+banc[aá]rio|\s+por\s+per[ií]odo|\s+de\s+conta)?|per[ií]odo\s+dos\s+lan[cç]amentos|saldo\s+anterior|saldo\s+(?:do\s+)?dia|movimenta[cç][aã]o\s+banc[aá]ria)\b/i.test(
+    combinado
+  );
+}
+
+/** Lê extrato bancário (PDF texto, PDF em imagem escaneada ou foto) via WhatsApp e prepara para "lançar extrato". */
+export async function analisarExtratoWhatsApp(p: {
+  ownerKey: string;
+  ownerKeys: string[];
+  mediaUrl: string;
+  fileName?: string | null;
+  texto: string;
+}): Promise<string | null> {
+  const ehPdf = p.mediaUrl.startsWith('data:application/pdf');
+  const ehImagem = p.mediaUrl.startsWith('data:image/');
+  if (!ehPdf && !ehImagem) return null;
+
+  let conteudo = '';
+  if (ehPdf) {
+    conteudo = await extrairTextoPdfServidor(p.mediaUrl);
+  } else {
+    const { lerImagemComVision } = await import('./whatsapp-premium-plus');
+    conteudo =
+      (await lerImagemComVision({
+        mediaUrl: p.mediaUrl,
+        instrucao:
+          'Se isto for um extrato bancário, transcreva todas as linhas de movimentação (data, descrição, valor, D/C ou entrada/saída) e o cabeçalho. Caso contrário, transcreva o texto visível.',
+        maxTokens: 2500,
+        timeoutMs: 28000,
+      })) || '';
+  }
+
+  if (!conteudo || conteudo.length < 20) return null;
+  if (!pareceExtratoBancario(conteudo, p.texto, p.fileName)) return null;
+
+  let brutos = await extrairTransacoesPdfComIA(conteudo);
+  if (brutos.length === 0) brutos = parseTextoExtratoPdfPf(conteudo);
+  if (brutos.length === 0) {
+    return `📊 Reconheci o documento como um *extrato bancário*, mas não consegui identificar linhas de movimentação válidas. Se preferir, envie pelo painel em *Importar Extrato* ou mande uma imagem mais nítida.`;
+  }
+
+  await ensurePremiumPlusTables();
+  const lancs = await db
+    .$queryRawUnsafe<Array<{ data: string; valor: number; tipo: string }>>(
+      `SELECT data, valor, tipo FROM financas_pessoais_lancamentos
+       WHERE owner_key = ANY($1::text[]) ORDER BY data DESC LIMIT 1500`,
+      p.ownerKeys
+    )
+    .catch(() => []);
+
+  const itens: ItemFaturaAnalisado[] = brutos.map((tr) => {
+    const centavos = Math.round(tr.valor * 100);
+    const jaLancado = lancs.some(
+      (l) => l.tipo === tr.tipo && Math.round(Number(l.valor || 0) * 100) === centavos && diffDiasFatura(l.data, tr.data) <= 2
+    );
+    let categoria = 'Renda Extra';
+    if (tr.tipo === 'receita') {
+      categoria = /(sal[aá]rio|pr[oó]-?labore|folha)/i.test(tr.descricao)
+        ? 'Salário / Pró-labore'
+        : /(rendimento|dividendo|jcp|cdb|tesouro|fii|poupanca|poupan[cç]a)/i.test(tr.descricao)
+          ? 'Investimentos'
+          : 'Renda Extra';
+    } else {
+      categoria = classificarCategoriaFatura(tr.descricao);
+    }
+    const dedutivelIrpf = tr.tipo === 'despesa' && avaliarDespesaDedutivelIrpf(tr.descricao, categoria).dedutivel;
+    return {
+      data: tr.data,
+      descricao: tr.descricao,
+      valor: tr.valor,
+      parcela: '',
+      categoria,
+      pareceAssinatura: false,
+      dedutivelIrpf,
+      jaLancado,
+      jaEhAssinatura: false,
+      aumentoAssinatura: 0,
+      tipo: tr.tipo,
+      formaPagamento: /pix/i.test(tr.descricao) ? 'PIX' : 'Transferência / Extrato',
+      origem: 'extrato_whatsapp',
+    };
+  });
+
+  const receitas = itens.filter((i) => i.tipo === 'receita');
+  const despesas = itens.filter((i) => i.tipo !== 'receita');
+  const totalEntradas = receitas.reduce((a, i) => a + i.valor, 0);
+  const totalSaidas = despesas.reduce((a, i) => a + i.valor, 0);
+  const faltam = itens.filter((i) => !i.jaLancado);
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_fatura_pendente (owner_key, itens_json, cartao_nome, created_at)
+     VALUES ($1, $2, '__extrato__', NOW())
+     ON CONFLICT (owner_key) DO UPDATE SET itens_json = EXCLUDED.itens_json, cartao_nome = '__extrato__', created_at = NOW()`,
+    p.ownerKey,
+    JSON.stringify(faltam.map((i) => ({ ...i, lancar: true })))
+  );
+
+  return [
+    `📊 *Li seu extrato bancário: ${itens.length} movimentação(ões)*`,
+    receitas.length > 0 ? `• *Entradas (${receitas.length}):* ${fmtBRL(totalEntradas)}` : '',
+    despesas.length > 0 ? `• *Saídas (${despesas.length}):* ${fmtBRL(totalSaidas)}` : '',
+    `✅ Já anotados comigo: *${itens.length - faltam.length}*`,
+    faltam.length > 0 ? `🆕 Faltam anotar: *${faltam.length}*` : `🎉 Todas as movimentações já estavam lançadas!`,
+    faltam.length > 0
+      ? `\n*Principais lançamentos novos:*\n${faltam
+          .slice(0, 6)
+          .map((i) => `• ${i.tipo === 'receita' ? '➕' : '➖'} ${i.data.split('-').reverse().join('/')} · ${i.descricao} (${fmtBRL(i.valor)}) [${i.categoria}]`)
+          .join('\n')}`
+      : '',
+    faltam.length > 0 ? `\n👉 Responda *"lançar extrato"* que eu registro essas ${faltam.length} movimentações no seu controle.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**
@@ -698,12 +835,13 @@ export async function analisarFaturaWhatsApp(p: {
 /** "Lançar fatura": grava as compras pendentes da última fatura lida (até 48h). */
 export async function lancarFaturaPendente(p: { ownerKey: string; cleanPhone: string }): Promise<string | null> {
   await ensurePremiumPlusTables();
-  const rows = await db.$queryRawUnsafe<Array<{ itens_json: string }>>(
-    `SELECT itens_json FROM financas_pessoais_fatura_pendente
+  const rows = await db.$queryRawUnsafe<Array<{ itens_json: string; cartao_nome: string }>>(
+    `SELECT itens_json, COALESCE(cartao_nome, '') AS cartao_nome FROM financas_pessoais_fatura_pendente
      WHERE owner_key = $1 AND created_at >= NOW() - INTERVAL '48 hours'`,
     p.ownerKey
   );
   if (!rows[0]) return null;
+  const ehExtrato = rows[0].cartao_nome === '__extrato__';
   let itens: Array<ItemFaturaAnalisado & { lancar: boolean }> = [];
   try {
     itens = JSON.parse(rows[0].itens_json || '[]');
@@ -724,19 +862,25 @@ export async function lancarFaturaPendente(p: { ownerKey: string; cleanPhone: st
   let assinaturasSalvas = 0;
   for (const i of itens) {
     if (i.lancar) {
+      const tipoLanc: 'despesa' | 'receita' = i.tipo === 'receita' ? 'receita' : 'despesa';
+      const formaPag = i.formaPagamento || (ehExtrato ? 'Transferência / Extrato' : 'Cartão de Crédito');
+      const origemLanc = i.origem || (ehExtrato ? 'extrato_whatsapp' : 'fatura_cartao');
       const desc = `${i.descricao}${i.parcela ? ` (${i.parcela})` : ''}`.slice(0, 140);
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-         VALUES ($1, $2, $3, 'despesa', $4, $5, 'Cartão de Crédito', $6, $7, 'pago', $8, 'fatura_cartao', NOW())`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pago', $10, $11, NOW())`,
         crypto.randomUUID(),
         p.ownerKey,
         p.cleanPhone,
+        tipoLanc,
         i.valor,
-        i.categoria || 'Compras',
+        i.categoria || (tipoLanc === 'receita' ? 'Renda Extra' : 'Compras'),
+        formaPag,
         desc,
         i.data,
-        Boolean(i.dedutivelIrpf)
+        tipoLanc === 'despesa' && Boolean(i.dedutivelIrpf),
+        origemLanc
       );
       lancados++;
       valorLancado += i.valor;
@@ -762,8 +906,10 @@ export async function lancarFaturaPendente(p: { ownerKey: string; cleanPhone: st
   await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_fatura_pendente WHERE owner_key = $1`, p.ownerKey);
 
   return [
-    `✅ *Fatura lançada!*`,
-    `• ${lancados} compra(s) anotada(s) no Cartão de Crédito (${fmtBRL(valorLancado)})`,
+    ehExtrato ? `✅ *Extrato lançado!*` : `✅ *Fatura lançada!*`,
+    ehExtrato
+      ? `• ${lancados} movimentação(ões) anotada(s) no seu controle (${fmtBRL(valorLancado)})`
+      : `• ${lancados} compra(s) anotada(s) no Cartão de Crédito (${fmtBRL(valorLancado)})`,
     assinaturasSalvas > 0 ? `• ${assinaturasSalvas} assinatura(s) guardada(s) para eu acompanhar aumentos` : '',
     `Seu resumo do mês já está atualizado. 📊`,
   ]

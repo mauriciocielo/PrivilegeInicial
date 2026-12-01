@@ -553,11 +553,15 @@ export default function FinancasPessoaisPainel() {
     carregar(mes);
   };
 
-  const extrairTextoPdfExtrato = async (file: File): Promise<string> => {
+  const abrirPdfBrowser = async (file: File) => {
     const pdfjsLib = await import('pdfjs-dist');
     pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
     const buffer = await file.arrayBuffer();
-    const doc = await pdfjsLib.getDocument({ data: buffer }).promise;
+    return pdfjsLib.getDocument({ data: buffer }).promise;
+  };
+
+  const extrairTextoPdfExtrato = async (file: File): Promise<string> => {
+    const doc = await abrirPdfBrowser(file);
     const linhas: string[] = [];
     const maxPages = Math.min(doc.numPages, 25);
 
@@ -580,6 +584,26 @@ export default function FinancasPessoaisPainel() {
     return linhas.join('\n');
   };
 
+  const renderizarPaginasPdfComoImagens = async (file: File): Promise<string[]> => {
+    const doc = await abrirPdfBrowser(file);
+    const imagens: string[] = [];
+    const maxPages = Math.min(doc.numPages, 5);
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await doc.getPage(p);
+      const viewportBase = page.getViewport({ scale: 1 });
+      const escala = Math.min(2, Math.max(1.3, 1280 / Math.max(1, viewportBase.width)));
+      const viewport = page.getViewport({ scale: escala });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) continue;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      imagens.push(canvas.toDataURL('image/jpeg', 0.85));
+    }
+    return imagens;
+  };
+
   const handleImportarExtrato = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -588,8 +612,13 @@ export default function FinancasPessoaisPainel() {
     try {
       const ehPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
       const conteudo = ehPdf ? await extrairTextoPdfExtrato(file) : await file.text();
-      if (!conteudo.trim()) {
-        toast.error(ehPdf ? 'Não foi possível ler texto neste PDF (pode ser uma imagem escaneada).' : 'Arquivo vazio.');
+      let imagens: string[] = [];
+      if (!conteudo.trim() && ehPdf) {
+        toast.info('PDF em imagem detectado — lendo lançamentos com IA…');
+        imagens = await renderizarPaginasPdfComoImagens(file);
+      }
+      if (!conteudo.trim() && imagens.length === 0) {
+        toast.error(ehPdf ? 'Não foi possível ler texto nem imagem neste PDF.' : 'Arquivo vazio.');
         return;
       }
       const res = await fetch('/api/financas-pessoais/importar-extrato', {
@@ -597,8 +626,9 @@ export default function FinancasPessoaisPainel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           modo: 'analisar',
-          tipoArquivo: ehPdf ? 'pdf' : 'texto',
+          tipoArquivo: ehPdf ? (imagens.length > 0 ? 'pdf_imagens' : 'pdf') : 'texto',
           conteudo,
+          imagens,
           nomeArquivo: file.name,
         }),
       });

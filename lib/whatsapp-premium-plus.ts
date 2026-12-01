@@ -65,6 +65,58 @@ export async function lerImagemComGroq(params: {
   return null;
 }
 
+/** Lê uma imagem usando Groq Vision com fallback automático para Gemini 2.5 Flash Vision. */
+export async function lerImagemComVision(params: {
+  mediaUrl: string;
+  instrucao: string;
+  groqKey?: string;
+  geminiKey?: string;
+  maxTokens?: number;
+  timeoutMs?: number;
+}): Promise<string | null> {
+  const { mediaUrl, instrucao, maxTokens = 1500, timeoutMs = 24000 } = params;
+  if (!mediaUrl || !mediaUrl.startsWith('data:image/')) return null;
+
+  const groqKey = (params.groqKey || process.env.GROQ_API_KEY || process.env.GROQ_KEY || '').trim();
+  if (groqKey.length > 15) {
+    const desc = await lerImagemComGroq({ groqKey, mediaUrl, instrucao, maxTokens, timeoutMs });
+    if (desc) return desc;
+  }
+
+  const geminiKey = (params.geminiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (geminiKey.length > 25) {
+    try {
+      const [header, base64Data] = mediaUrl.split('base64,');
+      const mimeType = header.match(/^data:([^;]+);/)?.[1] || 'image/jpeg';
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { inlineData: { mimeType, data: base64Data } },
+                { text: instrucao },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        const desc = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        if (desc) return desc;
+      }
+    } catch {
+      // ignora
+    }
+  }
+  return null;
+}
+
 export async function analisarImagemWhatsApp(params: {
   mediaUrl: string;
   caption?: string;

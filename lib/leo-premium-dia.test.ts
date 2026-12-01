@@ -37,6 +37,7 @@ describe('Compromisso não é gasto (caso real: "às 14:30" virou R$ 14,00)', ()
     expect(parseValor('paguei 80 no dia 15/12')).toBe(80);
     expect(parseValor('Gastei 1.500 no aluguel')).toBe(1500);
     expect(parseValor('almoço 45,50')).toBe(45.5);
+    expect(parseValor('📄 Comprovante_2026-12-01_144101.pdf')).toBe(0);
   });
 });
 

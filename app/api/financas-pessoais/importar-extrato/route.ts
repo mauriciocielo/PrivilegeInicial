@@ -15,6 +15,7 @@ import {
   parseTextoExtratoPdfPf,
   type TransacaoExtratoPf,
 } from '../../../../lib/financas-pessoais-wealth';
+import { extrairTransacoesPdfComIA, transcreverImagensExtrato } from '../../../../lib/financas-pessoais-extrato';
 
 export const dynamic = 'force-dynamic';
 
@@ -274,59 +275,6 @@ ${itensTxt}`;
   return mapa;
 }
 
-async function extrairTransacoesPdfComIA(textoPdf: string): Promise<TransacaoExtratoPf[]> {
-  const limpo = (textoPdf || '').trim();
-  if (limpo.length < 20) return [];
-
-  const anoAtual = new Date().getFullYear();
-  const trecho = limpo.slice(0, 24000);
-  const prompt = `Você é um extrator de transações de extratos bancários brasileiros (PDF convertido em texto).
-Extraia TODAS as movimentações reais (entradas e saídas) do texto abaixo.
-REGRAS IMPORTANTES:
-- IGNORE cabeçalhos, dados da conta, "Saldo Anterior", "Saldo do Dia", "Saldo Final", "Saldo Disponível", "Total de Entradas/Saídas".
-- Se a data não tiver ano, use o ano que aparecer no cabeçalho do extrato (ou ${anoAtual}).
-- Formate data como YYYY-MM-DD.
-- valor deve ser número positivo (ex: 85.5).
-- tipo deve ser "receita" (crédito/entrada/pix recebido/C/+) ou "despesa" (débito/saída/pagamento/compra/pix enviado/D/-).
-- Responda APENAS JSON válido no formato:
-{"transacoes":[{"data":"2026-11-15","descricao":"Supermercado Muffato","valor":185.4,"tipo":"despesa"}]}
-
-Texto do extrato PDF:
-${trecho}`;
-
-  try {
-    const ai = await generateText({
-      system: 'Responda estritamente em JSON válido.',
-      prompt,
-      jsonMode: true,
-      temperature: 0.05,
-      maxTokens: 3500,
-      timeoutMs: 22000,
-    });
-
-    if (!ai.text) return [];
-    const parsed = JSON.parse(stripJsonFences(ai.text));
-    const arr = Array.isArray(parsed?.transacoes) ? parsed.transacoes : [];
-
-    const out: TransacaoExtratoPf[] = [];
-    for (const item of arr) {
-      const dataStr = String(item?.data || '').trim();
-      const val = Math.round(Math.abs(Number(item?.valor || 0)) * 100) / 100;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataStr) || !Number.isFinite(val) || val <= 0) continue;
-      out.push({
-        data: dataStr,
-        descricao: String(item?.descricao || 'Movimentação bancária (PDF)').trim().slice(0, 120),
-        valor: val,
-        tipo: item?.tipo === 'receita' ? 'receita' : 'despesa',
-      });
-    }
-    return out;
-  } catch (err) {
-    console.warn('Extração IA de extrato PDF falhou (usando parser heurístico):', err);
-    return [];
-  }
-}
-
 /**
  * POST /api/financas-pessoais/importar-extrato
  * Suporta:
@@ -432,11 +380,16 @@ export async function POST(request: Request) {
     }
 
     // =========================================================
-    // MODO ANALISAR: lê PDF, OFX ou CSV, concilia com histórico + IA
+    // MODO ANALISAR: lê PDF (texto ou imagem/OCR), OFX ou CSV, concilia com histórico + IA
     // =========================================================
-    const conteudo = String(body?.conteudo || '');
+    let conteudo = String(body?.conteudo || '');
+    const imagensPdf = Array.isArray(body?.imagens) ? (body.imagens as string[]) : [];
     const nomeArquivo = String(body?.nomeArquivo || 'extrato.ofx');
-    const ehPdf = body?.tipoArquivo === 'pdf' || nomeArquivo.toLowerCase().endsWith('.pdf');
+    const ehPdf = body?.tipoArquivo === 'pdf' || body?.tipoArquivo === 'pdf_imagens' || nomeArquivo.toLowerCase().endsWith('.pdf');
+
+    if (imagensPdf.length > 0 && conteudo.trim().length < 20) {
+      conteudo = await transcreverImagensExtrato(imagensPdf);
+    }
 
     let transacoes: TransacaoExtratoPf[] = [];
     if (ehPdf) {
@@ -452,7 +405,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: ehPdf
-            ? 'Nenhuma movimentação encontrada neste PDF. Verifique se o PDF possui texto selecionável (não é apenas foto escaneada) ou tente baixar em OFX/CSV.'
+            ? 'Nenhuma movimentação encontrada neste PDF. Tente enviar uma imagem/PDF mais nítido ou o arquivo em OFX/CSV.'
             : 'Nenhuma transação encontrada no arquivo. Envie um extrato PDF, OFX ou CSV válido do seu banco.',
         },
         { status: 400 }

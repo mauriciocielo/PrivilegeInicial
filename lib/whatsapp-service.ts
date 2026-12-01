@@ -2200,7 +2200,7 @@ export async function processIncomingMessage(params: {
   const ehArquivoDeFatura =
     temCodigoBoletoOuPix ||
     (Boolean(params.mediaUrl) &&
-      /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b|\bboleto\b|\bc[oó]digo\s+de\s+barras\b|\bparcelamento\b|\bvencimento\b/i.test(
+      /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b|\bboleto\b|\bextrato\b|\bc[oó]digo\s+de\s+barras\b|\bparcelamento\b|\bvencimento\b/i.test(
         `${params.text || ''} ${params.fileName || ''} ${cleanText}`
       ));
 

@@ -147,7 +147,101 @@ export async function extrairItensFatura(texto: string): Promise<ItemFaturaBruto
     });
 }
 
-/** Texto de um PDF recebido como data URL (base64), extraído no servidor. '' se não houver texto. */
+/** Converte imagens embutidas de páginas de PDF escaneado/imagem em data URLs JPEG no servidor (sem canvas nativo). */
+export async function extrairImagensPdfServidor(dataUrl: string, maxPages = 3): Promise<string[]> {
+  try {
+    const b64 = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
+    const data = new Uint8Array(Buffer.from(b64, 'base64'));
+    const pdfjs: any = await import(/* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs');
+    const doc = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;
+    const { Jimp } = await import('jimp');
+
+    const imagens: string[] = [];
+    const totalPaginas = Math.min(doc.numPages, maxPages);
+
+    for (let p = 1; p <= totalPaginas; p++) {
+      const pagina = await doc.getPage(p);
+      const ops = await pagina.getOperatorList();
+      const candidatos: Array<{ width: number; height: number; kind: number; data: Uint8Array | Uint8ClampedArray }> = [];
+
+      for (let i = 0; i < ops.fnArray.length; i++) {
+        const fn = ops.fnArray[i];
+        if (fn !== pdfjs.OPS.paintImageXObject && fn !== pdfjs.OPS.paintInlineImageXObject) continue;
+        const arg = ops.argsArray[i]?.[0];
+        let imgObj: any = null;
+        if (fn === pdfjs.OPS.paintInlineImageXObject && arg && typeof arg === 'object') {
+          imgObj = arg;
+        } else if (typeof arg === 'string') {
+          imgObj = await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(null), 2000);
+            try {
+              pagina.objs.get(arg, (res: any) => {
+                clearTimeout(timer);
+                resolve(res);
+              });
+            } catch {
+              clearTimeout(timer);
+              resolve(null);
+            }
+          });
+        }
+        if (imgObj?.width >= 200 && imgObj?.height >= 200 && imgObj?.data?.length) {
+          candidatos.push(imgObj);
+        }
+      }
+
+      if (candidatos.length === 0) continue;
+      candidatos.sort((a, b) => b.width * b.height - a.width * a.height);
+      const img = candidatos[0];
+      const { width, height, kind, data: raw } = img;
+      const rgba = Buffer.alloc(width * height * 4);
+
+      if (kind === 3 && raw.length >= width * height * 4) {
+        Buffer.from(raw.buffer, raw.byteOffset, width * height * 4).copy(rgba);
+      } else if (kind === 2 && raw.length >= width * height * 3) {
+        for (let s = 0, d = 0; d < rgba.length && s + 2 < raw.length; s += 3, d += 4) {
+          rgba[d] = raw[s];
+          rgba[d + 1] = raw[s + 1];
+          rgba[d + 2] = raw[s + 2];
+          rgba[d + 3] = 255;
+        }
+      } else if (raw.length >= width * height) {
+        for (let s = 0, d = 0; s < width * height && d < rgba.length; s++, d += 4) {
+          const v = raw[s];
+          rgba[d] = v;
+          rgba[d + 1] = v;
+          rgba[d + 2] = v;
+          rgba[d + 3] = 255;
+        }
+      } else {
+        const rowBytes = Math.ceil(width / 8);
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const byte = raw[y * rowBytes + (x >> 3)] || 0;
+            const v = byte & (0x80 >> (x & 7)) ? 255 : 0;
+            const d = (y * width + x) * 4;
+            rgba[d] = v;
+            rgba[d + 1] = v;
+            rgba[d + 2] = v;
+            rgba[d + 3] = 255;
+          }
+        }
+      }
+
+      const jimg = new Jimp({ data: rgba, width, height });
+      if (width > 1400) jimg.resize({ w: 1400 });
+      const jpegBuf = await jimg.getBuffer('image/jpeg', { quality: 82 });
+      imagens.push(`data:image/jpeg;base64,${jpegBuf.toString('base64')}`);
+    }
+
+    return imagens;
+  } catch (err) {
+    console.warn('[PDF Imagem] Falha ao extrair imagem do PDF:', err);
+    return [];
+  }
+}
+
+/** Texto de um PDF recebido como data URL (base64), extraído no servidor. Faz fallback para Vision quando o PDF for imagem escaneada. */
 export async function extrairTextoPdfServidor(dataUrl: string): Promise<string> {
   try {
     const b64 = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
@@ -175,7 +269,25 @@ export async function extrairTextoPdfServidor(dataUrl: string): Promise<string> 
           .join('\n')
       );
     }
-    return paginas.join('\n').trim();
+    const texto = paginas.join('\n').trim();
+    if (texto.length >= 20) return texto;
+
+    // PDF sem texto selecionável (imagem escaneada / print de app bancário): extrai imagem e lê com Vision AI
+    const imagens = await extrairImagensPdfServidor(dataUrl, 3);
+    if (imagens.length === 0) return texto;
+    const { lerImagemComVision } = await import('./whatsapp-premium-plus');
+    const ocrPaginas: string[] = [];
+    for (const imgUrl of imagens) {
+      const ocr = await lerImagemComVision({
+        mediaUrl: imgUrl,
+        instrucao:
+          'Este é um documento financeiro em PDF (extrato bancário, fatura, boleto ou comprovante). Transcreva TODO o texto visível exatamente como aparece, linha por linha, mantendo datas, descrições, valores, vencimentos e códigos numéricos. Somente o texto, sem comentários.',
+        maxTokens: 2500,
+        timeoutMs: 28000,
+      });
+      if (ocr) ocrPaginas.push(ocr);
+    }
+    return ocrPaginas.join('\n').trim() || texto;
   } catch (err) {
     console.warn('[Fatura] Falha ao extrair texto do PDF:', err);
     return '';

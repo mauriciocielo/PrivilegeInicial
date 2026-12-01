@@ -5,6 +5,7 @@ import {
   montarLembreteDasMei,
   montarRoteiroAudioMatinal,
   pareceDocumentoBoleto,
+  pareceExtratoBancario,
   pareceFaturaCartao,
 } from './financas-pessoais-premium-plus';
 import { classificarCategoriaFatura } from './financas-pessoais-fatura';
@@ -128,6 +129,23 @@ Pagamento mínimo R$ 420,00
     expect(classificarCategoriaFatura('Internet 1000 Mbps Fibra')).toBe('Contas Fixas');
     expect(classificarCategoriaFatura('CLARO MOVEL')).toBe('Contas Fixas');
     expect(classificarCategoriaFatura('NETFLIX.COM')).toBe('Lazer');
+  });
+
+  it('reconhece extrato bancário transcrito de PDF em imagem (Caixa)', async () => {
+    const { parseTextoExtratoPdfPf } = await import('./financas-pessoais-wealth');
+    const txtCaixa = `CAIXA
+Extrato por período
+Período dos lançamentos 01/11/2026 até 30/11/2026
+SALDO ANTERIOR R$ 725,76 D
+10/11/2026 - 00:00:00 000000 SALDO DIA 0,00 C 734,84 D
+10/11/2026 - 05:13:55 369639 DEBITO CAPITALIZACAO 80,00 D 654,84 D
+06/11/2026 - 18:22:36 061822 CRED PIX CHAVE Mauricio Matheus C 323,84 C 1.650,86 C`;
+
+    expect(pareceExtratoBancario(txtCaixa, '📄 Comprovante_2026-12-01_144101.pdf', 'Comprovante_2026-12-01_144101.pdf')).toBe(true);
+    const trans = parseTextoExtratoPdfPf(txtCaixa);
+    expect(trans).toHaveLength(2);
+    expect(trans[0]).toMatchObject({ data: '2026-11-10', tipo: 'despesa', valor: 80 });
+    expect(trans[1]).toMatchObject({ data: '2026-11-06', tipo: 'receita', valor: 323.84 });
   });
 
   it('caçador entende os pedidos de economia', () => {
