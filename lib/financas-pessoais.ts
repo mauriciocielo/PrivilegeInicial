@@ -439,6 +439,50 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   const lower = limpo.toLowerCase();
 
+  // 0.01 PERGUNTA "O QUE VOCÊ FAZ?" / "COMO FUNCIONA?" / "QUAIS COMANDOS?"
+  // Garante resposta completa, encantadora e 100% determinística (nunca cai em "vou chamar a equipe")!
+  const pedeOqVoceFaz =
+    /\b((o\s+que|tudo\s+(o\s+)?que)\s+(voc[eê]|vc)\s+(faz|sabe\s+fazer|consegue\s+fazer|pode\s+fazer)|me\s+(fala|conta|mostra|explica)\s+(tudo\s+)?(o\s+que|como)\s+(voc[eê]|vc)\s+(faz|funciona)|como\s+(voc[eê]|vc)\s+funciona|quais\s+(s[aã]o\s+)?(as\s+)?(suas\s+)?fun[cç][oõ]es|quais\s+comandos|o\s+que\s+(eu\s+)?posso\s+(te\s+)?pedir|menu\s+de\s+(ajuda|comandos|fun[cç][oõ]es))\b/i.test(
+      lower
+    );
+
+  if (pedeOqVoceFaz) {
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `👋 *Eu sou o Léo, seu Assistente Financeiro, Fiscal e Concierge 360° no WhatsApp!*`,
+        `Você pode falar comigo por *texto, áudio ou foto* — olha tudo que eu faço por você:`,
+        ``,
+        `💰 *1. Controle de Gastos, Receitas & Contas a Pagar*`,
+        `• Anoto gastos e receitas na hora (por conta/cartão): _"Gastei 85 no mercado no pix pela Conta Cresol"_`,
+        `• Acompanho contas a pagar e resumo: _"O que falta pagar esse mês?"_ / _"Meu resumo do mês"_`,
+        ``,
+        `📅 *2. Contas Fixas, Parcelas & Google Agenda*`,
+        `• Cadastro todas de uma vez, dou baixa sem duplicar e conto parcelas: _"Minhas contas fixas: aluguel 1200 dia 5, internet 150 dia 10"_`,
+        `• Coloco seus vencimentos no Google Agenda com alerta antes de vencer`,
+        ``,
+        `🧾 *3. Pasta IRPF Automática*`,
+        `• Reconheço despesas dedutíveis (saúde, educação, previdência), peço sua NFS-e/recibo, guardo tudo organizado e gero o *PDF do IRPF*`,
+        ``,
+        `🏢 *4. Modo MEI / Pequeno Empresário (PJ separado do PF)*`,
+        `• Separo caixa da empresa e pessoal (_"Tirei 2000 da empresa pra minha conta pessoal"_), controlo _"Quem me deve?"_ com cobrança Pix pronta, gero *Orçamento/Recibo em PDF*, monitoro seu *Limite MEI* e faço o _"Fechar mês da empresa"_`,
+        ``,
+        `🧭 *5. Concierge 360° (Pesquisa + Bolso Real)*`,
+        `• Monto *viagens completas* (hotel barato, alimentação, carro vs ônibus vs aéreo), pesquiso *menor preço*, *gasto de estrada/pedágio*, *compra do mês econômica* e *financiamento vs consórcio* — já cruzando com o seu saldo real!`,
+        `• Depois você pode só responder: _"Salva como sonho"_, _"Lança como conta a pagar"_, _"Joga na lista de compras"_ ou _"Manda em PDF"_`,
+        ``,
+        `🛡️ *6. Superpoderes Extras*`,
+        `• *Escudo Anti-Golpe:* _"Léo, esse boleto/Pix é golpe?"_ (audito na Receita Federal antes de você pagar)`,
+        `• *Caçador de Assinaturas:* _"Onde posso cortar gastos?"_ (com texto pronto de renegociação)`,
+        `• *Modo Casal:* _"Acerto do casal"_ (calcula o Pix exato 50/50 das contas da casa)`,
+        `• *Radar de Inflação Pessoal:* compara os preços do seu supermercado mês a mês`,
+        ``,
+        `✨ *Quer testar agora?* Mande um gasto por áudio ou texto, ou peça algo como _"Monta uma viagem de 3 dias pra Gramado com hotel barato"_!`,
+      ].join('\n')
+    );
+    return true;
+  }
+
   // =========================================================================
   // 0.00 ENTREVISTA GUIADA CONVERSACIONAL DE BOAS-VINDAS NO WHATSAPP!
   // Preenche Emprego/Ocupação, Salário/Pró-labore (já criando a receita fixa mensal)

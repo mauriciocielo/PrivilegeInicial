@@ -1736,11 +1736,26 @@ function fallbackLeoReply(userMessage: string): string {
 
   if (
     lower.includes('o que fazem') ||
+    lower.includes('o que você faz') ||
+    lower.includes('o que voce faz') ||
+    lower.includes('tudo que você faz') ||
+    lower.includes('tudo que voce faz') ||
+    lower.includes('como você funciona') ||
+    lower.includes('como voce funciona') ||
     lower.includes('consultoria') ||
     lower.includes('360') ||
     lower.includes('atendem')
   ) {
-    return `Somos um escritório de Consultoria Empresarial e atendemos todos os tipos de empresa! Nossa consultoria é completa 360º (Marketing, Pessoas, Financeiro e Comercial), além de atendermos as áreas separadamente. Como posso te chamar e o que você procura?`;
+    return [
+      `👋 *Sou o Léo, assistente com IA da Privilege!* Olha como posso te ajudar aqui mesmo no WhatsApp:`,
+      ``,
+      `• 💰 *Finanças Pessoais & MEI:* anoto seus gastos/receitas por texto, áudio ou foto, controlo contas fixas, contas a pagar, Pasta IRPF (NFS-e), limite MEI e cobranças Pix.`,
+      `• 🧭 *Concierge 360°:* monto viagens com hotel barato e comparativo de transporte, pesquiso preços, calculo estrada e simulo financiamento vs consórcio no seu bolso real.`,
+      `• 🛡️ *Escudo Anti-Golpe:* audito boletos, Pix e CNPJs na Receita Federal antes de você pagar.`,
+      `• 🏢 *Contabilidade & Consultoria 360°:* atendemos empresas em Financeiro, Fiscal/NFS-e, Marketing, Pessoas e Comercial.`,
+      ``,
+      `Me conta o que você precisa agora (pode mandar por áudio ou texto)! 😊`,
+    ].join('\n');
   }
 
   // Quando não souber ou precisar da equipe: diga que vai chamar alguém da equipe, que responde por aqui mesmo (sem prometer tempo e sem dizer que anotou)
