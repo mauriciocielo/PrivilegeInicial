@@ -772,7 +772,12 @@ export async function GET(request: Request) {
       // Na rotina de qualidade: pedidos do contador que passaram do prazo prometido vão para a equipe
       const pedidosAtrasadosAvisados =
         modo === 'qualidade' ? await avisarPedidosContadorAtrasados().catch(() => 0) : undefined;
-      return NextResponse.json({ ok: true, modo, ...resultado, pedidosAtrasadosAvisados });
+      // E a saúde da plataforma inteira: avisa a gestão quando algo cai, segue fora há 6h ou volta
+      const monitor =
+        modo === 'qualidade'
+          ? await (await import('../../../../lib/saude-plataforma')).verificarEAlertarPlataforma().catch((err) => ({ erro: String(err?.message || err) }))
+          : undefined;
+      return NextResponse.json({ ok: true, modo, ...resultado, pedidosAtrasadosAvisados, monitor });
     }
 
     const res = await executarLembretesDiariosPf(url.origin);

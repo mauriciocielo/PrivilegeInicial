@@ -655,14 +655,21 @@ export default function FinancasPessoaisPainel() {
 
   const handleExcluir = async (l: LancamentoPf) => {
     const ehTransf = String(l.origem || '').startsWith('transferencia:');
+    const ehContaFixa = String(l.origem || '') === 'recorrencia';
     const ok = await confirmAsync(
       ehTransf
         ? `Excluir transferência "${l.descricao}" (${fmt.currency(l.valor)})? Os dois lados (origem e destino) serão removidos juntos.`
-        : `Excluir "${l.descricao}" (${fmt.currency(l.valor)})?`
+        : ehContaFixa
+          ? `Excluir "${l.descricao}" (${fmt.currency(l.valor)}) de ${l.data}? Só a conta deste vencimento sai; a conta fixa continua nos próximos meses (para parar de vez, desative em Contas Fixas).`
+          : `Excluir "${l.descricao}" (${fmt.currency(l.valor)})?`
     );
     if (!ok) return;
     const res = await fetch(`/api/financas-pessoais?id=${encodeURIComponent(l.id)}`, { method: 'DELETE' });
     const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Não foi possível excluir. Tente de novo.');
+      return;
+    }
     toast.success(Number(d.removidos || 1) > 1 ? 'Transferência (saída e entrada) removida!' : 'Lançamento removido.');
     recarregarPremium();
     recarregarWealth();
@@ -1866,6 +1873,16 @@ export default function FinancasPessoaisPainel() {
                               style={{ padding: '4px 8px', fontSize: 12, color: '#1d4ed8' }}
                             >
                               <Pencil size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              title="Excluir esta conta"
+                              aria-label={`Excluir ${c.descricao}`}
+                              onClick={() => handleExcluir(c)}
+                              style={{ padding: '4px 8px', fontSize: 12, color: '#b91c1c' }}
+                            >
+                              <Trash2 size={12} />
                             </button>
                             <button
                               type="button"

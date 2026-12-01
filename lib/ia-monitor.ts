@@ -8,7 +8,8 @@
 import { getEmailDbPool } from './email-db';
 
 /** 'inicio' = o processo subiu (registra as chaves que ele enxerga, mesmo sem nenhuma conversa). */
-export type TipoEventoIa = 'texto' | 'transcricao' | 'inicio';
+/** 'busca': pedido com pesquisa na web; ok=false quando a resposta saiu sem pesquisar (cota, erro). */
+export type TipoEventoIa = 'texto' | 'transcricao' | 'inicio' | 'busca';
 
 let tabelaGarantida = false;
 let ultimaLimpeza = 0;
@@ -129,6 +130,8 @@ export interface ResumoServidorIa {
 
 export interface ResumoSaudeIa {
   servidores: ResumoServidorIa[];
+  /** Pesquisas na web nas últimas 3h: quantas saíram sem pesquisar e o último erro. */
+  busca?: { total: number; falhas: number; ultimoErro: string | null };
   /** Respostas do Léo hoje que saíram como "instabilidade"/"vou chamar a equipe" (IA não respondeu). */
   respostasSemIaHoje: number;
   alerta: string | null;
@@ -139,7 +142,7 @@ export async function resumoSaudeIa(): Promise<ResumoSaudeIa> {
   const pool = await garantirTabela().catch(() => null);
   if (!pool) return vazio;
 
-  const [agreg, ultimos, provs, semIa] = await Promise.all([
+  const [agreg, ultimos, provs, semIa, buscas] = await Promise.all([
     pool.query(
       `SELECT servidor,
               COUNT(*) FILTER (WHERE tipo = 'texto')::int AS total,
@@ -170,7 +173,19 @@ export async function resumoSaudeIa(): Promise<ResumoSaudeIa> {
            AND (text LIKE '%Tive uma instabilidade%' OR text LIKE 'Vou chamar alguém da nossa equipe%')`
       )
       .catch(() => ({ rows: [{ n: 0 }] })),
+    pool
+      .query(
+        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE NOT ok)::int AS falhas,
+                (SELECT erro FROM ia_eventos WHERE tipo = 'busca' AND NOT ok ORDER BY created_at DESC LIMIT 1) AS ultimo_erro
+         FROM ia_eventos WHERE tipo = 'busca' AND created_at >= NOW() - INTERVAL '3 hours'`
+      )
+      .catch(() => ({ rows: [{ total: 0, falhas: 0, ultimo_erro: null }] })),
   ]);
+  const busca = {
+    total: Number(buscas.rows[0]?.total || 0),
+    falhas: Number(buscas.rows[0]?.falhas || 0),
+    ultimoErro: buscas.rows[0]?.ultimo_erro ? String(buscas.rows[0].ultimo_erro) : null,
+  };
 
   const porServidor = new Map<string, ResumoServidorIa>();
   for (const u of ultimos.rows) {
@@ -221,7 +236,12 @@ export async function resumoSaudeIa(): Promise<ResumoSaudeIa> {
     alerta = `A IA do WhatsApp falhou em ${railway.falhas} de ${railway.total} chamadas nas últimas 24h.`;
   } else if (respostasSemIaHoje >= 3) {
     alerta = `${respostasSemIaHoje} respostas do Léo hoje saíram sem IA (instabilidade).`;
+  } else if (busca.total >= 3 && busca.falhas / busca.total >= 0.6) {
+    const cota = /tokens per day|TPD/i.test(busca.ultimoErro || '');
+    alerta = cota
+      ? `A cota diária de pesquisa na web da Groq acabou: ${busca.falhas} de ${busca.total} pesquisas nas últimas 3h saíram sem pesquisar (clima, preços e notícias).`
+      : `A pesquisa na web falhou em ${busca.falhas} de ${busca.total} pedidos nas últimas 3h.`;
   }
 
-  return { servidores, respostasSemIaHoje, alerta };
+  return { servidores, respostasSemIaHoje, alerta, busca };
 }

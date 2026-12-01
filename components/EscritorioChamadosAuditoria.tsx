@@ -40,6 +40,9 @@ interface ChamadoItem {
   mensagens: MensagemChamado[];
   createdAt: string;
   updatedAt: string;
+  prazoEm?: string;
+  prazoTexto?: string;
+  atrasado?: boolean;
 }
 
 interface EventoAuditoria {
@@ -139,7 +142,9 @@ export function SuporteChamadosTab({
         toast.error(data.error || 'Não foi possível abrir o chamado.');
         return;
       }
-      toast.success(`Chamado #${data.protocolo} aberto! Nossa equipe já foi notificada.`);
+      toast.success(
+        `Chamado #${data.protocolo} aberto! Nossa equipe já foi notificada${data.prazoTexto ? ` e responde até ${data.prazoTexto}` : ''}.`
+      );
       setModalNovo(false);
       setAssunto('');
       setDescricao('');
@@ -253,6 +258,21 @@ export function SuporteChamadosTab({
                       )}
                       {ehAdminGeral && (
                         <span style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 700 }}>{c.escritorioNome}</span>
+                      )}
+                      {c.status !== 'resolvido' && c.prazoTexto && (
+                        <span
+                          title="Prazo de atendimento"
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: 99,
+                            background: c.atrasado ? '#fee2e2' : '#f1f5f9',
+                            color: c.atrasado ? '#b91c1c' : '#475569',
+                          }}
+                        >
+                          {c.atrasado ? 'Fora do prazo' : `Prazo: ${c.prazoTexto}`}
+                        </span>
                       )}
                     </div>
                     <span style={{ background: st.bg, color: st.fg, fontSize: 11.5, fontWeight: 700, padding: '3px 9px', borderRadius: 99 }}>

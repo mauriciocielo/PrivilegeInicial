@@ -14,6 +14,7 @@ import {
 import { encontrarSessaoAdminPorNumero } from '../../../../lib/nfse/enviar-whatsapp-nfse';
 import { sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
 import { apenasDigitos } from '../../../../lib/nfse/dps';
+import { descreverPrazo, prazoChamado } from '../../../../lib/sla';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +79,14 @@ export async function GET(request: Request) {
       mensagens: Array.isArray(r.mensagens_json) ? r.mensagens_json : [],
       createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
       updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : String(r.updated_at),
+      ...(() => {
+        const prazo = r.prazo_em ? new Date(r.prazo_em) : prazoChamado(String(r.prioridade || 'normal'), new Date(r.created_at));
+        return {
+          prazoEm: prazo.toISOString(),
+          prazoTexto: descreverPrazo(prazo),
+          atrasado: String(r.status) !== 'resolvido' && prazo.getTime() < Date.now(),
+        };
+      })(),
     }));
 
     return NextResponse.json({ ehAdminGeral, chamados });
@@ -131,11 +140,12 @@ export async function POST(request: Request) {
     const seq = Number(countRows[0]?.total || 0) + 1;
     const protocolo = `SUP-${String(seq).padStart(4, '0')}`;
     const id = crypto.randomUUID();
+    const prazo = prazoChamado(prioridade, new Date());
 
     await db.$executeRawUnsafe(
       `INSERT INTO escritorio_chamados
-        (id, protocolo, escritorio_id, escritorio_nome, user_id, user_nome, user_email, empresa_id, empresa_nome, categoria, prioridade, assunto, descricao, status, mensagens_json, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'aberto', '[]'::jsonb, NOW(), NOW())`,
+        (id, protocolo, escritorio_id, escritorio_nome, user_id, user_nome, user_email, empresa_id, empresa_nome, categoria, prioridade, assunto, descricao, status, mensagens_json, prazo_em, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'aberto', '[]'::jsonb, $14, NOW(), NOW())`,
       id,
       protocolo,
       escritorioId,
@@ -148,7 +158,8 @@ export async function POST(request: Request) {
       categoria,
       prioridade,
       assunto,
-      descricao
+      descricao,
+      prazo
     );
 
     await registrarAuditoriaEscritorio({
@@ -177,6 +188,7 @@ export async function POST(request: Request) {
           empresaNome ? `📄 *Empresa:* ${empresaNome}` : '',
           `🏷️ *Categoria:* ${categoria}`,
           `📌 *Assunto:* ${assunto}`,
+          `⏱️ *Prazo prometido:* ${descreverPrazo(prazo)}`,
           '',
           descricao.slice(0, 600),
         ]
@@ -188,7 +200,7 @@ export async function POST(request: Request) {
       }
     })();
 
-    return NextResponse.json({ ok: true, id, protocolo });
+    return NextResponse.json({ ok: true, id, protocolo, prazoEm: prazo.toISOString(), prazoTexto: descreverPrazo(prazo) });
   } catch (error) {
     console.error('Erro em POST /api/escritorio/chamados:', error);
     captureError(error);
@@ -250,7 +262,8 @@ export async function PATCH(request: Request) {
 
     await db.$executeRawUnsafe(
       `UPDATE escritorio_chamados
-       SET status = $2, mensagens_json = $3::jsonb, updated_at = NOW()
+       SET status = $2, mensagens_json = $3::jsonb, updated_at = NOW(),
+           resolvido_em = CASE WHEN $2 = 'resolvido' THEN COALESCE(resolvido_em, NOW()) ELSE NULL END
        WHERE id = $1`,
       id,
       statusFinal,

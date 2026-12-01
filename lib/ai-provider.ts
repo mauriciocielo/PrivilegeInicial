@@ -626,6 +626,10 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     const out = await callers[provider]();
     if (out?.text) {
       registrarEventoIa({ tipo: 'texto', ok: true, provedor: out.provider, modelo: out.model, ms: Date.now() - inicio });
+      if (webSearch && !jsonMode) {
+        const pesquisou = String(out.model || '').endsWith('+busca');
+        registrarEventoIa({ tipo: 'busca', ok: pesquisou, provedor: out.provider, modelo: out.model, erro: pesquisou ? null : errors.groq || 'sem modelo com busca' });
+      }
       return out;
     }
   }

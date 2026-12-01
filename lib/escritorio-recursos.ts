@@ -31,6 +31,9 @@ export async function ensureEscritorioRecursosTables() {
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_esc_chamados_esc ON escritorio_chamados(escritorio_id, created_at DESC)`
   );
+  // Prazo de atendimento (lib/sla.ts): mostrado ao cliente e cobrado pelo monitor
+  await db.$executeRawUnsafe(`ALTER TABLE escritorio_chamados ADD COLUMN IF NOT EXISTS prazo_em TIMESTAMP`);
+  await db.$executeRawUnsafe(`ALTER TABLE escritorio_chamados ADD COLUMN IF NOT EXISTS resolvido_em TIMESTAMP`);
 
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS escritorio_cert_convites (

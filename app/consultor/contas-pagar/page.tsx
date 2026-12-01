@@ -176,8 +176,10 @@ export default function ContasPagarPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!(await confirmAsync('Excluir este lançamento?'))) return;
+    const l = lancamentos.find(x => x.id === id);
+    if (!(await confirmAsync(l ? `Excluir "${l.descricao}" (${fmt.currency(l.valor)}, vencimento ${fmt.date(l.data)})?` : 'Excluir este lançamento?'))) return;
     store.deleteLancamento(id);
+    toast.success('Conta excluída.');
     load(empresaId);
     setSelectedIds(prev => prev.filter(x => x !== id));
   };
@@ -213,6 +215,8 @@ export default function ContasPagarPage() {
     setSaving(true);
     await new Promise(r => setTimeout(r, 250));
     const lanc: Lancamento = {
+      // Na edição mantém o que o formulário não mostra (origem da API/nota importada, vínculos, parcelas)
+      ...(editItem || {}),
       id: editItem?.id || uid(),
       empresaId,
       data: form.data!,
@@ -225,13 +229,14 @@ export default function ContasPagarPage() {
       numeroDocumento: form.numeroDocumento,
       observacao: form.observacao,
       clienteId: form.clienteId || undefined,
-      origem: 'manual',
+      origem: editItem?.origem || 'manual',
       createdAt: editItem?.createdAt || new Date().toISOString(),
     };
     store.saveLancamento(lanc);
     load(empresaId);
     setShowModal(false);
     setSaving(false);
+    toast.success(editItem ? 'Conta atualizada.' : 'Conta a pagar cadastrada.');
   };
 
   const modalPlanoContas = useMemo(() => planoContas.filter(p => {

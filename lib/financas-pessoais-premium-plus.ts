@@ -22,6 +22,7 @@ import { extrairTransacoesPdfComIA } from './financas-pessoais-extrato';
 import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
 import { parseTextoExtratoPdfPf } from './financas-pessoais-wealth';
 import { extrairCodigoPagamento } from './leo-premium-dia';
+import { adicionarDiasUteis, descreverPrazo } from './sla';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -264,31 +265,12 @@ export function detectarPedidoContador(texto: string): 'revisao_irpf' | 'das_mei
 /** Dias úteis prometidos por tipo de pedido. */
 export const SLA_DIAS_UTEIS_CONTADOR: Record<string, number> = { das_mei: 1, revisao_irpf: 2 };
 
-const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-
-/**
- * Prazo do pedido: N dias úteis depois da abertura, às 18h de Brasília (21h UTC).
- * Sábado e domingo não contam.
- */
+/** Prazo do pedido: N dias úteis depois da abertura, às 18h de Brasília (padrão de lib/sla). */
 export function prazoSlaPedidoContador(tipo: string, criadoEm: Date): Date {
-  const dias = SLA_DIAS_UTEIS_CONTADOR[tipo] ?? 2;
-  const brt = new Date(criadoEm.getTime() - 3 * 60 * 60 * 1000);
-  let restantes = dias;
-  while (restantes > 0) {
-    brt.setUTCDate(brt.getUTCDate() + 1);
-    const dow = brt.getUTCDay();
-    if (dow !== 0 && dow !== 6) restantes--;
-  }
-  return new Date(Date.UTC(brt.getUTCFullYear(), brt.getUTCMonth(), brt.getUTCDate(), 21, 0, 0));
+  return adicionarDiasUteis(criadoEm, SLA_DIAS_UTEIS_CONTADOR[tipo] ?? 2);
 }
 
-/** "quinta (03/12), até as 18h" */
-export function descreverPrazo(prazo: Date): string {
-  const brt = new Date(prazo.getTime() - 3 * 60 * 60 * 1000);
-  const dd = String(brt.getUTCDate()).padStart(2, '0');
-  const mm = String(brt.getUTCMonth() + 1).padStart(2, '0');
-  return `${DIAS_SEMANA[brt.getUTCDay()]} (${dd}/${mm}), até as 18h`;
-}
+export { descreverPrazo };
 
 const NOME_TIPO_PEDIDO: Record<string, string> = { das_mei: 'emissão do DAS-MEI', revisao_irpf: 'revisão do Imposto de Renda' };
 

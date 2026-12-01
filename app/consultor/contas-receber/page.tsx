@@ -438,6 +438,8 @@ export default function ContasReceberPage() {
     setSaving(true);
     await new Promise(r => setTimeout(r, 250));
     const lanc: Lancamento = {
+      // Na edição mantém o que o formulário não mostra (boleto emitido, origem, vínculos, parcelas)
+      ...(editItem || {}),
       id: editItem?.id || uid(),
       empresaId,
       data: form.data!,
@@ -450,7 +452,7 @@ export default function ContasReceberPage() {
       numeroDocumento: form.numeroDocumento,
       observacao: form.observacao,
       clienteId: form.clienteId || undefined,
-      origem: 'manual',
+      origem: editItem?.origem || 'manual',
       createdAt: editItem?.createdAt || new Date().toISOString(),
     };
     store.saveLancamento(lanc);
