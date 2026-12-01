@@ -82,6 +82,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Orçamento', href: '/consultor/orcamento', icon: PiggyBank },
       { label: 'Privilege Léo', href: '/consultor/financas-pessoais', icon: Wallet },
       { label: 'Relatórios Financeiros', href: '/consultor/relatorios', icon: BarChart3 },
+      { label: 'Relatório Mensal (cliente)', href: '/consultor/relatorios/mensal', icon: BarChart3 },
       { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
       { label: 'NF-e Destinadas', href: '/consultor/nfe-destinadas', icon: Inbox },
       { label: 'Carteira & Fechamento', href: '/consultor/carteira', icon: Activity },
