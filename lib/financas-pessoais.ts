@@ -1073,15 +1073,20 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           return true;
         }
 
+        // Cadastro em 1 mensagem ("Sou MEI, ganho 6 mil dia 5, uso Sicredi e Nubank"): começa pela
+        // ocupação, então é resposta da entrevista mesmo tendo números e vírgulas como uma lista de contas
+        const respostaCompletaEtapa1 =
+          etapaAtual === 1 &&
+          /^\s*(eu\s+)?(sou|trabalho|atuo|tenho\s+(uma\s+)?(empresa|loja|mei)|clt|mei|empres[aá]ri[oa]|aut[oô]nom[oa]|servidor[a]?|aposentad[oa])\b/i.test(lower);
         const pareceComandoDireto =
           /\b(gastei|paguei|comprei|resumo|minhas?\s+contas?\s+fixas|o\s+que\s+falta\s+pagar|indique\s+e\s+ganhe|gera\s+um\s+or[cç]amento|quem\s+me\s+deve)\b/i.test(
             lower
           ) ||
-          parseListaContasFixasTexto(limpo).itens.length >= 2 ||
+          (!respostaCompletaEtapa1 && parseListaContasFixasTexto(limpo).itens.length >= 2) ||
           // Mídia (foto/PDF) ou um gasto com valor ("Almoço 45 no pix") não é resposta de ocupação/contas
           Boolean(params.mediaUrl) ||
           // Só conta como resposta o que parece de fato ocupação (etapa 1) ou bancos/cartões (etapa 3)
-          (etapaAtual === 1 && !pareceRespostaOcupacaoOnboarding(limpo)) ||
+          (etapaAtual === 1 && !respostaCompletaEtapa1 && !pareceRespostaOcupacaoOnboarding(limpo)) ||
           (etapaAtual === 2 && !pareceRespostaRendaOnboarding(limpo)) ||
           (etapaAtual === 3 && !pareceRespostaContasOnboarding(limpo));
 
@@ -1127,6 +1132,37 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               'ocupacao',
               `Trabalha como ${ocup.tipoLabel} (${ocup.empregoCargo})`
             ).catch(() => {});
+
+            // Cadastro em 1 mensagem: se a mesma resposta já trouxe renda e/ou bancos, aproveita tudo
+            // agora (sem fazer o cliente repetir) e responde uma vez só com o perfil completo
+            if (proxEtapa1 < 4) {
+              const coletadas: string[] = [];
+              const silencioso = {
+                ...params,
+                enviarMensagem: async (_jid: string, texto: string) => {
+                  coletadas.push(texto);
+                },
+              };
+              for (let passo = 0; passo < 2; passo++) {
+                const agora = await db.$queryRawUnsafe<Array<{ etapa: number }>>(
+                  `SELECT COALESCE(onboarding_etapa, 0)::int AS etapa FROM financas_pessoais_assinaturas WHERE id = $1`,
+                  onbRows[0].id
+                );
+                const etapaAgora = Number(agora[0]?.etapa || 0);
+                const respondeEssa =
+                  (etapaAgora === 2 && pareceRespostaRendaOnboarding(limpo)) ||
+                  (etapaAgora === 3 && pareceRespostaContasOnboarding(limpo));
+                if (!respondeEssa) break;
+                await processarComandoFinancasPessoaisWhatsApp(silencioso);
+              }
+              if (coletadas.length > 0) {
+                await params.enviarMensagem(
+                  params.sendJid,
+                  [`✅ *Show, ${primeiroNome}!* Perfil: *${ocup.tipoLabel}* (${ocup.empregoCargo}).`, '', coletadas[coletadas.length - 1]].join('\n')
+                );
+                return true;
+              }
+            }
 
             await params.enviarMensagem(
               params.sendJid,

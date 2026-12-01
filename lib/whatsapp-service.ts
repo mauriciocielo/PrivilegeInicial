@@ -2194,6 +2194,22 @@ export async function processIncomingMessage(params: {
       .catch(() => { });
   }
 
+  // LGPD: assinante do Léo sem aceite da versão vigente do termo não tem os dados tratados.
+  // Ele recebe o pedido de aceite (com o link do termo); "ACEITO" registra e libera tudo.
+  if (!ehGrupo && params.phone && cleanText) {
+    try {
+      const { tratarTravaLgpdWhatsApp } = await import('./leo-lgpd');
+      const tratadoLgpd = await tratarTravaLgpdWhatsApp({
+        cleanPhone: params.phone,
+        texto: cleanText,
+        enviar: (texto) => dispatchBotReply({ chatId: params.chatId, text: texto, config, isIncomingAudio: false, ownerId }),
+      });
+      if (tratadoLgpd) return { source: 'rule' };
+    } catch (err) {
+      console.warn('[WhatsApp] Falha na verificação do termo LGPD:', err);
+    }
+  }
+
   // Foto/PDF de fatura ou boleto (ou mensagem com código de barras/Pix copia e cola) vai direto para o Léo:
   // evita que descrições automáticas ("nota", "Valor:", zeros do código de barras) caiam no emissor de NFS-e
   const temCodigoBoletoOuPix = /\d[\d.\t -]{43,66}\d/.test(cleanText) || /000201[\x20-\x7E]{40,}6304[0-9A-Fa-f]{4}/.test(cleanText);

@@ -44,12 +44,25 @@ export function proximaEtapaOnboardingPf(s: SituacaoParametrizacaoPf, aposEtapa:
   return 4;
 }
 
+/**
+ * Cadastro em 1 mensagem só (texto ou áudio): ocupação + renda + bancos de uma vez.
+ * Antes eram 3 perguntas e quase todo cliente parava na segunda.
+ */
+export function perguntaOnboardingCompletaPf(): string {
+  return [
+    `✨ *Pra eu já deixar tudo pronto, me conta em 1 mensagem (ou 1 áudio curtinho):*`,
+    `1️⃣ O que você faz (CLT, empresário/MEI, autônomo, servidor/aposentado)`,
+    `2️⃣ Quanto ganha por mês e em que dia costuma receber`,
+    `3️⃣ Quais bancos e cartões você usa`,
+    ``,
+    `_Ex.: "Sou MEI, tenho uma loja, ganho uns 6 mil por mês dia 5, uso Sicredi, Nubank e cartão Itaú"_ 🎤`,
+    `_(Se preferir configurar depois, responda "pular".)_`,
+  ].join('\n');
+}
+
 export function perguntaOnboardingPf(etapa: number): string {
   if (etapa === 1) {
-    return [
-      `👉 Hoje você trabalha como *CLT*, é *Empresário/MEI*, *Autônomo* ou *Servidor/Aposentado*? E qual é a sua profissão ou empresa?`,
-      `_(Ex.: "Sou CLT, analista na Cresol" ou "Sou empresário MEI, tenho uma loja")_`,
-    ].join('\n');
+    return perguntaOnboardingCompletaPf();
   }
   if (etapa === 2) {
     return [

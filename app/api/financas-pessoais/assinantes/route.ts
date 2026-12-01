@@ -10,6 +10,7 @@ import {
   enviarBoasVindasPfWhatsApp,
 } from '../../../../lib/financas-pessoais-assinaturas';
 import { ensureLeoPremiumDiaTables } from '../../../../lib/leo-premium-dia';
+import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable } from '../../../../lib/leo-lgpd';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
 
     await ensureFinancasAssinaturasTable();
     await ensureLeoPremiumDiaTables();
+    await ensureAceitesLgpdTable();
 
     // Empresas com NFS-e configurada, para vincular o cliente do Léo e emitir notas pelo WhatsApp
     const empresasNfse = await db.empresa.findMany({
@@ -44,6 +46,25 @@ export async function GET(request: Request) {
     const rows = await db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_assinaturas ORDER BY created_at DESC LIMIT 500`
     );
+
+    // Funil de ativação: lançamentos por cliente e quem mandou mensagem nos últimos 7 dias
+    const [lancsPorCliente, ativos7d] = await Promise.all([
+      db
+        .$queryRawUnsafe<Array<{ owner_key: string; n: number }>>(
+          `SELECT owner_key, COUNT(*)::int AS n FROM financas_pessoais_lancamentos
+           WHERE owner_key LIKE 'phone:%' GROUP BY owner_key`
+        )
+        .catch(() => [] as Array<{ owner_key: string; n: number }>),
+      db
+        .$queryRawUnsafe<Array<{ suf: string }>>(
+          `SELECT DISTINCT RIGHT(REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), 8) AS suf
+           FROM whatsapp_messages m JOIN whatsapp_chats c ON c.id = m.chat_id
+           WHERE m.from_me = FALSE AND m."timestamp" >= NOW() - INTERVAL '7 days'`
+        )
+        .catch(() => [] as Array<{ suf: string }>),
+    ]);
+    const lancsMap = new Map(lancsPorCliente.map((l) => [l.owner_key, Number(l.n || 0)]));
+    const ativosSet = new Set(ativos7d.map((a) => String(a.suf)));
 
     const hoje = new Date().toISOString().slice(0, 10);
     const assinantes = rows.map((r) => {
@@ -66,8 +87,21 @@ export async function GET(request: Request) {
         createdAt: r.created_at,
         empresaNfseId: r.empresa_nfse_id ? String(r.empresa_nfse_id) : '',
         empresaNfseNome: r.empresa_nfse_id ? nomeEmpresa.get(String(r.empresa_nfse_id)) || '' : '',
+        termoAceito: String(r.termo_versao_aceita || '') === VERSAO_TERMO_LEO,
+        termoAceitoEm: r.termo_aceito_em || null,
+        perfilCompleto: Number(r.onboarding_etapa || 0) >= 4,
+        lancamentos: lancsMap.get(`phone:${String(r.phone || '').replace(/\D/g, '').slice(-8)}`) || 0,
+        ativo7d: ativosSet.has(String(r.phone || '').replace(/\D/g, '').slice(-8)),
       };
     });
+
+    const funil = {
+      cadastrados: assinantes.length,
+      aceitaramTermo: assinantes.filter((a) => a.termoAceito).length,
+      perfilCompleto: assinantes.filter((a) => a.perfilCompleto).length,
+      primeiroLancamento: assinantes.filter((a) => a.lancamentos > 0).length,
+      ativos7d: assinantes.filter((a) => a.ativo7d).length,
+    };
 
     const ativos = assinantes.filter((a) => a.status === 'ativo').length;
     const emTrial = assinantes.filter((a) => a.status === 'trial').length;
@@ -78,6 +112,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       kpis: { total: assinantes.length, ativos, emTrial, expirados, mrr },
+      funil,
       assinantes,
       empresasNfse: empresasNfse.map((e) => ({
         id: e.id,

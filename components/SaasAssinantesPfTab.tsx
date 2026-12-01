@@ -31,6 +31,10 @@ interface AssinantePf {
   gateway: string;
   empresaNfseId?: string;
   empresaNfseNome?: string;
+  termoAceito?: boolean;
+  perfilCompleto?: boolean;
+  lancamentos?: number;
+  ativo7d?: boolean;
 }
 
 interface EmpresaNfseOpcao {
@@ -63,6 +67,7 @@ export default function SaasAssinantesPfTab() {
   const [kpis, setKpis] = useState({ total: 0, ativos: 0, emTrial: 0, expirados: 0, mrr: 0 });
   const [assinantes, setAssinantes] = useState<AssinantePf[]>([]);
   const [empresasNfse, setEmpresasNfse] = useState<EmpresaNfseOpcao[]>([]);
+  const [funil, setFunil] = useState({ cadastrados: 0, aceitaramTermo: 0, perfilCompleto: 0, primeiroLancamento: 0, ativos7d: 0 });
   const [cupons, setCupons] = useState<CupomPf[]>([]);
 
   // Form Novo Cupom PF
@@ -115,6 +120,7 @@ export default function SaasAssinantesPfTab() {
         setKpis(d.kpis || { total: 0, ativos: 0, emTrial: 0, expirados: 0, mrr: 0 });
         setAssinantes(Array.isArray(d.assinantes) ? d.assinantes : []);
         setEmpresasNfse(Array.isArray(d.empresasNfse) ? d.empresasNfse : []);
+        if (d.funil) setFunil(d.funil);
       }
       if (resCup.ok) {
         setCupons(Array.isArray(dc.cupons) ? dc.cupons : []);
@@ -522,6 +528,31 @@ export default function SaasAssinantesPfTab() {
           </button>
         </div>
 
+        {/* Funil de ativação: onde os clientes estão parando */}
+        {!carregando && funil.cadastrados > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginBottom: 14 }}>
+            {[
+              { rotulo: 'Cadastrados', valor: funil.cadastrados },
+              { rotulo: 'Aceitaram o termo', valor: funil.aceitaramTermo },
+              { rotulo: 'Perfil completo', valor: funil.perfilCompleto },
+              { rotulo: '1º lançamento', valor: funil.primeiroLancamento },
+              { rotulo: 'Ativos (7 dias)', valor: funil.ativos7d },
+            ].map((etapa, i) => {
+              const pct = funil.cadastrados ? Math.round((etapa.valor / funil.cadastrados) * 100) : 0;
+              return (
+                <div key={etapa.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                    {i + 1}. {etapa.rotulo}
+                  </div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: i === 0 ? '#0f172a' : pct >= 70 ? '#15803d' : pct >= 40 ? '#b45309' : '#b91c1c' }}>
+                    {etapa.valor} <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>({pct}%)</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {carregando ? (
           <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Carregando assinantes...</div>
         ) : assinantes.length === 0 ? (
@@ -555,6 +586,28 @@ export default function SaasAssinantesPfTab() {
                       <td>
                         <div style={{ fontWeight: 700 }}>{a.nome}</div>
                         <div style={{ fontSize: 12, color: '#64748b' }}>{a.email}</div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                          {[
+                            { ok: a.termoAceito, txt: a.termoAceito ? 'Termo aceito' : 'Termo pendente' },
+                            { ok: a.perfilCompleto, txt: a.perfilCompleto ? 'Perfil completo' : 'Perfil incompleto' },
+                            { ok: (a.lancamentos || 0) > 0, txt: `${a.lancamentos || 0} lançamento(s)` },
+                            { ok: a.ativo7d, txt: a.ativo7d ? 'Ativo 7d' : 'Sem uso 7d' },
+                          ].map((b) => (
+                            <span
+                              key={b.txt}
+                              style={{
+                                padding: '1px 7px',
+                                borderRadius: 99,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                background: b.ok ? '#dcfce7' : '#fef3c7',
+                                color: b.ok ? '#166534' : '#92400e',
+                              }}
+                            >
+                              {b.txt}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                       <td style={{ fontSize: 13 }}>{a.phone || '—'}</td>
                       <td>

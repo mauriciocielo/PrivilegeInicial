@@ -48,6 +48,7 @@ import {
   dispararLembretesAgenda,
 } from '../../../../lib/leo-premium-dia';
 import { gerarGraficoMesPng } from '../../../../lib/leo-grafico';
+import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable, mensagemPedidoAceite } from '../../../../lib/leo-lgpd';
 
 export const dynamic = 'force-dynamic';
 
@@ -470,6 +471,7 @@ async function executarResumoMatinalPf() {
   await ensurePremiumPlusTables();
   await ensureLimiteDiarioTable().catch(() => {});
   await ensureLeoPremiumDiaTables();
+  await ensureAceitesLgpdTable();
 
   const ownerId = await encontrarSessaoAdminPorNumero();
   if (!ownerId) return { ok: false, error: 'Nenhuma sessão WhatsApp conectada.', enviados: 0 };
@@ -481,7 +483,8 @@ async function executarResumoMatinalPf() {
   const diaAmanha = new Date(agoraBrt.getTime() + 86400000).getUTCDate();
 
   const assinantes = await db.$queryRawUnsafe<any[]>(
-    `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio
+    `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio,
+            cidade, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em
      FROM financas_pessoais_assinaturas
      WHERE status IN ('trial', 'ativo')
        AND valido_ate >= $1
@@ -494,6 +497,7 @@ async function executarResumoMatinalPf() {
   let enviados = 0;
   let audiosEnviados = 0;
   let fechamentosEnviados = 0;
+  let pedidosAceite = 0;
   const fmtV = (n: number) => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
 
   for (const a of assinantes) {
@@ -503,6 +507,29 @@ async function executarResumoMatinalPf() {
     // Os gastos do WhatsApp ficam em phone:<8 últimos dígitos>; sem essa chave o resumo mostrava R$ 0
     const keys = [ownerKey, `phone:${phoneNorm.slice(-8)}`, `user:${a.user_id}`];
     const primeiroNome = String(a.nome || 'Cliente').trim().split(/\s+/)[0];
+
+    // LGPD: sem o aceite da versão vigente do termo, nada de dados no bom dia — só o pedido de aceite
+    // (no máximo a cada 3 dias, para não virar cobrança diária)
+    if (String(a.termo_versao_aceita || '') !== VERSAO_TERMO_LEO) {
+      const ultimoPedido = a.termo_pedido_em ? new Date(a.termo_pedido_em).getTime() : 0;
+      if (!ultimoPedido || Date.now() - ultimoPedido > 3 * 86400000) {
+        const resPedido = await sendBaileysLiveMessage(
+          phoneNorm,
+          `☀️ Bom dia, ${primeiroNome}!\n\n${mensagemPedidoAceite(primeiroNome)}`,
+          undefined,
+          ownerId
+        ).catch(() => null);
+        if (resPedido?.sent) {
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_assinaturas SET termo_pedido_em = NOW(), ultimo_resumo_matinal_data = $1 WHERE id = $2`,
+            hoje,
+            String(a.id)
+          );
+          pedidosAceite++;
+        }
+      }
+      continue;
+    }
 
     // Auto-materializa contas fixas do mês
     await materializarRecorrenciasDoMes({
@@ -680,6 +707,7 @@ async function executarResumoMatinalPf() {
     enviados,
     audiosEnviados,
     fechamentosEnviados,
+    pedidosAceite,
     audioDisponivel: temVozDoLeoConfigurada(),
   };
 }

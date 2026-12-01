@@ -91,6 +91,10 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
       `regressao_${PHONE.slice(-8)}@teste-e2e.privilege.local`,
       PHONE
     );
+    // O cliente de teste já aceitou o termo (o teste da trava LGPD desfaz e refaz o aceite)
+    const { ensureAceitesLgpdTable, VERSAO_TERMO_LEO } = await import('./leo-lgpd');
+    await ensureAceitesLgpdTable();
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET termo_versao_aceita = $1 WHERE phone = $2`, VERSAO_TERMO_LEO, PHONE);
   }, 60000);
 
   afterAll(async () => {
@@ -103,10 +107,44 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     ]) {
       await db.$executeRawUnsafe(`DELETE FROM ${t} WHERE owner_key = ANY($1::text[])`, KEYS).catch(() => {});
     }
+    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_aceites WHERE phone = $1`, PHONE).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_assinaturas WHERE phone = $1`, PHONE).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM whatsapp_messages WHERE chat_id = $1`, CHAT).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM whatsapp_chats WHERE id = $1`, CHAT).catch(() => {});
   }, 60000);
+
+  it('LGPD: sem aceite nada é tratado; "ACEITO" registra e libera', async () => {
+    const db = (await import('./prisma')).default;
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET termo_versao_aceita = NULL, termo_pedido_em = NULL WHERE phone = $1`, PHONE);
+    const r1 = await perguntar('Gastei 30 no mercado');
+    expect(r1).toMatch(/financas-pessoais\/termos/);
+    expect(r1).toMatch(/ACEITO/);
+    expect(r1).not.toMatch(/gasto\s+pessoal\s+anotado/i);
+    const r2 = await perguntar('aceito');
+    expect(r2).toMatch(/aceite registrado/i);
+    const aceites = await db.$queryRawUnsafe<Array<{ n: number }>>(
+      `SELECT COUNT(*)::int AS n FROM financas_pessoais_aceites WHERE phone = $1 AND canal = 'whatsapp'`,
+      PHONE
+    );
+    expect(Number(aceites[0]?.n || 0)).toBeGreaterThan(0);
+    const r3 = await perguntar('Gastei 30 no mercado');
+    expect(r3).toMatch(/gasto\s+pessoal\s+anotado/i);
+  }, 180000);
+
+  it('cadastro em 1 mensagem: ocupação, renda e bancos de uma vez', async () => {
+    const db = (await import('./prisma')).default;
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 1 WHERE phone = $1`, PHONE);
+    const r = await perguntar('Sou MEI, tenho uma loja de roupas, ganho uns 6 mil por mês dia 5, uso Sicredi, Nubank e cartão Itaú');
+    semRespostaProibida(r);
+    expect(r).toMatch(/Empres[aá]rio|MEI/i);
+    expect(r).toMatch(/100% configurado|perfil.*completo/i);
+    const st = await db.$queryRawUnsafe<Array<{ etapa: number; renda: any }>>(
+      `SELECT COALESCE(onboarding_etapa, 0)::int AS etapa, renda_mensal AS renda FROM financas_pessoais_assinaturas WHERE phone = $1`,
+      PHONE
+    );
+    expect(Number(st[0]?.etapa)).toBe(4);
+    expect(Number(st[0]?.renda)).toBe(6000);
+  }, 180000);
 
   it('anota gasto e lê valor com milhar', async () => {
     const r = await perguntar('Gastei 1.500 no aluguel');

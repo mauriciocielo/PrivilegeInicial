@@ -57,6 +57,13 @@ export async function POST(request: Request) {
     if (!phone || phone.replace(/\D/g, '').length < 10) {
       return NextResponse.json({ error: 'Informe seu WhatsApp com DDD (ex.: 46 99999-9999).' }, { status: 400 });
     }
+    // LGPD: o aceite do Termo de Uso e da Política de Privacidade é obrigatório
+    if (body?.aceiteTermo !== true) {
+      return NextResponse.json(
+        { error: 'Para criar sua conta, leia e aceite o Termo de Uso e a Política de Privacidade.' },
+        { status: 400 }
+      );
+    }
     if (!senha || senha.length < 6) {
       return NextResponse.json({ error: 'Crie uma senha com pelo menos 6 caracteres.' }, { status: 400 });
     }
@@ -124,6 +131,10 @@ export async function POST(request: Request) {
       origem: origemCadastro,
       enviarWhatsapp: true,
       appUrl: origin,
+      aceiteTermo: {
+        ip: (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || request.headers.get('x-real-ip'),
+        userAgent: request.headers.get('user-agent'),
+      },
     });
 
     if (utmSource || utmMedium || utmCampaign) {

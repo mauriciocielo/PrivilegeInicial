@@ -337,6 +337,12 @@ export async function enviarBoasVindasPfWhatsApp(params: {
         ? `🔑 *Senha:* ${params.senhaPlana}\n`
         : `🔑 Use a senha que você cadastrou no acesso.\n`;
 
+    // LGPD: sem o aceite do termo (cadastro pelo painel ou pelo Google), o 1º passo é pedir o aceite;
+    // com aceite (cadastro web com a caixa marcada), já vai direto para o cadastro em 1 mensagem
+    const { termoAceitoPorTelefone, urlTermoLeo } = await import('./leo-lgpd');
+    const { perguntaOnboardingCompletaPf } = await import('./financas-pessoais-parametrizacao');
+    const jaAceitou = await termoAceitoPorTelefone(phoneNorm).catch(() => false);
+
     const texto = [
       `🎉 *Bem-vindo(a) ao Privilege Léo, ${primeiroNome}!*`,
       `Aqui é o *Léo*, seu assessor financeiro no WhatsApp, com Inteligência Artificial.`,
@@ -346,10 +352,14 @@ export async function enviarBoasVindasPfWhatsApp(params: {
       `📧 *E-mail:* ${params.email}`,
       blocoSenha.trimEnd(),
       ``,
-      `✨ *Para você não precisar preencher formulários no site, eu mesmo configuro tudo pra você aqui pelo WhatsApp em 30 segundos!*`,
-      ``,
-      `👉 *Pergunta 1 de 3:* Hoje você trabalha como *CLT*, é *Empresário/MEI*, *Autônomo* ou *Servidor/Aposentado*? E qual é a sua profissão ou empresa?`,
-      `_(Pode responder do seu jeito por texto ou mandar um áudio curtinho! Ex.: "Sou CLT, analista na Cresol" ou "Tenho uma loja MEI")_ 🎤`,
+      ...(jaAceitou
+        ? [perguntaOnboardingCompletaPf()]
+        : [
+            `🔐 *Antes de começar, sua privacidade:* eu guardo seus gastos, contas e compromissos, transcrevo seus áudios e leio suas fotos usando serviços de IA (alguns fora do Brasil). Seus dados nunca são vendidos e você pode pedir para apagar tudo quando quiser.`,
+            `📄 *Termo de Uso e Privacidade:* ${urlTermoLeo()}`,
+            ``,
+            `👉 Responda *ACEITO* para começar — aí eu configuro tudo com você em 1 mensagem.`,
+          ]),
     ].join('\n');
 
     const resWa = await sendBaileysLiveMessage(phoneNorm, texto, undefined, ownerId);
@@ -402,6 +412,8 @@ export async function criarOuAtivarAssinantePf(params: {
   diaPagamento?: number;
   enviarWhatsapp?: boolean;
   appUrl?: string;
+  /** Aceite do Termo/Privacidade marcado no cadastro (registrado antes das boas-vindas, com IP e navegador) */
+  aceiteTermo?: { ip?: string | null; userAgent?: string | null } | null;
 }) {
   await ensureFinancasAssinaturasTable();
 
@@ -565,6 +577,18 @@ export async function criarOuAtivarAssinantePf(params: {
     await processarRecompensaIndicacaoAoPagar(user.id).catch((err) => {
       console.warn('Falha ao processar recompensa Indique e Ganhe:', err);
     });
+  }
+
+  // Aceite do termo feito no cadastro web: registra antes das boas-vindas (que então já pulam o pedido de aceite)
+  if (params.aceiteTermo) {
+    const { registrarAceiteTermo } = await import('./leo-lgpd');
+    await registrarAceiteTermo({
+      canal: 'cadastro_web',
+      userId: user.id,
+      phone: phone || user.phone || '',
+      ip: params.aceiteTermo.ip,
+      userAgent: params.aceiteTermo.userAgent,
+    }).catch((err) => console.warn('Falha ao registrar aceite do termo no cadastro:', err));
   }
 
   let whatsappEnviado = false;

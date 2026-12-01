@@ -58,6 +58,7 @@ export default function VendasFinancasPessoaisPage() {
     diasBonusIndicado: number;
   } | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [aceiteTermo, setAceiteTermo] = useState(false);
 
   const aplicarCupom = useCallback(async (codigoRaw: string, silencioso = false) => {
     const cod = codigoRaw.trim().toUpperCase();
@@ -138,6 +139,10 @@ export default function VendasFinancasPessoaisPage() {
 
   const handleCadastrar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!aceiteTermo) {
+      toast.error('Para criar sua conta, marque o aceite do Termo de Uso e da Política de Privacidade.');
+      return;
+    }
     setEnviando(true);
     try {
       const searchParams =
@@ -163,6 +168,7 @@ export default function VendasFinancasPessoaisPage() {
           utmSource: searchParams.get('utm_source') || '',
           utmMedium: searchParams.get('utm_medium') || '',
           utmCampaign: searchParams.get('utm_campaign') || '',
+          aceiteTermo,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -201,6 +207,8 @@ export default function VendasFinancasPessoaisPage() {
         return;
       }
       store.setCurrentUser(d.user);
+      // Registra o aceite do termo (marcado antes do botão do Google) com a sessão recém-criada
+      await fetch('/api/financas-pessoais/termo', { method: 'POST' }).catch(() => {});
       toast.success('Acesso liberado com Google! Redirecionando para o seu painel...');
       router.push('/cliente/dashboard3');
     } catch {
@@ -575,16 +583,69 @@ export default function VendasFinancasPessoaisPage() {
               </div>
             </div>
 
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
-                <GoogleLogin
-                  onSuccess={handleGooglePfSuccess}
-                  onError={() => toast.error('Não foi possível conectar com o Google.')}
-                  theme="outline"
-                  size="large"
-                  text="continue_with"
-                  shape="rectangular"
-                  width="320"
+              {/* LGPD: aceite obrigatório antes de qualquer cadastro (Google ou e-mail) */}
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  marginBottom: 14,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  border: `1px solid ${aceiteTermo ? '#86efac' : 'var(--border, #e6e4de)'}`,
+                  background: aceiteTermo ? '#f0fdf4' : 'var(--bg-base, #faf9f6)',
+                  fontSize: 13,
+                  lineHeight: 1.45,
+                  color: 'var(--text-secondary, #4a4945)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={aceiteTermo}
+                  onChange={(e) => setAceiteTermo(e.target.checked)}
+                  style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }}
                 />
+                <span>
+                  Li e aceito o{' '}
+                  <a href="/financas-pessoais/termos" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent, #600000)', fontWeight: 700 }}>
+                    Termo de Uso e a Política de Privacidade do Privilege Léo
+                  </a>
+                  , inclusive o uso de inteligência artificial para ler meus áudios, fotos e mensagens.
+                </span>
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+                {aceiteTermo ? (
+                  <GoogleLogin
+                    onSuccess={handleGooglePfSuccess}
+                    onError={() => toast.error('Não foi possível conectar com o Google.')}
+                    theme="outline"
+                    size="large"
+                    text="continue_with"
+                    shape="rectangular"
+                    width="320"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toast.info('Marque o aceite do Termo de Uso e da Política de Privacidade para continuar.')}
+                    style={{
+                      width: 320,
+                      maxWidth: '100%',
+                      padding: '10px 14px',
+                      borderRadius: 6,
+                      border: '1px solid #dadce0',
+                      background: '#f8f9fa',
+                      color: '#9aa0a6',
+                      fontSize: 14,
+                      fontWeight: 500,
+                      cursor: 'not-allowed',
+                    }}
+                  >
+                    Continuar com o Google
+                  </button>
+                )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
@@ -825,12 +886,8 @@ export default function VendasFinancasPessoaisPage() {
         }}
       >
         © {new Date().getFullYear()} Privilege Contabilidade e Consultoria ·{' '}
-        <Link href="/privacidade" style={{ color: 'var(--accent, #600000)', textDecoration: 'none', fontWeight: 600 }}>
-          Privacidade
-        </Link>{' '}
-        ·{' '}
-        <Link href="/termos" style={{ color: 'var(--accent, #600000)', textDecoration: 'none', fontWeight: 600 }}>
-          Termos de Uso
+        <Link href="/financas-pessoais/termos" style={{ color: 'var(--accent, #600000)', textDecoration: 'none', fontWeight: 600 }}>
+          Termo de Uso e Privacidade do Léo (LGPD)
         </Link>
       </footer>
     </div>
