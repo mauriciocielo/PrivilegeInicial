@@ -532,8 +532,8 @@ export async function processarComandoAssessorPfWhatsApp(params: {
         const msgAnt = await db.$queryRawUnsafe<Array<{ media_url: string | null; text: string | null }>>(
           `SELECT media_url, text FROM whatsapp_messages
            WHERE chat_id = $1 AND from_me = FALSE AND media_type IN ('document', 'image')
-             AND media_url IS NOT NULL AND created_at >= NOW() - INTERVAL '15 minutes'
-           ORDER BY created_at DESC LIMIT 1`,
+             AND media_url IS NOT NULL AND "timestamp" >= NOW() - INTERVAL '15 minutes'
+           ORDER BY "timestamp" DESC LIMIT 1`,
           params.chatId
         );
         if (msgAnt[0]?.media_url) {

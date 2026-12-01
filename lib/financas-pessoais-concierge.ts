@@ -277,7 +277,8 @@ export async function carregarContextoBolsoReal(ownerKeys: string[]): Promise<Co
  */
 export function gerarLinksPraticos(tipo: TipoConcierge, pergunta: string): Array<{ titulo: string; url: string }> {
   const q = encodeURIComponent(pergunta.slice(0, 90));
-  const mDestino = pergunta.match(/\b(?:pra|para|em|no|na)\s+([A-ZÀ-Ýa-zà-ÿ][A-ZÀ-Ýa-zà-ÿ\s]{2,28})/i);
+  // {1,28}: aceita siglas de 2 letras ("para sp", "pro rj")
+  const mDestino = pergunta.match(/\b(?:pra|para|pro|em|no|na)\s+([A-ZÀ-Ýa-zà-ÿ][A-ZÀ-Ýa-zà-ÿ\s]{1,28})/i);
   const destino = mDestino?.[1]?.replace(/\b(por|com|gastando|barat[oa]|saindo|de|do|da|até|ate)\b.*$/i, '').trim() || '';
   const qDest = encodeURIComponent(destino || pergunta.slice(0, 50));
 
@@ -452,11 +453,26 @@ export async function executarConciergeWhatsApp(params: {
       'Responda de forma prática, atualizada e direta com estimativas de preço/economia reais e, quando aplicável, relacione com as contas fixas e orçamento real do cliente.',
   };
 
+  const agoraBrasilia = new Date().toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
   const system = [
     'Você é o Léo, Concierge Financeiro e de Vida no WhatsApp da Privilege.',
-    'Fale em português do Brasil, de forma calorosa, direta, organizada com emojis e negrito do WhatsApp (*texto*).',
+    `Agora é ${agoraBrasilia} (horário de Brasília).`,
+    'Você FAZ o trabalho pelo cliente: PESQUISE NA INTERNET com a ferramenta de busca e entregue opções concretas e atuais (nome do hotel/companhia/loja, horários, preço encontrado, endereço) com a fonte. Não ensine o caminho e não mande o cliente pesquisar sozinho.',
+    'Nunca diga "vou buscar" sem já trazer o resultado. Se não encontrou um dado na busca, diga isso e use estimativa marcada como *estimativa*.',
+    'Se faltar a cidade de origem ou datas, use a suposição mais provável, diga qual usou e pergunte no final em 1 linha. Sem pista da origem, considere Francisco Beltrão-PR (região onde atendemos) e avise.',
+    'Fale em português do Brasil, de forma calorosa e direta, com emojis e negrito do WhatsApp (*texto*). Sem tabelas, sem ###, sem **.',
     'Seja conciso (máximo ~2200 caracteres na resposta visível) para ficar gostoso de ler no celular.',
-    'Nunca invente preços absurdos: deixe claro quando for estimativa média de mercado e traga faixas realistas no Brasil (R$).',
+    'Preços em moeda estrangeira: converta para reais dizendo a cotação usada.',
+    'PRIVACIDADE: nas pesquisas use só termos genéricos (destino, produto, datas). NUNCA coloque nome, telefone, CPF, valores ou outro dado pessoal do cliente no texto da busca.',
     'Ao final da sua resposta, OBRIGATORIAMENTE inclua um bloco JSON estruturado EXATAMENTE neste formato (que o sistema vai remover antes de enviar ao cliente):',
     '<<<META>>>{"titulo":"Titulo curto","valorTotal":1500,"itens":[{"descricao":"Hospedagem","valor":600,"categoria":"Lazer"}],"listaCompras":["Item 1"]}<<<FIM>>>',
   ].join('\n');
@@ -482,13 +498,18 @@ export async function executarConciergeWhatsApp(params: {
     preferred: 'groq',
     system,
     prompt,
-    maxTokens: 1500,
-    temperature: 0.45,
-    timeoutMs: 22000,
+    maxTokens: 1800,
+    temperature: 0.4,
+    timeoutMs: 45000,
+    ollamaTimeoutMs: 15000,
+    webSearch: true,
   });
+  if (!viaGroq.text) {
+    console.warn(`[Concierge] IA sem resposta (${params.tipo}): ${viaGroq.error || 'sem detalhe'}`);
+  }
   respostaBruta =
     viaGroq.text ||
-    `🧭 Montei uma base inicial para *"${params.pergunta}"*, mas o motor de IA oscilou agora. Tente novamente em alguns segundos ou acesse os links rápidos abaixo!`;
+    `⚠️ Tive uma instabilidade e não consegui concluir a pesquisa agora. Me manda o pedido de novo em 1 minutinho que eu trago as opções prontas.`;
 
   const meta = extrairMetadadosConcierge(respostaBruta, params.tipo, params.pergunta);
   const id = crypto.randomUUID();
@@ -524,11 +545,10 @@ export async function executarConciergeWhatsApp(params: {
     .filter(Boolean)
     .join('\n');
 
-  const mensagem = [
-    meta.textoLimpo,
-    linksTexto ? `\n${linksTexto}` : '',
-    `\n${acoesRodape}`,
-  ]
+  // Sem pesquisa concluída não manda links soltos nem oferece "salvar/PDF" de um plano que não existe
+  const mensagem = (viaGroq.text
+    ? [meta.textoLimpo, linksTexto ? `\n${linksTexto}` : '', `\n${acoesRodape}`]
+    : [meta.textoLimpo])
     .filter(Boolean)
     .join('\n');
 

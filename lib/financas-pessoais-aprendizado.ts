@@ -43,10 +43,41 @@ export function clientePediuHumanoExplicitamente(texto: string): boolean {
   );
 }
 
+/** DDD de um telefone brasileiro ("5546999998888", "46999998888") ou '' se não der para saber. */
+export function extrairDddTelefone(telefone: string): string {
+  let d = String(telefone || '').replace(/\D/g, '');
+  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) d = d.slice(2);
+  return d.length === 10 || d.length === 11 ? d.slice(0, 2) : '';
+}
+
+/**
+ * Os dados do Léo são separados pelos 8 últimos dígitos do telefone (owner_key = phone:XXXXXXXX).
+ * Dois números de DDDs diferentes podem ter o mesmo final: este teste impede que um desconhecido
+ * com o mesmo final veja ou altere as finanças de um assinante. Retorna false quando existe
+ * assinatura com esse final e DDD diferente do número que está falando.
+ */
+export async function telefoneConfereComAssinaturaPf(cleanPhone: string): Promise<boolean> {
+  const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
+  const ddd = extrairDddTelefone(cleanPhone);
+  if (sufixo.length !== 8 || !ddd) return true;
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ phone: string | null }>>(
+      `SELECT phone FROM financas_pessoais_assinaturas
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1`,
+      sufixo
+    );
+    const dddsAssinatura = rows.map((r) => extrairDddTelefone(String(r.phone || ''))).filter(Boolean);
+    return dddsAssinatura.length === 0 || dddsAssinatura.includes(ddd);
+  } catch {
+    return true;
+  }
+}
+
 /** Verifica se o telefone pertence a um cliente/assinante ativo ou em trial do Privilege Léo (PF). */
 export async function ehClientePrivilegeLeo(cleanPhone: string): Promise<boolean> {
   const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
   if (sufixo.length !== 8) return false;
+  if (!(await telefoneConfereComAssinaturaPf(cleanPhone))) return false;
   try {
     const rows = await db.$queryRawUnsafe<Array<{ ok: number }>>(
       `SELECT 1 AS ok FROM financas_pessoais_assinaturas
@@ -68,6 +99,36 @@ export async function ehClientePrivilegeLeo(cleanPhone: string): Promise<boolean
   }
 }
 
+/**
+ * Últimas mensagens da conversa (curtas) para dar contexto à IA sem estourar o limite de tokens.
+ * Ignora a própria mensagem atual, que já foi gravada antes de chegar aqui.
+ */
+async function carregarHistoricoCurto(chatId: string | undefined, mensagemAtual: string): Promise<string> {
+  if (!chatId) return '';
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ from_me: boolean; text: string | null }>>(
+      `SELECT from_me, text FROM whatsapp_messages
+       WHERE chat_id = $1 AND COALESCE(text, '') <> ''
+       ORDER BY "timestamp" DESC LIMIT 9`,
+      chatId
+    );
+    const ordenadas = rows.reverse();
+    const ultima = ordenadas[ordenadas.length - 1];
+    if (ultima && !ultima.from_me && String(ultima.text || '').trim() === mensagemAtual.trim()) {
+      ordenadas.pop();
+    }
+    return ordenadas
+      .slice(-8)
+      .map((r) => {
+        const t = String(r.text || '').replace(/\s+/g, ' ').trim();
+        return `${r.from_me ? 'Léo' : 'Cliente'}: ${t.length > 350 ? `${t.slice(0, 350)}…` : t}`;
+      })
+      .join('\n');
+  } catch {
+    return '';
+  }
+}
+
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 }
@@ -78,7 +139,11 @@ export function extrairAprendizadoDaResposta(raw: string): {
   licao: string;
 } {
   const m = raw.match(/<<<APRENDIZADO>>>([\s\S]*?)<<<FIM>>>/);
-  const respostaLimpa = raw.replace(/<<<APRENDIZADO>>>[\s\S]*?<<<FIM>>>/g, '').trim();
+  const respostaLimpa = raw
+    .replace(/<<<APRENDIZADO>>>[\s\S]*?<<<FIM>>>/g, '')
+    // Bloco cortado no meio (sem <<<FIM>>>) também não pode chegar ao cliente
+    .replace(/<<<APRENDIZADO>>>[\s\S]*$/, '')
+    .trim();
   let intencao = 'conversa_geral';
   let licao = '';
   if (m?.[1]) {
@@ -106,10 +171,12 @@ export async function responderComAprendizadoContinuoPf(params: {
   ownerKeys: string[];
   cleanPhone: string;
   mensagem: string;
+  /** Conversa do WhatsApp, para o Léo entender respostas curtas ("sim", "hoje à tarde") no contexto. */
+  chatId?: string;
 }): Promise<string> {
   await ensureAprendizadoPfTable();
 
-  const [bolso, aprendizadosRecentes] = await Promise.all([
+  const [bolso, aprendizadosRecentes, historico] = await Promise.all([
     carregarContextoBolsoReal(params.ownerKeys),
     db
       .$queryRawUnsafe<Array<{ intencao_detectada: string; licao_aprendida: string }>>(
@@ -120,6 +187,7 @@ export async function responderComAprendizadoContinuoPf(params: {
         params.ownerKey
       )
       .catch(() => []),
+    carregarHistoricoCurto(params.chatId, params.mensagem),
   ]);
 
   const memoriaAprendizados =
@@ -129,16 +197,48 @@ export async function responderComAprendizadoContinuoPf(params: {
           .join('\n')
       : 'Nenhum aprendizado anterior ainda.';
 
+  const agoraBrasilia = new Date().toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
   const system = [
-    'Você é o Léo, assistente financeiro, fiscal e concierge pessoal do Privilege Léo no WhatsApp.',
-    'REGRA DE OURO: NUNCA diga "vou chamar alguém da equipe" a menos que o cliente peça explicitamente para falar com um humano.',
-    'Sempre tente entender o que o cliente precisa, ajude de forma prática e calorosa em português do Brasil (curto e fácil de ler no WhatsApp).',
-    'Se a mensagem estiver incompleta ou ambígua, responda de forma útil e faça 1 pergunta curta oferecendo caminhos claros (ex.: lançar um gasto/conta a pagar, montar uma viagem/pesquisa, consultar resumo/IRPF/MEI ou conferir se um boleto/Pix é golpe).',
-    'Ao final da resposta, OBRIGATORIAMENTE inclua um bloco JSON que será removido antes de enviar ao cliente, registrando o que você aprendeu sobre o cliente ou sobre esse tipo de pedido para melhorar sempre:',
+    'Você é o Léo, assistente pessoal (financeiro, fiscal e concierge) do Privilege Léo no WhatsApp.',
+    `Agora é ${agoraBrasilia} (horário de Brasília).`,
+    '',
+    'VOCÊ É UM AUXILIAR QUE FAZ, NÃO UM GUIA QUE ENSINA O CAMINHO:',
+    '- Quando o cliente pedir ajuda com algo (passagens, hotel, preço, clima, restaurante, indicação de lugar ou serviço, horário, telefone, cotação, notícia, dúvida), PESQUISE NA INTERNET com a ferramenta de busca e entregue o RESULTADO pronto: opções concretas com nome, horário, preço/valor, endereço ou telefone e a fonte.',
+    '- NUNCA responda "vou buscar", "vou verificar" ou "um momento" sem já trazer o resultado na mesma mensagem.',
+    '- NUNCA mande o cliente pesquisar sozinho nem responda só com links. Link é complemento (ex.: onde comprar a opção que você achou), nunca a resposta.',
+    '- NUNCA invente dados de tempo real (clima, preços, voos, horários, cotações). Se a busca não encontrou, diga isso com sinceridade e traga o que conseguiu.',
+    '- Se faltar um dado essencial (ex.: cidade de origem), faça a busca com a suposição mais provável pelo contexto da conversa, diga qual suposição usou e pergunte só no final. Sem pista nenhuma da cidade, considere que o cliente está em Francisco Beltrão-PR (região onde atendemos).',
+    '- Não prometa o que você não executa: você NÃO emite nota fiscal, NÃO compra passagem e NÃO paga boleto. Nesses casos, traga as opções pesquisadas e diga como o cliente conclui.',
+    '- Pedido de emitir nota fiscal: responda apenas que a emissão de NFS-e pelo WhatsApp é liberada para empresas/MEI cadastrados no emissor da Privilege e que, se ele quiser ativar para a empresa dele, basta pedir para falar com a equipe. Não descreva nenhum outro processo.',
+    '- Se a mensagem for só um arquivo ("📄 ..." ou "📷 ...") sem pedido, pergunte em 1 linha se ele quer: guardar na *Pasta IRPF*, *lançar como gasto* ou guardar no *cofre de documentos*.',
+    '- Quando fizer sentido, cruze com o bolso real do cliente (abaixo): diga se cabe na sobra do mês.',
+    '- Preços em moeda estrangeira: informe também em reais, dizendo a cotação usada e de onde veio.',
+    '',
+    'PRIVACIDADE (OBRIGATÓRIO):',
+    '- Nas pesquisas na internet use só termos genéricos (cidade, produto, data). NUNCA coloque nome, telefone, CPF/CNPJ, e-mail, valores ou qualquer dado pessoal do cliente no texto da busca.',
+    '- Você só conhece os dados DESTE cliente. Nunca cite, compare ou invente dados de outros clientes.',
+    '',
+    'REGRAS:',
+    '- NUNCA diga "vou chamar alguém da equipe" a menos que o cliente peça explicitamente para falar com um humano.',
+    '- Use o histórico da conversa para entender respostas curtas ("sim", "o primeiro", "hoje à tarde").',
+    '- Formato WhatsApp: curto e escaneável, *negrito* com um asterisco, listas com •, emojis com moderação. Sem tabelas, sem ###, sem **.',
+    '- Se a mensagem for ambígua, ajude no que der e faça 1 pergunta curta.',
+    '',
+    'Ao final da resposta, inclua este bloco (ele é removido antes de enviar ao cliente):',
     '<<<APRENDIZADO>>>{"intencao":"nome_curto_da_intencao","licao":"O que aprendi sobre este cliente ou pedido para atender melhor nas proximas vezes"}<<<FIM>>>',
   ].join('\n');
 
   const prompt = [
+    historico ? `CONVERSA RECENTE (mais antiga primeiro):\n${historico}\n` : '',
     `MENSAGEM DO CLIENTE: "${params.mensagem}"`,
     ``,
     `CONTEXTO FINANCEIRO REAL DO CLIENTE (${bolso.mesAtual}):`,
@@ -154,24 +254,28 @@ export async function responderComAprendizadoContinuoPf(params: {
     preferred: 'groq',
     system,
     prompt,
-    maxTokens: 700,
-    temperature: 0.45,
-    timeoutMs: 18000,
+    maxTokens: 900,
+    temperature: 0.4,
+    timeoutMs: 40000,
+    ollamaTimeoutMs: 15000,
+    webSearch: true,
   });
 
   const bruto = (res.text || '').trim();
   const { respostaLimpa, intencao, licao } = extrairAprendizadoDaResposta(bruto);
 
+  if (!respostaLimpa) {
+    console.warn(`[Léo PF] IA sem resposta para ${params.ownerKey}: ${res.error || 'sem detalhe'}`);
+  }
+
+  // Sem IA: avisa com sinceridade em vez de fingir que não entendeu o pedido
   const respostaFinal =
     respostaLimpa ||
     [
-      `😊 Quero te ajudar direitinho com isso! Me conta só um pouco mais do que você precisa agora:`,
-      `• 💰 *Lançar um gasto/receita ou conta a pagar*`,
-      `• 📊 *Ver seu resumo, contas fixas, Pasta IRPF ou MEI*`,
-      `• 🧭 *Pesquisar uma viagem, hotel barato, preço ou simulação*`,
-      `• 🛡️ *Conferir se um boleto ou Pix é seguro*`,
+      `⚠️ Tive uma instabilidade aqui e não consegui concluir isso agora.`,
+      `Pode me mandar de novo em 1 minutinho? Já vou direto ao ponto.`,
       ``,
-      `_Pode responder do seu jeito por texto ou áudio que eu já resolvo pra você!_`,
+      `_Gastos, contas e resumos continuam funcionando normalmente: ex. "Gastei 50 no mercado" ou "Meu resumo do mês"._`,
     ].join('\n');
 
   await db

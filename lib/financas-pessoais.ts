@@ -3512,8 +3512,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
              AND from_me = FALSE
              AND media_type IN ('document', 'image')
              AND media_url IS NOT NULL
-             AND created_at >= NOW() - INTERVAL '15 minutes'
-           ORDER BY created_at DESC
+             AND "timestamp" >= NOW() - INTERVAL '15 minutes'
+           ORDER BY "timestamp" DESC
            LIMIT 1`,
           params.chatId
         );

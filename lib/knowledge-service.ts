@@ -380,6 +380,13 @@ export function contemDadosSensiveisOuPrivados(texto: string): boolean {
 }
 
 /**
+ * Lições gravadas sozinhas pelo sistema (de conversas ou de pesquisas da IA para um cliente).
+ * Ficam na base para revisão, mas nunca são enviadas automaticamente a outros clientes:
+ * podem conter dados de quem perguntou ou respostas que só valiam naquele contexto.
+ */
+const TOPICOS_APRENDIDOS_SEM_REVISAO = new Set(['Aprendizado Automático', 'Auto-Aprendizado IA']);
+
+/**
  * Busca por similaridade semântica / palavras-chave APENAS em lições cadastradas manualmente
  * (nunca em respostas privadas de chats de clientes — proteção estrita contra vazamento de dados).
  */
@@ -397,7 +404,7 @@ export async function findTaughtAnswer(userQuestion: string): Promise<{ lesson: 
     l =>
       l.learned_from === 'manual' &&
       l.topic !== 'Site / Documento' &&
-      l.topic !== 'Aprendizado Automático' &&
+      !TOPICOS_APRENDIDOS_SEM_REVISAO.has(l.topic) &&
       !contemDadosSensiveisOuPrivados(l.answer) &&
       !contemDadosSensiveisOuPrivados(l.question)
   );
@@ -449,7 +456,7 @@ export async function getTaughtLessonsContext(): Promise<string> {
   const lessons = (await getKnowledgeList()).filter(
     l =>
       l.learned_from === 'manual' &&
-      l.topic !== 'Aprendizado Automático' &&
+      !TOPICOS_APRENDIDOS_SEM_REVISAO.has(l.topic) &&
       !contemDadosSensiveisOuPrivados(l.answer) &&
       !contemDadosSensiveisOuPrivados(l.question)
   );

@@ -5,6 +5,7 @@
  * Ordem de tentativa:
  *   1. provedor pedido explicitamente na chamada (ex.: seletor do Copilot)
  *   2. Groq — passa para o próximo modelo quando um atinge o limite gratuito
+ *   2b. Cerebras (cota gratuita, CEREBRAS_API_KEY) — reserva da Groq, mesma API no padrão OpenAI
  *   3. Ollama, só se houver endereço configurado (OLLAMA_BASE_URL ou banco)
  *   4. provedor salvo na configuração (whatsapp_config.ai_provider)
  *   5. Gemini → Claude → OpenAI
@@ -25,7 +26,7 @@
  * no servidor Ollama, usa automaticamente o primeiro modelo instalado nele.
  */
 
-export type AiProviderName = 'groq' | 'ollama' | 'gemini' | 'claude' | 'openai';
+export type AiProviderName = 'groq' | 'cerebras' | 'ollama' | 'gemini' | 'claude' | 'openai';
 
 export interface AiConfigSource {
   ai_provider?: string | null;
@@ -58,6 +59,11 @@ export interface GenerateTextParams {
   timeoutMs?: number;
   /** Timeout da chamada ao Ollama (modelos locais costumam ser mais lentos). */
   ollamaTimeoutMs?: number;
+  /**
+   * Pesquisa de verdade na internet antes de responder (ferramenta browser_search da Groq,
+   * nos modelos openai/gpt-oss-*). Se falhar, segue para os modelos normais sem busca.
+   */
+  webSearch?: boolean;
 }
 
 export interface GenerateTextResult {
@@ -68,8 +74,12 @@ export interface GenerateTextResult {
   error?: string;
 }
 
-const PROVIDERS: AiProviderName[] = ['groq', 'ollama', 'gemini', 'claude', 'openai'];
+const PROVIDERS: AiProviderName[] = ['groq', 'cerebras', 'ollama', 'gemini', 'claude', 'openai'];
+/** Modelos da Cerebras em ordem de preferência; se nenhum existir na conta, usa os que a API listar. */
+const CEREBRAS_MODELS = ['gpt-oss-120b', 'llama-3.3-70b', 'qwen-3-32b', 'llama3.1-8b'];
 const GROQ_MODELS = ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+/** Modelos da Groq que aceitam a ferramenta nativa de pesquisa na internet (browser_search). */
+const GROQ_WEB_SEARCH_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 const DEFAULT_OLLAMA_MODEL = 'gemma2:2b';
 
 function first(...values: Array<string | null | undefined>): string {
@@ -174,7 +184,31 @@ function resolveKeys(configs: Array<AiConfigSource | null | undefined>) {
       process.env.NEXT_PUBLIC_GROQ_API_KEY,
       ...apiKeys.map(k => (k.startsWith('gsk_') ? k : ''))
     )),
+    cerebras: cleanKey(first(
+      process.env.CEREBRAS_API_KEY,
+      ...apiKeys.map(k => (k.startsWith('csk-') ? k : ''))
+    )),
   };
+}
+
+/** Modelos que existem de fato na conta da Cerebras (cache por processo). */
+let cerebrasModelosDisponiveis: string[] | null = null;
+
+async function listarModelosCerebras(key: string): Promise<string[]> {
+  if (cerebrasModelosDisponiveis) return cerebrasModelosDisponiveis;
+  try {
+    const res = await fetch('https://api.cerebras.ai/v1/models', {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    const ids: string[] = Array.isArray(data?.data) ? data.data.map((m: any) => String(m?.id || '')).filter(Boolean) : [];
+    if (ids.length > 0) cerebrasModelosDisponiveis = ids;
+    return ids;
+  } catch {
+    return [];
+  }
 }
 
 function configuredModel(configs: Array<AiConfigSource | null | undefined>, prefix: string): string {
@@ -208,7 +242,7 @@ async function pickInstalledOllamaModel(url: string): Promise<string | null> {
 
 /** Nenhuma chave em lugar nenhum (variáveis de ambiente nem configuração do WhatsApp). */
 export const IA_NAO_CONFIGURADA =
-  'A IA ainda não está configurada. Cadastre uma chave (Groq, Gemini, Claude ou OpenAI) em WhatsApp → Configurações da IA.';
+  'A IA ainda não está configurada. Cadastre uma chave (Groq, Cerebras, Gemini, Claude ou OpenAI) em WhatsApp → Configurações da IA.';
 
 export async function generateText(params: GenerateTextParams): Promise<GenerateTextResult> {
   const {
@@ -221,6 +255,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     configs = [],
     timeoutMs = 60000,
     ollamaTimeoutMs = 90000,
+    webSearch = false,
   } = params;
 
   const messages: AiChatMessage[] = [];
@@ -242,6 +277,10 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
   const sysText = jsonMode
     ? `${system ? system + '\n\n' : ''}Responda ESTRITAMENTE com JSON válido, sem markdown, sem cercas \`\`\`json e sem texto fora do JSON.`
     : system || undefined;
+  // Pedido que precisava de pesquisa, mas este modelo não tem acesso à internet: não pode inventar
+  const sysSemBusca = webSearch
+    ? `${sysText ? sysText + '\n\n' : ''}ATENÇÃO: nesta resposta você está SEM acesso à internet. Não informe dados de tempo real (clima, preços, voos, horários, cotações, telefones) como se tivesse pesquisado. Diga com sinceridade que não conseguiu pesquisar agora e ajude com o que for possível.`
+    : sysText;
 
   const keys = resolveKeys(configs);
   const errors: Partial<Record<AiProviderName, string>> = {};
@@ -249,26 +288,36 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
 
   async function callGroq(): Promise<GenerateTextResult | null> {
     if (!keys.groq) return null;
-    const models = Array.from(new Set([(process.env.GROQ_MODEL || '').trim(), ...GROQ_MODELS].filter(Boolean)));
-    for (const model of models) {
+    const normais = Array.from(new Set([(process.env.GROQ_MODEL || '').trim(), ...GROQ_MODELS].filter(Boolean)));
+    // Com busca na web: primeiro os modelos com browser_search; se falharem, os normais sem busca
+    const tentativas: Array<{ model: string; busca: boolean }> = [
+      ...(webSearch && !jsonMode ? GROQ_WEB_SEARCH_MODELS.map(model => ({ model, busca: true })) : []),
+      ...normais.map(model => ({ model, busca: false })),
+    ];
+    for (const { model, busca } of tentativas) {
       try {
         const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.groq}` },
           body: JSON.stringify({
             model,
-            max_tokens: maxTokens,
+            // A busca gasta tokens de raciocínio antes do texto final: dá folga para não cortar a resposta
+            max_tokens: busca ? Math.max(maxTokens, 2500) : maxTokens,
             temperature,
             ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}),
+            ...(busca ? { tools: [{ type: 'browser_search' }] } : {}),
             ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-            messages: [...(sysText ? [{ role: 'system', content: sysText }] : []), ...messages],
+            messages: [
+              ...((busca ? sysText : sysSemBusca) ? [{ role: 'system', content: busca ? sysText : sysSemBusca }] : []),
+              ...messages,
+            ],
           }),
-          signal: AbortSignal.timeout(Math.min(timeoutMs, 25000)),
+          signal: AbortSignal.timeout(Math.min(timeoutMs, busca ? 40000 : 25000)),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           const text = finish(String(data?.choices?.[0]?.message?.content || ''));
-          if (text) return { text, provider: 'groq', model };
+          if (text) return { text, provider: 'groq', model: busca ? `${model}+busca` : model };
           errors.groq = `${model}: resposta vazia`;
         } else {
           errors.groq = `${model} (${res.status}): ${data?.error?.message || 'erro'}`;
@@ -294,7 +343,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
           stream: false,
           ...(jsonMode && !isOllamaCloud(url) ? { format: 'json' } : {}),
           options: { temperature, num_predict: maxTokens },
-          messages: [...(sysText ? [{ role: 'system', content: sysText }] : []), ...messages],
+          messages: [...(sysSemBusca ? [{ role: 'system', content: sysSemBusca }] : []), ...messages],
         }),
         signal: AbortSignal.timeout(ollamaTimeoutMs),
       });
@@ -339,7 +388,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents,
-              ...(sysText ? { systemInstruction: { parts: [{ text: sysText }] } } : {}),
+              ...(sysSemBusca ? { systemInstruction: { parts: [{ text: sysSemBusca }] } } : {}),
               generationConfig: {
                 temperature,
                 maxOutputTokens: maxTokens,
@@ -383,7 +432,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
             // Eles também recusam `temperature` (400); a profundidade vem de `effort`.
             max_tokens: Math.max(maxTokens * 4, 8000),
             output_config: { effort: 'low' },
-            ...(sysText ? { system: sysText } : {}),
+            ...(sysSemBusca ? { system: sysSemBusca } : {}),
             messages,
           }),
           signal: AbortSignal.timeout(Math.max(timeoutMs, 90000)),
@@ -420,7 +469,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
           max_tokens: maxTokens,
           temperature,
           ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-          messages: [...(sysText ? [{ role: 'system', content: sysText }] : []), ...messages],
+          messages: [...(sysSemBusca ? [{ role: 'system', content: sysSemBusca }] : []), ...messages],
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -437,8 +486,57 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     return null;
   }
 
+  async function callCerebras(): Promise<GenerateTextResult | null> {
+    if (!keys.cerebras) return null;
+    const enviar = (model: string) =>
+      fetch('https://api.cerebras.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.cerebras}` },
+        body: JSON.stringify({
+          model,
+          max_completion_tokens: maxTokens,
+          temperature,
+          ...(model.startsWith('gpt-oss') ? { reasoning_effort: 'low' } : {}),
+          ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+          messages: [...(sysSemBusca ? [{ role: 'system', content: sysSemBusca }] : []), ...messages],
+        }),
+        signal: AbortSignal.timeout(Math.min(timeoutMs, 25000)),
+      });
+
+    const tentados = new Set<string>();
+    let fila = Array.from(new Set([(process.env.CEREBRAS_MODEL || '').trim(), ...CEREBRAS_MODELS].filter(Boolean)));
+    let listouDaApi = false;
+    while (fila.length > 0) {
+      const model = fila.shift() as string;
+      if (tentados.has(model)) continue;
+      tentados.add(model);
+      try {
+        const res = await enviar(model);
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          const text = finish(String(data?.choices?.[0]?.message?.content || ''));
+          if (text) return { text, provider: 'cerebras', model };
+          errors.cerebras = `${model}: resposta vazia`;
+        } else {
+          errors.cerebras = `${model} (${res.status}): ${data?.message || data?.error?.message || 'erro'}`;
+          if (res.status === 401 || res.status === 403) break; // chave inválida
+          // Modelo inexistente na conta: descobre os que existem (uma vez) e tenta eles
+          if ((res.status === 404 || res.status === 400) && !listouDaApi) {
+            listouDaApi = true;
+            fila = [...fila, ...(await listarModelosCerebras(keys.cerebras))];
+          }
+          // 429 (limite gratuito) ou 5xx: tenta o próximo modelo
+        }
+      } catch (err: any) {
+        errors.cerebras = `${model}: ${err?.message || 'timeout/rede'}`;
+      }
+    }
+    return null;
+  }
+
   const callers: Record<AiProviderName, () => Promise<GenerateTextResult | null>> = {
     groq: callGroq,
+    cerebras: callCerebras,
     ollama: callOllama,
     gemini: callGemini,
     claude: callClaude,
@@ -454,6 +552,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     new Set<AiProviderName>(
       [
         'groq',
+        'cerebras',
         prefValido && prefValido !== 'gemini' ? prefValido : null,
         'ollama',
         'claude',
@@ -467,7 +566,7 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     if (out?.text) return out;
   }
 
-  const labels: Record<AiProviderName, string> = { groq: 'Groq', ollama: 'Ollama', gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI' };
+  const labels: Record<AiProviderName, string> = { groq: 'Groq', cerebras: 'Cerebras', ollama: 'Ollama', gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI' };
   const error =
     order
       .filter(p => errors[p])

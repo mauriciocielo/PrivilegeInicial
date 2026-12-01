@@ -9,9 +9,11 @@ import {
   clientePediuHumanoExplicitamente,
   ehClientePrivilegeLeo,
   responderComAprendizadoContinuoPf,
+  telefoneConfereComAssinaturaPf,
 } from './financas-pessoais-aprendizado';
 import { buildWhatsAppAiContext } from './whatsapp-ai-context';
 import { buscarNaInternetParaBot } from './web-search';
+import { formatarTextoParaWhatsApp } from './formatar-whatsapp';
 import {
   analisarImagemWhatsApp,
   enriquecerCrmAutomaticamente,
@@ -1563,6 +1565,7 @@ function isAiAvailable(config: WhatsAppConfig): boolean {
     config.openai_api_key ||
     (config.api_key && config.api_key.length > 20) ||
     process.env.GROQ_API_KEY ||
+    process.env.CEREBRAS_API_KEY ||
     process.env.OLLAMA_BASE_URL ||
     (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.length > 30) ||
     process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
@@ -1585,6 +1588,22 @@ async function generateLeoReply(
   phone?: string,
   extraContext?: string
 ): Promise<{ text: string; handover: boolean }> {
+  // Cliente do Privilege Léo (PF/MEI): vai direto para o assistente pessoal do Léo, que pesquisa
+  // e resolve o pedido. O roteiro comercial da contabilidade abaixo não serve para ele e, somado
+  // ao histórico, passa do limite de tokens da Groq (HTTP 413), deixando o cliente sem resposta.
+  if (phone && !clientePediuHumanoExplicitamente(userMessage) && (await ehClientePrivilegeLeo(phone))) {
+    const suf = phone.replace(/\D/g, '').slice(-8);
+    const ownerKey = `phone:${suf}`;
+    const respPf = await responderComAprendizadoContinuoPf({
+      ownerKey,
+      ownerKeys: [ownerKey],
+      cleanPhone: phone,
+      mensagem: userMessage,
+      chatId,
+    });
+    return { text: respPf, handover: false };
+  }
+
   const config = await getWhatsAppConfig(ownerId).catch(() => DEFAULT_CONFIG);
 
   const prompt = customPrompt || config.bot_prompt || DEFAULT_CONFIG.bot_prompt;
@@ -1804,7 +1823,9 @@ async function dispatchBotReply(params: {
   isIncomingAudio: boolean;
   ownerId?: string;
 }) {
-  const { chatId, text, config, isIncomingAudio } = params;
+  const { chatId, config, isIncomingAudio } = params;
+  // A IA às vezes devolve Markdown (tabelas, **negrito**, ###): o WhatsApp não renderiza isso
+  const text = formatarTextoParaWhatsApp(params.text);
   const ownerId = params.ownerId || config.id || 'default';
   const assistants =
     Array.isArray(config.assistants) && config.assistants.length > 0
@@ -2117,8 +2138,9 @@ export async function processIncomingMessage(params: {
         return { source: 'ai' };
       }
 
-      // Controle Financeiro Pessoal (PF) no WhatsApp — texto, áudio ou foto de comprovante (apenas privado)
-      if (!ehGrupo) {
+      // Controle Financeiro Pessoal (PF) no WhatsApp — texto, áudio ou foto de comprovante (apenas privado).
+      // Trava de privacidade: número com o mesmo final de um assinante, mas de outro DDD, não acessa os dados dele.
+      if (!ehGrupo && (await telefoneConfereComAssinaturaPf(params.phone))) {
         const { processarComandoFinancasPessoaisWhatsApp } = await import('./financas-pessoais');
         const tratadoPf = await processarComandoFinancasPessoaisWhatsApp({
           chatId: params.chatId,
