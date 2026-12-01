@@ -169,14 +169,18 @@ export default function FinancasPessoaisPainel() {
   const [porCategoria, setPorCategoria] = useState<Array<{ categoria: string; total: number }>>([]);
   const [metas, setMetas] = useState<MetaPf[]>([]);
   const [lancamentos, setLancamentos] = useState<LancamentoPf[]>([]);
+  const [proximoMesLabel, setProximoMesLabel] = useState<string>('');
+  const [contasAPagarProximoMes, setContasAPagarProximoMes] = useState<LancamentoPf[]>([]);
   const [dedutiveisIrpf, setDedutiveisIrpf] = useState<DedutivelIrpfItem[]>([]);
   const [enviandoDocId, setEnviandoDocId] = useState<string | null>(null);
 
-  // Modal Novo Lançamento
+  // Modal Novo Lançamento / Conta a Pagar
   const [modalNovo, setModalNovo] = useState(false);
   const [isConsultor, setIsConsultor] = useState(false);
   const [modalOpenFinance, setModalOpenFinance] = useState(false);
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
+  const [statusLancamento, setStatusLancamento] = useState<'pago' | 'pendente'>('pago');
+  const [repetirMeses, setRepetirMeses] = useState<number>(1);
   const [valor, setValor] = useState('');
   const [categoria, setCategoria] = useState('Alimentação');
   const [formaPagamento, setFormaPagamento] = useState('PIX');
@@ -187,6 +191,33 @@ export default function FinancasPessoaisPainel() {
   const [comprovanteData, setComprovanteData] = useState<string | null>(null);
   const [comprovanteNome, setComprovanteNome] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+
+  const dataComMesesAdd = (mesesAdd: number, diaFixo?: number): string => {
+    const hoje = new Date();
+    const alvo = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() + mesesAdd, 1));
+    const ultimoDia = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+    const dia = Math.min(diaFixo ?? hoje.getUTCDate(), ultimoDia);
+    return `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  };
+
+  const abrirModalNovo = (modo: 'lancamento' | 'conta_pagar' | 'conta_proximo_mes' = 'lancamento') => {
+    setTipo('despesa');
+    setRepetirMeses(1);
+    if (modo === 'conta_pagar') {
+      setStatusLancamento('pendente');
+      setFormaPagamento('Boleto');
+      setData(dataComMesesAdd(0));
+    } else if (modo === 'conta_proximo_mes') {
+      setStatusLancamento('pendente');
+      setFormaPagamento('Boleto');
+      setData(dataComMesesAdd(1, 10));
+    } else {
+      setStatusLancamento('pago');
+      setFormaPagamento('PIX');
+      setData(dataComMesesAdd(0));
+    }
+    setModalNovo(true);
+  };
 
   // Modal Pagamento Pix Sicoob
   const [modalPix, setModalPix] = useState(false);
@@ -230,6 +261,8 @@ export default function FinancasPessoaisPainel() {
       setPorCategoria(Array.isArray(d.porCategoria) ? d.porCategoria : []);
       setMetas(Array.isArray(d.metas) ? d.metas : []);
       setLancamentos(Array.isArray(d.lancamentos) ? d.lancamentos : []);
+      setProximoMesLabel(typeof d.proximoMes === 'string' ? d.proximoMes : '');
+      setContasAPagarProximoMes(Array.isArray(d.contasAPagarProximoMes) ? d.contasAPagarProximoMes : []);
       setDedutiveisIrpf(Array.isArray(d.dedutiveisIrpf) ? d.dedutiveisIrpf : []);
     } catch {
       toast.error('Erro de conexão.');
@@ -435,6 +468,8 @@ export default function FinancasPessoaisPainel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tipo,
+          status: statusLancamento,
+          repetirMeses,
           valor: parseFloat(valor.replace(',', '.')) || 0,
           categoria,
           formaPagamento,
@@ -451,11 +486,22 @@ export default function FinancasPessoaisPainel() {
         toast.error(d.error || 'Erro ao salvar lançamento.');
         return;
       }
-      toast.success('Lançamento pessoal salvo!');
+      const qtd = Number(d.totalCriados || 1);
+      toast.success(
+        statusLancamento === 'pendente'
+          ? qtd > 1
+            ? `Conta a pagar salva em ${qtd} meses!`
+            : 'Conta a pagar agendada com sucesso!'
+          : qtd > 1
+            ? `Lançamento salvo em ${qtd} meses!`
+            : 'Lançamento pessoal salvo!'
+      );
       setModalNovo(false);
       setValor('');
       setDescricao('');
       setContaOuCartao('');
+      setStatusLancamento('pago');
+      setRepetirMeses(1);
       setDedutivelIrpf(false);
       setComprovanteData(null);
       setComprovanteNome(null);
@@ -958,8 +1004,17 @@ export default function FinancasPessoaisPainel() {
           )}
           <button
             type="button"
+            className="btn btn-secondary"
+            onClick={() => abrirModalNovo('conta_pagar')}
+            style={{ borderRadius: 10, fontWeight: 700, borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            title="Lançar conta a pagar neste mês, no próximo mês ou parcelada"
+          >
+            <Calendar size={14} /> + Conta a Pagar
+          </button>
+          <button
+            type="button"
             className="btn fp-novo"
-            onClick={() => setModalNovo(true)}
+            onClick={() => abrirModalNovo('lancamento')}
             style={{ background: 'var(--accent, #600000)', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
             <Plus size={15} /> Novo Lançamento
@@ -1269,6 +1324,114 @@ export default function FinancasPessoaisPainel() {
             temConsorcio={(wealthData?.patrimonio || []).some((p) => p.classe === 'consorcio')}
             contextoResumo={`Mês ${mes}: Entrou ${fmt.currency(resumo.entrou)}, Saiu ${fmt.currency(resumo.saiu)}, Saldo ${fmt.currency(resumo.saldo)}, Patrimônio ${fmt.currency(wealthData?.resumoWealth?.totalAtivos || 0)}, Dívidas ${fmt.currency(wealthData?.resumoWealth?.totalDividas || 0)}`}
           />
+
+          {/* Card Contas a Pagar (Mês atual & Próximo mês) */}
+          {(() => {
+            const pendentesMes = lancamentos.filter((l) => l.tipo === 'despesa' && l.status === 'pendente');
+            const totalMesPagar = pendentesMes.reduce((acc, l) => acc + l.valor, 0);
+            const totalProxPagar = contasAPagarProximoMes.reduce((acc, l) => acc + l.valor, 0);
+            const hojeIso = new Date().toISOString().slice(0, 10);
+            const todasPendentes = [
+              ...pendentesMes.map((l) => ({ ...l, _grupo: 'atual' as const })),
+              ...contasAPagarProximoMes.map((l) => ({ ...l, _grupo: 'proximo' as const })),
+            ].sort((a, b) => a.data.localeCompare(b.data));
+
+            return (
+              <div style={{ background: '#fff', border: '1px solid #fde68a', borderRadius: 16, padding: 18, marginBottom: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <Calendar size={17} /> Contas a Pagar ({mes}{proximoMesLabel ? ` e ${proximoMesLabel}` : ''})
+                    </h3>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                      Este mês: <strong style={{ color: '#b91c1c' }}>{fmt.currency(totalMesPagar)}</strong> ({pendentesMes.length})
+                      {proximoMesLabel && (
+                        <>
+                          {' '}· Próximo mês ({proximoMesLabel}): <strong style={{ color: '#92400e' }}>{fmt.currency(totalProxPagar)}</strong> ({contasAPagarProximoMes.length})
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => abrirModalNovo('conta_pagar')}
+                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700, borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb' }}
+                    >
+                      + Conta neste mês
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => abrirModalNovo('conta_proximo_mes')}
+                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700 }}
+                    >
+                      + Conta no próximo mês
+                    </button>
+                  </div>
+                </div>
+
+                {todasPendentes.length === 0 ? (
+                  <div style={{ padding: '12px 14px', borderRadius: 10, background: '#fffbeb', fontSize: 13, color: '#78350f' }}>
+                    Nenhuma conta a pagar agendada para <strong>{mes}</strong>{proximoMesLabel ? <> ou <strong>{proximoMesLabel}</strong></> : ''}. Clique em <strong>+ Conta neste mês</strong> ou <strong>+ Conta no próximo mês</strong> (ou mande no WhatsApp: <em>&quot;Conta de luz 220 vence dia 15 do mês que vem&quot;</em>).
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {todasPendentes.map((c) => {
+                      const vencida = c.data < hojeIso;
+                      return (
+                        <div
+                          key={c.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 10,
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            border: `1px solid ${vencida ? '#fecaca' : '#fde68a'}`,
+                            background: vencida ? '#fef2f2' : '#fffdf7',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: 99,
+                                background: vencida ? '#fee2e2' : c._grupo === 'proximo' ? '#e0e7ff' : '#fef3c7',
+                                color: vencida ? '#b91c1c' : c._grupo === 'proximo' ? '#3730a3' : '#92400e',
+                              }}
+                            >
+                              {vencida ? 'Vencida' : c._grupo === 'proximo' ? 'Próximo mês' : 'Este mês'} · {c.data}
+                            </span>
+                            <strong style={{ fontSize: 13.5, color: 'var(--text-primary, #141413)' }}>{c.descricao}</strong>
+                            <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
+                              {c.categoria} · {c.formaPagamento}{c.contaOuCartao ? ` (${c.contaOuCartao})` : ''}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <strong style={{ fontSize: 14, color: '#b91c1c' }}>{fmt.currency(c.valor)}</strong>
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => handleAlternarStatus(c)}
+                              style={{ padding: '4px 10px', fontSize: 12, fontWeight: 700, borderRadius: 8, background: '#15803d', color: '#fff', border: 'none', cursor: 'pointer' }}
+                            >
+                              Marcar pago
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Gráfico por Categoria + Termômetro de Metas */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, marginBottom: 20 }}>
@@ -2047,7 +2210,9 @@ export default function FinancasPessoaisPainel() {
         >
           <div className="fp-modal-card" style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Novo Lançamento Pessoal</h3>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
+                {statusLancamento === 'pendente' && tipo === 'despesa' ? 'Nova Conta a Pagar' : 'Novo Lançamento Pessoal'}
+              </h3>
               <button type="button" onClick={() => setModalNovo(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
             </div>
             <form onSubmit={handleSalvarLancamento} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -2067,14 +2232,121 @@ export default function FinancasPessoaisPainel() {
                   Receita (Entrada)
                 </button>
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setStatusLancamento('pago')}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    border: statusLancamento === 'pago' ? '1.5px solid #15803d' : '1px solid var(--border, #e6e4de)',
+                    fontWeight: 700,
+                    fontSize: 12.5,
+                    cursor: 'pointer',
+                    background: statusLancamento === 'pago' ? '#f0fdf4' : '#fff',
+                    color: statusLancamento === 'pago' ? '#166534' : 'var(--text-secondary, #4a4945)',
+                  }}
+                >
+                  ✓ {tipo === 'receita' ? 'Já recebido' : 'Já pago'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusLancamento('pendente')}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    border: statusLancamento === 'pendente' ? '1.5px solid #d97706' : '1px solid var(--border, #e6e4de)',
+                    fontWeight: 700,
+                    fontSize: 12.5,
+                    cursor: 'pointer',
+                    background: statusLancamento === 'pendente' ? '#fffbeb' : '#fff',
+                    color: statusLancamento === 'pendente' ? '#92400e' : 'var(--text-secondary, #4a4945)',
+                  }}
+                >
+                  ⏳ {tipo === 'receita' ? 'A receber (Pendente)' : 'A pagar (Pendente)'}
+                </button>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Valor (R$)</label>
                   <input className="form-control" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="85,00" />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Data</label>
-                  <input type="date" className="form-control" required value={data} onChange={(e) => setData(e.target.value)} />
+                  <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                    {statusLancamento === 'pendente' ? 'Vencimento' : 'Data'}
+                  </label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    required
+                    value={data}
+                    onChange={(e) => {
+                      const novaData = e.target.value;
+                      setData(novaData);
+                      const hojeIso = new Date().toISOString().slice(0, 10);
+                      if (novaData > hojeIso) {
+                        setStatusLancamento('pendente');
+                      }
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => setData(dataComMesesAdd(0))}
+                      style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border, #e6e4de)', background: '#f8fafc', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      Hoje
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setData(dataComMesesAdd(1, 10));
+                        setStatusLancamento('pendente');
+                      }}
+                      style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e', cursor: 'pointer', fontWeight: 700 }}
+                    >
+                      Próximo mês
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                  Repetir / Parcelar nos próximos meses
+                </label>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {[1, 2, 3, 6, 12].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setRepetirMeses(n)}
+                      style={{
+                        fontSize: 12,
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        border: repetirMeses === n ? '1.5px solid var(--accent, #600000)' : '1px solid var(--border, #e6e4de)',
+                        background: repetirMeses === n ? '#fef2f2' : '#fff',
+                        color: repetirMeses === n ? 'var(--accent, #600000)' : 'var(--text-secondary, #4a4945)',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {n === 1 ? 'Única' : `${n}x`}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={48}
+                    value={repetirMeses}
+                    onChange={(e) => setRepetirMeses(Math.max(1, Math.min(48, Number(e.target.value) || 1)))}
+                    className="form-control"
+                    style={{ width: 68, padding: '4px 8px', fontSize: 12.5 }}
+                    title="Quantidade de meses"
+                  />
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                    {repetirMeses > 1 ? `Gera ${repetirMeses} parcelas (próximas como pendentes)` : 'Somente nesta data'}
+                  </span>
                 </div>
               </div>
               <div>

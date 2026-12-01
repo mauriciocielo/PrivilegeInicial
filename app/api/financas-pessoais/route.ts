@@ -29,13 +29,24 @@ export async function GET(request: Request) {
 
     const { allKeys, phone } = await resolverChavesFinancasUsuario(auth.session.userId);
 
-    const [lancsMes, metasRaw, irpfAno, assinRows] = await Promise.all([
+    const [anoNum, mesNum] = mes.split('-').map(Number);
+    const proxData = new Date(Date.UTC(anoNum, mesNum, 1));
+    const proximoMes = `${proxData.getUTCFullYear()}-${String(proxData.getUTCMonth() + 1).padStart(2, '0')}`;
+
+    const [lancsMes, lancsPendentesProxMes, metasRaw, irpfAno, assinRows] = await Promise.all([
       db.$queryRawUnsafe<any[]>(
         `SELECT * FROM financas_pessoais_lancamentos
          WHERE owner_key = ANY($1::text[]) AND data LIKE $2
          ORDER BY data DESC, created_at DESC`,
         allKeys,
         `${mes}%`
+      ),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_lancamentos
+         WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND status = 'pendente' AND data LIKE $2
+         ORDER BY data ASC, created_at DESC`,
+        allKeys,
+        `${proximoMes}%`
       ),
       db.$queryRawUnsafe<any[]>(
         `SELECT id, categoria, limite_mensal FROM financas_pessoais_metas
@@ -161,6 +172,22 @@ export async function GET(request: Request) {
       metas,
       lancamentos,
       dedutiveisIrpf,
+      proximoMes,
+      contasAPagarProximoMes: lancsPendentesProxMes.map((r) => ({
+        id: String(r.id),
+        tipo: 'despesa' as const,
+        valor: Number(r.valor || 0),
+        categoria: String(r.categoria || 'Outros'),
+        formaPagamento: String(r.forma_pagamento || 'PIX'),
+        contaOuCartao: String(r.conta_ou_cartao || ''),
+        descricao: String(r.descricao || ''),
+        data: String(r.data || ''),
+        status: 'pendente' as const,
+        dedutivelIrpf: Boolean(r.dedutivel_irpf),
+        origem: String(r.origem || 'web'),
+        temComprovante: Boolean(r.comprovante_data),
+        comprovanteNome: r.comprovante_nome ? String(r.comprovante_nome) : null,
+      })),
     });
   } catch (error) {
     console.error('Erro em GET /api/financas-pessoais:', error);
@@ -202,33 +229,55 @@ export async function POST(request: Request) {
         ? body.comprovanteNome.trim().slice(0, 140)
         : null;
 
+    const repetirMeses = Math.max(1, Math.min(48, Math.trunc(Number(body?.repetirMeses) || 1)));
+
     if (valor <= 0 || !descricao) {
       return NextResponse.json({ error: 'Informe descrição e valor maior que zero.' }, { status: 400 });
     }
 
-    const id = crypto.randomUUID();
-    await db.$executeRawUnsafe(
-      `INSERT INTO financas_pessoais_lancamentos
-        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'web', $14, $15, NOW())`,
-      id,
-      primaryKey,
-      auth.session.userId,
-      phone,
-      tipo,
-      valor,
-      categoria,
-      formaPagamento,
-      contaOuCartao,
-      descricao,
-      data,
-      status,
-      dedutivelIrpf,
-      comprovanteData,
-      comprovanteNome
-    );
+    const adicionarMesesData = (isoDate: string, mesesAdd: number): string => {
+      if (mesesAdd === 0) return isoDate;
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const alvo = new Date(Date.UTC(y, m - 1 + mesesAdd, 1));
+      const ultimoDia = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+      const diaFinal = Math.min(d, ultimoDia);
+      return `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, '0')}-${String(diaFinal).padStart(2, '0')}`;
+    };
 
-    return NextResponse.json({ ok: true, id });
+    const idsCriados: string[] = [];
+    for (let i = 0; i < repetirMeses; i++) {
+      const id = crypto.randomUUID();
+      idsCriados.push(id);
+      const dataParcela = adicionarMesesData(data, i);
+      const descParcela =
+        repetirMeses > 1
+          ? `${descricao} (${i + 1}/${repetirMeses})`.slice(0, 140)
+          : descricao;
+      const statusParcela = i === 0 ? status : 'pendente';
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'web', $14, $15, NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        phone,
+        tipo,
+        valor,
+        categoria,
+        formaPagamento,
+        contaOuCartao,
+        descParcela,
+        dataParcela,
+        statusParcela,
+        dedutivelIrpf,
+        i === 0 ? comprovanteData : null,
+        i === 0 ? comprovanteNome : null
+      );
+    }
+
+    return NextResponse.json({ ok: true, id: idsCriados[0], ids: idsCriados, totalCriados: idsCriados.length });
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais:', error);
     captureError(error);
