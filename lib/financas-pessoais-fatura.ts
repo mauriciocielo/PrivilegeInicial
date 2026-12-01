@@ -36,11 +36,17 @@ export function diffDiasFatura(d1: string, d2: string): number {
 export function classificarCategoriaFatura(desc: string): string {
   const t = desc.toLowerCase();
   if (/(mercado|supermercado|a[cç]ougue|padaria|restaurante|ifood|lanche|pizza|caf[eé]|bar\b)/i.test(t)) return 'Alimentação';
-  if (/(posto|combust[ií]vel|gasolina|uber|99|estacionamento|ped[aá]gio)/i.test(t)) return 'Transporte';
+  if (/(posto|combust[ií]vel|gasolina|uber|99\s*(?:\*|app|pop|t[aá]xi)|cabify|estacionamento|ped[aá]gio)/i.test(t)) return 'Transporte';
   if (/(farm[aá]cia|drogaria|drogasil|m[eé]dic|dentista|cl[ií]nica|hospital|unimed|laborat[oó]rio)/i.test(t)) return 'Saúde';
   if (/(escola|col[eé]gio|faculdade|curso|udemy|alura)/i.test(t)) return 'Educação';
+  if (
+    /(internet|fibra|banda\s*larga|telecom|provedor|telefonia|celular|beltraonet|unifique|algar|claro\b|vivo\b|tim\b|oi\b|sky\b|energia|copel|celesc|cemig|enel|\bluz\b|[aá]gua|sanepar|sabesp|condom[ií]nio|aluguel|\bg[aá]s\b|iptu)/i.test(
+      t
+    )
+  ) {
+    return 'Contas Fixas';
+  }
   if (REGEX_ASSINATURAS_FATURA.test(t) || /(cinema|hotel|viagem|ingresso)/i.test(t)) return 'Lazer';
-  if (/(internet|claro|vivo|tim|energia|condom[ií]nio)/i.test(t)) return 'Contas Fixas';
   return 'Compras';
 }
 
@@ -65,9 +71,10 @@ Extraia TODAS as compras, parcelas e assinaturas cobradas nesta fatura.
 REGRAS:
 - IGNORE "Pagamento recebido", "Pagamento da fatura anterior", "Saldo anterior", "Total da fatura", "Limite disponível", "Encargos/resumo geral".
 - Se a data na linha for apenas DD/MM ou "12 NOV", converta para YYYY-MM-DD usando o ano da fatura (ou ${anoAtual}).
+- Se o documento trouxer "Vencimento" e "Data do Documento" / "Data de Emissão", NUNCA use a "Data do Documento" como se fosse o vencimento.
 - valor deve ser número positivo (ex: 49.9).
 - parcela: se houver indicação como "02/10" ou "Parcela 3/6", preencha "2/10"; senão "".
-- categoria deve ser uma destas: ${CATEGORIAS_VALIDAS_FATURA.join(', ')}.
+- categoria deve ser uma destas: ${CATEGORIAS_VALIDAS_FATURA.join(', ')}. Provedores de internet, telecom, fibra, energia, água, gás e condomínio são "Contas Fixas" (NUNCA "Lazer").
 - pareceAssinatura: true se for assinatura recorrente mensal (Netflix, Spotify, Apple/iCloud, Google, Amazon Prime, ChatGPT, Academia, Telefonia, Seguro, etc.).
 - dedutivelIrpf: true apenas para médico/dentista/clínica/hospital/laboratório/plano de saúde ou escola/faculdade (farmácia NÃO).
 - Responda APENAS JSON válido:
@@ -94,9 +101,12 @@ ${trecho}`;
       const val = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dataStr) || !Number.isFinite(val) || val <= 0) continue;
       const desc = String(it?.descricao || 'Compra no cartão').trim().slice(0, 120);
-      const cat = CATEGORIAS_VALIDAS_FATURA.includes(String(it?.categoria))
-        ? String(it.categoria)
-        : classificarCategoriaFatura(desc);
+      const catRegra = classificarCategoriaFatura(desc);
+      const catIa = CATEGORIAS_VALIDAS_FATURA.includes(String(it?.categoria)) ? String(it.categoria) : '';
+      const cat =
+        catRegra !== 'Compras' && (!catIa || catIa === 'Lazer' || catIa === 'Compras' || catIa === 'Outros')
+          ? catRegra
+          : catIa || catRegra;
       out.push({
         data: dataStr,
         descricao: desc,

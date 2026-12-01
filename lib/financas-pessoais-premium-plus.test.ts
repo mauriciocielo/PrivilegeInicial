@@ -4,8 +4,10 @@ import {
   interpretarComandoViagem,
   montarLembreteDasMei,
   montarRoteiroAudioMatinal,
+  pareceDocumentoBoleto,
   pareceFaturaCartao,
 } from './financas-pessoais-premium-plus';
+import { classificarCategoriaFatura } from './financas-pessoais-fatura';
 import { detectarPedidoCacadorAssinaturas } from './financas-pessoais-superpoderes';
 import { detectarIntencaoConcierge } from './financas-pessoais-concierge';
 
@@ -103,6 +105,29 @@ describe('Fatura e caçador de economia', () => {
     expect(pareceFaturaCartao('📄 Fatura Nubank novembro.pdf')).toBe(true);
     expect(pareceFaturaCartao('📷 Imagem', 'fatura-itau.jpg')).toBe(true);
     expect(pareceFaturaCartao('📄 RECIBO PSICOLOGA.pdf')).toBe(false);
+    expect(pareceFaturaCartao('https://api.cpsadmin.com.br/print/boleto?id=1', 'boleto.pdf')).toBe(false);
+  });
+
+  it('não confunde boleto de internet/serviço com fatura de cartão de crédito', () => {
+    const textoBoleto = `Sua Fatura da BELTRAONET chegou!
+Vencimento 10/12/2026
+00190.00009 03076.620008 01140.859172 5 16560000011499
+Beneficiário BELTRÃONET Telecom
+Data do Documento 30/11/2026 Nosso Número 30766200001140859`;
+    expect(pareceDocumentoBoleto(textoBoleto, '', 'boleto.pdf')).toBe(true);
+
+    const textoCartao = `Fatura do Cartão de Crédito Nubank
+Limite total R$ 8.000,00 Limite disponível R$ 5.200,00
+Pagamento mínimo R$ 420,00
+00190.00009 03076.620008 01140.859172 5 16560000011499`;
+    expect(pareceDocumentoBoleto(textoCartao, 'Fatura Nubank', 'fatura.pdf')).toBe(false);
+  });
+
+  it('classifica provedores de internet e telecom em Contas Fixas e não em Lazer', () => {
+    expect(classificarCategoriaFatura('BELTRAONET Telecom')).toBe('Contas Fixas');
+    expect(classificarCategoriaFatura('Internet 1000 Mbps Fibra')).toBe('Contas Fixas');
+    expect(classificarCategoriaFatura('CLARO MOVEL')).toBe('Contas Fixas');
+    expect(classificarCategoriaFatura('NETFLIX.COM')).toBe('Lazer');
   });
 
   it('caçador entende os pedidos de economia', () => {

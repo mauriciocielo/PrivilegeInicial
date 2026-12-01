@@ -4,9 +4,13 @@ import {
   extrairCodigoPagamento,
   extrairItemAlertaPreco,
   extrairPrecoPesquisa,
+  extrairTodosCodigosPagamento,
+  extrairVencimentoDeBoletoTexto,
+  interpretarBoletoComIA,
   interpretarComandoPerfil,
   montarMensagemBomDia,
   pedidoGuardarBoleto,
+  reconciliarVencimentoBoleto,
   vencimentoPorFatorBoleto,
 } from './leo-premium-dia';
 
@@ -95,8 +99,60 @@ describe('Boleto e Pix', () => {
   });
   it('sabe quando é para guardar e quando é para o Escudo Anti-Golpe', () => {
     expect(pedidoGuardarBoleto('📄 boleto da internet.pdf', true)).toBe(true);
+    expect(pedidoGuardarBoleto('', true, 'boleto.pdf')).toBe(true);
     expect(pedidoGuardarBoleto('esse boleto é golpe?', true)).toBe(false);
     expect(pedidoGuardarBoleto('Gastei 50 no mercado', false)).toBe(false);
+  });
+  it('caso real BELTRÃONET: extrai Pix quebrado em linhas, linha digitável antes de 001-9, vencimento 10/12 e categoria Contas Fixas', async () => {
+    const pdfReal = `Sua Fatura da BELTRAONET chegou!
+Combo 3 - Turbo (OTT)
+Internet 1000 Mbps
+Vencimento
+Skeelo E-book - Premium (OTT)
+10/12/2026
+Total a pagar
+R$ 114,99
+00020101021226900014br.gov.bcb.pix2568qrcodepix.bb.com.br/pix/v2/cobv/04790a60-a1e7-4bb5-9dde-
+7bff20e62fe55204000053039865406114.995802BR5925BELTRAONET_TELECOMUNICACO6015FRANCISCO_BELTR62070503***6304521C
+00190.00009 03076.620008 01140.859172 5 16560000011499
+001-9
+Vencimento
+Beneficiário Conta Beneficiário
+10/12/2026 BELTRÃONET Telecom CNPJ 27.600.200/0001-31 **16-5/**32-5 |
+Valor do Documento
+Data do Documento Nº do Documento Nosso Número
+R$ 114,99 30/11/2026 1140859 30766200001140859`;
+
+    const cods = extrairTodosCodigosPagamento(pdfReal);
+    expect(cods.boleto).toBe('00190000090307662000801140859172516560000011499');
+    expect(cods.pix).toContain('00020101021226900014br.gov.bcb.pix');
+    expect(cods.pix).toContain('04790a60-a1e7-4bb5-9dde-7bff20e62fe5');
+    expect(cods.pix).toMatch(/6304521C$/);
+
+    const fatorVenc = vencimentoPorFatorBoleto(cods.boleto!);
+    expect(fatorVenc).toBe('2026-12-10');
+    expect(extrairVencimentoDeBoletoTexto(pdfReal)).toBe('2026-12-10');
+    expect(
+      reconciliarVencimentoBoleto({
+        vencimentoFator: fatorVenc,
+        vencimentoTexto: '2026-11-30',
+        textoCompleto: pdfReal,
+      })
+    ).toBe('2026-12-10');
+
+    const interp = await interpretarBoletoComIA({
+      conteudo: pdfReal,
+      textoUsuario: 'https://api.cpsadmin.com.br/print/boleto?id=1140859&k=abc',
+      fileName: 'boleto.pdf',
+      vencimentoFator: fatorVenc,
+      valorDetectado: 114.99,
+      recebedorPix: 'BELTRAONET_TELECOMUNICACO',
+    });
+    expect(interp.vencimento).toBe('2026-12-10');
+    expect(interp.valor).toBe(114.99);
+    expect(interp.categoria).toBe('Contas Fixas');
+    expect(interp.descricao).not.toContain('http');
+    expect(interp.descricao.toLowerCase()).toContain('beltr');
   });
 });
 

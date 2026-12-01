@@ -17,6 +17,7 @@ import {
   transcreverFotoFatura,
   type ItemFaturaBruto,
 } from './financas-pessoais-fatura';
+import { extrairCodigoPagamento } from './leo-premium-dia';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -548,7 +549,34 @@ export async function vincularGastoViagem(ownerKey: string, lancamentoId: string
 // =================================================================
 
 export function pareceFaturaCartao(texto: string, fileName?: string | null): boolean {
-  return /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b/i.test(`${texto} ${fileName || ''}`);
+  const combinado = `${texto} ${fileName || ''}`;
+  if (/\bboleto\b/i.test(combinado) && !/\bcart[aã]o\b/i.test(combinado)) return false;
+  return /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b/i.test(combinado);
+}
+
+/** Distingue um boleto/conta avulsa (ex.: internet, luz, água) de uma fatura de cartão com várias compras. */
+export function pareceDocumentoBoleto(
+  conteudo: string,
+  textoUsuario?: string | null,
+  fileName?: string | null
+): boolean {
+  const texto = String(conteudo || '');
+  if (!texto && !/\bboleto\b/i.test(`${textoUsuario || ''} ${fileName || ''}`)) return false;
+  if (
+    /\b(cart[aã]o\s+de\s+cr[eé]dito|limite\s+(dispon[ií]vel|total|de\s+cr[eé]dito)|pagamento\s+m[ií]nimo|cr[eé]dito\s+rotativo|encargos\s+rotativos|melhor\s+dia\s+(?:de|para)\s+compra)\b/i.test(
+      texto
+    )
+  ) {
+    return false;
+  }
+  const temCodigo = Boolean(extrairCodigoPagamento(texto));
+  if (!temCodigo) return false;
+  const sinalBoletoNoTexto =
+    /\b(benefici[aá]rio|cedente|nosso\s+n[uú]mero|data\s+do\s+documento|pagador|sacado|linha\s+digit[aá]vel|c[oó]digo\s+de\s+barras|c[oó]digo\s+pix)\b/i.test(
+      texto
+    );
+  const sinalNoNome = /\bboleto\b/i.test(`${textoUsuario || ''} ${fileName || ''}`);
+  return sinalBoletoNoTexto || sinalNoNome;
 }
 
 interface ItemFaturaAnalisado extends ItemFaturaBruto {
@@ -574,12 +602,16 @@ export async function analisarFaturaWhatsApp(p: {
   if (!ehPdf && !ehImagem) return null;
 
   let conteudo = ehPdf ? await extrairTextoPdfServidor(p.mediaUrl) : '';
+  if (ehPdf && pareceDocumentoBoleto(conteudo, p.texto, p.fileName)) return null;
   // PDF sem a palavra "fatura" na legenda: só segue se o próprio PDF parecer uma fatura de cartão
   if (p.exigirPalavraFatura) {
     if (!ehPdf) return null;
     if (!/fatura/i.test(conteudo) || !/(vencimento|cart[aã]o|limite)/i.test(conteudo)) return null;
   }
-  if (ehImagem) conteudo = await transcreverFotoFatura(p.mediaUrl);
+  if (ehImagem) {
+    conteudo = await transcreverFotoFatura(p.mediaUrl);
+    if (pareceDocumentoBoleto(conteudo, p.texto, p.fileName)) return null;
+  }
   if (!conteudo || conteudo.length < 20) {
     return `💳 Recebi a fatura, mas não consegui ler o conteúdo${ehPdf ? ' (o PDF parece ser uma imagem escaneada)' : ''}. Pode mandar o *PDF original do app do banco* ou uma foto mais nítida?`;
   }

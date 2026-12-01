@@ -45,6 +45,7 @@ import {
   detectarPedidoAlertaPreco,
   extrairCodigoPagamento,
   guardarCodigoPagamento,
+  lancarUltimoCodigoPagamento,
   listarCodigosPendentes,
   marcarCodigoPago,
   obterPerfilLeo,
@@ -587,8 +588,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   }
 
   // Boleto / Pix guardado para pagar no dia ("boleto da internet" com foto/PDF, ou código colado)
-  if (pedidoGuardarBoleto(limpo, Boolean(params.mediaUrl)) || (!params.mediaUrl && /\bguarda/i.test(limpo) && extrairCodigoPagamento(limpo))) {
-    const respBoleto = await guardarCodigoPagamento({ ownerKey, texto: limpo, mediaUrl: params.mediaUrl }).catch(() => null);
+  if (
+    pedidoGuardarBoleto(limpo, Boolean(params.mediaUrl), params.fileName) ||
+    (!params.mediaUrl && /\bguarda/i.test(limpo) && extrairCodigoPagamento(limpo))
+  ) {
+    const respBoleto = await guardarCodigoPagamento({
+      ownerKey,
+      cleanPhone: params.cleanPhone,
+      texto: limpo,
+      mediaUrl: params.mediaUrl,
+      fileName: params.fileName,
+    }).catch(() => null);
     if (respBoleto) {
       await params.enviarMensagem(params.sendJid, respBoleto);
       return true;
@@ -624,11 +634,22 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
-  if (/^(pode\s+)?lan[cç]a(r)?\s+(a\s+)?(minha\s+)?fatura[.!]?$/i.test(limpo)) {
-    const respLancFatura = await lancarFaturaPendente({ ownerKey, cleanPhone: params.cleanPhone });
+  const mLancarDoc = limpo.match(
+    /^(?:pode\s+|sim,?\s*)?lan[cç]a(?:r)?\s+(?:a\s+|o\s+|essa\s+|esta\s+|esse\s+|este\s+)?(?:minha\s+|meu\s+)?(fatura|boleto|conta)(?:\s+(?:d[aeo]|do|da)\s+(.+?))?[.!]?$/i
+  );
+  if (mLancarDoc) {
+    const tipoDoc = mLancarDoc[1].toLowerCase();
+    const filtroDoc = (mLancarDoc[2] || '').trim();
+    const prefereBoleto = tipoDoc === 'boleto' || tipoDoc === 'conta' || filtroDoc.length >= 3;
+    const respLanc = prefereBoleto
+      ? (await lancarUltimoCodigoPagamento({ ownerKey, cleanPhone: params.cleanPhone, filtro: filtroDoc })) ||
+        (await lancarFaturaPendente({ ownerKey, cleanPhone: params.cleanPhone }))
+      : (await lancarFaturaPendente({ ownerKey, cleanPhone: params.cleanPhone })) ||
+        (await lancarUltimoCodigoPagamento({ ownerKey, cleanPhone: params.cleanPhone }));
     await params.enviarMensagem(
       params.sendJid,
-      respLancFatura || `Não tenho nenhuma fatura recente aguardando. Me manda o *PDF ou a foto da fatura* que eu leio tudo.`
+      respLanc ||
+        `Não tenho nenhuma fatura ou boleto recente aguardando. Me manda o *PDF ou a foto* que eu leio e já separo vencimento e categoria.`
     );
     return true;
   }
@@ -656,6 +677,23 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       });
       if (respFatura) {
         await params.enviarMensagem(params.sendJid, respFatura);
+        return true;
+      }
+    }
+    if (
+      ehPdf &&
+      !detectarPedidoAntiGolpe(limpo) &&
+      !pareceDocumentoFiscalParaAnexar({ texto: limpo, mediaUrl: params.mediaUrl })
+    ) {
+      const respBoletoPdf = await guardarCodigoPagamento({
+        ownerKey,
+        cleanPhone: params.cleanPhone,
+        texto: limpo,
+        mediaUrl: params.mediaUrl,
+        fileName: params.fileName,
+      }).catch(() => null);
+      if (respBoletoPdf) {
+        await params.enviarMensagem(params.sendJid, respBoletoPdf);
         return true;
       }
     }

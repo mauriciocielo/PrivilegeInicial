@@ -9,7 +9,9 @@
 
 import crypto from 'crypto';
 import db from './prisma';
-import { generateText } from './ai-provider';
+import { generateText, stripJsonFences } from './ai-provider';
+import { CATEGORIAS_VALIDAS_FATURA, classificarCategoriaFatura } from './financas-pessoais-fatura';
+import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -63,10 +65,14 @@ export async function ensureLeoPremiumDiaTables() {
       codigo TEXT NOT NULL,
       valor NUMERIC(12,2) NOT NULL DEFAULT 0,
       vencimento TEXT,
+      categoria TEXT,
       pago BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMP NOT NULL DEFAULT NOW()
     )
   `);
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_codigos_pagamento ADD COLUMN IF NOT EXISTS categoria TEXT`)
+    .catch(() => {});
   tabelasOk = true;
 }
 
@@ -340,16 +346,52 @@ export async function verificarAlertasPreco(
 // 5. BOLETO / PIX PRONTO NO DIA DO VENCIMENTO
 // =================================================================
 
+/** Extrai todos os códigos de pagamento (linha digitável 47/48 dígitos e/ou Pix copia e cola). */
+export function extrairTodosCodigosPagamento(texto: string): { boleto?: string; pix?: string } {
+  const t = String(texto || '');
+  const resultado: { boleto?: string; pix?: string } = {};
+
+  // 1) Pix Copia e Cola: tenta em linha única e também juntando quebras de linha (comum em PDFs)
+  const pixLinha = t.match(/000201[\x20-\x7E]{40,}?6304[0-9A-Fa-f]{4}/);
+  if (pixLinha) {
+    resultado.pix = pixLinha[0].trim();
+  } else {
+    const semQuebras = t.replace(/[\r\n]+/g, '');
+    const pixMultilinha = semQuebras.match(/000201[\x20-\x7E]{40,}?6304[0-9A-Fa-f]{4}/);
+    if (pixMultilinha) resultado.pix = pixMultilinha[0].trim();
+  }
+
+  // 2) Linha digitável de boleto (47/48 dígitos): verifica por linha primeiro para não engolir números da linha seguinte (ex: 001-9)
+  for (const linha of t.split(/\r?\n/)) {
+    const blocos = linha.match(/\d[\d.\t -]{43,66}\d/g) || [];
+    for (const b of blocos) {
+      const digitos = b.replace(/\D/g, '');
+      if (digitos.length === 47 || digitos.length === 48) {
+        resultado.boleto = digitos;
+        break;
+      }
+    }
+    if (resultado.boleto) break;
+  }
+  if (!resultado.boleto) {
+    const blocos = t.match(/\d[\d.\s-]{43,66}\d/g) || [];
+    for (const b of blocos) {
+      const digitos = b.replace(/\D/g, '');
+      if (digitos.length === 47 || digitos.length === 48) {
+        resultado.boleto = digitos;
+        break;
+      }
+    }
+  }
+
+  return resultado;
+}
+
 /** Linha digitável de boleto (47/48 dígitos, com ou sem pontos/espaços) ou Pix copia e cola. */
 export function extrairCodigoPagamento(texto: string): { tipo: 'boleto' | 'pix'; codigo: string } | null {
-  const t = String(texto || '');
-  const pix = t.match(/000201[\x20-\x7E]{40,}?6304[0-9A-Fa-f]{4}/);
-  if (pix) return { tipo: 'pix', codigo: pix[0].trim() };
-  const blocos = t.match(/\d[\d.\s]{44,64}\d/g) || [];
-  for (const b of blocos) {
-    const digitos = b.replace(/\D/g, '');
-    if (digitos.length === 47 || digitos.length === 48) return { tipo: 'boleto', codigo: digitos };
-  }
+  const { boleto, pix } = extrairTodosCodigosPagamento(texto);
+  if (boleto) return { tipo: 'boleto', codigo: boleto };
+  if (pix) return { tipo: 'pix', codigo: pix };
   return null;
 }
 
@@ -372,76 +414,292 @@ export function vencimentoPorFatorBoleto(linha: string): string {
   return new Date(data).toISOString().slice(0, 10);
 }
 
-export function pedidoGuardarBoleto(texto: string, temMidia: boolean): boolean {
-  const t = texto.toLowerCase();
+export function pedidoGuardarBoleto(texto: string, temMidia: boolean, fileName?: string | null): boolean {
+  const t = `${texto || ''} ${fileName || ''}`.toLowerCase();
   if (/\b(golpe|confi[aá]vel|seguro|verdadeiro|falso)\b/.test(t)) return false; // é para o Escudo Anti-Golpe
-  return (temMidia && /\b(boleto|pix|c[oó]digo\s+de\s+barras|copia\s+e\s+cola|conta\s+de)\b/.test(t)) || /\bguarda(r)?\s+(esse|este|o)\s+(boleto|pix|c[oó]digo)\b/.test(t);
+  return (
+    (temMidia && /\b(boleto|pix|c[oó]digo\s+de\s+barras|copia\s+e\s+cola|conta\s+de)\b/.test(t)) ||
+    /\bguarda(r)?\s+(esse|este|o)\s+(boleto|pix|c[oó]digo)\b/.test(t)
+  );
+}
+
+/** Extrai a data de vencimento (YYYY-MM-DD) de texto de boleto/conta, ignorando Data do Documento/Emissão. */
+export function extrairVencimentoDeBoletoTexto(texto: string): string {
+  const t = String(texto || '');
+  if (!t) return '';
+
+  const normalizarData = (dd: string, mm: string, yyyy: string): string => {
+    const d = Number(dd);
+    const m = Number(mm);
+    const y = Number(yyyy);
+    if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) return '';
+    if (d < 1 || d > 31 || m < 1 || m > 12 || y < 2020 || y > 2040) return '';
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  // Identifica datas associadas explicitamente a Data do Documento / Emissão / Processamento para não confundi-las
+  const datasEmissao = new Set<string>();
+  const rxEmissao = /\b(?:data\s+d[eo]\s+documento|data\s+(?:de\s+)?emiss[aã]o|processamento|gerado\s+em)\b[\s\S]{0,60}?(\d{2})[\/.-](\d{2})[\/.-](\d{4})/gi;
+  let me: RegExpExecArray | null;
+  while ((me = rxEmissao.exec(t)) !== null) {
+    const iso = normalizarData(me[1], me[2], me[3]);
+    if (iso) datasEmissao.add(iso);
+  }
+
+  // Procura após rótulos explícitos de vencimento (permite até ~120 chars de cabeçalhos entre o rótulo e a data)
+  const candidatos: string[] = [];
+  const rxVenc = /\b(?:data\s+d[eo]\s+)?venc(?:imento)?\b|pague\s+at[eé]|pagar\s+at[eé]|vence\s+em/gi;
+  let mv: RegExpExecArray | null;
+  while ((mv = rxVenc.exec(t)) !== null) {
+    const janela = t.slice(mv.index, mv.index + 140);
+    const rxData = /(\d{2})[\/.-](\d{2})[\/.-](\d{4})/g;
+    let md: RegExpExecArray | null;
+    while ((md = rxData.exec(janela)) !== null) {
+      const prefixo = janela.slice(Math.max(0, md.index - 55), md.index);
+      if (/\b(?:data\s+d[eo]\s+documento|emiss[aã]o|processamento|gerado\s+em)\b/i.test(prefixo)) continue;
+      const iso = normalizarData(md[1], md[2], md[3]);
+      if (iso) candidatos.push(iso);
+    }
+  }
+
+  const naoEmissao = candidatos.find((d) => !datasEmissao.has(d));
+  return naoEmissao || candidatos[0] || '';
+}
+
+/** Concilia o vencimento priorizando o fator do código de barras (quando válido) ou o rótulo Vencimento do texto/IA. */
+export function reconciliarVencimentoBoleto(p: {
+  vencimentoFator?: string;
+  vencimentoTexto?: string;
+  vencimentoIa?: string;
+  textoCompleto?: string;
+}): string {
+  const vf = /^\d{4}-\d{2}-\d{2}$/.test(p.vencimentoFator || '') ? p.vencimentoFator! : '';
+  const vt = /^\d{4}-\d{2}-\d{2}$/.test(p.vencimentoTexto || '') ? p.vencimentoTexto! : '';
+  const vi = /^\d{4}-\d{2}-\d{2}$/.test(p.vencimentoIa || '') ? p.vencimentoIa! : '';
+
+  if (vf && vt) {
+    if (vf === vt) return vf;
+    // Se o vencimento do fator aparece no documento como data válida, ele desempata layouts com colunas invertidas
+    const ddmmyyyyFator = vf.split('-').reverse().join('/');
+    if (!p.textoCompleto || p.textoCompleto.includes(ddmmyyyyFator)) return vf;
+    return vt;
+  }
+  return vt || vf || vi || '';
+}
+
+function extrairDescricaoHeuristicaBoleto(p: {
+  textoUsuario?: string;
+  conteudo?: string;
+  recebedorPix?: string;
+  fileName?: string | null;
+}): string {
+  const limpoUsuario = String(p.textoUsuario || '')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/^📄\s*|^📷\s*/, '')
+    .replace(/\[An[aá]lise da imagem[\s\S]*$/i, '')
+    .replace(/\b(guarda(r)?|salva(r)?|esse|este|essa|esta|o|a|meu|minha|boleto|pix|c[oó]digo)\b/gi, ' ')
+    .replace(/\.(pdf|jpe?g|png)$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const conteudo = String(p.conteudo || '');
+  // 1) Beneficiário explícito no boleto
+  const mBen = conteudo.match(/\bBenefici[aá]rio(?:\s+Conta\s+Benefici[aá]rio)?\s*\n\s*(?:\d{2}\/\d{2}\/\d{4}\s+)?([^\n]{3,80})/i);
+  if (mBen) {
+    const ben = mBen[1]
+      .replace(/\bCNPJ\b[\s\S]*/i, '')
+      .replace(/\*{2,}[\d\-\/\s|]*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (ben.length >= 3 && !/^conta\s+benef/i.test(ben)) return ben.slice(0, 80);
+  }
+  // 2) Cabeçalho "Sua Fatura da EMPRESA chegou"
+  const mFaturaDa = conteudo.match(/sua\s+fatura\s+d[aeo]\s+([A-Za-zÀ-ÿ0-9 ._-]{3,50}?)\s+chegou/i);
+  if (mFaturaDa?.[1]) return mFaturaDa[1].trim().slice(0, 80);
+  // 3) Nome recebedor do Pix EMV (ex: BELTRAONET_TELECOMUNICACO -> BELTRAONET TELECOMUNICACO)
+  if (p.recebedorPix) {
+    const pixNome = p.recebedorPix.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    if (pixNome.length >= 3) return pixNome.slice(0, 80);
+  }
+  if (limpoUsuario.length >= 3) return limpoUsuario.slice(0, 80);
+  const nomeArq = String(p.fileName || '')
+    .replace(/\.(pdf|jpe?g|png)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\bboleto\b/gi, '')
+    .trim();
+  if (nomeArq.length >= 3) return nomeArq.slice(0, 80);
+  return '';
+}
+
+/** Usa IA + regras determinísticas para entender descrição, categoria e vencimento de um boleto/conta. */
+export async function interpretarBoletoComIA(p: {
+  ownerKey?: string;
+  conteudo: string;
+  textoUsuario: string;
+  fileName?: string | null;
+  vencimentoFator?: string;
+  valorDetectado?: number;
+  recebedorPix?: string;
+}): Promise<{ descricao: string; categoria: string; vencimento: string; valor: number }> {
+  const vencimentoTexto = extrairVencimentoDeBoletoTexto(p.conteudo);
+  const descHeuristica = extrairDescricaoHeuristicaBoleto({
+    textoUsuario: p.textoUsuario,
+    conteudo: p.conteudo,
+    recebedorPix: p.recebedorPix,
+    fileName: p.fileName,
+  });
+
+  let descIa = '';
+  let catIa = '';
+  let vencIa = '';
+  let valorIa = 0;
+
+  const trecho = String(p.conteudo || '')
+    .replace(/000201[\x20-\x7E]{40,}6304[0-9A-Fa-f]{4}/g, '[PIX_EMV]')
+    .trim()
+    .slice(0, 4500);
+
+  if (trecho.length >= 25) {
+    const prompt = `Analise este boleto ou cobrança brasileira e extraia os campos em JSON.
+REGRAS ESTRITAS:
+- "descricao": nome curto e claro da conta/empresa (ex: "Internet BELTRÃONET Telecom", "Energia Copel", "Água Sanepar", "Unimed"). NUNCA coloque URL, link ou "boleto.pdf".
+- "categoria": escolha EXATAMENTE UMA destas: ${CATEGORIAS_VALIDAS_FATURA.join(', ')}.
+  * Internet, fibra, banda larga, provedor, telefonia, telecom, energia/luz, água, gás, condomínio, IPTU/aluguel -> "Contas Fixas" (ou "Moradia" para aluguel/IPTU/condomínio).
+  * NUNCA classifique conta de internet/telecom como "Lazer", mesmo que tenha combos/bônus (Skeelo, Wi-Fi, OTT, etc.).
+- "vencimento": data de VENCIMENTO no formato YYYY-MM-DD ("Vencimento", "Data de Vencimento", "Pagar até"). NUNCA use "Data do Documento", "Data de Emissão" ou "Processamento"${p.vencimentoFator ? `. O código de barras indica ${p.vencimentoFator}` : ''}.
+- "valor": número positivo (ex: 114.99).
+Responda SOMENTE JSON válido:
+{"descricao":"","categoria":"Contas Fixas","vencimento":"YYYY-MM-DD","valor":0}
+
+Texto do documento:
+${trecho}`;
+    try {
+      const ai = await generateText({
+        system: 'Responda estritamente em JSON válido.',
+        prompt,
+        jsonMode: true,
+        temperature: 0.05,
+        maxTokens: 320,
+        timeoutMs: 12000,
+      });
+      if (ai.text) {
+        const parsed = JSON.parse(stripJsonFences(ai.text));
+        const dRaw = String(parsed?.descricao || '').trim();
+        if (dRaw && !/^https?:\/\//i.test(dRaw) && !/^boleto(\.pdf)?$/i.test(dRaw)) {
+          descIa = dRaw.slice(0, 80);
+        }
+        const cRaw = String(parsed?.categoria || '').trim();
+        if (CATEGORIAS_VALIDAS_FATURA.includes(cRaw)) catIa = cRaw;
+        const vRaw = String(parsed?.vencimento || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(vRaw)) vencIa = vRaw;
+        const nVal = Math.round(Math.abs(Number(parsed?.valor || 0)) * 100) / 100;
+        if (Number.isFinite(nVal) && nVal > 0) valorIa = nVal;
+      }
+    } catch {
+      // Fallback determinístico logo abaixo
+    }
+  }
+
+  const descricao = descIa || descHeuristica || 'Boleto';
+  const catBase = classificarCategoriaFatura(`${descricao} ${descHeuristica} ${p.recebedorPix || ''}`);
+  const textoLimpoSemValores = trecho.slice(0, 1400).replace(/\d+[.,]\d{2}\b/g, ' ');
+  const catRegra = catBase !== 'Compras' ? catBase : classificarCategoriaFatura(textoLimpoSemValores);
+
+  let categoria =
+    catRegra !== 'Compras' && (!catIa || catIa === 'Lazer' || catIa === 'Compras' || catIa === 'Outros')
+      ? catRegra
+      : catIa || (catRegra !== 'Compras' ? catRegra : 'Contas Fixas');
+
+  if (p.ownerKey) {
+    try {
+      const { aplicarRegrasPersonalizadasCategoria } = await import('./financas-pessoais-premium');
+      const customCat = await aplicarRegrasPersonalizadasCategoria([p.ownerKey], descricao);
+      if (customCat) categoria = customCat;
+    } catch {
+      // silencioso
+    }
+  }
+
+  const vencimento = reconciliarVencimentoBoleto({
+    vencimentoFator: p.vencimentoFator,
+    vencimentoTexto,
+    vencimentoIa: vencIa,
+    textoCompleto: p.conteudo,
+  });
+
+  const valor = p.valorDetectado && p.valorDetectado > 0 ? p.valorDetectado : valorIa;
+  return { descricao, categoria, vencimento, valor };
 }
 
 export async function guardarCodigoPagamento(p: {
   ownerKey: string;
+  cleanPhone?: string;
   texto: string;
   mediaUrl?: string | null;
+  fileName?: string | null;
 }): Promise<string | null> {
   await ensureLeoPremiumDiaTables();
-  let conteudo = p.texto;
+  let conteudo = p.texto || '';
   if (p.mediaUrl?.startsWith('data:application/pdf')) {
     const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
     conteudo += `\n${await extrairTextoPdfServidor(p.mediaUrl)}`;
   } else if (p.mediaUrl?.startsWith('data:image/')) {
-    const groqKey = (process.env.GROQ_API_KEY || '').trim();
     const { lerImagemComGroq } = await import('./whatsapp-premium-plus');
+    const groqKey = (process.env.GROQ_API_KEY || process.env.GROQ_KEY || '').trim();
     const lido = groqKey
       ? await lerImagemComGroq({
           groqKey,
           mediaUrl: p.mediaUrl,
           instrucao:
-            'Este é um boleto ou cobrança Pix. Transcreva EXATAMENTE a linha digitável (todos os números) ou o código Pix copia e cola, o valor e a data de vencimento. Somente o texto.',
-          maxTokens: 600,
+            'Este é um boleto ou cobrança Pix. Transcreva EXATAMENTE a linha digitável (todos os números) ou o código Pix copia e cola, o beneficiário/empresa, o serviço/descrição, o valor e a data de Vencimento (não confunda com Data do Documento/Emissão). Somente o texto.',
+          maxTokens: 700,
         })
       : null;
     conteudo += `\n${lido || ''}`;
   }
 
+  const cods = extrairTodosCodigosPagamento(conteudo);
   const cod = extrairCodigoPagamento(conteudo);
   if (!cod) return null;
 
-  let valor = 0;
-  let vencimento = '';
-  if (cod.tipo === 'boleto') {
-    const { decodificarLinhaDigitavelBoleto } = await import('./financas-pessoais-superpoderes');
-    const info = decodificarLinhaDigitavelBoleto(cod.codigo);
-    valor = Number(info?.valor || 0);
-    vencimento = vencimentoPorFatorBoleto(cod.codigo);
-  }
+  const { decodificarLinhaDigitavelBoleto, decodificarPixCopiaECola } = await import('./financas-pessoais-superpoderes');
+  const infoBoleto = cods.boleto ? decodificarLinhaDigitavelBoleto(cods.boleto) : null;
+  const infoPix = cods.pix ? decodificarPixCopiaECola(cods.pix) : null;
+
+  let valor = Number(infoBoleto?.valor || 0) || Number(infoPix?.valor || 0) || 0;
+  const vencimentoFator = cods.boleto ? vencimentoPorFatorBoleto(cods.boleto) : '';
+
   if (!valor) {
-    const mValor = conteudo.match(/(?:valor|total)[^\d]{0,20}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    const mValor = conteudo.match(/(?:total\s+a\s+pagar|valor\s+do\s+documento|valor|total)[^\d]{0,30}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
     if (mValor) valor = parseNumeroBr(mValor[1]);
   }
-  if (!vencimento) {
-    const mVenc = conteudo.match(/venc\w*[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i);
-    if (mVenc) vencimento = `${mVenc[3]}-${mVenc[2]}-${mVenc[1]}`;
-  }
-  const descricao =
-    p.texto
-      .replace(/^📄\s*|^📷\s*/, '')
-      .replace(/\[An[aá]lise da imagem[\s\S]*$/i, '')
-      .replace(/\b(guarda(r)?|salva(r)?|esse|este|o|a)\b/gi, ' ')
-      .replace(/\.(pdf|jpe?g|png)$/i, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 80) || (cod.tipo === 'pix' ? 'Cobrança Pix' : 'Boleto');
+
+  const interpretado = await interpretarBoletoComIA({
+    ownerKey: p.ownerKey,
+    conteudo,
+    textoUsuario: p.texto,
+    fileName: p.fileName,
+    vencimentoFator,
+    valorDetectado: valor,
+    recebedorPix: infoPix?.nomeRecebedor || '',
+  });
+
+  valor = interpretado.valor || valor;
+  const vencimento = interpretado.vencimento;
+  const descricao = interpretado.descricao;
+  const categoria = interpretado.categoria || 'Contas Fixas';
 
   await db.$executeRawUnsafe(
-    `INSERT INTO financas_pessoais_codigos_pagamento (id, owner_key, descricao, tipo, codigo, valor, vencimento, pago, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, NOW())`,
+    `INSERT INTO financas_pessoais_codigos_pagamento (id, owner_key, descricao, tipo, codigo, valor, vencimento, categoria, pago, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, NOW())`,
     crypto.randomUUID(),
     p.ownerKey,
     descricao,
     cod.tipo,
     cod.codigo,
     valor,
-    vencimento || null
+    vencimento || null,
+    categoria
   );
 
   const vencFmt = vencimento ? vencimento.split('-').reverse().join('/') : '';
@@ -449,24 +707,108 @@ export async function guardarCodigoPagamento(p: {
     `🧾 *${cod.tipo === 'pix' ? 'Pix' : 'Boleto'} guardado: ${descricao}*`,
     valor ? `• *Valor:* ${fmtBRL(valor)}` : '',
     vencFmt ? `• *Vencimento:* ${vencFmt}` : '',
+    `• *Categoria:* ${categoria}`,
     vencFmt
-      ? `No dia ${vencFmt} eu te mando o código pronto pra copiar e pagar. Depois é só me dizer _"paguei ${descricao.toLowerCase()}"_.`
-      : `Não achei a data de vencimento. Me diga, por exemplo: _"vence dia 10"_ — ou peça _"meus boletos"_ quando for pagar.`,
+      ? `No dia ${vencFmt} eu te mando o código pronto pra copiar e pagar.\n👉 Se quiser já lançar como conta a pagar no seu controle, responda *"lançar boleto"* (ou *"paguei ${descricao.toLowerCase()}"* quando pagar).`
+      : `Não achei a data de vencimento. Me diga, por exemplo: _"vence dia 10"_ — ou responda *"lançar boleto"* / *"meus boletos"*.`,
   ]
     .filter(Boolean)
     .join('\n');
 }
 
+/** "Lançar boleto" / "lançar fatura de internet": lança o último boleto/Pix pendente como despesa a pagar em financas_pessoais_lancamentos. */
+export async function lancarUltimoCodigoPagamento(p: {
+  ownerKey: string;
+  cleanPhone: string;
+  filtro?: string;
+}): Promise<string | null> {
+  await ensureLeoPremiumDiaTables();
+  const rows = await db.$queryRawUnsafe<
+    Array<{ id: string; descricao: string; tipo: string; valor: any; vencimento: string | null; categoria: string | null }>
+  >(
+    `SELECT id, descricao, tipo, valor, vencimento, categoria
+     FROM financas_pessoais_codigos_pagamento
+     WHERE owner_key = $1 AND pago = FALSE AND created_at >= NOW() - INTERVAL '7 days'
+     ORDER BY created_at DESC LIMIT 10`,
+    p.ownerKey
+  );
+  if (rows.length === 0) return null;
+
+  const termo = String(p.filtro || '').toLowerCase().trim();
+  const alvo =
+    (termo.length >= 3 &&
+      rows.find(
+        (r) =>
+          String(r.descricao || '').toLowerCase().includes(termo) ||
+          String(r.categoria || '').toLowerCase().includes(termo) ||
+          (termo.includes('internet') && /(internet|telecom|fibra|provedor|beltraonet|claro|vivo|tim)/i.test(String(r.descricao || '')))
+      )) ||
+    rows[0];
+
+  const valor = Math.round(Math.abs(Number(alvo.valor || 0)) * 100) / 100;
+  if (valor <= 0) {
+    return `Achei o boleto *${alvo.descricao}*, mas ele está sem valor. Me diga o valor para eu lançar (ex.: _"internet 114,99 vencimento dia 10"_).`;
+  }
+
+  const dataLanc = alvo.vencimento && /^\d{4}-\d{2}-\d{2}$/.test(alvo.vencimento) ? alvo.vencimento : new Date().toISOString().slice(0, 10);
+  const categoria = String(alvo.categoria || '').trim() || classificarCategoriaFatura(alvo.descricao) || 'Contas Fixas';
+  const formaPagamento = alvo.tipo === 'pix' ? 'PIX' : 'Boleto';
+  const centavos = Math.round(valor * 100);
+
+  const dup = await db
+    .$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT id FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND tipo = 'despesa' AND ROUND(valor * 100) = $2 AND data = $3
+       LIMIT 1`,
+      p.ownerKey,
+      centavos,
+      dataLanc
+    )
+    .catch(() => []);
+
+  if (!dup[0]?.id) {
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_lancamentos
+        (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
+       VALUES ($1, $2, $3, 'despesa', $4, $5, $6, $7, $8, 'pendente', $9, 'boleto_whatsapp', NOW())`,
+      crypto.randomUUID(),
+      p.ownerKey,
+      p.cleanPhone,
+      valor,
+      categoria,
+      formaPagamento,
+      String(alvo.descricao || 'Boleto').slice(0, 140),
+      dataLanc,
+      avaliarDespesaDedutivelIrpf(String(alvo.descricao || ''), categoria).dedutivel
+    );
+  }
+
+  const vencFmt = dataLanc.split('-').reverse().join('/');
+  return [
+    dup[0]?.id ? `ℹ️ *Essa conta já estava lançada no seu controle:*` : `✅ *Conta lançada no seu controle!*`,
+    `• *Descrição:* ${alvo.descricao}`,
+    `• *Categoria:* ${categoria}`,
+    `• *Valor:* ${fmtBRL(valor)}`,
+    `• *Vencimento:* ${vencFmt} (pendente)`,
+    `Quando pagar, é só me dizer _"paguei ${String(alvo.descricao).toLowerCase()}"_.`,
+  ].join('\n');
+}
+
 export async function listarCodigosPendentes(ownerKey: string): Promise<string | null> {
   await ensureLeoPremiumDiaTables();
-  const rows = await db.$queryRawUnsafe<Array<{ descricao: string; tipo: string; codigo: string; valor: any; vencimento: string | null }>>(
-    `SELECT descricao, tipo, codigo, valor, vencimento FROM financas_pessoais_codigos_pagamento
+  const rows = await db.$queryRawUnsafe<
+    Array<{ descricao: string; tipo: string; codigo: string; valor: any; vencimento: string | null; categoria?: string | null }>
+  >(
+    `SELECT descricao, tipo, codigo, valor, vencimento, categoria FROM financas_pessoais_codigos_pagamento
      WHERE owner_key = $1 AND pago = FALSE ORDER BY vencimento ASC NULLS LAST LIMIT 10`,
     ownerKey
   );
   if (rows.length === 0) return null;
   return rows
-    .map((r) => `🧾 *${r.descricao}*${Number(r.valor) ? ` — ${fmtBRL(Number(r.valor))}` : ''}${r.vencimento ? ` (vence ${String(r.vencimento).split('-').reverse().join('/')})` : ''}\n${r.codigo}`)
+    .map(
+      (r) =>
+        `🧾 *${r.descricao}*${r.categoria ? ` [${r.categoria}]` : ''}${Number(r.valor) ? ` — ${fmtBRL(Number(r.valor))}` : ''}${r.vencimento ? ` (vence ${String(r.vencimento).split('-').reverse().join('/')})` : ''}\n${r.codigo}`
+    )
     .join('\n\n');
 }
 
