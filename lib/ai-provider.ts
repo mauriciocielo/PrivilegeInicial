@@ -193,6 +193,30 @@ function resolveKeys(configs: Array<AiConfigSource | null | undefined>) {
   };
 }
 
+/** Chaves de IA salvas na configuração padrão do WhatsApp (cache de 5 min por processo). */
+let cacheConfigIaPadrao: { valor: AiConfigSource | null; em: number } | null = null;
+
+async function carregarConfigIaPadrao(): Promise<AiConfigSource | null> {
+  if (process.env.VITEST) return null;
+  if (cacheConfigIaPadrao && Date.now() - cacheConfigIaPadrao.em < 5 * 60 * 1000) return cacheConfigIaPadrao.valor;
+  let valor: AiConfigSource | null = null;
+  try {
+    const { getEmailDbPool } = await import('./email-db');
+    const pool = getEmailDbPool();
+    if (pool) {
+      const r = await pool.query(
+        `SELECT ai_provider, ai_model, api_key, gemini_api_key, claude_api_key, openai_api_key
+         FROM whatsapp_config WHERE id = 'default' LIMIT 1`
+      );
+      valor = r.rows[0] || null;
+    }
+  } catch {
+    valor = null;
+  }
+  cacheConfigIaPadrao = { valor, em: Date.now() };
+  return valor;
+}
+
 /** Modelos que existem de fato na conta da Cerebras (cache por processo). */
 let cerebrasModelosDisponiveis: string[] | null = null;
 
@@ -284,7 +308,15 @@ export async function generateText(params: GenerateTextParams): Promise<Generate
     ? `${sysText ? sysText + '\n\n' : ''}ATENÇÃO: nesta resposta você está SEM acesso à internet. Não informe dados de tempo real (clima, preços, voos, horários, cotações, telefones) como se tivesse pesquisado. Diga com sinceridade que não conseguiu pesquisar agora e ajude com o que for possível.`
     : sysText;
 
-  const keys = resolveKeys(configs);
+  // Chamada sem configuração (assistente do Léo, Concierge, fatura...): sem chave no ambiente,
+  // usa as chaves salvas na tela de configuração da IA do WhatsApp (whatsapp_config 'default').
+  // Antes só a transcrição de áudio enxergava essa chave e as respostas ficavam sem IA.
+  let configsEfetivas = configs;
+  if (configs.filter(Boolean).length === 0) {
+    const doBanco = await carregarConfigIaPadrao();
+    if (doBanco) configsEfetivas = [doBanco];
+  }
+  const keys = resolveKeys(configsEfetivas);
   const errors: Partial<Record<AiProviderName, string>> = {};
   const finish = (raw: string) => (jsonMode ? extractJson(raw) : raw.trim());
 

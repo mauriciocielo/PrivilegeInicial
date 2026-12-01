@@ -72,6 +72,17 @@ export function registrarEventoIa(evt: {
   (async () => {
     const pool = await garantirTabela();
     if (!pool) return;
+    // Também vale a chave salva na tela de configuração da IA do WhatsApp (usada quando falta no ambiente)
+    const chaves = chavesIaPresentes();
+    try {
+      const cfg = await pool.query(`SELECT api_key, gemini_api_key FROM whatsapp_config WHERE id = 'default' LIMIT 1`);
+      const apiKey = String(cfg.rows[0]?.api_key || '').trim();
+      if (/^gsk_/.test(apiKey)) chaves.groq = true;
+      if (/^csk-/.test(apiKey)) chaves.cerebras = true;
+      if (/^AIza/.test(apiKey) || /^AIza/.test(String(cfg.rows[0]?.gemini_api_key || ''))) chaves.gemini = true;
+    } catch {
+      // tabela opcional
+    }
     await pool.query(
       `INSERT INTO ia_eventos (servidor, tipo, ok, provedor, modelo, ms, erro, chaves)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -83,7 +94,7 @@ export function registrarEventoIa(evt: {
         evt.modelo || null,
         Math.round(evt.ms || 0),
         evt.erro ? String(evt.erro).slice(0, 600) : null,
-        JSON.stringify(chavesIaPresentes()),
+        JSON.stringify(chaves),
       ]
     );
     if (Date.now() - ultimaLimpeza > 6 * 60 * 60 * 1000) {

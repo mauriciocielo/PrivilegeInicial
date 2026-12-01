@@ -1838,11 +1838,18 @@ async function dispatchBotReply(params: {
   const activeAssistant =
     assistants.find(a => a.id === config.active_assistant_id) || assistants[0];
 
-  const shouldSendAudio =
+  const querAudio =
     (isIncomingAudio &&
       (activeAssistant?.replyAudioOnAudio ?? config.reply_audio_on_audio !== false)) ||
     !!activeAssistant?.alwaysReplyAudio ||
     !!config.always_reply_audio;
+  // Só responde em áudio com voz de verdade para o assistente (sem chave de voz, o Léo saía com a
+  // voz feminina robótica de reserva do Google) e com texto curto: resumo, lista ou link vai por texto.
+  const vozDisponivel =
+    (activeAssistant?.gender || 'male') === 'female' ||
+    (await import('./financas-pessoais-premium-plus')).temVozDoLeoConfigurada();
+  const textoBomParaOuvir = text.length <= 600 && !/https?:\/\//.test(text) && (text.match(/\n\s*[•\-\d]/g) || []).length < 3;
+  const shouldSendAudio = querAudio && vozDisponivel && textoBomParaOuvir;
 
   const senderName = `${activeAssistant?.name || 'Léo'} (Assistente Virtual)`;
 
