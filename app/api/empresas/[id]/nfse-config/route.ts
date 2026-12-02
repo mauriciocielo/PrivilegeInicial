@@ -35,6 +35,7 @@ async function paraResposta(config: NfseConfig | null, empresaId?: string) {
     procuracaoVerificadaEm: config.procuracaoVerificadaEm,
     servicosConhecidos: config.servicosConhecidos,
     regrasRetencao: config.regrasRetencao,
+    permitirSemTomador: config.permitirSemTomador,
     codigoMunicipio: config.codigoMunicipio,
     inscricaoMunicipal: config.inscricaoMunicipal,
     opSimpNac: config.opSimpNac,

@@ -120,6 +120,11 @@ export interface DadosDps {
   aliquotaIss?: number | null;
   /** Tributos federais retidos, em reais. */
   retencao?: ValoresRetidos;
+  /**
+   * Nota para consumidor final não identificado: a DPS vai sem o grupo <toma>. Só empresas
+   * liberadas pelo administrador (NfseConfig.permitirSemTomador) podem emitir assim.
+   */
+  semTomador?: boolean;
   tomadorDocumento: string;
   tomadorNome: string;
   tomadorInscricaoMunicipal?: string | null;
@@ -264,6 +269,27 @@ function grupoIbsCbsCompleto(cfg: ConfigFiscalNfse): boolean {
   return !!(cfg.ibsCbsCIndOp && cfg.ibsCbsCst && cfg.ibsCbsCClassTrib);
 }
 
+/** Nome gravado na nota sem tomador: é o que listas, relatórios e avisos mostram. */
+export const NOME_CONSUMIDOR_NAO_IDENTIFICADO = 'CONSUMIDOR NÃO IDENTIFICADO';
+
+/** Notas vindas do banco não trazem a marca: sem documento e com o nome padrão, foram emitidas sem tomador. */
+export function notaSemTomador(n: { semTomador?: boolean; tomadorCnpjCpf?: string | null; tomadorRazaoSocial?: string | null }): boolean {
+  return !!n.semTomador || (!apenasDigitos(n.tomadorCnpjCpf) && n.tomadorRazaoSocial === NOME_CONSUMIDOR_NAO_IDENTIFICADO);
+}
+
+/**
+ * Sem tomador não há quem retenha imposto nem endereço para definir o local do ISS:
+ * esses casos continuam exigindo o tomador.
+ */
+function problemasSemTomador(d: DadosDps): string[] {
+  const problemas: string[] = [];
+  if (d.issRetido) problemas.push('Nota sem tomador não pode ter ISS retido: quem retém é o tomador.');
+  if (totalRetidoFederal(d.retencao || SEM_RETENCAO) > 0) problemas.push('Nota sem tomador não pode ter retenção de tributos federais: quem retém é o tomador.');
+  if (apenasDigitos(d.cTribNac).startsWith('1705')) problemas.push('Fornecimento de mão de obra (17.05) exige o tomador com endereço completo.');
+  if (d.destinatario) problemas.push('Nota sem tomador não pode ter destinatário distinto.');
+  return problemas;
+}
+
 /** Problemas que fariam o Sefin rejeitar a DPS (ou gerar nota em desconformidade), checados antes de assinar. */
 export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new Date()): string[] {
   const problemas: string[] = [];
@@ -280,8 +306,12 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
   if (deducoes < 0) problemas.push('O valor de dedução não pode ser negativo.');
   if (deducoes > 0 && deducoes >= d.valorServicos) problemas.push('O valor de dedução deve ser menor que o valor do serviço.');
   if (!/^\d{1,5}$/.test(d.serie)) problemas.push('A série da DPS deve ter de 1 a 5 dígitos.');
-  if (!d.tomadorNome.trim()) problemas.push('Informe o nome do tomador.');
-  if (doc.length === 14 ? !cnpjValido(doc) : !cpfValido(doc)) problemas.push('CPF/CNPJ do tomador inválido.');
+  if (d.semTomador) {
+    problemas.push(...problemasSemTomador(d));
+  } else {
+    if (!d.tomadorNome.trim()) problemas.push('Informe o nome do tomador.');
+    if (doc.length === 14 ? !cnpjValido(doc) : !cpfValido(doc)) problemas.push('CPF/CNPJ do tomador inválido.');
+  }
 
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(d.dataCompetencia)) {
     problemas.push('Competência inválida.');
@@ -293,7 +323,7 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
     problemas.push('Informe a alíquota do Simples Nacional na nota ou na configuração do emissor (pTotTribSN).');
   }
 
-  if (d.issRetido) {
+  if (d.issRetido && !d.semTomador) {
     if (cfg.opSimpNac === 2) problemas.push('MEI não sofre retenção de ISS (E0583).');
     if (cfg.regEspTrib !== 0) problemas.push('Prestador com regime especial não sofre retenção de ISS (E0588).');
     if (!enderecoTomadorCompleto(d)) problemas.push('Com ISS retido, o endereço completo do tomador é obrigatório: código IBGE, CEP, logradouro e bairro (E0237).');
@@ -327,7 +357,7 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
   }
 
   // NT 009 v1.01 Release 2: validação rígida de endereço para o subitem 17.05 (Fornecimento de Mão de Obra)
-  if (apenasDigitos(d.cTribNac).startsWith('1705') && !enderecoTomadorCompleto(d)) {
+  if (apenasDigitos(d.cTribNac).startsWith('1705') && !d.semTomador && !enderecoTomadorCompleto(d)) {
     problemas.push('NT 009 (subitem 17.05 — Fornecimento de Mão de Obra): informe o endereço completo do tomador (município IBGE, CEP, logradouro e bairro) para definição do local de incidência do ISSQN.');
   }
 
@@ -580,7 +610,7 @@ export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new 
         txt('regEspTrib', cfg.regEspTrib),
       ),
     ),
-    tag('toma',
+    !d.semTomador && tag('toma',
       txt(doc.length === 14 ? 'CNPJ' : 'CPF', doc),
       !!imTomador && txt('IM', imTomador),
       txt('xNome', limparTexto(d.tomadorNome).slice(0, 300)),
