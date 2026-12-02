@@ -648,7 +648,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
         </div>
 
         {ehAdmin && config?.parametros && (
-          <div style={secaoStyle}>
+          <div style={secaoStyle} hidden={aba !== 'geral'}>
             <div style={tituloStyle}>Emissão sem tomador (somente administrador)</div>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: salvandoSemTomador ? 'wait' : 'pointer' }}>
               <input
