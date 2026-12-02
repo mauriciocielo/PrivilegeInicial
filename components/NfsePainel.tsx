@@ -1941,6 +1941,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   if (!empresaId) return (
     <div className="page-body nfse-ui" style={{ background: '#fdfdfd', minHeight: '100%' }}>
       <div
+        className="nfse-escolha-card"
         style={{
           maxWidth: 780,
           margin: '48px auto',
@@ -2008,7 +2009,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   Nenhuma empresa encontrada. Clique em <strong>Gerenciar Procurações</strong> para importar ou verificar CNPJs.
                 </div>
               ) : (
-                <table style={{ width: '100%' }}>
+                <table className="nfse-escolha-tabela" style={{ width: '100%' }}>
                   <thead>
                     <tr>
                       <th>Empresa</th>
@@ -2025,6 +2026,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                           {e.nomeFantasia && e.nomeFantasia !== e.razaoSocial && (
                             <div style={{ fontSize: 13.5, color: '#525252' }}>{e.nomeFantasia}</div>
                           )}
+                          <div className="nfse-escolha-cnpj-celular" style={{ display: 'none', fontSize: 13.5, color: '#525252', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatarCnpj(e.cnpj)}
+                          </div>
                         </td>
                         <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: '#525252' }}>{formatarCnpj(e.cnpj)}</td>
                         <td>
@@ -3690,7 +3694,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   <input type="email" className="form-control" value={form.tomadorEmail || ''} onChange={e => setForm(f => ({ ...f, tomadorEmail: e.target.value }))} />
                 </div>
                 <div className="form-group" style={{ flex: 1.2 }}>
-                  <label className="form-label">WhatsApp do Cliente (envia PDF ao emitir)</label>
+                  <label className="form-label">WhatsApp do cliente</label>
                   <input
                     type="tel"
                     className="form-control"
@@ -3698,6 +3702,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     value={form.tomadorTelefone || ''}
                     onChange={e => setForm(f => ({ ...f, tomadorTelefone: e.target.value }))}
                   />
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                    Recebe o PDF da nota ao emitir.
+                  </div>
                 </div>
                 <div className="form-group">
                   <label className="form-label">Inscrição municipal</label>
@@ -3784,8 +3791,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   <input type="month" className="form-control" max={hojeBrasilia().slice(0, 7)} value={form.dataCompetencia || ''} onChange={e => setForm(f => ({ ...f, dataCompetencia: e.target.value }))} />
                 </div>
                 <div className="form-group">
-                  <div className="form-label-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="form-label" style={{ marginBottom: 0 }}>Cód. Tributação Nacional / Municipal *</label>
+                  <div className="form-label-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Código de tributação nacional / municipal">Cód. de tributação *</label>
                     {(parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac) && (
                       <button
                         type="button"
@@ -3867,7 +3874,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   <div style={{ marginBottom: 14, display: 'flex', justifyContent: 'flex-end' }}>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className="btn btn-secondary btn-sm nfse-btn-quebra"
                       onClick={() => setMostrarDadosObra(true)}
                     >
                       + Informar Endereço / Dados da Obra (Construção Civil)
@@ -4069,14 +4076,15 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 </div>
                 {ehSimples && (
                   <div className="form-group">
-                    <div className="form-label-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <label className="form-label" style={{ marginBottom: 0 }}>Alíquota do Simples Nacional (%) *</label>
+                    <div className="form-label-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                      <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Alíquota do Simples Nacional (%)">Alíquota do Simples (%) *</label>
                       <button
                         type="button"
                         onClick={buscarAliquotaIntegraContador}
                         disabled={buscandoAliquotaSerpro}
                         style={{
-                          background: 'linear-gradient(135deg, #0284c7, #0369a1)',
+                          background: '#600000',
+                          whiteSpace: 'nowrap',
                           color: '#fff',
                           border: 'none',
                           borderRadius: 4,
@@ -4090,7 +4098,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                         }}
                         title="Busca a alíquota apurada na Receita Federal via Integra Contador (SERPRO)"
                       >
-                        {buscandoAliquotaSerpro ? 'Buscando no SERPRO...' : 'Buscar no Integra Contador'}
+                        {buscandoAliquotaSerpro ? 'Buscando...' : 'Buscar na Receita'}
                       </button>
                     </div>
                     <input

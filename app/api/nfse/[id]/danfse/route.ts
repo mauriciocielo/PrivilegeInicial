@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import logoNfse from '../../../../../lib/nfse/dados/logo-nfse.json';
 import db from '../../../../../lib/prisma';
@@ -18,7 +17,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       where: { id },
       select: { empresaId: true, status: true, chaveAcesso: true, documento: { select: { nfseXml: true, eventoXml: true } } },
     });
-    if (!nota?.documento) return NextResponse.json({ error: 'O XML desta nota não está no sistema.' }, { status: 404 });
+    // A resposta abre dentro da tela (iframe) ou numa aba: mensagem legível, não JSON.
+    if (!nota?.documento) return paginaAviso('O XML desta nota não está no sistema, por isso o PDF não pode ser gerado aqui. Use “Buscar no ADN” para trazer o arquivo oficial do portal nacional.', 404);
     const negado = await acessoEmissaoNegado(auth.session, nota.empresaId);
     if (negado) return negado;
 
@@ -39,6 +39,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } catch (error) {
     console.error('Erro em GET nfse/danfse:', error);
     captureError(error);
-    return NextResponse.json({ error: 'Erro ao gerar o DANFSe.' }, { status: 500 });
+    return paginaAviso('Não foi possível gerar o PDF desta nota agora. Tente novamente em instantes.', 500);
   }
+}
+
+function paginaAviso(mensagem: string, status: number) {
+  const texto = mensagem.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DANFSe</title></head>`
+    + `<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f5f5f4;font-family:Inter,system-ui,sans-serif">`
+    + `<div style="max-width:440px;margin:24px;padding:28px;background:#fff;border:1px solid #e5e5e5;border-radius:14px;text-align:center;color:#262626;font-size:15px;line-height:1.5">`
+    + `<div style="font-weight:700;font-size:17px;color:#600000;margin-bottom:8px">PDF indisponível</div>${texto}</div></body></html>`;
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
 }
