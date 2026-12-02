@@ -5,6 +5,7 @@
 
 import db from './prisma';
 import { hojeBrasilia } from './nfse/dps';
+import { parseNumeroFlexivel } from './valor-br';
 
 let tabelasWealthGarantidas = false;
 
@@ -133,7 +134,7 @@ export function parseExtratoBancarioPf(conteudo: string, nomeArquivo: string): T
       if (!mData || !mVal) continue;
       const dRaw = mData[1];
       const data = `${dRaw.slice(0, 4)}-${dRaw.slice(4, 6)}-${dRaw.slice(6, 8)}`;
-      const num = parseFloat(mVal[1].replace(',', '.'));
+      const num = parseNumeroFlexivel(mVal[1]);
       if (!Number.isFinite(num) || num === 0) continue;
       out.push({
         data,

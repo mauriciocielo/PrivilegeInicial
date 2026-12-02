@@ -11,6 +11,7 @@ import { generateText, stripJsonFences } from './ai-provider';
 import { normalizarOwnerKeyTelefone } from './financas-pessoais';
 import { pareceCompromissoAgenda } from './leo-premium-dia';
 import { hojeBrasilia } from './nfse/dps';
+import { parseNumeroFlexivel } from './valor-br';
 
 let tabelasAssessorGarantidas = false;
 
@@ -558,7 +559,7 @@ export async function processarComandoAssessorPfWhatsApp(params: {
     /\bemprestei\s+(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(?:reais\s+)?(?:para\s+o?|pro|pra)\s+([a-zA-ZÀ-ÿ\s]{2,35})(?:\s+(?:de|do|da|para)\s+(.+))?/i
   );
   if (mEmprestei) {
-    const valEmp = parseFloat(mEmprestei[1].replace(',', '.')) || 0;
+    const valEmp = parseNumeroFlexivel(mEmprestei[1]) || 0;
     const pessoa = mEmprestei[2].trim().replace(/[,.!?;:]+$/, '');
     const descEmp = (mEmprestei[3] || '').trim().slice(0, 80);
     if (valEmp > 0 && pessoa.length >= 2) {

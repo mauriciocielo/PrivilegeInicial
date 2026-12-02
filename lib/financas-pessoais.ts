@@ -23,6 +23,8 @@ import {
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import { buscarTodosUsuariosPorTelefonePf, buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
 import { hojeBrasilia } from './nfse/dps';
+import { extrairNumeroValor } from './valor-br';
+import { parseNumeroFlexivel } from './valor-br';
 import {
   cotacaoEmReais,
   detectarValorMoedaEstrangeira,
@@ -102,6 +104,10 @@ import {
   proximaEtapaOnboardingPf,
   type SituacaoParametrizacaoPf,
 } from './financas-pessoais-parametrizacao';
+import {
+  interpretarComandoObrasTexto,
+  processarComandoObrasWhatsApp,
+} from './financas-pessoais-obras';
 import {
   detectarAcaoRapidaConcierge,
   detectarIntencaoConcierge,
@@ -496,24 +502,12 @@ export function limparDescricaoLancamento(texto: string): string {
   return semValor ? semValor.charAt(0).toUpperCase() + semValor.slice(1) : '';
 }
 
+/**
+ * Valor em dinheiro da mensagem (padrão Real). Ver lib/valor-br.ts: "1.000,50" → 1000,50 (nunca 1,50),
+ * "US$ 1,000.50", "1,5 mil", "dois mil e quinhentos"; ignora datas, horas, CNPJ, arquivos e quantidades.
+ */
 export function parseValor(textoOriginal: string): number {
-  // Horários, datas ISO (YYYY-MM-DD, inclusive após "_") e datas DD/MM não são valor
-  const texto = String(textoOriginal || '')
-    .replace(/\.(?:pdf|jpe?g|png|ofx|csv)\b/gi, ' ')
-    .replace(/(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?:[_T-]\d{4,6})?(?!\d)/g, ' ')
-    .replace(/\b\d{1,2}[:h]\d{2}\b/gi, ' ')
-    .replace(/\b\d{1,2}\s*h(?:oras?)?\b/gi, ' ')
-    .replace(/\b[àa]s\s+\d{1,2}\b/gi, ' ')
-    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ')
-    .replace(/\bdia\s+\d{1,2}\b/gi, ' ');
-  // 1ª alternativa: milhar com ponto sem centavos ("1.500" = mil e quinhentos, não 1,50)
-  const m = texto.match(
-    /(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?![\d,])|\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)/i
-  );
-  if (!m) return 0;
-  const raw = m[1];
-  if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) return parseFloat(raw.replace(/\./g, '')) || 0;
-  return raw.includes(',') ? parseFloat(raw.replace(/\./g, '').replace(',', '.')) || 0 : parseFloat(raw) || 0;
+  return extrairNumeroValor(textoOriginal);
 }
 
 /**
@@ -580,6 +574,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `• *Caçador de Assinaturas:* _"Onde posso cortar gastos?"_ (com texto pronto de renegociação)`,
         `• *Modo Casal:* _"Acerto do casal"_ (calcula o Pix exato 50/50 das contas da casa)`,
         `• *Radar de Inflação Pessoal:* compara os preços do seu supermercado mês a mês`,
+        `• *Controle de Obras (Construtor):* _"Gastei 850 de areia na obra Casa Silva"_ ou _"Cota 50 sacos de cimento"_`,
         ``,
         `✨ *Quer testar agora?* Mande um gasto por áudio ou texto, ou peça algo como _"Monta uma viagem de 3 dias pra Gramado com hotel barato"_!`,
       ].join('\n')
@@ -3275,6 +3270,25 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  // 0.13B Controle de Obras (Construtor): gastos na obra, diárias, fornecedores e cotações por WhatsApp
+  if (!params.mediaUrl && interpretarComandoObrasTexto(limpo)) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysObra = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    const tratadoObra = await processarComandoObrasWhatsApp({
+      ownerKey,
+      allKeys: allKeysObra,
+      userId: userIds[0] || null,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: limpo,
+      formaPagamento: inferirFormaPagamento(limpo),
+      contaOuCartao: detectarContaOuCartaoNoTexto(limpo) || '',
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoObra) return true;
+  }
+
   // 0.14 Consulta de Orçamento / Gasto por Categoria ("Quanto sobrou do orçamento de alimentação?", "Quanto gastei de mercado?", "Quanto sobrou pra fechar o mês?")
   const pedeQuantoSobrouMes = /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(
     lower
@@ -3430,7 +3444,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     for (const p of partes) {
       const m = p.match(/^(.+?)\s+(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)$/i);
       if (m) {
-        const preco = parseFloat(m[2].replace(',', '.'));
+        const preco = parseNumeroFlexivel(m[2]);
         if (preco > 0) itensParsed.push({ nome: m[1].trim(), preco });
       }
     }
@@ -4442,7 +4456,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   const mParc = limpo.match(/\b(\d{1,2})\s*(?:x|vezes|parcelas?)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\b/i);
   if (mParc) {
     const qtdParcelas = Math.min(36, Math.max(2, Number(mParc[1])));
-    const valParcela = parseFloat(mParc[2].replace(',', '.')) || 0;
+    const valParcela = parseNumeroFlexivel(mParc[2]) || 0;
     if (valParcela > 0) {
       await ensureFinancasPremiumTables();
       const catParc = inferirCategoria(limpo, 'despesa');

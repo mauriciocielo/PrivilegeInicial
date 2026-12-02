@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { logisticaStore, GastoLogistica, Veiculo } from '@/lib/logisticaStore';
 import { toast } from 'sonner';
 import { confirmAsync } from '../ConfirmProvider';
+import { parseValorBR } from '../../lib/valor-br';
 
 export default function Despesas() {
   const [empresaId, setEmpresaId] = useState('');
@@ -44,7 +45,7 @@ export default function Despesas() {
       data: new Date().toISOString().split('T')[0],
       categoria: cat as any,
       kmAtual: 0,
-      valorTotal: parseFloat(val.replace(',','.')),
+      valorTotal: parseValorBR(val),
       descricao: 'Lançamento Manual',
       createdAt: new Date().toISOString()
     });

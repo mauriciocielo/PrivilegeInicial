@@ -8,19 +8,15 @@
 
 import db from './prisma';
 import { hojeBrasilia } from './nfse/dps';
+import { parseNumeroFlexivel } from './valor-br';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 }
 
+/** "8.000" = 8000; "12,50" = 12,5; "US$ 1,000.50" = 1000,5 (lib/valor-br.ts) */
 function parseNumeroBr(raw: string): number {
-  const s = String(raw || '').trim();
-  if (!s) return 0;
-  // "8.000" / "1.200" = milhar (ponto seguido de 3 dígitos); "12.50" = decimal
-  const n = s.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(s)
-    ? parseFloat(s.replace(/\./g, '').replace(',', '.'))
-    : parseFloat(s);
-  return Number.isFinite(n) ? n : 0;
+  return parseNumeroFlexivel(raw);
 }
 
 /** "Hoje" no mesmo formato em que os lançamentos do WhatsApp são gravados (toISOString, AAAA-MM-DD). */
@@ -166,16 +162,17 @@ const SIMBOLO_MOEDA: Record<MoedaEstrangeira, string> = {
   CLP: 'CLP$',
 };
 
-const NUM = '(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+// Aceita também o formato americano ("US$ 1,000.50") e "1,5 mil dólares" (o "mil" é tratado abaixo)
+const NUM = '(\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
 
 const PADROES_MOEDA: Array<{ moeda: MoedaEstrangeira; antes?: RegExp; depois?: RegExp }> = [
-  { moeda: 'USD', antes: new RegExp(`(?:us\\$|u\\$|usd)\\s*${NUM}`, 'i'), depois: new RegExp(`${NUM}\\s*(?:d[oó]lar(?:es)?|usd|bucks)\\b`, 'i') },
-  { moeda: 'EUR', antes: new RegExp(`(?:€|eur)\\s*${NUM}`, 'i'), depois: new RegExp(`${NUM}\\s*(?:euros?|eur|€)`, 'i') },
-  { moeda: 'GBP', antes: new RegExp(`(?:£|gbp)\\s*${NUM}`, 'i'), depois: new RegExp(`${NUM}\\s*(?:libras?(?:\\s+esterlinas?)?|gbp)\\b`, 'i') },
+  { moeda: 'USD', antes: new RegExp(`(?:us\\$|u\\$|usd)\\s*${NUM}(?:\\s*mil\\b)?`, 'i'), depois: new RegExp(`${NUM}(?:\\s*mil)?\\s*(?:de\\s+)?(?:d[oó]lar(?:es)?|usd|bucks)\\b`, 'i') },
+  { moeda: 'EUR', antes: new RegExp(`(?:€|eur)\\s*${NUM}(?:\\s*mil\\b)?`, 'i'), depois: new RegExp(`${NUM}(?:\\s*mil)?\\s*(?:de\\s+)?(?:euros?|eur|€)`, 'i') },
+  { moeda: 'GBP', antes: new RegExp(`(?:£|gbp)\\s*${NUM}(?:\\s*mil\\b)?`, 'i'), depois: new RegExp(`${NUM}(?:\\s*mil)?\\s*(?:de\\s+)?(?:libras?(?:\\s+esterlinas?)?|gbp)\\b`, 'i') },
   { moeda: 'PYG', depois: new RegExp(`${NUM}\\s*(?:mil\\s+)?(?:guaran[ií]s?|pyg)\\b`, 'i') },
   { moeda: 'UYU', depois: new RegExp(`${NUM}\\s*pesos?\\s+uruguaios?\\b`, 'i') },
   { moeda: 'CLP', depois: new RegExp(`${NUM}\\s*pesos?\\s+chilenos?\\b`, 'i') },
-  { moeda: 'ARS', antes: new RegExp(`ar\\$\\s*${NUM}`, 'i'), depois: new RegExp(`${NUM}\\s*(?:pesos?(?:\\s+argentinos?)?|ars)\\b`, 'i') },
+  { moeda: 'ARS', antes: new RegExp(`ar\\$\\s*${NUM}(?:\\s*mil\\b)?`, 'i'), depois: new RegExp(`${NUM}(?:\\s*mil)?\\s*(?:de\\s+)?(?:pesos?(?:\\s+argentinos?)?|ars)\\b`, 'i') },
 ];
 
 /** Detecta um valor em moeda estrangeira na frase ("40 dólares", "US$ 40", "€30", "50 mil guaranis"). */
@@ -187,7 +184,7 @@ export function detectarValorMoedaEstrangeira(texto: string): { moeda: MoedaEstr
       const m = t.match(re);
       if (!m) continue;
       let valor = parseNumeroBr(m[1]);
-      if (p.moeda === 'PYG' && /\bmil\b/i.test(m[0])) valor *= 1000;
+      if (/\bmil\b/i.test(m[0])) valor *= 1000;
       if (valor > 0) return { moeda: p.moeda, valor, trecho: m[0] };
     }
   }

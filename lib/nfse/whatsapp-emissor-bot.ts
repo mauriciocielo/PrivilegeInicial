@@ -29,6 +29,7 @@ import { obterBrandingDaEmpresa, idsEmpresasDoEscritorio, obterEscritorioDoUsuar
 import { enviarEmailNfseCancelada, enviarEmailNfseEmitida } from './enviar-email-nfse';
 import { registrarAuditoriaEscritorio } from '../escritorio-recursos';
 import { generateText } from '../ai-provider';
+import { extrairNumeroValor } from '../valor-br';
 
 let tabelaRascunhoGarantida = false;
 
@@ -56,6 +57,9 @@ function fmtBRL(v: number): string {
  * "2.500" é dois mil e quinhentos (ponto seguido de 3 dígitos é milhar), não R$ 2,50.
  */
 export function parseValorMonetario(texto: string): number {
+  // Leitor único do sistema (lib/valor-br.ts); o filtro abaixo fica como segunda opção
+  const doLeitorUnico = extrairNumeroValor(texto);
+  if (doLeitorUnico > 0) return doLeitorUnico;
   const semRuido = String(texto || '')
     .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, ' ') // CNPJ
     .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/g, ' ') // CPF

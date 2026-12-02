@@ -17,6 +17,7 @@ import { fmt } from '../lib/reports';
 import { confirmAsync } from './ConfirmProvider';
 import FilaContadorPf from './FilaContadorPf';
 import SentinelaLeoPf from './SentinelaLeoPf';
+import { parseValorBR } from '../lib/valor-br';
 
 interface AssinantePf {
   id: string;
@@ -154,7 +155,7 @@ export default function SaasAssinantesPfTab() {
         body: JSON.stringify({
           codigo: cupomCodigo,
           tipo: cupomTipo,
-          valor: parseFloat(cupomValor.replace(',', '.')) || 0,
+          valor: parseValorBR(cupomValor) || 0,
           diasTrialExtra: Number(cupomDiasExtra) || 0,
           limiteUsos: cupomLimite ? Number(cupomLimite) : null,
           validoAte: cupomValidade || null,
