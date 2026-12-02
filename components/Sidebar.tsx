@@ -13,7 +13,7 @@ import {
   Settings, LayoutDashboard, Lightbulb, BrainCircuit, Radar, CalendarDays, Timer,
   NotebookPen, FolderInput, Scale, Target, Wallet, Users, CreditCard, Banknote,
   ReceiptText, Landmark, ClipboardList, Building2, ListTree, Tag, FileText, Mail,
-  ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText,
+  ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText, HardHat,
   UserCog, UserSearch, ChevronsLeft, ChevronsRight, Search, Globe, Clock, ChevronDown,
   Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, MessageSquare, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, Palette, type LucideIcon,
 } from 'lucide-react';
@@ -81,6 +81,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Projeção de Caixa', href: '/consultor/projecao-caixa', icon: Activity },
       { label: 'Orçamento', href: '/consultor/orcamento', icon: PiggyBank },
       { label: 'Privilege Léo', href: '/consultor/financas-pessoais', icon: Wallet },
+      { label: 'Controle de Obras', href: '/consultor/obras', icon: HardHat },
       { label: 'Relatórios Financeiros', href: '/consultor/relatorios', icon: BarChart3 },
       { label: 'Relatório Mensal (cliente)', href: '/consultor/relatorios/mensal', icon: BarChart3 },
       { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
@@ -150,6 +151,7 @@ const clienteNav: { section: string; items: NavItem[] }[] = [
       { label: 'Clientes / Fornecedores', href: '/cliente/clientes', icon: Users },
       { label: 'NF-e Recebidas', href: '/cliente/nfe-destinadas', icon: Inbox },
       { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
+      { label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat },
       { label: 'Importar OFX', href: '/cliente/importar-ofx', icon: FolderInput },
       { label: 'Contas via ERP', href: '/cliente/contas-erp', icon: Landmark },
       { label: 'Atas de Atendimento', href: '/cliente/atas', icon: FileText },
@@ -624,7 +626,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       const allowedClient = user?.allowedRoutes || [];
       const somenteFinancasPf =
         allowedClient.length > 0 &&
-        allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+        allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3' || r === '/cliente/obras');
 
       if (somenteFinancasPf) {
         return [
@@ -633,6 +635,9 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             items: [
               { label: 'Dashboard 3 (Finanças Pessoais)', href: '/cliente/dashboard3', icon: LayoutDashboard },
               { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
+              ...(allowedClient.includes('/cliente/obras')
+                ? [{ label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat }]
+                : []),
             ],
           },
         ];

@@ -13,6 +13,7 @@ import {
   Download,
   FileSpreadsheet,
   Gift,
+  HardHat,
   Landmark,
   MessageSquare,
   Pencil,
@@ -50,6 +51,7 @@ import FinancasPessoaisPerfilTab from './FinancasPessoaisPerfilTab';
 import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
 import FinancasPessoaisStartupTab from './FinancasPessoaisStartupTab';
+import FinancasPessoaisObrasTab from './FinancasPessoaisObrasTab';
 import FinancasPessoaisConciergeCard from './FinancasPessoaisConciergeCard';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
@@ -156,9 +158,22 @@ interface PreviewExtratoState {
   itens: ItemExtratoPreview[];
 }
 
-export default function FinancasPessoaisPainel() {
+export type AbaPainelPf =
+  | 'geral'
+  | 'obras'
+  | 'premium'
+  | 'cartoes'
+  | 'investimentos'
+  | 'relatorios'
+  | 'irpf'
+  | 'assessor'
+  | 'perfil'
+  | 'indique'
+  | 'startup';
+
+export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaInicial?: AbaPainelPf } = {}) {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
-  const [aba, setAba] = useState<'geral' | 'premium' | 'cartoes' | 'investimentos' | 'relatorios' | 'irpf' | 'assessor' | 'perfil' | 'indique' | 'startup'>('geral');
+  const [aba, setAba] = useState<AbaPainelPf>(abaInicial);
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
@@ -343,6 +358,15 @@ export default function FinancasPessoaisPainel() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const abaUrl = params.get('aba');
+    if (
+      abaUrl &&
+      ['geral', 'obras', 'premium', 'cartoes', 'investimentos', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
+        abaUrl
+      )
+    ) {
+      setAba(abaUrl as AbaPainelPf);
+    }
     const orderNsuUrl = params.get('order_nsu');
     if (params.get('pagamento') === 'infinitepay' && orderNsuUrl) {
       fetch(`/api/financas-pessoais/cartao-infinitepay?orderNsu=${encodeURIComponent(orderNsuUrl)}`)
@@ -1316,6 +1340,7 @@ export default function FinancasPessoaisPainel() {
           style={{ fontWeight: 700, minHeight: 46, borderColor: 'var(--accent, #600000)' }}
         >
           <option value="geral">Gastos & Extrato ({lancamentos.length})</option>
+          <option value="obras">🏗️ Controle de Obras & Cotações</option>
           <option value="cartoes">Cartões & Dívidas</option>
           <option value="investimentos">Investimentos & Consórcios</option>
           <option value="relatorios">Relatórios & Consultor IA</option>
@@ -1348,6 +1373,25 @@ export default function FinancasPessoaisPainel() {
           }}
         >
           <PiggyBank size={15} /> Gastos & Extrato ({lancamentos.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setAba('obras')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: 10,
+            border: aba === 'obras' ? 'none' : '1px solid #fde68a',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: 13.5,
+            background: aba === 'obras' ? '#b45309' : '#fffbeb',
+            color: aba === 'obras' ? '#fff' : '#92400e',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <HardHat size={15} /> Obras (Construtor)
         </button>
         <button
           type="button"
@@ -2254,6 +2298,15 @@ export default function FinancasPessoaisPainel() {
             );
           })()}
         </>
+      ) : aba === 'obras' ? (
+        <FinancasPessoaisObrasTab
+          contasBancarias={premiumData?.contasBancarias || []}
+          onAtualizado={() => {
+            carregar(mes);
+            recarregarPremium();
+            recarregarWealth();
+          }}
+        />
       ) : aba === 'premium' ? (
         <FinancasPessoaisPremiumTab
           premium={premiumData}
