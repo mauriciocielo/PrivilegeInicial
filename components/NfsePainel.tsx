@@ -121,25 +121,25 @@ function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, onClick }: {
       style={{
         background: '#fff',
         border: `1px solid ${hover && interativo ? '#d1d5db' : '#e5e7eb'}`,
-        borderRadius: 16,
-        padding: 20,
+        borderRadius: 14,
+        padding: '12px 16px',
         boxShadow: hover && interativo ? '0 12px 24px -8px rgba(0,0,0,0.12)' : '0 2px 4px rgba(0,0,0,0.02)',
         transform: hover && interativo ? 'translateY(-3px)' : 'none',
         transition: 'transform .18s ease, box-shadow .18s ease, border-color .18s ease',
         cursor: interativo ? 'pointer' : 'default',
         display: 'flex',
         flexDirection: 'column',
-        gap: 6,
+        gap: 3,
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{rotulo}</span>
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{rotulo}</span>
         {badge && (
           <span style={{ background: badge.fundo, color: badge.cor, fontSize: 12.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap' }}>{badge.texto}</span>
         )}
       </div>
-      <div style={{ fontSize: 26, fontWeight: 700, color: acento || '#111827', lineHeight: 1.1 }}>{valor}</div>
-      <div style={{ fontSize: 14, color: '#6b7280' }}>{sub}</div>
+      <div style={{ fontSize: 21, fontWeight: 700, color: acento || '#111827', lineHeight: 1.15 }}>{valor}</div>
+      <div style={{ fontSize: 13, color: '#6b7280' }}>{sub}</div>
     </div>
   );
 }
@@ -2073,18 +2073,18 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         style={{
           background: 'linear-gradient(135deg, #111827 0%, #1f2937 100%)',
           borderBottom: '1px solid rgba(255,255,255,0.08)',
-          padding: '24px 32px',
+          padding: '16px 28px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: 18,
+          gap: 14,
           position: 'relative',
           zIndex: 20,
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
             <span
               style={{
                 background: '#600000',
@@ -2109,7 +2109,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               </span>
             )}
           </div>
-          <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: '#fff', margin: 0, lineHeight: 1.05 }}>
+          <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color: '#fff', margin: 0, lineHeight: 1.05 }}>
             Notas Fiscais de Serviço
           </h1>
           {modoCliente && acessoCliente.empresas.length > 1 ? (
@@ -2170,9 +2170,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               color: '#fff',
               border: 'none',
               borderRadius: 10,
-              padding: '10px 20px',
+              padding: '8px 16px',
               fontWeight: 600,
-              fontSize: 15,
+              fontSize: 14.5,
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
@@ -2195,7 +2195,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 borderRadius: 10,
                 fontWeight: 600,
                 fontSize: 14.5,
-                padding: '10px 16px',
+                padding: '8px 14px',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
@@ -2219,7 +2219,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               borderRadius: 10,
               fontWeight: 600,
               fontSize: 14.5,
-              padding: '10px 16px',
+              padding: '8px 14px',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
@@ -2417,10 +2417,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               background: '#fff',
               border: '1px solid #e5e5e5',
               borderLeft: `3px solid ${emProducao ? '#15803d' : '#b45309'}`,
-              borderRadius: 14,
-              padding: '14px 20px',
-              marginBottom: 20,
-              fontSize: 15,
+              borderRadius: 12,
+              padding: '9px 16px',
+              marginBottom: 14,
+              fontSize: 14,
               color: '#525252',
               display: 'flex',
               alignItems: 'center',
@@ -2432,7 +2432,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           >
             <div>
               <strong style={{ color: '#171717' }}>
-                {emProducao ? 'Ambiente de Produção (com validade fiscal)' : 'Produção Restrita (ambiente de testes, sem valor fiscal)'}
+                {emProducao ? 'Produção (com validade fiscal)' : 'Teste, sem valor fiscal'}
               </strong>
               {emProducao && (
                 <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 700, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0' }}>
@@ -2501,9 +2501,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-            gap: 16,
-            marginBottom: 24,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: 12,
+            marginBottom: 16,
           }}
         >
           <CartaoResumoNfse

@@ -104,7 +104,7 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
   });
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: aberto ? '18px 20px' : '12px 20px', marginBottom: 24 }}>
+    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: aberto ? '18px 20px' : '10px 18px', marginBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <button
           type="button"

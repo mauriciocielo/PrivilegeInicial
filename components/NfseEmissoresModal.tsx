@@ -437,16 +437,23 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
             <div style={{ fontSize: 14.5, marginBottom: 10 }}>Nenhum certificado enviado.</div>
           )}
           {podeAlterar ? (
-            <div className="form-row" style={{ alignItems: 'flex-end' }}>
-              <div className="form-group">
+            // Flex próprio (não .form-row): o input de arquivo nativo cortava o nome e desalinhava os rótulos.
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
+              <div className="form-group" style={{ flex: '1.4 1 260px', minWidth: 0, marginBottom: 0 }}>
                 <label className="form-label">{certificado ? 'Substituir (.pfx)' : 'Arquivo (.pfx) *'}</label>
-                <input type="file" accept=".pfx,.p12" style={{ fontSize: 14 }} onChange={e => setArquivo(e.target.files?.[0] || null)} />
+                <label className="form-control" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 0 }}>
+                  <input type="file" accept=".pfx,.p12" style={{ display: 'none' }} onChange={e => setArquivo(e.target.files?.[0] || null)} />
+                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>Escolher arquivo</span>
+                  <span style={{ color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {arquivo ? arquivo.name : 'nenhum selecionado'}
+                  </span>
+                </label>
               </div>
-              <div className="form-group">
+              <div className="form-group" style={{ flex: '1 1 180px', minWidth: 0, marginBottom: 0 }}>
                 <label className="form-label">Senha</label>
                 <input type="password" className="form-control" autoComplete="new-password" value={senha} onChange={e => setSenha(e.target.value)} disabled={!arquivo} />
               </div>
-              <button className="btn btn-primary" onClick={salvarCertificado} disabled={!arquivo || salvando}>
+              <button className="btn btn-primary" style={{ flex: '0 0 auto' }} onClick={salvarCertificado} disabled={!arquivo || salvando}>
                 {salvando ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
