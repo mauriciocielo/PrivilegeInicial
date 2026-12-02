@@ -59,3 +59,23 @@ describe('alíquota do Simples na emissão', () => {
     expect((await (await emitir()).json()).error).toBe('parou aqui');
   });
 });
+
+describe('emissão sem tomador', () => {
+  const NOTA_SEM_TOMADOR = { ...NOTA, semTomador: true, tomadorCnpjCpf: '', tomadorRazaoSocial: '' };
+  const emitirSemTomador = () => POST(new Request('http://x', {
+    method: 'POST',
+    body: JSON.stringify({ empresaId: 'e1', nota: NOTA_SEM_TOMADOR, pTotTribSN: 6 }),
+  }));
+
+  it('empresa não liberada pelo administrador é barrada', async () => {
+    const res = await emitirSemTomador();
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/não está liberada/);
+    expect(credencial.abrir).not.toHaveBeenCalled();
+  });
+
+  it('empresa liberada passa pela validação sem CPF/CNPJ', async () => {
+    db.nfseConfig.findUnique.mockResolvedValue({ ...CONFIG, permitirSemTomador: true });
+    expect((await (await emitirSemTomador()).json()).error).toBe('parou aqui');
+  });
+});

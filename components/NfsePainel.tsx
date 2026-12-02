@@ -16,7 +16,7 @@ import ComercialExportBar from './ComercialExportBar';
 import { base64ToUint8Array, criarZipBlobClient, type ArquivoZipClient } from '../lib/nfse/zip-client';
 import NfseFinanceiroCampos, { financeiroInvalido, type FinanceiroNota } from './NfseFinanceiroCampos';
 import { gerarBoletoSicoob } from '../lib/cnab/boleto-sicoob';
-import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, servicoExigeObra } from '../lib/nfse/dps';
+import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, servicoExigeObra } from '../lib/nfse/dps';
 import { diagnosticarErroNfse } from '../lib/nfse/erros-acionaveis';
 import { copiarParaCompetencia, estimarValoresNota, type DadosCopiaveis } from '../lib/nfse/lote';
 import NfseServicoPicker from './NfseServicoPicker';
@@ -828,7 +828,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const regrasDaEmpresa = parametros?.regrasRetencao;
   useEffect(() => {
     if (modalMode !== 'novo' || retencaoManual) return;
-    const regra = escolherRegra(regrasDaEmpresa, {
+    // Sem tomador não há quem retenha: a regra da empresa não se aplica.
+    const regra = form.semTomador ? null : escolherRegra(regrasDaEmpresa, {
       cTribNac: (form.codigoServico || '').replace(/\D/g, ''),
       tomadorDocumento: form.tomadorCnpjCpf || '',
       valorServicos: Number(form.valorServicos) || 0,
@@ -840,7 +841,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       const aliquotaIss = regra?.issRetido && regra.aliquotaIss !== null ? regra.aliquotaIss : f.aliquotaIss;
       return f.issRetido === issRetido && f.aliquotaIss === aliquotaIss ? f : { ...f, issRetido, aliquotaIss };
     });
-  }, [modalMode, retencaoManual, regrasDaEmpresa, form.codigoServico, form.tomadorCnpjCpf, form.valorServicos]);
+  }, [modalMode, retencaoManual, regrasDaEmpresa, form.codigoServico, form.tomadorCnpjCpf, form.valorServicos, form.semTomador]);
 
   const [buscandoAliquotaMun, setBuscandoAliquotaMun] = useState(false);
   const [infoAliquotaMun, setInfoAliquotaMun] = useState<string | null>(null);
@@ -1144,7 +1145,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     const padraoEmpresa = parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '';
     const codServico = (n.codigoServico && n.codigoServico.trim()) || (n.cTribMun && n.cTribMun.length === 6 ? n.cTribMun : '') || padraoEmpresa;
     const codMun = n.cTribMun && n.cTribMun.length <= 3 && n.cTribMun !== codServico ? n.cTribMun : '';
-    setForm({ ...n, codigoServico: codServico, cTribMun: codMun });
+    setForm({ ...n, semTomador: notaSemTomador(n), codigoServico: codServico, cTribMun: codMun });
     setPercentuaisRetencao(percentuaisDosValores(n.valorServicos, { irrf: n.valorIr, pis: n.valorPis, cofins: n.valorCofins, csll: n.valorCsll, cp: n.valorInss }));
     setRetencaoManual(true);
     setRegraAplicada('');
@@ -1229,6 +1230,12 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     const valorServicos = Math.round(valorForm * 100) / 100;
     return {
       ...(form as NfsE),
+      // Sem tomador, a nota fica só com o nome padrão: listas e relatórios mostram "consumidor não identificado".
+      ...(form.semTomador ? {
+        clienteId: undefined, tomadorCnpjCpf: '', tomadorRazaoSocial: NOME_CONSUMIDOR_NAO_IDENTIFICADO,
+        tomadorEmail: undefined, tomadorInscricaoMunicipal: undefined, tomadorCep: undefined, tomadorCodigoMunicipio: undefined,
+        tomadorCidade: undefined, tomadorUf: undefined, tomadorEndereco: undefined, tomadorNumero: undefined, tomadorBairro: undefined,
+      } : {}),
       id: form.id || uid(),
       empresaId,
       numero: form.numero || calcularProximoNumero(),
@@ -1286,7 +1293,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
   const handleSave = async (emitir: boolean) => {
     if (!form.discriminacao?.trim()) { toast.error('Preencha a descrição do serviço.'); return; }
-    if (!form.tomadorCnpjCpf || !form.tomadorRazaoSocial) { toast.error('Preencha os dados do tomador.'); return; }
+    if (form.semTomador) {
+      if (issRetidoForm || totalRetidoFederal(retidosForm) > 0) { toast.error('Nota sem tomador não pode ter ISS retido nem retenção federal: quem retém é o tomador.'); return; }
+    } else if (!form.tomadorCnpjCpf || !form.tomadorRazaoSocial) { toast.error('Preencha os dados do tomador.'); return; }
     if (!valorForm) { toast.error('Informe o valor do serviço.'); return; }
     if (deducoesForm > valorForm) { toast.error('A dedução não pode ser maior que o valor do serviço.'); return; }
     const exigeObra = servicoExigeObra(form.codigoServico);
@@ -3428,6 +3437,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           config={config}
           onFechar={() => setShowConfigModal(false)}
           onSalvo={novaConfig => { setConfig(novaConfig); setShowConfigModal(false); }}
+          onPermissaoSemTomador={permitir => setConfig(c => (c?.parametros ? { ...c, parametros: { ...c.parametros, permitirSemTomador: permitir } } : c))}
         />
       )}
 
@@ -3652,6 +3662,38 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             {/* tomador */}
             <div style={secaoStyle}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: '#171717', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Tomador (Cliente)</div>
+              {(parametros?.permitirSemTomador || form.semTomador) && (
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!form.semTomador}
+                    onChange={e => {
+                      const semTomador = e.target.checked;
+                      setForm(f => ({ ...f, semTomador }));
+                      if (semTomador) { setRetencaoManual(false); setPercentuaisRetencao(SEM_RETENCAO); }
+                    }}
+                  />
+                  <span>Consumidor não identificado (emitir sem tomador)</span>
+                </label>
+              )}
+              {form.semTomador ? (
+                <>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+                    A nota sai sem CPF/CNPJ do tomador e aparece como &quot;{NOME_CONSUMIDOR_NAO_IDENTIFICADO}&quot;. Sem ISS retido e sem retenção federal.
+                    {!parametros?.permitirSemTomador && <span style={{ color: 'var(--red)' }}> Esta empresa não está mais liberada para emitir assim: desmarque e informe o tomador.</span>}
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">WhatsApp do consumidor (opcional, envia PDF ao emitir)</label>
+                    <input
+                      type="tel"
+                      className="form-control"
+                      placeholder="(46) 99999-9999"
+                      value={form.tomadorTelefone || ''}
+                      onChange={e => setForm(f => ({ ...f, tomadorTelefone: e.target.value }))}
+                    />
+                  </div>
+                </>
+              ) : (<>
               <div className="form-group" style={{ marginBottom: 12 }}>
                 <label className="form-label">Selecionar cliente cadastrado</label>
                 <select className="form-control" value={form.clienteId || ''} onChange={e => { if (e.target.value) fillTomador(e.target.value); else setForm(f => ({ ...f, clienteId: undefined })); }}>
@@ -3753,6 +3795,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     : 'O endereço é opcional, mas só vai para a nota se logradouro, bairro, CEP e código IBGE estiverem preenchidos.'}
                 </div>
               )}
+              </>)}
             </div>
 
             {/* serviço */}

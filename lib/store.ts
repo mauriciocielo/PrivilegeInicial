@@ -443,6 +443,8 @@ export interface NfsE {
   prestadorCep?: string;
   // Tomador (cliente)
   clienteId?: string;
+  /** Consumidor não identificado: a nota vai sem tomador (empresa liberada pelo administrador). */
+  semTomador?: boolean;
   tomadorCnpjCpf: string;
   tomadorRazaoSocial: string;
   tomadorEmail?: string;

@@ -5,7 +5,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { SignedXml } from 'xml-crypto';
 import {
   LEIAUTE_NT009, LEIAUTE_PRODUCAO, cnpjValido, cpfValido, dataCompetenciaFiscal, dataHoraFiscal,
-  exigeAliquotaNaDps, idDps, montarCancelamento, montarDps, validarCancelamento, validarEmissao,
+  exigeAliquotaNaDps, idDps, montarCancelamento, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, validarCancelamento, validarEmissao,
   type ConfigFiscalNfse, type DadosDps,
 } from './dps';
 import { assinarXml, certificadoPertenceAoCnpj, lerCertificadoA1, CertificadoInvalidoError, type CredencialA1 } from './assinatura';
@@ -232,6 +232,43 @@ describe('validação da emissão', () => {
     const emJaneiro = new Date('2027-01-15T15:00:00Z');
     const problemas = validarEmissao(cfgBase, { ...dadosBase, dataCompetencia: '2027-01' }, emJaneiro).join(' ');
     expect(problemas).toContain('IBS/CBS');
+  });
+});
+
+describe('nota sem tomador (consumidor não identificado)', () => {
+  const semTomador: DadosDps = { ...dadosBase, semTomador: true, tomadorDocumento: '', tomadorNome: NOME_CONSUMIDOR_NAO_IDENTIFICADO };
+
+  it('passa sem CPF/CNPJ e a DPS vai sem o grupo <toma>', () => {
+    expect(validarEmissao(cfgBase, semTomador, AGORA)).toEqual([]);
+    const { xml } = montarDps(cfgBase, semTomador, AGORA);
+    expect(xml).not.toContain('<toma>');
+    expect(xml.indexOf('</prest>')).toBeLessThan(xml.indexOf('<serv>'));
+  });
+
+  it('ignora dados de tomador que tenham sobrado no formulário', () => {
+    const { xml } = montarDps(cfgBase, { ...semTomador, tomadorDocumento: '52998224725', tomadorEmail: 'x@y.com' }, AGORA);
+    expect(xml).not.toContain('52998224725');
+    expect(xml).not.toContain('x@y.com');
+  });
+
+  it('barra ISS retido, retenção federal e mão de obra (17.05)', () => {
+    const problemas = validarEmissao(cfgBase, {
+      ...semTomador,
+      cTribNac: '170501',
+      issRetido: true,
+      aliquotaIss: 5,
+      retencao: { irrf: 15, pis: 0, cofins: 0, csll: 0, cp: 0 },
+    }, AGORA).join(' ');
+    expect(problemas).toContain('não pode ter ISS retido');
+    expect(problemas).toContain('retenção de tributos federais');
+    expect(problemas).toContain('17.05');
+    expect(problemas).not.toContain('E0237');
+  });
+
+  it('reconhece a nota sem tomador vinda do banco, sem a marca', () => {
+    expect(notaSemTomador({ tomadorCnpjCpf: '', tomadorRazaoSocial: NOME_CONSUMIDOR_NAO_IDENTIFICADO })).toBe(true);
+    expect(notaSemTomador({ tomadorCnpjCpf: '52998224725', tomadorRazaoSocial: NOME_CONSUMIDOR_NAO_IDENTIFICADO })).toBe(false);
+    expect(notaSemTomador({ tomadorCnpjCpf: '', tomadorRazaoSocial: 'Fulano' })).toBe(false);
   });
 });
 

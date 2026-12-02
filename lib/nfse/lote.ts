@@ -4,7 +4,7 @@
 // Copiar e importar só criam rascunhos. A transmissão é sempre um passo separado.
 
 import type { NfsE } from '../store';
-import { apenasDigitos, cnpjValido, cpfValido, hojeBrasilia } from './dps';
+import { apenasDigitos, cnpjValido, cpfValido, hojeBrasilia, notaSemTomador } from './dps';
 
 export const MAX_LINHAS_IMPORTACAO = 1000;
 
@@ -52,6 +52,7 @@ export function copiarParaCompetencia(original: NfsE, competencia: string, atual
     : original.discriminacao;
   return {
     clienteId: original.clienteId,
+    semTomador: notaSemTomador(original),
     tomadorCnpjCpf: original.tomadorCnpjCpf,
     tomadorRazaoSocial: original.tomadorRazaoSocial,
     tomadorEmail: original.tomadorEmail,

@@ -547,6 +547,8 @@ model NfseConfig {
   dadosImportadosEm      DateTime?
   // Quando há retenção de tributos: ver RegraRetencao em lib/nfse/retencao.ts.
   regrasRetencao         Json?
+  // Libera emitir para consumidor não identificado (DPS sem <toma>). Só administrador altera.
+  permitirSemTomador     Boolean   @default(false)
   // Onde parou a leitura das notas no portal, e o período já coberto.
   adnUltimoNsu           String?
   adnMesesImportados     Int?

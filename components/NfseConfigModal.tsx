@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { confirmAsync } from './ConfirmProvider';
 import NfseServicoPicker from './NfseServicoPicker';
 import NfseRegrasRetencao from './NfseRegrasRetencao';
+import { store } from '../lib/store';
 import type { RegraRetencao } from '../lib/nfse/retencao';
 import type { CnaeEmpresa } from '../lib/nfse/cnae-servicos';
 
@@ -19,6 +20,8 @@ export interface NfseParametros {
   ambiente: 'homologacao' | 'producao';
   servicosConhecidos: NfseServicoConhecido[] | null;
   regrasRetencao: RegraRetencao[] | null;
+  /** Emissão para consumidor não identificado (sem tomador). Só o administrador libera. */
+  permitirSemTomador?: boolean;
   usarProcuracao: boolean;
   procuracaoStatus: 'ativa' | 'sem_procuracao' | 'indeterminada' | null;
   procuracaoMensagem: string | null;
@@ -116,10 +119,36 @@ interface Props {
   config: NfseConfigResposta | null;
   onFechar: () => void;
   onSalvo: (config: NfseConfigResposta) => void;
+  /** Avisa a tela de emissão sem fechar o modal: a liberação é gravada na hora, fora do "Salvar". */
+  onPermissaoSemTomador?: (permitir: boolean) => void;
 }
 
-export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFechar, onSalvo }: Props) {
+export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFechar, onSalvo, onPermissaoSemTomador }: Props) {
   const [p, setP] = useState<NfseParametros>(config?.parametros || PARAMETROS_INICIAIS);
+  const [ehAdmin, setEhAdmin] = useState(false);
+  useEffect(() => { setEhAdmin(store.getCurrentUser()?.role === 'administrador'); }, []);
+  const [salvandoSemTomador, setSalvandoSemTomador] = useState(false);
+
+  const alterarSemTomador = async (permitir: boolean) => {
+    if (permitir && !(await confirmAsync('Liberar esta empresa para emitir NFS-e sem tomador (consumidor não identificado)? Confirme antes que o município dela aceita.'))) return;
+    setSalvandoSemTomador(true);
+    try {
+      const res = await fetch(`/api/empresas/${empresaId}/nfse-sem-tomador`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permitir }),
+      });
+      const dados = await res.json().catch(() => ({}));
+      if (!res.ok) { toast.error(dados.error || 'Não foi possível salvar a liberação.'); return; }
+      set('permitirSemTomador', permitir);
+      onPermissaoSemTomador?.(permitir);
+      toast.success(permitir ? 'Emissão sem tomador liberada para esta empresa.' : 'Emissão sem tomador bloqueada para esta empresa.');
+    } catch {
+      toast.error('Erro de conexão ao salvar a liberação.');
+    } finally {
+      setSalvandoSemTomador(false);
+    }
+  };
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [senha, setSenha] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -617,6 +646,26 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
             onChange={regras => set('regrasRetencao', regras)}
           />
         </div>
+
+        {ehAdmin && config?.parametros && (
+          <div style={secaoStyle}>
+            <div style={tituloStyle}>Emissão sem tomador (somente administrador)</div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: salvandoSemTomador ? 'wait' : 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={!!p.permitirSemTomador}
+                disabled={salvandoSemTomador}
+                onChange={e => alterarSemTomador(e.target.checked)}
+                style={{ marginTop: 3 }}
+              />
+              <span>Permitir que esta empresa emita NFS-e para consumidor não identificado, sem CPF/CNPJ do tomador</span>
+            </label>
+            <div style={ajudaStyle}>
+              Para quem atende consumidor final no balcão (ex.: serviços de farmácia). Fica gravado na hora, sem precisar de &quot;Salvar&quot;.
+              Nota sem tomador não pode ter ISS retido nem retenção federal. Confirme antes que o município aceita e teste em homologação.
+            </div>
+          </div>
+        )}
 
         <div className="form-actions" style={{ marginTop: 16 }}>
           <button className="btn btn-secondary" onClick={onFechar}>Cancelar</button>
