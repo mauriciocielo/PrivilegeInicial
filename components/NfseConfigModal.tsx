@@ -88,7 +88,15 @@ const PARAMETROS_INICIAIS: NfseParametros = {
   cNbsPadrao: '',
 };
 
-const secaoStyle = { background: 'var(--bg-card2)', borderRadius: 8, padding: 14, marginBottom: 16, border: '1px solid var(--border-light)' };
+type AbaConfig = 'geral' | 'servico' | 'tributos' | 'retencoes';
+const ABAS: Array<{ id: AbaConfig; rotulo: string }> = [
+  { id: 'geral', rotulo: 'Geral' },
+  { id: 'servico', rotulo: 'Serviço e numeração' },
+  { id: 'tributos', rotulo: 'Tributação' },
+  { id: 'retencoes', rotulo: 'Retenções' },
+];
+
+const secaoStyle ={ background: 'var(--bg-card2)', borderRadius: 8, padding: 14, marginBottom: 16, border: '1px solid var(--border-light)' };
 const tituloStyle = { fontSize: 14, fontWeight: 700, color: 'var(--accent)', marginBottom: 10, textTransform: 'uppercase' as const, letterSpacing: 0.5 };
 const ajudaStyle = { fontSize: 13, color: 'var(--text-muted)', marginTop: 4 };
 
@@ -117,6 +125,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
   const [salvando, setSalvando] = useState(false);
   const [buscandoSerpro, setBuscandoSerpro] = useState(false);
   const [buscandoIbpt, setBuscandoIbpt] = useState(false);
+  const [aba, setAba] = useState<AbaConfig>('geral');
 
   const buscarIbpt = async () => {
     setBuscandoIbpt(true);
@@ -247,18 +256,41 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
   return (
     <div className="modal-overlay nfse-ui" onClick={e => e.target === e.currentTarget && onFechar()}>
       <div className="modal modal-lg" style={{ maxWidth: 760, maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="modal-header" style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10 }}>
-          <h2 className="modal-title">Configuração do Emissor Nacional</h2>
-          <button className="modal-close" onClick={onFechar}>✕</button>
+        <div style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10 }}>
+          <div className="modal-header">
+            <h2 className="modal-title">Configuração do Emissor Nacional</h2>
+            <button className="modal-close" onClick={onFechar}>✕</button>
+          </div>
+          {/* Abas: o essencial fica em Geral; o resto só aparece para quem precisa mexer. */}
+          <div role="tablist" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--border-light)', marginBottom: 16, overflowX: 'auto' }}>
+            {ABAS.map(a => (
+              <button
+                key={a.id}
+                type="button"
+                role="tab"
+                aria-selected={aba === a.id}
+                onClick={() => setAba(a.id)}
+                style={{
+                  background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                  padding: '9px 14px', fontSize: 14.5, fontWeight: 600,
+                  color: aba === a.id ? 'var(--accent)' : 'var(--text-muted)',
+                  borderBottom: `2px solid ${aba === a.id ? 'var(--accent)' : 'transparent'}`,
+                  marginBottom: -1,
+                }}
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {config && !config.cofreConfigurado && (
+        {aba === 'geral' && config && !config.cofreConfigurado && (
           <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 14.5 }}>
             O servidor ainda não tem a variável <code>NFSE_CERT_KEY</code>. Sem ela o certificado não pode ser guardado.
           </div>
         )}
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'geral'}>
           <div style={tituloStyle}>Certificado usado na emissão</div>
           <div className="form-group" style={{ marginBottom: 10 }}>
             <select className="form-control" value={p.usarProcuracao ? 'procuracao' : 'proprio'} onChange={e => set('usarProcuracao', e.target.value === 'procuracao')}>
@@ -300,7 +332,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           )}
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'geral'}>
           <div style={tituloStyle}>Prestador</div>
           {cnpj && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12, fontSize: 14.5 }}>
@@ -406,7 +438,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           </label>
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'servico'}>
           <div style={tituloStyle}>Serviço padrão e numeração</div>
           <NfseServicoPicker
             cnaes={cnaes}
@@ -460,7 +492,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           <div style={ajudaStyle}>Use uma série que a empresa não usa em outro sistema. O número fiscal da NFS-e é definido pelo Sefin.</div>
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'tributos'}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
             <div style={{ ...tituloStyle, marginBottom: 0 }}>PIS/COFINS e IBS/CBS (Reforma Tributária 2026)</div>
             {p.opSimpNac === 1 && (
@@ -576,7 +608,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           </div>
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'retencoes'}>
           <div style={tituloStyle}>Quando há retenção de tributos</div>
           <NfseRegrasRetencao
             regras={p.regrasRetencao || []}
