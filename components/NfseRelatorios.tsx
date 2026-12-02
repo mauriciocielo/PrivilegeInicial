@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { FileText, BarChart3, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { FileText, BarChart3, Sparkles, ChevronDown, ChevronRight } from 'lucide-react';
 import type { NfsE, Empresa } from '../lib/store';
 import { fmt } from '../lib/reports';
 import ComercialExportBar from './ComercialExportBar';
@@ -33,6 +33,16 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
   const [relatorio, setRelatorio] = useState<Relatorio>('notas');
   const [agrupamento, setAgrupamento] = useState<Agrupamento>('mes');
   const emTeste = ambiente === 'homologacao';
+
+  // Fechado por padrão: só abre quando o usuário quer ver. A escolha vale para este navegador.
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    try { setAberto(localStorage.getItem('nfse_relatorios_abertos') === '1'); } catch { /* sem armazenamento: fica fechado */ }
+  }, []);
+  const alternarAberto = () => setAberto(v => {
+    try { localStorage.setItem('nfse_relatorios_abertos', v ? '0' : '1'); } catch { /* segue só nesta sessão */ }
+    return !v;
+  });
 
   const emitidas = useMemo(() => notas
     .filter(n => n.status === 'emitida' && (n.ambiente || 'producao') === (ambiente || 'producao'))
@@ -94,21 +104,34 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
   });
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: '18px 20px', marginBottom: 24 }}>
+    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: aberto ? '18px 20px' : '12px 20px', marginBottom: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h2 style={{ fontSize: 19, fontWeight: 700, color: '#111827', margin: 0 }}>Relatórios das notas emitidas</h2>
-          <div style={{ fontSize: 13.5, color: '#6b7280', marginTop: 2 }}>
-            {sufixo}. Só notas autorizadas: rascunhos e canceladas ficam de fora.
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={alternarAberto}
+          aria-expanded={aberto}
+          title={aberto ? 'Ocultar relatórios' : 'Mostrar relatórios'}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }}
+        >
+          {aberto ? <ChevronDown size={20} color="#6b7280" /> : <ChevronRight size={20} color="#6b7280" />}
+          <span>
+            <span style={{ display: 'block', fontSize: aberto ? 19 : 16.5, fontWeight: 700, color: '#111827' }}>Relatórios das notas emitidas</span>
+            <span style={{ display: 'block', fontSize: 13.5, color: '#6b7280', marginTop: 2 }}>
+              {aberto
+                ? `${sufixo}. Só notas autorizadas: rascunhos e canceladas ficam de fora.`
+                : `${emitidas.length} nota(s) · ${fmt.currency(total.servicos)} — clique para ver os relatórios`}
+            </span>
+          </span>
+        </button>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {aberto && <>
           <button type="button" style={botao(relatorio === 'notas')} onClick={() => setRelatorio('notas')}>
             <FileText size={15} /> Notas emitidas
           </button>
           <button type="button" style={botao(relatorio === 'faturamento')} onClick={() => setRelatorio('faturamento')}>
             <BarChart3 size={15} /> Faturamento
           </button>
+          </>}
           <button
             type="button"
             style={{ ...botao(false), color: '#6b7280' }}
@@ -120,6 +143,7 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
         </div>
       </div>
 
+      {aberto && <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, margin: '16px 0' }}>
         {kpis.map(k => (
           <div key={k.label} style={{ background: '#f9fafb', border: '1px solid #f3f4f6', borderRadius: 10, padding: '10px 12px' }}>
@@ -240,6 +264,7 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
           />
         </>
       )}
+      </>}
     </div>
   );
 }
