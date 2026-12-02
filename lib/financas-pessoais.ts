@@ -22,6 +22,7 @@ import {
 } from './financas-pessoais-assinaturas';
 import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import { buscarTodosUsuariosPorTelefonePf, buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
+import { hojeBrasilia } from './nfse/dps';
 import {
   cotacaoEmReais,
   detectarValorMoedaEstrangeira,
@@ -53,6 +54,9 @@ import {
   obterPerfilLeo,
   pararAlertasPreco,
   pareceCompromissoAgenda,
+  negaGasto,
+  removerTrechoNegado,
+  extrairHorario,
   tratarComplementoAgenda,
   pedidoGuardarBoleto,
   registrarAlertaPreco,
@@ -590,6 +594,83 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       await params.enviarMensagem(params.sendJid, respAgenda);
       return true;
     }
+  }
+
+  // 0.015 "Cancela" / "apaga" / "não era gasto" logo depois de um lançamento: apaga DE VERDADE o último
+  // (caso real do Emanuel: "cancela" caía na IA, que respondia "Lançamento cancelado!" sem apagar nada)
+  if (
+    !params.mediaUrl &&
+    /^(cancela|cancelar|cancele|desfaz|desfazer|desfa[cç]a|apaga|apagar|apague|exclui|excluir|exclua|n[aã]o\s+era\s+(um\s+)?gasto|isso\s+n[aã]o\s+[eé]\s+(um\s+)?gasto|t[aá]\s+errado|est[aá]\s+errado|errou|errado)[.!]*$/i.test(lower)
+  ) {
+    await ensureFinancasPessoaisTables();
+    const recente = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; tipo: string; data: string }>>(
+      `SELECT id, descricao, valor, tipo, data FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND origem = 'whatsapp' AND created_at >= NOW() - INTERVAL '15 minutes'
+       ORDER BY created_at DESC LIMIT 1`,
+      ownerKey
+    );
+    if (recente[0]) {
+      const apagados = await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE id = $1`, recente[0].id);
+      if (Number(apagados) > 0) {
+        await params.enviarMensagem(
+          params.sendJid,
+          `🗑️ *Apagado:* ${recente[0].tipo === 'receita' ? 'receita' : 'gasto'} de *${fmtBRL(Number(recente[0].valor))}* (_${String(recente[0].descricao).slice(0, 80)}_). Não ficou nada registrado.`
+        );
+        return true;
+      }
+    }
+  }
+
+  // 0.016 "Não teve gasto de 14 reais" / "não gastei nada": nunca vira gasto. Se houver um lançamento
+  // recente com esse valor (feito por engano), apaga; o resto da frase (um compromisso) segue para a agenda.
+  if (!params.mediaUrl && negaGasto(limpo)) {
+    const valorNegado = parseValor(limpo);
+    let resposta = `👍 Entendi: não houve gasto, então *não anotei nada*.`;
+    if (valorNegado > 0) {
+      await ensureFinancasPessoaisTables();
+      const iguais = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; data: string }>>(
+        `SELECT id, descricao, valor, data FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND origem = 'whatsapp' AND tipo = 'despesa' AND ABS(valor - $2) < 0.005
+           AND created_at >= NOW() - INTERVAL '3 days'
+         ORDER BY created_at DESC`,
+        ownerKey,
+        valorNegado
+      );
+      if (iguais.length === 1) {
+        await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE id = $1`, iguais[0].id);
+        resposta = `🗑️ Entendi, esse gasto não aconteceu: *apaguei* o lançamento de *${fmtBRL(Number(iguais[0].valor))}* de ${String(iguais[0].data).split('-').reverse().join('/')} (_${String(iguais[0].descricao).slice(0, 60)}_).`;
+      } else if (iguais.length > 1) {
+        resposta = `Achei *${iguais.length} lançamentos* de ${fmtBRL(valorNegado)} nos últimos dias e não apaguei nenhum para não errar. Apague o certo no painel (aba *Lançamentos*) ou mande _"apaga o último gasto"_ se for o mais recente.`;
+      } else {
+        resposta = `👍 Entendi: não houve gasto de ${fmtBRL(valorNegado)}, então *não anotei nada*.`;
+      }
+    }
+    const resto = removerTrechoNegado(limpo);
+    if (resto && pareceCompromissoAgenda(resto)) {
+      const hora = extrairHorario(resto);
+      const jaNaAgenda = hora
+        ? await db
+            .$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string }>>(
+              `SELECT titulo, data_hora_iso FROM financas_pessoais_lembretes
+               WHERE owner_key = $1 AND concluido = FALSE AND data_hora_iso >= $2 AND data_hora_iso LIKE $3
+               ORDER BY data_hora_iso ASC LIMIT 1`,
+              ownerKey,
+              hojeBrasilia(),
+              `%T${hora}`
+            )
+            .catch(() => [])
+        : [];
+      if (jaNaAgenda[0]) {
+        const d = String(jaNaAgenda[0].data_hora_iso);
+        resposta += `\n📅 E o *${jaNaAgenda[0].titulo}* de ${d.slice(0, 10).split('-').reverse().join('/')} às ${d.slice(11, 16)} já está na sua agenda.`;
+      } else {
+        // O compromisso ainda não existe: avisa do gasto e deixa a agenda (assessor) criar o lembrete
+        await params.enviarMensagem(params.sendJid, resposta);
+        return false;
+      }
+    }
+    await params.enviarMensagem(params.sendJid, resposta);
+    return true;
   }
 
   // 0.02 Limite de gastos diário ("Meu limite diário é 150", "Quanto ainda posso gastar hoje?")
@@ -1895,7 +1976,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const origConta = resolverNomeContaBancaria(mTransferenciaContas[2], nomesContas);
     const destConta = resolverNomeContaBancaria(mTransferenciaContas[3], nomesContas);
     if (valTransf > 0 && origConta && destConta && origConta.toLowerCase() !== destConta.toLowerCase()) {
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       const origemTransf = `transferencia:${crypto.randomUUID()}`;
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
@@ -2171,7 +2252,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const valRet = parseValor(mRetiradaSocio[1]);
     if (valRet > 0) {
       await ensureFinancasPremiumTables();
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       const contaDet = detectarContaOuCartaoNoTexto(limpo);
       // 1) Saída no Caixa da Empresa (PJ)
       await db.$executeRawUnsafe(
@@ -2299,7 +2380,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       const contaDet = detectarContaOuCartaoNoTexto(limpo) || String(r.conta_ou_cartao || '');
       const fpDet = inferirFormaPagamento(limpo, String(r.forma_pagamento || 'PIX'));
       const valPago = parseValor(mClientePagou[2] || '') || Number(r.valor || 0);
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
 
       await db.$executeRawUnsafe(
         `UPDATE financas_pessoais_recebiveis_pj SET status = 'recebido', conta_ou_cartao = $1, updated_at = NOW() WHERE id = $2`,
@@ -2357,7 +2438,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       return true;
     }
 
-    const hojeIso = new Date().toISOString().slice(0, 10);
+    const hojeIso = hojeBrasilia();
     const totalReceber = pendentes.reduce((a, r) => a + Number(r.valor || 0), 0);
     const linhas = pendentes.map((r) => {
       const venc = String(r.data_vencimento || '');
@@ -3433,7 +3514,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     !/\b(nfs-?e|nota\s+fiscal)\b/i.test(lower)
   ) {
     await ensureFinancasPessoaisTables();
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeBrasilia();
     const mesAtual = hoje.slice(0, 7);
     const anoAtual = hoje.slice(0, 4);
 
@@ -3856,7 +3937,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           const termo = extrairTermoAprendizado(String(l.descricao || ''));
           return termo && termo.length >= 3 && lower.includes(termo.toLowerCase());
         }) || candidatos[0];
-      const hojeAnexo = new Date().toISOString().slice(0, 10);
+      const hojeAnexo = hojeBrasilia();
       const nomeAnexo =
         params.fileName ||
         (params.mediaUrl.startsWith('data:application/pdf')
@@ -3921,7 +4002,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
     if (midiaFinal) {
       await ensureFinancasPessoaisTables();
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       const valorIrpf = Math.max(0, parseValor(limpo));
       const catInferida = inferirCategoria(`${limpo} ${nomeFinal || ''}`, 'despesa');
       const categoriaIrpf = CATEGORIAS_DEDUTIVEIS_IRPF.has(catInferida) ? catInferida : 'Saúde';
@@ -4025,7 +4106,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       // "Paguei a internet": o boleto/Pix guardado dessa conta deixa de ser lembrado
       await marcarCodigoPago(ownerKey, termoAlvo).catch(() => {});
       const mesAtual = new Date().toISOString().slice(0, 7);
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       const contaDetectada = detectarContaOuCartaoNoTexto(limpo);
       const fpDetectada = inferirFormaPagamento(limpo, '');
 
@@ -4176,7 +4257,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   if (ehFotoOuPdfBoleto && !/\b(comprovante\s+de\s+pagamento|pagamento\s+realizado)\b/i.test(lower)) {
     try {
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       const aiBol = await generateText({
         jsonMode: true,
         maxTokens: 320,
@@ -4419,7 +4500,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         const parsedMulti = JSON.parse(stripJsonFences(aiMulti.text));
         if (parsedMulti?.multiplos && Array.isArray(parsedMulti.itens) && parsedMulti.itens.length >= 2) {
           await ensureFinancasPessoaisTables();
-          const hojeMulti = new Date().toISOString().slice(0, 10);
+          const hojeMulti = hojeBrasilia();
           const resumoLinhas: string[] = [];
           const pedidosNotaMulti: string[] = [];
           let totalMulti = 0;
@@ -4551,7 +4632,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (/^cart[aã]o\s+/i.test(contaOuCartao) && formaPagamento === 'PIX' && !/\bpix\b/i.test(lower)) {
     formaPagamento = 'Cartão de Crédito';
   }
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasilia();
   const mesAtual = hoje.slice(0, 7);
   const avaliacaoIrpf = avaliarDespesaDedutivelIrpf(`${limpo} ${descricao}`, categoria);
   // Documento enviado com "irpf"/"recibo" na legenda conta como dedutível, salvo quando a regra diz que não é

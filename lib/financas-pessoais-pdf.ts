@@ -4,6 +4,7 @@
 // ============================================================
 
 import { jsPDF } from 'jspdf';
+import { hojeBrasilia } from './nfse/dps';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0));
@@ -143,7 +144,7 @@ export function gerarPdfOrcamentoOuReciboPj(params: {
   dataIso?: string;
 }): string {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  const dataRef = params.dataIso || new Date().toISOString().slice(0, 10);
+  const dataRef = params.dataIso || hojeBrasilia();
   const [ano, mes, dia] = dataRef.split('-');
   const dataBr = dia && mes && ano ? `${dia}/${mes}/${ano}` : dataRef;
   const numDoc = params.numero || `${ano || '2026'}${String(Date.now()).slice(-4)}`;

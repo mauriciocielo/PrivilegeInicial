@@ -14,6 +14,7 @@ import {
   obterGoogleCalendarAccessToken,
 } from './financas-pessoais-assessor';
 import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
+import { hojeBrasilia } from './nfse/dps';
 
 let tabelasPremiumGarantidas = false;
 
@@ -319,7 +320,7 @@ export function montarMensagemCobrancaCliente(params: {
 }): string {
   const [ano, mes, dia] = String(params.dataVencimento || '').split('-');
   const dataBr = dia && mes && ano ? `${dia}/${mes}/${ano}` : params.dataVencimento;
-  const hojeIso = new Date().toISOString().slice(0, 10);
+  const hojeIso = hojeBrasilia();
   const atrasado = params.dataVencimento < hojeIso;
   const assinatura = params.empresaNome ? `\n\nAtenciosamente,\n*${params.empresaNome}*` : '';
   const blocoPix = params.chavePix
@@ -787,7 +788,7 @@ export async function materializarRecorrenciasDoMes(params: {
   for (const r of recs) {
     const dia = Math.min(ultimoDiaMes, Math.max(1, Number(r.dia_vencimento || 5)));
     const dataLanc = `${params.mes}-${String(dia).padStart(2, '0')}`;
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeBrasilia();
     const status = dataLanc <= hoje ? 'pago' : 'pendente';
 
     await db.$executeRawUnsafe(

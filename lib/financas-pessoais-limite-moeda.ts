@@ -7,6 +7,7 @@
 //   (AwesomeAPI, gratuita) e guarda o valor original na descrição.
 
 import db from './prisma';
+import { hojeBrasilia } from './nfse/dps';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -23,10 +24,6 @@ function parseNumeroBr(raw: string): number {
 }
 
 /** "Hoje" no mesmo formato em que os lançamentos do WhatsApp são gravados (toISOString, AAAA-MM-DD). */
-function hojeBrasilia(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 // ---------------------------------------------------------------
 // LIMITE DIÁRIO
 // ---------------------------------------------------------------

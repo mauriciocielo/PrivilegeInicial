@@ -48,6 +48,26 @@ export function clientePediuHumanoExplicitamente(texto: string): boolean {
  * O pedido provavelmente vai exigir pesquisa na internet (demora alguns segundos)?
  * Usado só para mandar um "pesquisando…" antes; errar aqui não muda a resposta.
  */
+/**
+ * A resposta da IA diz que algo foi feito (lançado, apagado, cancelado, agendado)? A IA não faz nada
+ * disso: só os comandos do Léo fazem. Caso real do Emanuel: "✅ Lançamento cancelado!" sem apagar.
+ */
+export function iaAnunciaAcaoQueNaoFez(texto: string): boolean {
+  const t = String(texto || '');
+  return (
+    /(lan[cç]amento|registro|gasto|despesa|receita|valor|conta|lembrete|compromisso|agendamento)[^.\n]{0,60}\b(foi|foram|est[aá]|ficou)?\s*(cancelad|removid|exclu[ií]d|apagad|deletad|estornad)/i.test(t) ||
+    /✅\s*\*?\s*(lan[cç]amento|registro|gasto|despesa|receita)\s+(cancelad|removid|exclu[ií]d|apagad|anotad|registrad|lan[cç]ad)/i.test(t) ||
+    /\b(j[aá]\s+)?(cancelei|removi|exclu[ií]|apaguei|estornei)\b/i.test(t)
+  );
+}
+
+export const RESPOSTA_SEM_ACAO = [
+  `Por aqui eu ainda não fiz nenhuma alteração. Para eu mexer nos seus lançamentos, use um destes comandos:`,
+  `• _"apaga o último gasto"_ (apaga o lançamento mais recente)`,
+  `• _"corrige o último, o valor é 45"_`,
+  `• Ou ajuste qualquer lançamento no painel, aba *Lançamentos*.`,
+].join('\n');
+
 export function pedidoPareceBuscaNaWeb(texto: string): boolean {
   const t = String(texto || '').toLowerCase();
   if (t.length < 12) return false;
@@ -270,6 +290,7 @@ export async function responderComAprendizadoContinuoPf(params: {
     '- NUNCA mande o cliente pesquisar sozinho nem responda só com links. Link é complemento (ex.: onde comprar a opção que você achou), nunca a resposta.',
     '- NUNCA invente dados de tempo real (clima, preços, voos, horários, cotações). Se a busca não encontrou, diga isso com sinceridade e traga o que conseguiu.',
     '- Quando a pergunta depender de localização (clima, passagens, restaurante, lugar ou serviço local) e faltar a cidade, use Francisco Beltrão-PR (ou o contexto da conversa) e só nesse caso peça no fim: "Me diga sua cidade (ex.: Francisco Beltrão PR) que eu guardo". Nunca peça cidade em cancelamentos ou assuntos financeiros sem busca local.',
+    '- Você NÃO executa ações: não lança, não apaga, não cancela, não altera nem agenda nada. Nunca diga que algo foi anotado, cancelado, removido, apagado ou agendado. Se o cliente pedir isso, explique o comando: para apagar o último lançamento, "apaga o último gasto"; para corrigir, "corrige o último, o valor é 45"; para agendar, "amanhã às 15h reunião com Fulano".',
     '- Não prometa o que você não executa: você NÃO emite nota fiscal, NÃO compra passagem e NÃO paga boleto. Nesses casos, traga as opções pesquisadas e diga como o cliente conclui.',
     '- Pedido de emitir nota fiscal: responda apenas que a emissão de NFS-e pelo WhatsApp é liberada para empresas/MEI cadastrados no emissor da Privilege e que, se ele quiser ativar para a empresa dele, basta pedir para falar com a equipe. Não descreva nenhum outro processo.',
     '- Se a mensagem for só um arquivo ("📄 ..." ou "📷 ...") sem pedido, pergunte em 1 linha se ele quer: guardar na *Pasta IRPF*, *lançar como gasto* ou guardar no *cofre de documentos*.',
@@ -326,9 +347,10 @@ export async function responderComAprendizadoContinuoPf(params: {
     console.warn(`[Léo PF] IA sem resposta para ${params.ownerKey}: ${res.error || 'sem detalhe'}`);
   }
 
-  // Sem IA: avisa com sinceridade em vez de fingir que não entendeu o pedido
+  // Sem IA: avisa com sinceridade em vez de fingir que não entendeu o pedido.
+  // A IA nunca executa ações: se ela "anunciar" que apagou/cancelou/anotou algo, a resposta é trocada.
   const respostaFinal =
-    respostaLimpa ||
+    (respostaLimpa && iaAnunciaAcaoQueNaoFez(respostaLimpa) ? RESPOSTA_SEM_ACAO : respostaLimpa) ||
     [
       `⚠️ Tive uma instabilidade aqui e não consegui concluir isso agora.`,
       `Pode me mandar de novo em 1 minutinho? Já vou direto ao ponto.`,

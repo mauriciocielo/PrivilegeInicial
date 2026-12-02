@@ -8,6 +8,7 @@ import { hashPassword } from './auth-hash';
 import { apenasDigitos } from './nfse/dps';
 import { encontrarSessaoAdminPorNumero } from './nfse/enviar-whatsapp-nfse';
 import { sendBaileysLiveMessage } from './baileys-manager';
+import { hojeBrasilia } from './nfse/dps';
 
 let tabelaAssinaturasGarantida = false;
 
@@ -227,7 +228,7 @@ export async function validarCupomPf(codigoRaw: string, valorBase = PRECO_ANUAL_
     };
   }
 
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasilia();
   if (c.valido_ate && String(c.valido_ate) < hoje) {
     return {
       valido: false,
@@ -787,7 +788,7 @@ export async function processarRecompensaIndicacaoAoPagar(indicadoUserId: string
   const assinIndicador = assinIndicadorRows[0];
   if (!assinIndicador) return { creditado: false };
 
-  const hojeIso = new Date().toISOString().slice(0, 10);
+  const hojeIso = hojeBrasilia();
   const validadeAtual = String(assinIndicador.valido_ate || '');
   const baseDate = validadeAtual && validadeAtual > hojeIso ? new Date(`${validadeAtual}T12:00:00Z`) : new Date();
   const novaValidade = calcularDataValidade(diasBonus, baseDate);
@@ -924,7 +925,7 @@ export async function processarReguaAutomaticaConversaoTrialPf(): Promise<{
      WHERE status = 'trial' AND COALESCE(phone, '') <> ''`
   );
 
-  const hojeMs = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+  const hojeMs = Date.parse(`${hojeBrasilia()}T12:00:00Z`);
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
   let enviadosD3 = 0;
   let enviadosVespera = 0;

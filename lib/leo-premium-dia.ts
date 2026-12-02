@@ -13,6 +13,7 @@ import { generateText, stripJsonFences } from './ai-provider';
 import { CATEGORIAS_VALIDAS_FATURA, classificarCategoriaFatura } from './financas-pessoais-fatura';
 import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
 import { blocoVersiculo, perguntaVersiculo } from './leo-versiculo';
+import { hojeBrasilia } from './nfse/dps';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -207,8 +208,32 @@ export async function tratarComandoPerfil(cleanPhone: string, texto: string): Pr
  * palavra de agenda, e nenhum sinal de dinheiro (gastei, paguei, R$, reais, pix, cartão...).
  * Caso real: o "14" de "14:30" virou um gasto de R$ 14,00.
  */
-export function pareceCompromissoAgenda(texto: string): boolean {
+/**
+ * A pessoa está dizendo que um gasto NÃO aconteceu ("não teve gasto de 14 reais", "não gastei nada",
+ * "isso não foi gasto"). Caso real do Emanuel: a frase virou um gasto de R$ 14.
+ */
+export function negaGasto(texto: string): boolean {
   const t = String(texto || '').toLowerCase();
+  return (
+    /\bn[aã]o\s+(teve|tive|houve|h[aá]|fiz|gastei|paguei|comprei|ocorreu|aconteceu|existe|existiu)\b[^.!?]{0,40}\b(gasto|pagamento|compra|despesa|valor|lan[cç]amento|reais|r\$|\d)/.test(t) ||
+    /\bn[aã]o\s+(foi|era|[eé])\s+(um\s+)?(gasto|despesa|pagamento|compra|lan[cç]amento)\b/.test(t) ||
+    /\b(gasto|valor|lan[cç]amento|pagamento)\b[^.!?]{0,40}\bn[aã]o\s+(ocorreu|aconteceu|existiu|houve|teve)\b/.test(t)
+  );
+}
+
+/** Tira da frase o trecho que nega o gasto, para o resto ("mas amanhã tenho corte às 11:15") ser lido sozinho. */
+export function removerTrechoNegado(texto: string): string {
+  return String(texto || '')
+    .replace(/\bn[aã]o\s+(teve|tive|houve|h[aá]|fiz|gastei|paguei|comprei|ocorreu|aconteceu|foi|era)\b[^.!?;]*?(?=,?\s*\b(mas|por[eé]m|s[oó]\s+que|e\s+sim)\b|[.!?;]|$)/gi, ' ')
+    .replace(/\b(o\s+)?(gasto|valor|lan[cç]amento|pagamento)\b[^.!?;]*?\bn[aã]o\s+(ocorreu|aconteceu|existiu|houve|teve)\b/gi, ' ')
+    .replace(/^\s*[,;]?\s*(mas|por[eé]m|s[oó]\s+que)\b/i, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function pareceCompromissoAgenda(texto: string): boolean {
+  // O trecho que nega um gasto ("não teve gasto de 14 reais, mas...") não conta como dinheiro
+  const t = removerTrechoNegado(String(texto || '')).toLowerCase();
   const temDinheiro =
     /\b(gastei|gasto|paguei|pagar|comprei|recebi|ganhei|custou|custa|reais|real|conto|pila|pix|cart[aã]o|cr[eé]dito|d[eé]bito|dinheiro|boleto|fatura|parcela)\b|r\$/.test(t);
   if (temDinheiro) return false;
@@ -216,8 +241,9 @@ export function pareceCompromissoAgenda(texto: string): boolean {
   // Fim de palavra com (?![a-zà-ÿ0-9]) e não \b: em JS o \b não vê "ã" como letra ("amanhã" nunca casava)
   const temDia = /\b(hoje|amanh[aã]|depois\s+de\s+amanh[aã]|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})(?![a-zà-ÿ0-9])/.test(t);
   const temAgenda =
-    /\b(tem|tenho|terei|vou\s+ter|teremos|temos|reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|encontro|aula|prova|culto|missa|jogo|evento|entrega|viagem|voo|exame|dentista|m[eé]dico|anivers[aá]rio|festa|almo[cç]o\s+com|jantar\s+com|call|live|treino|academia)\b/.test(t);
-  return temAgenda && (temHorario || (temDia && /\b(reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|exame|dentista|m[eé]dico|prova|entrega)\b/.test(t)));
+    /\b(tem|tenho|terei|vou\s+ter|vai\s+ter|haver[aá]|teremos|temos|marcad[oa]|agendad[oa]|reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|encontro|aula|prova|culto|missa|jogo|evento|entrega|viagem|voo|exame|dentista|m[eé]dico|anivers[aá]rio|festa|almo[cç]o\s+com|jantar\s+com|call|live|treino|academia|cabelo|barbearia|barbeiro|sal[aã]o|manicure|pedicure|terapia|psic[oó]log[oa]|fisioterapia|nutricionista|pilates|veterin[aá]ri[oa])\b/.test(t);
+  const compromissoForte = /\b(reuni[aã]o|consulta|grava[cç][aã]o|compromisso|visita|exame|dentista|m[eé]dico|prova|entrega|corte\s+de\s+cabelo|cortar\s+(o\s+)?cabelo|barbearia|barbeiro|manicure|terapia|fisioterapia)\b/;
+  return temAgenda && (temHorario || (temDia && compromissoForte.test(t)));
 }
 
 // =================================================================
@@ -794,7 +820,7 @@ export async function guardarCodigoPagamento(p: {
   // Também já lança automaticamente no controle (financas_pessoais_lancamentos) como conta a pagar pendente!
   let lancadoNoSistema = false;
   let jaEstavaLancado = false;
-  const dataLanc = vencimento || new Date().toISOString().slice(0, 10);
+  const dataLanc = vencimento || hojeBrasilia();
   if (valor > 0) {
     const centavos = Math.round(valor * 100);
     const formaPagamento = cod.tipo === 'pix' ? 'PIX' : 'Boleto';
@@ -986,7 +1012,7 @@ export async function lancarUltimoCodigoPagamento(p: {
     return `Achei o boleto *${alvo.descricao}*, mas ele está sem valor. Me diga o valor para eu lançar (ex.: _"internet 114,99 vencimento dia 10"_).`;
   }
 
-  const dataLanc = alvo.vencimento && /^\d{4}-\d{2}-\d{2}$/.test(alvo.vencimento) ? alvo.vencimento : new Date().toISOString().slice(0, 10);
+  const dataLanc = alvo.vencimento && /^\d{4}-\d{2}-\d{2}$/.test(alvo.vencimento) ? alvo.vencimento : hojeBrasilia();
   const categoria = String(alvo.categoria || '').trim() || classificarCategoriaFatura(alvo.descricao) || 'Contas Fixas';
   const formaPagamento = alvo.tipo === 'pix' ? 'PIX' : 'Boleto';
   const centavos = Math.round(valor * 100);
@@ -1394,7 +1420,12 @@ export async function tratarComplementoAgenda(ownerKey: string, texto: string): 
   const t = texto.trim();
   if (!t || t.length > 200) return null;
   // Outro pedido (gasto, resumo, pergunta, novo lembrete) não é resposta à pergunta da agenda
-  if (/\b(gastei|paguei|comprei|recebi|resumo|quanto|me\s+lembr|agend|meta|limite|fatura|boleto)\b|\?/i.test(t)) return null;
+  // Caso real do Emanuel: "O valor de 14,00 de hoje; tem que cancelar, não ocorreu" virou o local do corte de cabelo
+  if (
+    /\b(gastei|paguei|comprei|recebi|resumo|quanto|me\s+lembr|agend|meta|limite|fatura|boleto|valor|reais|cancel\w*|apag\w*|exclu\w*|desfa\w*|errad[oa]|n[aã]o\s+(ocorreu|aconteceu|teve|houve|foi))\b|\?|r\$|\b\d+,\d{2}\b/i.test(t)
+  ) {
+    return null;
+  }
   await ensureLeoPremiumDiaTables();
   const rows = await db
     .$queryRawUnsafe<Array<{ id: string; titulo: string; data_hora_iso: string; local: string | null; observacoes: string | null; aguardando_info: string }>>(

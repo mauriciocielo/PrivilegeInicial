@@ -10,6 +10,7 @@ import db from './prisma';
 import { generateText, stripJsonFences } from './ai-provider';
 import { normalizarOwnerKeyTelefone } from './financas-pessoais';
 import { pareceCompromissoAgenda } from './leo-premium-dia';
+import { hojeBrasilia } from './nfse/dps';
 
 let tabelasAssessorGarantidas = false;
 
@@ -562,7 +563,7 @@ export async function processarComandoAssessorPfWhatsApp(params: {
     const descEmp = (mEmprestei[3] || '').trim().slice(0, 80);
     if (valEmp > 0 && pessoa.length >= 2) {
       await ensureFinancasAssessorTables();
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_emprestimos_pessoais (id, owner_key, pessoa, valor, descricao, data, pago, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, FALSE, NOW())`,
@@ -934,7 +935,7 @@ export async function processarComandoAssessorPfWhatsApp(params: {
         .trim()
         .slice(0, 100) || nomeFinal || 'Documento Pessoal';
       const arquivoData = midiaFinal.startsWith('data:') && midiaFinal.length <= 4 * 1024 * 1024 ? midiaFinal : null;
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBrasilia();
       const arquivoNome =
         nomeFinal || (midiaFinal.startsWith('data:application/pdf') ? `Documento_${hoje}.pdf` : `Documento_${hoje}.jpg`);
 

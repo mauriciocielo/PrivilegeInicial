@@ -107,7 +107,7 @@ describe('validarPayloadSacado', () => {
 
 describe('validarPayloadContaFinanceira', () => {
   const base = {
-    sacadoId: 'abc', dataEmissao: '2026-09-01', dataVencimento: '2026-12-01',
+    sacadoId: 'abc', dataEmissao: '2026-09-01', dataVencimento: '2099-12-01', // fixa no futuro: com data real, o teste quebrava quando o dia passava
     valorOriginal: 1000, acrescimos: 10, descontos: 5,
   };
   it('aceita um payload válido e calcula o valor líquido', () => {

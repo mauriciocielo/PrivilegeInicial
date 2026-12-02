@@ -23,6 +23,7 @@ import { avaliarDespesaDedutivelIrpf } from './financas-pessoais-irpf';
 import { parseTextoExtratoPdfPf } from './financas-pessoais-wealth';
 import { extrairCodigoPagamento } from './leo-premium-dia';
 import { adicionarDiasUteis, descreverPrazo } from './sla';
+import { hojeBrasilia } from './nfse/dps';
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -534,7 +535,7 @@ async function totaisViagem(viagemId: string) {
 
 function diasDesde(inicio: string): number {
   const ini = Date.parse(`${inicio}T12:00:00Z`);
-  const hoje = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+  const hoje = Date.parse(`${hojeBrasilia()}T12:00:00Z`);
   return Number.isFinite(ini) ? Math.max(1, Math.round((hoje - ini) / 86400000) + 1) : 1;
 }
 
@@ -561,7 +562,7 @@ export async function tratarComandoViagem(ownerKey: string, texto: string): Prom
       ownerKey,
       cmd.destino,
       cmd.orcamento,
-      new Date().toISOString().slice(0, 10)
+      hojeBrasilia()
     );
     return [
       `✈️ *Modo viagem ligado: ${cmd.destino}!*${cmd.orcamento > 0 ? ` Orçamento: *${fmtBRL(cmd.orcamento)}*.` : ''}`,
@@ -593,7 +594,7 @@ export async function tratarComandoViagem(ownerKey: string, texto: string): Prom
   if (cmd.acao === 'encerrar') {
     await db.$executeRawUnsafe(
       `UPDATE financas_pessoais_viagens SET ativa = FALSE, fim = $1 WHERE id = $2`,
-      new Date().toISOString().slice(0, 10),
+      hojeBrasilia(),
       ativa.id
     );
     linhas.push(``, `Modo viagem desligado. Bem-vindo de volta! 🏠 Os gastos continuam no seu resumo do mês normalmente.`);

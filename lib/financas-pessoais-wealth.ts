@@ -4,6 +4,7 @@
 // ============================================================
 
 import db from './prisma';
+import { hojeBrasilia } from './nfse/dps';
 
 let tabelasWealthGarantidas = false;
 
@@ -313,7 +314,7 @@ export function calcularVencimentosDivida(params: {
   } else {
     const ref = params.referenciaIso && /^\d{4}-\d{2}-\d{2}$/.test(params.referenciaIso)
       ? params.referenciaIso
-      : new Date().toISOString().slice(0, 10);
+      : hojeBrasilia();
     const [ry, rm, rd] = ref.split('-').map(Number);
     diaBase = Math.min(31, Math.max(1, Math.trunc(Number(params.diaVencimento) || 10)));
     anoBase = ry;

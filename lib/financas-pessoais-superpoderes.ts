@@ -8,6 +8,7 @@
 
 import crypto from 'crypto';
 import db from './prisma';
+import { hojeBrasilia } from './nfse/dps';
 
 let tabelasSuperpoderesGarantidas = false;
 
@@ -508,7 +509,7 @@ export async function registrarItensMercadoEMedirInflacao(params: {
   data?: string;
 }): Promise<Array<{ produto: string; precoAnterior: number; precoAtual: number; variacaoPct: number }>> {
   await ensureSuperpoderesTables();
-  const data = params.data || new Date().toISOString().slice(0, 10);
+  const data = params.data || hojeBrasilia();
   const mes = data.slice(0, 7);
   const alertas: Array<{ produto: string; precoAnterior: number; precoAtual: number; variacaoPct: number }> = [];
 
