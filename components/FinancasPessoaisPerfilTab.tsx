@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Briefcase, Download, Heart, MapPin, Save, ShieldCheck, Trash2, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAsync } from './ConfirmProvider';
+import { parseValorBR } from '../lib/valor-br';
 
 export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualizado: () => void }) {
   const [carregando, setCarregando] = useState(true);
@@ -93,7 +94,7 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
           empregoEmpresa,
           empregoCargo,
           empregoTipo,
-          rendaMensal: parseFloat(rendaMensal.replace(',', '.')) || 0,
+          rendaMensal: parseValorBR(rendaMensal) || 0,
           diaPagamento: Number(diaPagamento) || 5,
           compartilharFinancas,
         }),

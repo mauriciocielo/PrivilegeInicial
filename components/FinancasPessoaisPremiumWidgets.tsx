@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
+import { parseValorBR } from '../lib/valor-br';
 
 export interface PremiumData {
   mes: string;
@@ -476,7 +477,7 @@ export function FinancasPessoaisPremiumTab({
           acao: 'recebivel_pj',
           clienteNome: cliNomePj,
           descricao: cliDescPj || 'Venda / Serviço prestado',
-          valor: parseFloat(cliValorPj.replace(',', '.')) || 0,
+          valor: parseValorBR(cliValorPj) || 0,
           dataVencimento: cliVencPj,
         }),
       });
@@ -508,7 +509,7 @@ export function FinancasPessoaisPremiumTab({
 
   const handleRetiradaSocio = async (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseFloat(retiradaVal.replace(',', '.')) || 0;
+    const val = parseValorBR(retiradaVal) || 0;
     if (val <= 0) return;
     setSalvandoRetirada(true);
     try {
@@ -529,7 +530,7 @@ export function FinancasPessoaisPremiumTab({
 
   const handleGerarDocPdfPj = async (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseFloat(docValorPj.replace(',', '.')) || 0;
+    const val = parseValorBR(docValorPj) || 0;
     if (!docClientePj || val <= 0) return;
     setGerandoDocPj(true);
     try {
@@ -585,7 +586,7 @@ export function FinancasPessoaisPremiumTab({
         body: JSON.stringify({
           acao: 'conta_bancaria',
           nome: nomeFinal,
-          saldoInicial: parseFloat(contaSaldoIni.replace(',', '.')) || 0,
+          saldoInicial: parseValorBR(contaSaldoIni) || 0,
         }),
       });
       if (!res.ok) {
@@ -603,7 +604,7 @@ export function FinancasPessoaisPremiumTab({
 
   const handleTransferenciaContas = async (e: React.FormEvent) => {
     e.preventDefault();
-    const v = parseFloat(transfValor.replace(',', '.')) || 0;
+    const v = parseValorBR(transfValor) || 0;
     if (!transfOrigem.trim() || !transfDestino.trim() || v <= 0) {
       toast.error('Informe origem, destino e valor da transferência.');
       return;
@@ -696,7 +697,7 @@ export function FinancasPessoaisPremiumTab({
           acao: 'recorrencia',
           tipo: recTipo,
           descricao: recDesc,
-          valor: parseFloat(recValor.replace(',', '.')) || 0,
+          valor: parseValorBR(recValor) || 0,
           categoria: recCat,
           formaPagamento: recForma,
           contaOuCartao: recContaOuCartao.trim(),
@@ -730,8 +731,8 @@ export function FinancasPessoaisPremiumTab({
         body: JSON.stringify({
           acao: 'sonho',
           titulo: sonhoTitulo,
-          valorAlvo: parseFloat(sonhoAlvo.replace(',', '.')) || 0,
-          valorAtual: parseFloat(sonhoAtual.replace(',', '.')) || 0,
+          valorAlvo: parseValorBR(sonhoAlvo) || 0,
+          valorAtual: parseValorBR(sonhoAtual) || 0,
           prazoData: sonhoPrazo,
         }),
       });
@@ -753,7 +754,7 @@ export function FinancasPessoaisPremiumTab({
   const handleAportarSonho = async (id: string, titulo: string) => {
     const valStr = window.prompt(`Quanto deseja adicionar à meta "${titulo}"? (ex.: 250)`);
     if (!valStr) return;
-    const val = parseFloat(valStr.replace(',', '.'));
+    const val = parseValorBR(valStr);
     if (!val || val <= 0) return;
     const res = await fetch('/api/financas-pessoais/premium', {
       method: 'POST',

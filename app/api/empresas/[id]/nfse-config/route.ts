@@ -172,6 +172,22 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       cNbsPadrao: digitosOuNull(body.cNbsPadrao),
     };
 
+    // MEI e ME/EPP só emitem pelo município do CNPJ: outro código faz a Receita recusar com E0041
+    // (caso real em 02/12/2026: município trocado para Dois Vizinhos numa empresa de Francisco Beltrão)
+    if ((opSimpNac === 2 || opSimpNac === 3) && dados.codigoMunicipio && body.confirmarMunicipioDiferente !== true) {
+      const { consultarCnpjPublico } = await import('../../../../../lib/nfse/emissor');
+      const pub = await consultarCnpjPublico(empresa.cnpj).catch(() => null);
+      if (pub?.codigoMunicipio && pub.codigoMunicipio !== String(dados.codigoMunicipio)) {
+        return NextResponse.json(
+          {
+            error: `O município escolhido (código ${dados.codigoMunicipio}) não é o do CNPJ na Receita Federal (${pub.cidade || 'outra cidade'}, código ${pub.codigoMunicipio}). Empresa do Simples Nacional ou MEI emite pelo município do CNPJ; com outro, a Receita recusa a nota (E0041).`,
+            municipioDoCnpj: pub.codigoMunicipio,
+          },
+          { status: 422 }
+        );
+      }
+    }
+
     const certificado = body.certificado as { pfxBase64?: string; senha?: string; nomeArquivo?: string } | undefined;
     if (certificado?.pfxBase64) {
       const pfx = Buffer.from(certificado.pfxBase64, 'base64');

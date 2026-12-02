@@ -112,7 +112,12 @@ export function pareceRespostaRendaOnboarding(texto: string): boolean {
   if (/\b(vendi|me\s+deve|me\s+pagou|transferi|tirei\s+.*da\s+empresa|fornecedor|boleto|credi[aá]rio)\b/i.test(t)) {
     return false;
   }
-  return /\b(ganho|recebo|sal[aá]rio|renda|pr[oó]-?labore|mil|k|dia\s+\d{1,2}|por\s+m[eê]s|mensal|m[eê]dia)\b/i.test(t);
+  if (/\b(ganho|recebo|sal[aá]rio|renda|pr[oó]-?labore|mil|k|dia\s+\d{1,2}|por\s+m[eê]s|mensal|m[eê]dia)\b/i.test(t)) return true;
+  // Caso real do João: "3000 varia os dias, mas dentre a primeira sexta do mês" (valor no começo + quando recebe)
+  return (
+    /^\s*(r\$\s*)?\d{3,}([.,]\d+)?\b/i.test(t) &&
+    /\b(varia|vari[aá]vel|sexta|segunda|ter[cç]a|quarta|quinta|quinzena|semana|in[ií]cio|come[cç]o|fim|final|todo\s+m[eê]s|do\s+m[eê]s)\b/i.test(t)
+  );
 }
 
 /** Diz se a mensagem é resposta à pergunta de contas e cartões ("Conta Nubank e Cartão Itaú", "Não uso cartão"). */

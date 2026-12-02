@@ -21,6 +21,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } fro
 import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
 import { confirmAsync } from './ConfirmProvider';
+import { parseValorBR } from '../lib/valor-br';
 
 export interface WealthData {
   mes: string;
@@ -241,7 +242,7 @@ export function CartoesDividasTab({
         recurso: 'cartao',
         nome: nomeCartao,
         banco: bancoCartao,
-        limiteTotal: parseFloat(limiteCartao.replace(',', '.')) || 0,
+        limiteTotal: parseValorBR(limiteCartao) || 0,
         diaFechamento: Number(diaFech) || 5,
         diaVencimento: Number(diaVenc) || 15,
       }),
@@ -268,9 +269,9 @@ export function CartoesDividasTab({
         recurso: 'divida',
         credor,
         tipo: tipoDivida,
-        saldoDevedor: parseFloat(saldoDevedor.replace(',', '.')) || 0,
-        taxaJurosMensal: parseFloat(taxaJuros.replace(',', '.')) || 0,
-        valorParcela: parseFloat(valorParcela.replace(',', '.')) || 0,
+        saldoDevedor: parseValorBR(saldoDevedor) || 0,
+        taxaJurosMensal: parseValorBR(taxaJuros) || 0,
+        valorParcela: parseValorBR(valorParcela) || 0,
         parcelasRestantes: Number(parcelasRestantes) || 0,
         primeiroVencimento: primeiroVencDivida,
         diaVencimento: Number(primeiroVencDivida.slice(8, 10)) || 10,
@@ -317,7 +318,7 @@ export function CartoesDividasTab({
         cartaoNome: cartaoSel?.nome || '',
         nome: assinNome,
         categoria: assinCategoria,
-        valorMensal: parseFloat(assinValor.replace(',', '.')) || 0,
+        valorMensal: parseValorBR(assinValor) || 0,
         diaCobranca: Number(assinDia) || 10,
       }),
     });
@@ -1000,8 +1001,8 @@ export function InvestimentosWealthTab({
           patrimonioId: rendAtivoId,
           tipoRendimento: rendTipo,
           data: rendData,
-          valorBruto: parseFloat(rendBruto.replace(',', '.')) || 0,
-          irRetido: parseFloat(rendIr.replace(',', '.')) || 0,
+          valorBruto: parseValorBR(rendBruto) || 0,
+          irRetido: parseValorBR(rendIr) || 0,
           somarNoValorAtual: rendSomarAtual,
           lancarNoCaixa: rendLancarCaixa,
         }),
@@ -1045,8 +1046,8 @@ export function InvestimentosWealthTab({
         classe,
         nome,
         instituicao,
-        valorAplicado: parseFloat(valorAplicado.replace(',', '.')) || 0,
-        valorAtual: parseFloat(valorAtual.replace(',', '.')) || 0,
+        valorAplicado: parseValorBR(valorAplicado) || 0,
+        valorAtual: parseValorBR(valorAtual) || 0,
         taxaOuDetalhe,
       }),
     });

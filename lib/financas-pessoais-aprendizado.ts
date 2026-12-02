@@ -54,10 +54,15 @@ export function clientePediuHumanoExplicitamente(texto: string): boolean {
  */
 export function iaAnunciaAcaoQueNaoFez(texto: string): boolean {
   const t = String(texto || '');
+  const feito = '(cancelad|removid|exclu[ií]d|apagad|deletad|estornad|registrad|anotad|lan[cç]ad|salv[ao]|agendad|atualizad|ativad|desativad|alterad|corrigid)';
+  const coisa = '(lan[cç]amento|registro|gasto|despesa|receita|valor|conta|lembrete|compromisso|agendamento|alerta|fatura|boleto|meta|limite|pedido|assinatura|cadastro|categoria|vencimento)';
   return (
-    /(lan[cç]amento|registro|gasto|despesa|receita|valor|conta|lembrete|compromisso|agendamento)[^.\n]{0,60}\b(foi|foram|est[aá]|ficou)?\s*(cancelad|removid|exclu[ií]d|apagad|deletad|estornad)/i.test(t) ||
-    /✅\s*\*?\s*(lan[cç]amento|registro|gasto|despesa|receita)\s+(cancelad|removid|exclu[ií]d|apagad|anotad|registrad|lan[cç]ad)/i.test(t) ||
-    /\b(j[aá]\s+)?(cancelei|removi|exclu[ií]|apaguei|estornei)\b/i.test(t)
+    // "✅ *Alerta de preço cancelado!*", "Fatura registrada no seu histórico", "Gasto cancelado"
+    new RegExp(`(^|\\n|✅|🧾|\\*)\\s*\\*?\\s*${coisa}(\\s+d[eoa]s?\\s+[a-zà-ÿ]+)?\\s+${feito}`, 'i').test(t) ||
+    // "O registro foi removido", "o lançamento já está cancelado"
+    new RegExp(`${coisa}[^.\\n]{0,60}\\b(foi|foram|est[aá]|ficou|ficaram|j[aá])\\s+(\\w+\\s+)?${feito}`, 'i').test(t) ||
+    // "cancelei", "apaguei", "registrei", "salvei", "agendei"
+    /\b(j[aá]\s+)?(cancelei|removi|exclu[ií]|apaguei|estornei|registrei|anotei|lancei|salvei|agendei|atualizei|ativei|desativei|corrigi)\b/i.test(t)
   );
 }
 

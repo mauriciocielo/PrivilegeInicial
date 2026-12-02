@@ -141,5 +141,9 @@ export function resumirErros(erros: ErroSefin[], mensagem: string, usarProcuraca
   const dica = usarProcuracao && erros.some(e => e.codigo && CODIGOS_PROCURACAO.includes(e.codigo))
     ? ' Confira se a procuração está ativa no Portal de Serviços da Receita, com o serviço da NFS-e, e o aceite do certificado do contador por esse município.'
     : '';
-  return resumo + dica;
+  // Caso real (02/12/2026): município da configuração trocado para outra cidade; o CNPJ era de outra
+  const dicaMunicipio = erros.some(e => e.codigo === 'E0041')
+    ? ' Como resolver: em Configurações da NFS-e desta empresa, o Município precisa ser o mesmo do CNPJ na Receita Federal (o do endereço da empresa). Corrija e emita de novo.'
+    : '';
+  return resumo + dica + dicaMunicipio;
 }

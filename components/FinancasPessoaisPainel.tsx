@@ -53,6 +53,7 @@ import FinancasPessoaisStartupTab from './FinancasPessoaisStartupTab';
 import FinancasPessoaisConciergeCard from './FinancasPessoaisConciergeCard';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
+import { parseValorBR } from '../lib/valor-br';
 import {
   FinancasPessoaisPremiumTab,
   ScoreESugestoesIaBar,
@@ -211,6 +212,14 @@ export default function FinancasPessoaisPainel() {
   const [isConsultor, setIsConsultor] = useState(false);
   const [modalOpenFinance, setModalOpenFinance] = useState(false);
   const [tipo, setTipo] = useState<'despesa' | 'receita' | 'transferencia'>('despesa');
+  // Receita não fica em categoria de gasto (caso real: salário lançado como "Alimentação")
+  useEffect(() => {
+    if (tipo === 'receita') {
+      setCategoria((c) => (['Salário / Pró-labore', 'Renda Extra', 'Investimentos', 'Outros'].includes(c) ? c : 'Salário / Pró-labore'));
+    } else if (tipo === 'despesa') {
+      setCategoria((c) => (['Salário / Pró-labore', 'Renda Extra'].includes(c) ? 'Alimentação' : c));
+    }
+  }, [tipo]);
   const [statusLancamento, setStatusLancamento] = useState<'pago' | 'pendente'>('pago');
   const [repetirMeses, setRepetirMeses] = useState<number>(1);
   const [valor, setValor] = useState('');
@@ -528,7 +537,7 @@ export default function FinancasPessoaisPainel() {
             id: editandoLancamentoId,
             tipo: tipo === 'receita' ? 'receita' : 'despesa',
             status: statusLancamento,
-            valor: parseFloat(valor.replace(',', '.')) || 0,
+            valor: parseValorBR(valor) || 0,
             categoria,
             formaPagamento,
             contaOuCartao: contaOuCartao.trim(),
@@ -540,7 +549,7 @@ export default function FinancasPessoaisPainel() {
         : tipo === 'transferencia'
           ? {
               tipo: 'transferencia',
-              valor: parseFloat(valor.replace(',', '.')) || 0,
+              valor: parseValorBR(valor) || 0,
               contaOrigem: contaOrigem.trim(),
               contaDestino: contaDestino.trim(),
               descricao: descricao.trim(),
@@ -550,7 +559,7 @@ export default function FinancasPessoaisPainel() {
               tipo,
               status: statusLancamento,
               repetirMeses,
-              valor: parseFloat(valor.replace(',', '.')) || 0,
+              valor: parseValorBR(valor) || 0,
               categoria,
               formaPagamento,
               contaOuCartao: contaOuCartao.trim(),
@@ -618,7 +627,7 @@ export default function FinancasPessoaisPainel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           categoria: metaCategoria,
-          limiteMensal: parseFloat(metaLimite.replace(',', '.')) || 0,
+          limiteMensal: parseValorBR(metaLimite) || 0,
         }),
       });
       if (!res.ok) {
@@ -830,7 +839,7 @@ export default function FinancasPessoaisPainel() {
     }
     setSalvandoContaPainel(true);
     try {
-      const saldoInicialNum = parseFloat(novaContaSaldo.replace(',', '.')) || 0;
+      const saldoInicialNum = parseValorBR(novaContaSaldo) || 0;
       const res = await fetch('/api/financas-pessoais/premium', {
         method: editandoContaId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },

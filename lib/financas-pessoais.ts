@@ -56,6 +56,7 @@ import {
   pareceCompromissoAgenda,
   negaGasto,
   removerTrechoNegado,
+  mensagemNaoEhLancamento,
   extrairHorario,
   tratarComplementoAgenda,
   pedidoGuardarBoleto,
@@ -600,7 +601,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // (caso real do Emanuel: "cancela" caía na IA, que respondia "Lançamento cancelado!" sem apagar nada)
   if (
     !params.mediaUrl &&
-    /^(cancela|cancelar|cancele|desfaz|desfazer|desfa[cç]a|apaga|apagar|apague|exclui|excluir|exclua|n[aã]o\s+era\s+(um\s+)?gasto|isso\s+n[aã]o\s+[eé]\s+(um\s+)?gasto|t[aá]\s+errado|est[aá]\s+errado|errou|errado)[.!]*$/i.test(lower)
+    /^(cancela|cancelar|cancele|desfaz|desfazer|desfa[cç]a|apaga|apagar|apague|exclui|excluir|exclua|n[aã]o\s+era\s+(um\s+)?gasto|isso\s+n[aã]o\s+[eé]\s+(um\s+)?gasto|t[aá]\s+errado|est[aá]\s+errado|errou|errado)(\s+(isso|esse|este|a[ií]|esse\s+(gasto|lan[cç]amento|valor)|o\s+que\s+voc[eê]\s+anotou))?\s*([.!,;:].*)?$/i.test(lower)
   ) {
     await ensureFinancasPessoaisTables();
     const recente = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; tipo: string; data: string }>>(
@@ -4077,6 +4078,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   // Aviso de compromisso ("hoje tem gravação às 14:30") vai para a agenda (assessor), nunca vira gasto
   if (!params.mediaUrl && pareceCompromissoAgenda(limpo)) {
+    return false;
+  }
+
+  // Pergunta, pedido, correção, resumo ou nome de arquivo com número não é gasto (vai para a IA/assessor)
+  if (!ehFotoComprovante && !ehDocIrpf && mensagemNaoEhLancamento(limpo)) {
     return false;
   }
 

@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
 import { confirmAsync } from './ConfirmProvider';
 import FilaContadorPf from './FilaContadorPf';
+import SentinelaLeoPf from './SentinelaLeoPf';
 
 interface AssinantePf {
   id: string;
@@ -527,6 +528,9 @@ export default function SaasAssinantesPfTab() {
           </div>
         )}
       </div>
+
+      {/* Erros que a sentinela achou nas conversas do Léo */}
+      <SentinelaLeoPf />
 
       {/* Pedidos dos clientes do Léo ao contador (DAS-MEI, IRPF) com prazo */}
       <FilaContadorPf />
