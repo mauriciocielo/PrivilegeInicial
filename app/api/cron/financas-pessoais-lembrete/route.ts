@@ -618,10 +618,11 @@ async function executarResumoMatinalPf() {
       clima,
       noticias,
       versiculo: a.versiculo_ativo ? versiculoDoDia(hoje) : null,
-      // Pergunta uma vez só, para quem já terminou o cadastro
-      perguntarVersiculo: !a.versiculo_ativo && !a.versiculo_perguntado_em && Number(a.onboarding_etapa || 0) >= 4,
+      // Pergunta uma vez só, para quem não está no meio da entrevista do cadastro (etapas 1 a 3).
+      // Etapa 0 = perfil feito pelo site; etapa 4 = entrevista concluída.
+      perguntarVersiculo: !a.versiculo_ativo && !a.versiculo_perguntado_em && ![1, 2, 3].includes(Number(a.onboarding_etapa || 0)),
     });
-    const perguntouVersiculo = !a.versiculo_ativo && !a.versiculo_perguntado_em && Number(a.onboarding_etapa || 0) >= 4;
+    const perguntouVersiculo = !a.versiculo_ativo && !a.versiculo_perguntado_em && ![1, 2, 3].includes(Number(a.onboarding_etapa || 0));
 
     const resWa = await sendBaileysLiveMessage(phoneNorm, mensagem, undefined, ownerId).catch(() => null);
     if (resWa?.sent) {
