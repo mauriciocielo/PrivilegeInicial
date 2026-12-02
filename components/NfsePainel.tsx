@@ -38,6 +38,7 @@ const BoletoSicoobOficial = dynamic(() => import('./BoletoSicoobOficial'), { ssr
 const NfseBuscarNotasModal = dynamic(() => import('./NfseBuscarNotasModal'), { ssr: false });
 const CertidaoFederalModal = dynamic(() => import('./CertidaoFederalModal'), { ssr: false });
 const NfseInsights = dynamic(() => import('./NfseInsights'), { ssr: false });
+const NfseRelatorios = dynamic(() => import('./NfseRelatorios'), { ssr: false });
 import {
   Search, Download, FileCode, FileText, ArrowLeftRight, RefreshCw, Sparkles,
   ChevronDown, SlidersHorizontal, Settings, Plus, KeyRound, Users, Trash2,
@@ -662,6 +663,22 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     () => notasNoPeriodo.filter(n => ehNotaTomada(n, cnpjEmpresaAtual)),
     [notasNoPeriodo, cnpjEmpresaAtual],
   );
+
+  const rotuloPeriodo = mesFiltro
+    ? `Período ${mesFiltro.slice(5, 7)}/${mesFiltro.slice(0, 4)}`
+    : dataInicioFiltro || dataFimFiltro
+      ? `De ${dataInicioFiltro ? dataInicioFiltro.split('-').reverse().join('/') : 'o início'} até ${dataFimFiltro ? dataFimFiltro.split('-').reverse().join('/') : 'hoje'}`
+      : 'Todo o período';
+
+  // A análise com IA fica escondida por padrão; a escolha vale para este navegador.
+  const [analiseIaVisivel, setAnaliseIaVisivel] = useState(false);
+  useEffect(() => {
+    try { setAnaliseIaVisivel(localStorage.getItem('nfse_analise_ia_visivel') === '1'); } catch { /* sem armazenamento: fica escondida */ }
+  }, []);
+  const alternarAnaliseIa = () => setAnaliseIaVisivel(v => {
+    try { localStorage.setItem('nfse_analise_ia_visivel', v ? '0' : '1'); } catch { /* segue só nesta sessão */ }
+    return !v;
+  });
 
   const basePapel = papelFiltro === 'tomadas' ? notasTomadasNoPeriodo : notasPrestadasNoPeriodo;
 
@@ -2044,7 +2061,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     <>
       {/* Cabeçalho fiscal escuro: NÃO usa a classe .page-header porque ela força
           `background: var(--bg-base) !important` (fundo branco), o que deixaria o texto
-          claro invisível. Replicamos o layout (flex + sticky) inline. */}
+          claro invisível. Replicamos o layout (flex) inline. */}
       <div
         className="nfse-hero-header nfse-ui"
         style={{
@@ -2056,9 +2073,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 18,
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
+          // Sem sticky: preso no topo, ficava cortado embaixo da barra de navegação ao rolar.
+          position: 'relative',
         }}
       >
         <div>
@@ -2440,8 +2456,17 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           </div>
         )}
 
-        {/* Bloco de Inteligência Fiscal IA (Insights, Tendências & Parecer com Gemini) */}
-        <NfseInsights
+        <NfseRelatorios
+          notas={notasPrestadasNoPeriodo}
+          empresa={empresa}
+          ambiente={parametros?.ambiente ?? null}
+          periodo={rotuloPeriodo}
+          analiseIaVisivel={analiseIaVisivel}
+          onAlternarAnaliseIa={alternarAnaliseIa}
+        />
+
+        {/* Análise automática com IA: escondida até o usuário pedir no botão dos relatórios. */}
+        {analiseIaVisivel && <NfseInsights
           notas={nfseList}
           empresa={empresa}
           config={config}
@@ -2464,7 +2489,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           }}
           onAbrirConfig={() => setShowConfigModal(true)}
           onAbrirCopilot={() => window.dispatchEvent(new CustomEvent('abrirCopilotoFiscal'))}
-        />
+        />}
 
         {/* Resumo no padrão do Dashboard Fiscal / NF-e Destinadas: cartões clicáveis que filtram a lista. */}
         <div
