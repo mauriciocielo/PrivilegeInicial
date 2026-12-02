@@ -16,7 +16,7 @@ import ComercialExportBar from './ComercialExportBar';
 import { base64ToUint8Array, criarZipBlobClient, type ArquivoZipClient } from '../lib/nfse/zip-client';
 import NfseFinanceiroCampos, { financeiroInvalido, type FinanceiroNota } from './NfseFinanceiroCampos';
 import { gerarBoletoSicoob } from '../lib/cnab/boleto-sicoob';
-import { MOTIVOS_CANCELAMENTO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, servicoExigeObra } from '../lib/nfse/dps';
+import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, servicoExigeObra } from '../lib/nfse/dps';
 import { diagnosticarErroNfse } from '../lib/nfse/erros-acionaveis';
 import { copiarParaCompetencia, estimarValoresNota, type DadosCopiaveis } from '../lib/nfse/lote';
 import NfseServicoPicker from './NfseServicoPicker';
@@ -31,6 +31,9 @@ const NfseCertificadoClienteModal = dynamic(() => import('./NfseCertificadoClien
 const NfseAcessoClienteModal = dynamic(() => import('./NfseAcessoClienteModal'), { ssr: false });
 const NfseCopiarModal = dynamic(() => import('./NfseCopiarModal'), { ssr: false });
 const NfseImportarModal = dynamic(() => import('./NfseImportarModal'), { ssr: false });
+const NfseRecorrenciasModal = dynamic(() => import('./NfseRecorrenciasModal'), { ssr: false });
+const ImportarNotaPagarModal = dynamic(() => import('./ImportarNotaPagarModal'), { ssr: false });
+import type { NotaParaImportarPagar } from './ImportarNotaPagarModal';
 const BoletoSicoobOficial = dynamic(() => import('./BoletoSicoobOficial'), { ssr: false });
 const NfseBuscarNotasModal = dynamic(() => import('./NfseBuscarNotasModal'), { ssr: false });
 const CertidaoFederalModal = dynamic(() => import('./CertidaoFederalModal'), { ssr: false });
@@ -38,7 +41,7 @@ const NfseInsights = dynamic(() => import('./NfseInsights'), { ssr: false });
 import {
   Search, Download, FileCode, FileText, ArrowLeftRight, RefreshCw, Sparkles,
   ChevronDown, SlidersHorizontal, Settings, Plus, KeyRound, Users, Trash2,
-  CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, MessageSquare
+  CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, MessageSquare, CalendarClock
 } from 'lucide-react';
 import {
   SEM_RETENCAO, TRIBUTOS_RETIDOS, calcularRetidos, escolherRegra, percentuaisDosValores, totalRetidoFederal, type ValoresRetidos,
@@ -198,6 +201,16 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const modoCliente = modoClienteProp || ehClienteSessao;
   const [empresaId, setEmpresaId] = useState('');
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
+  const podeEmitirBoleto = (() => {
+    if (!empresa) return false;
+    const cnpjLimpo = String(empresa.cnpj || '').replace(/\D/g, '');
+    if (cnpjLimpo === '58033979000184') return true;
+    const texto = `${empresa.razaoSocial || ''} ${empresa.nomeFantasia || ''}`
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+    return texto.includes('PRIVILEGE CONSULTORIA');
+  })();
   const [empresasDisponiveis, setEmpresasDisponiveis] = useState<EmpresaEmissora[]>([]);
   const [buscaEmpresaRapida, setBuscaEmpresaRapida] = useState('');
   const [nfseList, setNfseList] = useState<NfsE[]>([]);
@@ -244,7 +257,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const [showAcessoClienteModal, setShowAcessoClienteModal] = useState(false);
   const [showCopiarModal, setShowCopiarModal] = useState(false);
   const [showImportarModal, setShowImportarModal] = useState(false);
+  const [showRecorrenciasModal, setShowRecorrenciasModal] = useState(false);
+  const [notaTomadaParaPagar, setNotaTomadaParaPagar] = useState<NotaParaImportarPagar | null>(null);
+  const [chavesTomadasLancadas, setChavesTomadasLancadas] = useState<Set<string>>(new Set());
   const [showCndModal, setShowCndModal] = useState(false);
+  const [entregasMap, setEntregasMap] = useState<Record<string, { emailEnviadoEm: string | null; whatsappEnviadoEm: string | null; whatsappDestino: string | null }>>({});
+  const [reenviandoWppId, setReenviandoWppId] = useState<string | null>(null);
+  const [enviandoFechamentoWpp, setEnviandoFechamentoWpp] = useState(false);
+  const [substituicaoForm, setSubstituicaoForm] = useState<{ chaveSubstituida: string; numeroSubstituida: string; codigoMotivo: string; motivo: string } | null>(null);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [progressoLote, setProgressoLote] = useState<{ feitas: number; total: number } | null>(null);
 
@@ -256,6 +276,77 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
   const [form, setForm] = useState<Partial<NfsE>>({});
   const [showBuscarNotas, setShowBuscarNotas] = useState(false);
+  const [buscaAdnBg, setBuscaAdnBg] = useState<{ empresaId: string; empresaNome: string; criadas: number } | null>(null);
+
+  const iniciarBuscaAdnEmSegundoPlano = async (meses: number, reiniciar: boolean) => {
+    if (!empresaId || buscaAdnBg) return;
+    const empIdAlvo = empresaId;
+    const empNomeAlvo = empresa?.nomeFantasia || empresa?.razaoSocial || 'Empresa';
+    setBuscaAdnBg({ empresaId: empIdAlvo, empresaNome: empNomeAlvo, criadas: 0 });
+    toast.info(`Buscando notas de ${empNomeAlvo} no ADN em segundo plano... Você pode continuar usando o sistema.`);
+
+    let total = 0;
+    let totalEmitidas = 0;
+    let totalTomadas = 0;
+    let fora = 0;
+    let errosSeguidos = 0;
+
+    try {
+      for (let i = 0; i < 120; i++) {
+        let res: Response;
+        let dados: any = {};
+        try {
+          res = await fetch(`/api/nfse/emissores/${empIdAlvo}/notas`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ meses, reiniciar: i === 0 && reiniciar && errosSeguidos === 0 }),
+          });
+          dados = await res.json().catch(() => ({}));
+        } catch {
+          res = new Response(null, { status: 503 });
+        }
+
+        if (!res.ok) {
+          const transitorio = res.status === 503 || res.status === 502 || res.status === 504 || res.status === 429;
+          if (transitorio && errosSeguidos < 3) {
+            errosSeguidos++;
+            await new Promise(r => setTimeout(r, 2500 * errosSeguidos));
+            i--; // repete a página continuando do último NSU salvo
+            continue;
+          }
+          toast.error(`${dados.error || 'Erro ao buscar notas no ADN.'}${total > 0 ? ` Já trazidas: ${total}.` : ''}`);
+          return;
+        }
+        errosSeguidos = 0;
+        if (dados.notas?.length) {
+          const locais = new Map(store.getNfsE(empIdAlvo).map(n => [n.id, n]));
+          const mescladas: NfsE[] = dados.notas.map((n: NfsE) => ({ ...locais.get(n.id), ...n, createdAt: String(n.createdAt) }));
+          store.saveManyNfsE(mescladas, true);
+          setNfseList(prev => (empIdAlvo === empresaId ? store.getNfsE(empIdAlvo) : prev));
+        }
+        total += dados.criadas || 0;
+        totalEmitidas += dados.criadasEmitidas || 0;
+        totalTomadas += dados.criadasTomadas || 0;
+        fora += dados.foraDoPeriodo || 0;
+        setBuscaAdnBg({ empresaId: empIdAlvo, empresaNome: empNomeAlvo, criadas: total });
+
+        if (!dados.temMais) {
+          if (total > 0) {
+            toast.success(`ADN (${empNomeAlvo}): ${total} nota(s) nova(s) (${totalEmitidas} emitidas, ${totalTomadas} tomadas).`);
+          } else {
+            toast.success(`ADN (${empNomeAlvo}): nenhuma nota nova neste período.${fora > 0 ? ` (${fora} mais antiga(s) fora do filtro)` : ''}`);
+          }
+          carregarConfig(empIdAlvo);
+          return;
+        }
+      }
+      toast.info(`ADN (${empNomeAlvo}): ${total} nota(s) lida(s). Clique novamente para continuar de onde parou.`);
+    } catch {
+      toast.error(`Conexão interrompida na busca do ADN (${empNomeAlvo}). Tente novamente para continuar.`);
+    } finally {
+      setBuscaAdnBg(null);
+    }
+  };
   const [percentuaisRetencao, setPercentuaisRetencao] = useState<ValoresRetidos>(SEM_RETENCAO);
   // Depois que a pessoa mexe nas retenções da nota, a regra não sobrescreve mais.
   const [retencaoManual, setRetencaoManual] = useState(false);
@@ -380,6 +471,87 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     }, 180_000);
     return () => clearInterval(timer);
   }, [empresaId, sincronizarNotasAdnSilencioso]);
+
+  const carregarEntregas = useCallback(async (eId: string) => {
+    if (!eId) return;
+    try {
+      const res = await fetch(`/api/nfse/emissores/${eId}/entregas`);
+      const dados = await res.json().catch(() => ({}));
+      if (res.ok && dados.entregas) setEntregasMap(dados.entregas);
+    } catch {
+      // silencioso
+    }
+  }, []);
+
+  useEffect(() => {
+    if (empresaId) {
+      carregarEntregas(empresaId);
+      const lancs = store.getLancamentos(empresaId).filter(l => l.tipo === 'despesa' && l.observacao);
+      const set = new Set<string>();
+      for (const l of lancs) {
+        const m = String(l.observacao || '').match(/Chave:\s*([0-9A-Za-z]+)/i);
+        if (m?.[1]) set.add(m[1]);
+      }
+      setChavesTomadasLancadas(set);
+    } else {
+      setEntregasMap({});
+      setChavesTomadasLancadas(new Set());
+    }
+  }, [empresaId, carregarEntregas]);
+
+  const handleReenviarWhatsappNota = async (nota: NfsE) => {
+    if (!nota.chaveAcesso || reenviandoWppId) return;
+    const cli = clientes.find(c => apenasDigitos(c.cpfCnpj) === apenasDigitos(nota.tomadorCnpjCpf));
+    const telPadrao = nota.tomadorTelefone || entregasMap[nota.id]?.whatsappDestino || cli?.telefone || '';
+    const telefoneInformado = telPadrao || window.prompt(`Informe o WhatsApp do cliente (${nota.tomadorRazaoSocial}) com DDD:`, '');
+    if (!telefoneInformado || apenasDigitos(telefoneInformado).length < 10) {
+      if (telefoneInformado !== null) toast.error('Informe um número de WhatsApp válido com DDD.');
+      return;
+    }
+    setReenviandoWppId(nota.id);
+    try {
+      const res = await fetch(`/api/nfse/${nota.id}/reenviar-whatsapp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ telefone: telefoneInformado }),
+      });
+      const dados = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(dados.error || 'Falha ao reenviar PDF no WhatsApp.');
+      toast.success(`PDF da NFS-e nº ${nota.numero} enviado para ${telefoneInformado} via (46) 99980-0010!`);
+      setEntregasMap(prev => ({
+        ...prev,
+        [nota.id]: {
+          emailEnviadoEm: prev[nota.id]?.emailEnviadoEm || null,
+          whatsappEnviadoEm: new Date().toISOString(),
+          whatsappDestino: telefoneInformado,
+        },
+      }));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setReenviandoWppId(null);
+    }
+  };
+
+  const handleEnviarFechamentoWhatsapp = async () => {
+    if (!empresaId || enviandoFechamentoWpp) return;
+    const comp = mesFiltro || hojeBrasilia().slice(0, 7);
+    setEnviandoFechamentoWpp(true);
+    try {
+      const res = await fetch(`/api/nfse/emissores/${empresaId}/fechamento-whatsapp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ competencia: comp }),
+      });
+      const dados = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(dados.error || 'Falha ao enviar fechamento no WhatsApp.');
+      toast.success(`Resumo mensal (${competenciaBr(comp)}) enviado no grupo WhatsApp da empresa via (46) 99980-0010!`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setEnviandoFechamentoWpp(false);
+    }
+  };
 
   const acessoCliente = useAcessoNfse(modoCliente);
 
@@ -771,6 +943,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
   const openNovo = () => {
     setCopiaDeNumero('');
+    setSubstituicaoForm(null);
     setPapelFiltro('prestadas');
     setPercentuaisRetencao(SEM_RETENCAO);
     setRetencaoManual(false);
@@ -868,6 +1041,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       tomadorCnpjCpf: cli.cpfCnpj,
       tomadorRazaoSocial: cli.nome,
       tomadorEmail: cli.email || '',
+      tomadorTelefone: cli.celular || cli.telefone || '',
       tomadorEndereco: cli.endereco || '',
       tomadorCidade: cli.cidade || '',
       tomadorUf: cli.estado || '',
@@ -878,24 +1052,34 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   };
 
   const preencherTomadorPeloCnpj = async (documento: string, soCamposVazios: boolean) => {
-    const cnpj = apenasDigitos(documento);
-    if (!cnpjValido(cnpj)) return;
-    ultimaConsultaTomador.current = cnpj;
+    const doc = apenasDigitos(documento);
+    const ehCnpj = cnpjValido(doc);
+    const ehCpf = doc.length === 11 && !/^(\d)\1{10}$/.test(doc);
+    if (!ehCnpj && !ehCpf) return;
+    ultimaConsultaTomador.current = doc;
     setBuscandoTomador(true);
     setOrigemEndereco('');
     try {
-      const res = await fetch(`/api/nfse/dados-publicos?cnpj=${cnpj}`);
+      const urlConsulta = ehCnpj
+        ? `/api/nfse/dados-publicos?cnpj=${doc}`
+        : `/api/nfse/dados-publicos?cpf=${doc}&empresaId=${encodeURIComponent(empresaId)}`;
+      const res = await fetch(urlConsulta);
       const dados = await res.json().catch(() => ({}));
-      if (ultimaConsultaTomador.current !== cnpj) return;
-      if (!res.ok) { toast.warning(dados.error || 'Não foi possível consultar o CNPJ. Preencha os dados à mão.'); return; }
+      if (ultimaConsultaTomador.current !== doc) return;
+      if (!res.ok) {
+        if (ehCnpj) toast.warning(dados.error || 'Não foi possível consultar o CNPJ. Preencha os dados à mão.');
+        else if (res.status === 404 && !soCamposVazios) toast.info(dados.error || 'CPF ainda não encontrado no histórico. Preencha uma vez e nas próximas será automático.');
+        return;
+      }
       const valor = (atual: string | null | undefined, novo: string | null | undefined) => (soCamposVazios ? atual || novo || '' : novo || atual || '');
       setForm(f => {
-        // A pessoa pode ter trocado o CNPJ enquanto a consulta estava em andamento.
-        if (apenasDigitos(f.tomadorCnpjCpf || '') !== cnpj) return f;
+        // A pessoa pode ter trocado o CPF/CNPJ enquanto a consulta estava em andamento.
+        if (apenasDigitos(f.tomadorCnpjCpf || '') !== doc) return f;
         return {
           ...f,
           tomadorRazaoSocial: valor(f.tomadorRazaoSocial, dados.razaoSocial),
           tomadorEmail: valor(f.tomadorEmail, dados.email),
+          tomadorTelefone: valor(f.tomadorTelefone, dados.telefone),
           tomadorEndereco: valor(f.tomadorEndereco, dados.logradouro),
           tomadorNumero: valor(f.tomadorNumero, dados.numero),
           tomadorBairro: valor(f.tomadorBairro, dados.bairro),
@@ -905,11 +1089,15 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           tomadorUf: valor(f.tomadorUf, dados.uf),
         };
       });
-      setOrigemEndereco('Preenchido pelo cadastro público do CNPJ. Confira antes de emitir.');
+      setOrigemEndereco(
+        ehCnpj
+          ? 'Preenchido pelo cadastro público do CNPJ. Confira antes de emitir.'
+          : 'Preenchido automaticamente pelo histórico/cadastro do CPF nesta empresa. Confira antes de emitir.'
+      );
     } catch {
-      if (ultimaConsultaTomador.current === cnpj) toast.warning('Sem conexão para consultar o CNPJ.');
+      if (ultimaConsultaTomador.current === doc && ehCnpj) toast.warning('Sem conexão para consultar o CNPJ.');
     } finally {
-      if (ultimaConsultaTomador.current === cnpj) setBuscandoTomador(false);
+      if (ultimaConsultaTomador.current === doc) setBuscandoTomador(false);
     }
   };
 
@@ -984,6 +1172,23 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       setRetencaoManual(true);
     }
     toast.success(`Dados copiados da nota nº ${origem.numero}. Ajuste a descrição e o valor e transmita.`);
+  };
+
+  /** Abre a emissão em modo Substituição Oficial (<subst>) vinculada à nota anterior. */
+  const substituirNota = (origem: NfsE) => {
+    if (!origem.chaveAcesso) {
+      toast.error('Somente notas já autorizadas com chave de acesso podem ser substituídas.');
+      return;
+    }
+    copiarNota(origem);
+    setCopiaDeNumero('');
+    setSubstituicaoForm({
+      chaveSubstituida: origem.chaveAcesso,
+      numeroSubstituida: origem.numero,
+      codigoMotivo: '01',
+      motivo: '',
+    });
+    toast.info(`Modo Substituição ativado para NFS-e nº ${origem.numero}. Ao transmitir, a nota anterior será cancelada automaticamente pelo SEFIN.`);
   };
 
   /** Guarda a alíquota digitada para as próximas notas. Cliente só usa na nota: a configuração é do escritório. */
@@ -1145,8 +1350,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           empresaId,
           nota: notaAEnviar,
           ...(pTotTribSN !== undefined ? { pTotTribSN } : {}),
+          ...(substituicaoForm?.chaveSubstituida ? { substituicao: substituicaoForm } : {}),
           enviarWhatsappEmissor: enviarWppEmissor && apenasDigitos(wppEmissorNumero).length >= 10,
           whatsappEmissor: wppEmissorNumero,
+          tomadorWhatsapp: nfse.tomadorTelefone || '',
         }),
       });
       const dados = await res.json().catch(() => ({}));
@@ -1173,11 +1380,22 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       // A nota só entra no financeiro se marcado. Nota de teste não tem valor fiscal e nunca entra.
       const final = autorizada.gerarContaReceber && autorizada.ambiente === 'producao' ? gerarContaReceber(autorizada) : autorizada;
       store.saveNfsE(final);
+      if (substituicaoForm?.chaveSubstituida) {
+        const antiga = store.getNfsE(empresaId).find(x => x.chaveAcesso === substituicaoForm.chaveSubstituida);
+        if (antiga) store.saveNfsE({ ...antiga, status: 'cancelada' });
+        setSubstituicaoForm(null);
+      }
       setNfseList(store.getNfsE(empresaId));
+      carregarEntregas(empresaId);
       if (dados.whatsappEnviado?.enviado) {
         toast.success('PDF da NFS-e enviado no seu WhatsApp (pronto para encaminhar ao cliente)!');
       } else if (enviarWppEmissor && dados.whatsappEnviado?.motivo) {
         toast.warning(`Nota emitida, mas o WhatsApp não foi enviado: ${dados.whatsappEnviado.motivo}`);
+      }
+      if (dados.whatsappTomadorEnviado?.enviado) {
+        toast.success('PDF da NFS-e enviado automaticamente no WhatsApp do cliente via (46) 99980-0010!');
+      } else if (apenasDigitos(nfse.tomadorTelefone || '').length >= 10 && dados.whatsappTomadorEnviado?.motivo) {
+        toast.warning(`Nota emitida, mas o WhatsApp do cliente falhou: ${dados.whatsappTomadorEnviado.motivo}`);
       }
       return { resultado: 'autorizada', nota: final, recuperada: !!dados.recuperada, alertas: dados.alertas || [] };
     } catch {
@@ -1213,7 +1431,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       ? `NFS-e ${envio.nota.numero} recuperada: a tentativa anterior já havia sido autorizada.`
       : `NFS-e ${envio.nota.numero} autorizada pelo Sefin.`);
     envio.alertas.forEach(alerta => toast.warning(alerta, { duration: 12000 }));
-    if (envio.nota.emitirBoletoSicoob || nfse.emitirBoletoSicoob) {
+    if (podeEmitirBoleto && (envio.nota.emitirBoletoSicoob || nfse.emitirBoletoSicoob)) {
       abrirModalCobrancaNfse(envio.nota, true);
     }
     return true;
@@ -1988,9 +2206,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             }}
             onClick={() => setShowBuscarNotas(true)}
             disabled={!config}
-            title="Sincronizar notas emitidas e tomadas diretamente no ADN Nacional"
+            title="Sincronizar notas emitidas e tomadas diretamente no ADN Nacional (em segundo plano)"
           >
-            <RefreshCw size={14} /> Buscar no ADN
+            <RefreshCw size={14} className={buscaAdnBg ? 'animate-spin' : ''} />{' '}
+            {buscaAdnBg ? `Buscando ADN... (${buscaAdnBg.criadas})` : 'Buscar no ADN'}
           </button>
 
           {/* Menu Dropdown de Ferramentas e Gestão */}
@@ -2085,6 +2304,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 <button
                   type="button"
                   style={itemMenuDropdownStyle}
+                  onClick={() => { setShowMenuFerramentas(false); setShowRecorrenciasModal(true); }}
+                >
+                  <CalendarClock size={15} color="#600000" /> Contratos Mensais (Recorrência)
+                </button>
+
+                <button
+                  type="button"
+                  style={itemMenuDropdownStyle}
                   onClick={() => {
                     setShowMenuFerramentas(false);
                     setMesExportacao(mesFiltro || hojeBrasilia().slice(0, 7));
@@ -2093,6 +2320,15 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   }}
                 >
                   <Download size={15} color="#374151" /> Exportar Mês
+                </button>
+
+                <button
+                  type="button"
+                  style={itemMenuDropdownStyle}
+                  onClick={() => { setShowMenuFerramentas(false); handleEnviarFechamentoWhatsapp(); }}
+                  disabled={enviandoFechamentoWpp}
+                >
+                  <MessageSquare size={15} color="#15803d" /> {enviandoFechamentoWpp ? 'Enviando Fechamento...' : 'Fechamento Mensal no WhatsApp'}
                 </button>
 
                 <button
@@ -2655,6 +2891,26 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                         <td style={{ fontSize: 14.5, color: '#525252' }}>{competenciaBr(n.dataCompetencia)}</td>
                         <td>
                           {statusBadge(n)}
+                          {!tomada && n.status === 'emitida' && entregasMap[n.id] && (
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                              {entregasMap[n.id].emailEnviadoEm && (
+                                <span
+                                  title={`E-mail enviado em ${new Date(entregasMap[n.id].emailEnviadoEm!).toLocaleString('pt-BR')}`}
+                                  style={{ fontSize: 11.5, fontWeight: 600, padding: '1px 6px', borderRadius: 99, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}
+                                >
+                                  ✓ E-mail
+                                </span>
+                              )}
+                              {entregasMap[n.id].whatsappEnviadoEm && (
+                                <span
+                                  title={`WhatsApp enviado para ${entregasMap[n.id].whatsappDestino || 'cliente'} em ${new Date(entregasMap[n.id].whatsappEnviadoEm!).toLocaleString('pt-BR')}`}
+                                  style={{ fontSize: 11.5, fontWeight: 600, padding: '1px 6px', borderRadius: 99, background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}
+                                >
+                                  ✓ WhatsApp
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {n.chaveAcesso && n.ambiente === 'homologacao' && (
                             <div style={{ fontSize: 13, color: '#b45309', marginTop: 3 }}>Teste, sem valor fiscal</div>
                           )}
@@ -2763,7 +3019,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                                 </button>
                               </>
                             )}
-                            {!tomada && n.status === 'emitida' && (
+                            {podeEmitirBoleto && !tomada && n.status === 'emitida' && (
                               <button
                                 className="btn btn-secondary btn-sm"
                                 style={{
@@ -2781,6 +3037,69 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                                 {n.cobrancaBrcode ? '✓ Boleto / Pix' : 'Emitir Boleto'}
                               </button>
                             )}
+                            {tomada && n.status !== 'cancelada' && (
+                              chavesTomadasLancadas.has(n.chaveAcesso || n.id) ? (
+                                <span
+                                  style={{
+                                    fontSize: 12.5,
+                                    fontWeight: 700,
+                                    padding: '4px 9px',
+                                    borderRadius: 6,
+                                    background: '#dcfce7',
+                                    color: '#166534',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  title="NFS-e tomada já lançada no Contas a Pagar"
+                                >
+                                  ✓ No Pagar
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{
+                                    fontSize: 13.5,
+                                    padding: '5px 9px',
+                                    background: '#f0fdf4',
+                                    border: '1px solid #86efac',
+                                    color: '#15803d',
+                                    borderRadius: 6,
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  onClick={() =>
+                                    setNotaTomadaParaPagar({
+                                      origem: 'nfse',
+                                      notaId: n.id,
+                                      empresaId,
+                                      chaveAcesso: n.chaveAcesso || n.id,
+                                      numero: n.numero || 'S/N',
+                                      dataEmissao: String(n.dataEmissao || '').slice(0, 10),
+                                      valorTotal: Number(n.valorLiquido || n.valorServicos || 0),
+                                      descricaoPadrao: `NFS-e ${n.numero || ''} — ${n.prestadorRazaoSocial || 'Prestador'}`,
+                                      fornecedor: {
+                                        cpfCnpj: n.prestadorCnpj || '',
+                                        nome: n.prestadorRazaoSocial || 'Fornecedor de Serviço',
+                                      },
+                                    })
+                                  }
+                                  title="Cadastrar fornecedor e lançar esta NFS-e tomada no Contas a Pagar"
+                                >
+                                  + Contas a Pagar
+                                </button>
+                              )
+                            )}
+                            {!tomada && n.status === 'emitida' && n.chaveAcesso && (
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                style={{ fontSize: 13.5, padding: '5px 9px', background: '#f0fdf4', border: '1px solid #86efac', color: '#15803d', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                                onClick={() => handleReenviarWhatsappNota(n)}
+                                disabled={reenviandoWppId === n.id}
+                                title="Enviar/reenviar PDF da NFS-e no WhatsApp do cliente via (46) 99980-0010"
+                              >
+                                <MessageSquare size={12} /> {reenviandoWppId === n.id ? 'Enviando...' : 'WhatsApp'}
+                              </button>
+                            )}
                             {!tomada && n.status !== 'rascunho' && (
                               <button
                                 className="btn btn-secondary btn-sm"
@@ -2789,6 +3108,16 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                                 title="Criar uma nova nota com os mesmos dados"
                               >
                                 <Copy size={12} /> Copiar
+                              </button>
+                            )}
+                            {!tomada && n.status === 'emitida' && n.chaveAcesso && !n.cancelamentoEmAnalise && (
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                style={{ fontSize: 13.5, padding: '5px 9px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                                onClick={() => substituirNota(n)}
+                                title="Substituir oficialmente esta NFS-e (emite a nova e cancela a anterior no SEFIN)"
+                              >
+                                <ArrowLeftRight size={12} /> Substituir
                               </button>
                             )}
                             {!tomada && n.status === 'emitida' && !n.cancelamentoEmAnalise && (
@@ -3104,17 +3433,12 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
       {showBuscarNotas && (
         <NfseBuscarNotasModal
-          empresaId={empresaId}
           empresaNome={empresa?.nomeFantasia || empresa?.razaoSocial || ''}
+          buscandoEmSegundoPlano={Boolean(buscaAdnBg)}
           onFechar={() => setShowBuscarNotas(false)}
-          onNotas={notas => {
-            // Mescla com a cópia local: portador e vencimento de uma nota já conhecida são preservados.
-            const locais = new Map(store.getNfsE(empresaId).map(n => [n.id, n]));
-            const mescladas: NfsE[] = notas.map(n => ({ ...locais.get(n.id), ...n, createdAt: String(n.createdAt) }));
-            store.saveManyNfsE(mescladas, true);
-            setNfseList(store.getNfsE(empresaId));
+          onIniciarBusca={(meses, reiniciar) => {
+            iniciarBuscaAdnEmSegundoPlano(meses, reiniciar);
           }}
-          onConcluir={() => carregarConfig(empresaId)}
         />
       )}
 
@@ -3132,6 +3456,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       {showImportarModal && (
         <NfseImportarModal
           notas={notasPrestadasNoPeriodo}
+          notasHistorico={nfseList.filter(n => !ehNotaTomada(n, cnpjEmpresaAtual) && n.status === 'emitida')}
           clientes={clientes}
           padroes={{
             cTribNac: parametros?.cTribNacPadrao,
@@ -3146,14 +3471,90 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         />
       )}
 
+      {showRecorrenciasModal && empresaId && (
+        <NfseRecorrenciasModal
+          empresaId={empresaId}
+          empresaNome={empresa?.nomeFantasia || empresa?.razaoSocial || 'Empresa'}
+          notasPrestadas={nfseList.filter(n => !ehNotaTomada(n, cnpjEmpresaAtual) && n.status === 'emitida')}
+          codigoServicoPadrao={parametros?.cTribNacPadrao}
+          cTribMunPadrao={parametros?.cTribMunPadrao}
+          cNbsPadrao={parametros?.cNbsPadrao}
+          municipioPrestacaoPadrao={parametros?.codigoMunicipio}
+          onFechar={() => setShowRecorrenciasModal(false)}
+          onGerarRascunhos={itens => criarRascunhos(itens, { gerarContaReceber: false, vencimento: hojeBrasilia(), portadorId: '', planoContaId: '' })}
+        />
+      )}
+
+      {notaTomadaParaPagar && (
+        <ImportarNotaPagarModal
+          nota={notaTomadaParaPagar}
+          onFechar={() => setNotaTomadaParaPagar(null)}
+          onImportado={({ chaveAcesso }) => {
+            setChavesTomadasLancadas(prev => new Set(prev).add(chaveAcesso));
+            setClientes(store.getClientes(empresaId).filter(c => c.ativo));
+          }}
+        />
+      )}
+
       {/* ======================== MODAL NOVA / EDITAR (NÃO FECHA AO CLICAR FORA) ======================== */}
       {modalMode === 'novo' && (
         <div className="modal-overlay nfse-ui">
           <div className="modal modal-lg" style={{ maxWidth: 860, maxHeight: '92vh', overflowY: 'auto' }}>
             <div className="modal-header" style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10 }}>
-              <h2 className="modal-title">{form.id ? 'Editar rascunho de NFS-e' : copiaDeNumero ? `Nova nota (cópia da nº ${copiaDeNumero})` : 'Nova nota manual'}</h2>
-              <button className="modal-close" onClick={() => setModalMode(null)}>✕</button>
+              <h2 className="modal-title">
+                {substituicaoForm
+                  ? `Substituir NFS-e nº ${substituicaoForm.numeroSubstituida}`
+                  : form.id
+                    ? 'Editar rascunho de NFS-e'
+                    : copiaDeNumero
+                      ? `Nova nota (cópia da nº ${copiaDeNumero})`
+                      : 'Nova nota manual'}
+              </h2>
+              <button className="modal-close" onClick={() => { setModalMode(null); setSubstituicaoForm(null); }}>✕</button>
             </div>
+
+            {substituicaoForm && (
+              <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#92400e', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <ArrowLeftRight size={15} /> Substituição Oficial (NFS-e nº {substituicaoForm.numeroSubstituida})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSubstituicaoForm(null)}
+                    style={{ background: 'transparent', border: 'none', color: '#92400e', fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}
+                  >
+                    Emitir como nota normal (desvincular)
+                  </button>
+                </div>
+                <p style={{ margin: '0 0 10px', fontSize: 13, color: '#78350f' }}>
+                  Ao transmitir, o SEFIN emitirá esta nova nota e cancelará automaticamente a nota nº {substituicaoForm.numeroSubstituida}.
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Motivo da Substituição *</label>
+                    <select
+                      className="form-control"
+                      value={substituicaoForm.codigoMotivo}
+                      onChange={e => setSubstituicaoForm(s => (s ? { ...s, codigoMotivo: e.target.value } : null))}
+                    >
+                      {MOTIVOS_SUBSTITUICAO.map(m => (
+                        <option key={m.codigo} value={m.codigo}>{m.codigo} — {m.descricao}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Descrição do motivo (opcional)</label>
+                    <input
+                      className="form-control"
+                      value={substituicaoForm.motivo}
+                      onChange={e => setSubstituicaoForm(s => (s ? { ...s, motivo: e.target.value } : null))}
+                      placeholder="Ex.: Ajuste no valor / discriminação do serviço"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {form.ultimoErro && (() => {
               const diag = diagnosticarErroNfse(form.ultimoErro);
@@ -3244,7 +3645,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                         const continuaCliente = cliente && apenasDigitos(cliente.cpfCnpj) === digitos;
                         return { ...f, tomadorCnpjCpf: documento, clienteId: continuaCliente ? f.clienteId : undefined };
                       });
-                      if (cnpjValido(digitos)) preencherTomadorPeloCnpj(digitos, false);
+                      if (cnpjValido(digitos) || digitos.length === 11) preencherTomadorPeloCnpj(digitos, false);
                       else if (buscandoTomador) { ultimaConsultaTomador.current = ''; setBuscandoTomador(false); }
                     }}
                   />
@@ -3258,13 +3659,43 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 </div>
               </div>
               <div className="form-row">
-                <div className="form-group" style={{ flex: 2 }}>
+                <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">E-mail</label>
                   <input type="email" className="form-control" value={form.tomadorEmail || ''} onChange={e => setForm(f => ({ ...f, tomadorEmail: e.target.value }))} />
+                </div>
+                <div className="form-group" style={{ flex: 1.2 }}>
+                  <label className="form-label">WhatsApp do Cliente (envia PDF ao emitir)</label>
+                  <input
+                    type="tel"
+                    className="form-control"
+                    placeholder="(46) 99999-9999"
+                    value={form.tomadorTelefone || ''}
+                    onChange={e => setForm(f => ({ ...f, tomadorTelefone: e.target.value }))}
+                  />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Inscrição municipal</label>
                   <input className="form-control" value={form.tomadorInscricaoMunicipal || ''} onChange={e => setForm(f => ({ ...f, tomadorInscricaoMunicipal: e.target.value }))} />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">CEP</label>
+                  <input
+                    className="form-control"
+                    placeholder="Informe o CEP (busca automático)"
+                    value={form.tomadorCep || ''}
+                    onChange={e => {
+                      const cep = e.target.value;
+                      setForm(f => ({ ...f, tomadorCep: cep }));
+                      preencherEnderecoPeloCep(cep);
+                    }}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Município (código IBGE)</label>
+                  <input className="form-control" maxLength={7} value={form.tomadorCodigoMunicipio || ''} onChange={e => setForm(f => ({ ...f, tomadorCodigoMunicipio: e.target.value, tomadorCidade: '', tomadorUf: '' }))} />
+                  {form.tomadorCidade && <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{form.tomadorCidade}{form.tomadorUf ? `/${form.tomadorUf}` : ''}</div>}
                 </div>
               </div>
               <div className="form-row">
@@ -3279,26 +3710,6 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 <div className="form-group">
                   <label className="form-label">Bairro</label>
                   <input className="form-control" value={form.tomadorBairro || ''} onChange={e => setForm(f => ({ ...f, tomadorBairro: e.target.value }))} />
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">CEP</label>
-                  <input
-                    className="form-control"
-                    placeholder="Preenche o endereço"
-                    value={form.tomadorCep || ''}
-                    onChange={e => {
-                      const cep = e.target.value;
-                      setForm(f => ({ ...f, tomadorCep: cep }));
-                      preencherEnderecoPeloCep(cep);
-                    }}
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Município (código IBGE)</label>
-                  <input className="form-control" maxLength={7} value={form.tomadorCodigoMunicipio || ''} onChange={e => setForm(f => ({ ...f, tomadorCodigoMunicipio: e.target.value, tomadorCidade: '', tomadorUf: '' }))} />
-                  {form.tomadorCidade && <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{form.tomadorCidade}{form.tomadorUf ? `/${form.tomadorUf}` : ''}</div>}
                 </div>
               </div>
               {origemEndereco && <div style={{ fontSize: 13, color: 'var(--accent)', marginBottom: 4 }}>{origemEndereco}</div>}
@@ -3807,6 +4218,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 valor={financeiroForm}
                 portadores={portadores}
                 planoContas={planoContas}
+                permitirBoletoSicoob={podeEmitirBoleto}
                 onChange={f => setForm(atual => ({ ...atual, ...f }))}
               />
             </div>
@@ -3886,13 +4298,15 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', gap: 8, flexWrap: 'wrap' }}>
               <h2 className="modal-title" style={{ margin: 0 }}>NFS-e Nº {viewItem.numero}</h2>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <button
-                  className="btn btn-secondary"
-                  style={{ borderColor: '#00a859', color: '#008a49', fontWeight: 700 }}
-                  onClick={() => abrirModalCobrancaNfse(viewItem, false)}
-                >
-                  Emitir Boleto / Pix Sicoob
-                </button>
+                {podeEmitirBoleto && (
+                  <button
+                    className="btn btn-secondary"
+                    style={{ borderColor: '#00a859', color: '#008a49', fontWeight: 700 }}
+                    onClick={() => abrirModalCobrancaNfse(viewItem, false)}
+                  >
+                    Emitir Boleto / Pix Sicoob
+                  </button>
+                )}
                 <a className="btn btn-primary" style={{ background: '#600000', borderColor: '#600000' }} href={`/api/nfse/${viewItem.id}/danfse?baixar=1`}>Baixar PDF</a>
                 <a className="btn btn-secondary" href={`/api/nfse/${viewItem.id}/xml`} download>Baixar XML</a>
                 <button className="modal-close" onClick={() => setModalMode(null)}>✕</button>

@@ -17,6 +17,7 @@ const ROTAS_PUBLICAS_EXPLICITAS = [
   '/abertura-de-empresa-francisco-beltrao',
   '/contabilidade-agronegocio',
   '/agendar',
+  '/financas-pessoais',
 ];
 
 export function ehRotaPublica(pathname: string | null | undefined): boolean {
@@ -24,6 +25,7 @@ export function ehRotaPublica(pathname: string | null | undefined): boolean {
   return (
     ROTAS_PUBLICAS_EXPLICITAS.includes(pathname) ||
     pathname.startsWith('/agendar') ||
+    pathname.startsWith('/financas-pessoais') ||
     pathname.startsWith('/novo-layout') ||
     pathname.startsWith('/perfil/') ||
     pathname.startsWith('/planejamento-tributario') ||

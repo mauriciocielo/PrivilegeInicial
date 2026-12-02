@@ -34,81 +34,202 @@ export const DEFAULT_ASSISTANTS: AssistantPersona[] = [
 ];
 
 /**
- * Limpa formatação Markdown, URLs longas e excesso de emojis para que a fala em áudio soe natural
+ * Limpa formatação Markdown, URLs, símbolos e abreviações para que o áudio soe como uma fala brasileira natural no WhatsApp.
  */
 export function cleanTextForSpeech(text: string): string {
   return text
     .replace(/\*+/g, '')
     .replace(/_+/g, '')
-    .replace(/https?:\/\/\S+/gi, 'nosso site oficial privilege contabilidade ponto cnt ponto br')
+    .replace(/`+/g, '')
+    .replace(/https?:\/\/\S+/gi, 'o link que enviei aqui na conversa')
     .replace(/[1-9]️⃣/g, '')
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2700}-\u{27BF}]/gu, '')
+    // Converte R$ 1.250,50 ou R$ 10,00 em fala natural ("1250 reais e 50 centavos" / "10 reais")
+    .replace(/R\$\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{2}))?/gi, (_m, reaisRaw, cents) => {
+      const reais = String(reaisRaw || '0').replace(/\./g, '');
+      const numReais = Number(reais);
+      const unidade = numReais === 1 ? 'real' : 'reais';
+      if (cents && cents !== '00') {
+        const numCents = Number(cents);
+        return `${reais} ${unidade} e ${numCents} ${numCents === 1 ? 'centavo' : 'centavos'}`;
+      }
+      return `${reais} ${unidade}`;
+    })
+    .replace(/\bNFS-?e\b/gi, 'nota fiscal de serviço')
+    .replace(/\bIRPF\b/g, 'imposto de renda')
+    .replace(/\bPIX\b/g, 'Pix')
+    .replace(/\/m[eê]s\b/gi, ' por mês')
+    .replace(/\/ano\b/gi, ' por ano')
+    .replace(/(\d+)\s*%/g, '$1 por cento')
+    // Previsão do tempo: "22 °C" → "22 graus", "15 km/h" → "15 quilômetros por hora"
+    .replace(/(\d)\s*°\s*C\b/g, '$1 graus')
+    .replace(/(\d)\s*°/g, '$1 graus')
+    .replace(/(\d)\s*km\/h\b/gi, '$1 quilômetros por hora')
+    // Transforma quebras de linha e bullets em pausas naturais de fala
+    .replace(/\r?\n\s*[•\-–—]\s*/g, '. ')
+    .replace(/\r?\n+/g, '. ')
+    .replace(/[•·|]+/g, ', ')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+([.,!?])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 /**
- * Transcreve o áudio enviado pelo cliente no WhatsApp usando Gemini Multimodal ou OpenAI Whisper
+ * Transcreve o áudio enviado pelo cliente no WhatsApp usando Groq Whisper, Gemini Multimodal ou OpenAI Whisper.
  */
 export async function transcribeWhatsAppAudio(params: {
   mediaUrl: string;
+  groqKey?: string;
   geminiKey?: string;
   openaiKey?: string;
 }): Promise<string | null> {
-  const { mediaUrl, geminiKey, openaiKey } = params;
+  const { mediaUrl } = params;
+  const chavesUnicas = (lista: Array<string | undefined | null>, minLen: number) =>
+    Array.from(
+      new Set(
+        lista
+          .map((k) => (k || '').trim().replace(/^["']+|["']+$/g, '').trim())
+          .filter((k) => k.length > minLen)
+      )
+    );
+
+  const groqKeys = chavesUnicas(
+    [params.groqKey, process.env.GROQ_API_KEY, process.env.GROQ_KEY, process.env.NEXT_PUBLIC_GROQ_API_KEY],
+    15
+  );
+  const geminiKeys = chavesUnicas(
+    [
+      params.geminiKey,
+      process.env.GEMINI_API_KEY,
+      process.env.GOOGLE_AI_API_KEY,
+      process.env.NEXT_PUBLIC_GEMINI_API_KEY,
+    ],
+    25
+  );
+  const openaiKeys = chavesUnicas([params.openaiKey, process.env.OPENAI_API_KEY], 20);
+
   if (!mediaUrl || !mediaUrl.includes('base64,')) return null;
 
-  const [header, base64Data] = mediaUrl.split('base64,');
-  const mimeMatch = header.match(/^data:([^;]+);/);
-  const mimeType = mimeMatch ? mimeMatch[1].split(';')[0].trim() : 'audio/ogg';
+  const [header, base64DataRaw] = mediaUrl.split('base64,');
+  const base64Data = (base64DataRaw || '').trim();
+  if (!base64Data) return null;
 
-  // 1. Tenta transcrever via Google Gemini 2.5 Flash (suporta audio/ogg, audio/mp4, audio/mpeg nativamente)
-  if (geminiKey && geminiKey.length > 25) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  inlineData: {
-                    mimeType,
-                    data: base64Data,
-                  },
-                },
-                {
-                  text: 'Transcreva exatamente o que o cliente falou neste áudio em português do Brasil. Retorne apenas a transcrição limpa, sem comentários adicionais.',
-                },
-              ],
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(9000),
-      });
+  const mimeMatch = header.match(/^data:([^;]+)/i);
+  const mimeType = mimeMatch ? mimeMatch[1].split(';')[0].trim().toLowerCase() : 'audio/ogg';
+  const ext =
+    mimeType.includes('mp4') || mimeType.includes('m4a') || mimeType.includes('aac')
+      ? 'm4a'
+      : mimeType.includes('mpeg') || mimeType.includes('mp3')
+      ? 'mp3'
+      : mimeType.includes('wav')
+      ? 'wav'
+      : mimeType.includes('webm')
+      ? 'webm'
+      : 'ogg';
 
-      if (res.ok) {
-        const json = await res.json();
-        const transcript = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (transcript && transcript.trim()) {
-          return transcript.trim();
+  // 0. Tenta transcrever via Groq Whisper (testa chave do banco e fallback de ambiente; trata HTTP 429)
+  if (groqKeys.length > 0) {
+    const audioBuffer = Buffer.from(base64Data, 'base64');
+    for (const groqKey of groqKeys) {
+      for (const model of ['whisper-large-v3-turbo', 'whisper-large-v3']) {
+        try {
+          const form = new FormData();
+          form.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${ext}`);
+          form.append('model', model);
+          form.append('language', 'pt');
+          form.append('response_format', 'json');
+
+          const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${groqKey}` },
+            body: form,
+            signal: AbortSignal.timeout(25000),
+          });
+          if (res.ok) {
+            const json = await res.json().catch(() => null);
+            const transcript = typeof json?.text === 'string' ? json.text.trim() : '';
+            if (transcript) return transcript;
+          } else {
+            const errTxt = await res.text().catch(() => '');
+            console.warn(`[VoiceAssistant] Groq ${model} HTTP ${res.status}:`, errTxt.slice(0, 200));
+            if (res.status === 401 || res.status === 403) break; // tenta próxima chave Groq
+            if (res.status === 429) await new Promise((r) => setTimeout(r, 1500));
+          }
+        } catch (err) {
+          console.warn(`[VoiceAssistant] Falha na transcrição Groq (${model}):`, err);
         }
       }
-    } catch (err) {
-      console.warn('[VoiceAssistant] Aviso na transcrição Gemini:', err);
+    }
+  }
+
+  // 1. Tenta transcrever via Google Gemini (2.5-flash sem thinking para ser ultra-rápido + fallback 2.0-flash)
+  if (geminiKeys.length > 0) {
+    const geminiMime = mimeType === 'audio/opus' ? 'audio/ogg' : mimeType;
+    const modelosGemini = [
+      { model: 'gemini-2.5-flash', disableThinking: true },
+      { model: 'gemini-2.0-flash', disableThinking: false },
+    ];
+    for (const geminiKey of geminiKeys) {
+      for (const cfg of modelosGemini) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${geminiKey}`;
+          const bodyObj: any = {
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: geminiMime,
+                      data: base64Data,
+                    },
+                  },
+                  {
+                    text: 'Transcreva exatamente o que o cliente falou neste áudio em português do Brasil. Retorne apenas a transcrição limpa, sem aspas e sem comentários adicionais.',
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0,
+              ...(cfg.disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+            },
+          };
+
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyObj),
+            signal: AbortSignal.timeout(25000),
+          });
+
+          if (res.ok) {
+            const json = await res.json();
+            const transcript = json.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (transcript && transcript.trim()) {
+              return transcript.trim();
+            }
+          } else {
+            const errTxt = await res.text().catch(() => '');
+            console.warn(`[VoiceAssistant] Gemini ${cfg.model} HTTP ${res.status}:`, errTxt.slice(0, 200));
+            if (res.status === 400 || res.status === 401 || res.status === 403) break; // chave inválida, tenta próxima
+          }
+        } catch (err) {
+          console.warn(`[VoiceAssistant] Aviso na transcrição Gemini (${cfg.model}):`, err);
+        }
+      }
     }
   }
 
   // 2. Tenta transcrever via OpenAI Whisper se houver chave OpenAI configurada
-  if (openaiKey && openaiKey.length > 20) {
+  for (const openaiKey of openaiKeys) {
     try {
       const audioBuffer = Buffer.from(base64Data, 'base64');
       const formData = new FormData();
       const blob = new Blob([audioBuffer], { type: mimeType });
-      formData.append('file', blob, 'audio.ogg');
+      formData.append('file', blob, `audio.${ext}`);
       formData.append('model', 'whisper-1');
       formData.append('language', 'pt');
 
@@ -118,36 +239,7 @@ export async function transcribeWhatsAppAudio(params: {
           Authorization: `Bearer ${openaiKey}`,
         },
         body: formData,
-        signal: AbortSignal.timeout(9000),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.text && json.text.trim()) {
-          return json.text.trim();
-        }
-      }
-    } catch (err) {
-      console.warn('[VoiceAssistant] Aviso na transcrição OpenAI Whisper:', err);
-    }
-  }
-
-  // 3. Tenta transcrever via Groq Whisper (cota gratuita) se GROQ_API_KEY estiver configurada
-  const groqKey = (process.env.GROQ_API_KEY || '').trim();
-  if (groqKey) {
-    try {
-      const audioBuffer = Buffer.from(base64Data, 'base64');
-      const formData = new FormData();
-      const blob = new Blob([audioBuffer], { type: mimeType });
-      formData.append('file', blob, 'audio.ogg');
-      formData.append('model', 'whisper-large-v3-turbo');
-      formData.append('language', 'pt');
-
-      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${groqKey}` },
-        body: formData,
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(25000),
       });
 
       if (res.ok) {
@@ -156,10 +248,11 @@ export async function transcribeWhatsAppAudio(params: {
           return json.text.trim();
         }
       } else {
-        console.warn('[VoiceAssistant] Groq Whisper respondeu', res.status);
+        const errTxt = await res.text().catch(() => '');
+        console.warn(`[VoiceAssistant] OpenAI Whisper HTTP ${res.status}:`, errTxt.slice(0, 200));
       }
     } catch (err) {
-      console.warn('[VoiceAssistant] Aviso na transcrição Groq Whisper:', err);
+      console.warn('[VoiceAssistant] Aviso na transcrição OpenAI Whisper:', err);
     }
   }
 
@@ -198,24 +291,28 @@ export function resolveEffectiveGender(params: {
 function resolveOpenAIVoice(gender: 'male' | 'female', voiceId?: string): string {
   const v = (voiceId || '').trim().toLowerCase();
   if (gender === 'male') {
-    return OPENAI_MALE_VOICES.has(v) ? v : 'onyx';
+    // "ash" é muito mais calorosa e natural em português que "onyx"
+    if (v === 'onyx' || !OPENAI_MALE_VOICES.has(v)) return 'ash';
+    return v;
   }
-  return OPENAI_FEMALE_VOICES.has(v) ? v : 'nova';
+  if (v === 'nova' || !OPENAI_FEMALE_VOICES.has(v)) return 'coral';
+  return v;
 }
 
 function resolveGeminiVoice(gender: 'male' | 'female', voiceId?: string): string {
   const v = (voiceId || '').trim();
   if (gender === 'male') {
-    return GEMINI_MALE_VOICES.has(v) ? v : 'Charon';
+    // "Puck" tem entonação conversacional e natural em PT-BR (menos robótica que Charon)
+    return GEMINI_MALE_VOICES.has(v) ? v : 'Puck';
   }
-  return GEMINI_FEMALE_VOICES.has(v) ? v : 'Kore';
+  return GEMINI_FEMALE_VOICES.has(v) ? v : 'Aoede';
 }
 
 async function encodePcm16ToMp3Buffer(pcmBuffer: Buffer, sampleRate = 24000): Promise<Buffer> {
   const { Mp3Encoder } = await import('@breezystack/lamejs');
   const sampleCount = Math.floor(pcmBuffer.byteLength / 2);
   const samples = new Int16Array(pcmBuffer.buffer, pcmBuffer.byteOffset, sampleCount);
-  const encoder = new Mp3Encoder(1, sampleRate, 96);
+  const encoder = new Mp3Encoder(1, sampleRate, 128);
   const mp3Chunks: Buffer[] = [];
   const blockSize = 1152;
 
@@ -235,8 +332,68 @@ async function encodePcm16ToMp3Buffer(pcmBuffer: Buffer, sampleRate = 24000): Pr
   return Buffer.concat(mp3Chunks);
 }
 
+/** Nomes aceitos para a chave da ElevenLabs (o painel do Railway costuma receber variações). */
+export const NOMES_CHAVE_ELEVENLABS = [
+  'ELEVENLABS_API_KEY',
+  'ELEVEN_LABS_API_KEY',
+  'ELEVENLABS_KEY',
+  'ELEVEN_API_KEY',
+  'ELEVENLABS_TOKEN',
+  'XI_API_KEY',
+];
+
+/** Chave da ElevenLabs (sem aspas/espaços) e o nome da variável onde ela foi achada. */
+export function chaveElevenLabsComOrigem(): { chave: string; variavel: string } {
+  for (const nome of NOMES_CHAVE_ELEVENLABS) {
+    const v = String(process.env[nome] || '').trim().replace(/^["']+|["']+$/g, '').trim();
+    if (v.length > 20) return { chave: v, variavel: nome };
+  }
+  return { chave: '', variavel: '' };
+}
+
+export function chaveElevenLabs(): string {
+  return chaveElevenLabsComOrigem().chave;
+}
+
+/** Voz escolhida por gênero (cache do processo), para não consultar a lista a cada áudio. */
+const vozElevenLabsCache = new Map<string, string | null>();
+
 /**
- * Converte a resposta do assistente (Léo ou Clara) em áudio falado (MP3 base64) pronto para envio como nota de voz no WhatsApp
+ * Procura na conta ElevenLabs (vozes próprias e as adicionadas da biblioteca) uma voz do gênero
+ * pedido com sotaque/idioma brasileiro. As vozes padrão da ElevenLabs são americanas e falam
+ * português com sotaque. Retorna null se a conta não tiver nenhuma brasileira.
+ */
+async function escolherVozBrasileiraElevenLabs(key: string, genero: 'male' | 'female'): Promise<string | null> {
+  if (vozElevenLabsCache.has(genero)) return vozElevenLabsCache.get(genero) || null;
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/voices', {
+      headers: { 'xi-api-key': key },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const vozes: any[] = Array.isArray(data?.voices) ? data.voices : [];
+    const texto = (v: any) =>
+      `${v?.name || ''} ${JSON.stringify(v?.labels || {})} ${v?.description || ''} ${JSON.stringify(v?.verified_languages || [])}`.toLowerCase();
+    const ehBrasileira = (v: any) => /brazil|brasil|pt-br|portugu[eê]s|portuguese/.test(texto(v));
+    const ehDoGenero = (v: any) => String(v?.labels?.gender || '').toLowerCase() === genero;
+    const escolhida = vozes.find((v) => ehBrasileira(v) && ehDoGenero(v));
+    const id = escolhida?.voice_id ? String(escolhida.voice_id) : null;
+    vozElevenLabsCache.set(genero, id);
+    if (id) console.log(`[VoiceAssistant] ElevenLabs: usando a voz brasileira "${escolhida.name}" (${genero}).`);
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Converte a resposta do assistente (Léo ou Clara) em áudio falado natural pronto para WhatsApp.
+ * Ordem de prioridade (mais humano primeiro):
+ * 0. ElevenLabs (se ELEVENLABS_API_KEY estiver configurada)
+ * 1. OpenAI gpt-4o-mini-tts (expressivo PT-BR com instruções de voz natural) -> fallback tts-1-hd
+ * 2. Google Gemini 2.5 Flash Preview TTS (128kbps MP3, direção conversacional de WhatsApp)
+ * 3. Fallback Google PT-BR (somente se nenhuma chave estiver disponível)
  */
 export async function synthesizeVoiceReplyPtBr(params: {
   text: string;
@@ -256,44 +413,132 @@ export async function synthesizeVoiceReplyPtBr(params: {
     assistantName: params.assistantName,
   });
 
-  // 1. Se tiver chave da OpenAI configurada, usa o OpenAI TTS HD natural (onyx = masculino Léo / nova = feminino Clara)
-  if (params.openaiKey && params.openaiKey.length > 20) {
-    try {
-      const voice = resolveOpenAIVoice(effectiveGender, params.voiceId);
-      const res = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${params.openaiKey}`,
-        },
-        body: JSON.stringify({
-          model: 'tts-1',
-          voice,
-          input: spokenText.slice(0, 900),
-          response_format: 'mp3',
-          speed: 1.03,
-        }),
-        signal: AbortSignal.timeout(9000),
-      });
+  const cleanEnv = (v: string | undefined | null) => (v || '').trim().replace(/^["']+|["']+$/g, '').trim();
+  const elevenKey = chaveElevenLabs();
+  const openaiKey = cleanEnv(params.openaiKey || process.env.OPENAI_API_KEY);
+  const geminiKey = cleanEnv(
+    params.geminiKey ||
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
+      process.env.NEXT_PUBLIC_GEMINI_API_KEY
+  );
 
+  // 0. ElevenLabs (ultra-realista, opcional via ELEVENLABS_API_KEY)
+  if (elevenKey && elevenKey.length > 15) {
+    try {
+      const envVoice = cleanEnv(
+        effectiveGender === 'female' ? process.env.ELEVENLABS_FEMALE_VOICE_ID : process.env.ELEVENLABS_MALE_VOICE_ID
+      );
+      const elevenVoice =
+        envVoice ||
+        (effectiveGender === 'male'
+          ? 'CstacWqMhJQlnfLPxRG4'
+          : (await escolherVozBrasileiraElevenLabs(elevenKey, 'female')) || 'EXAVITQu4vr4xnSDxMaL');
+
+      const chamarElevenLabs = (voiceId: string) =>
+        fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'xi-api-key': elevenKey,
+          },
+          body: JSON.stringify({
+            text: spokenText.slice(0, 900),
+            model_id: cleanEnv(process.env.ELEVENLABS_MODEL) || 'eleven_multilingual_v2',
+            // Menos estabilidade + um pouco de estilo = entonação mais viva, menos "locutor robô"
+            voice_settings: {
+              stability: 0.4,
+              similarity_boost: 0.8,
+              style: 0.3,
+              use_speaker_boost: true,
+            },
+          }),
+          signal: AbortSignal.timeout(25000),
+        });
+
+      let res = await chamarElevenLabs(elevenVoice);
+      if (!res.ok && !envVoice && effectiveGender === 'male') {
+        const altVoice = await escolherVozBrasileiraElevenLabs(elevenKey, 'male');
+        if (altVoice && altVoice !== elevenVoice) {
+          res = await chamarElevenLabs(altVoice);
+        }
+      }
       if (res.ok) {
         const arrBuf = await res.arrayBuffer();
         const b64 = Buffer.from(arrBuf).toString('base64');
         return {
           audioDataUrl: `data:audio/mpeg;base64,${b64}`,
-          mimeType: 'audio/mp4',
+          mimeType: 'audio/mpeg',
         };
       }
+      const errTxt = await res.text().catch(() => '');
+      console.warn(`[VoiceAssistant] ElevenLabs HTTP ${res.status}:`, errTxt.slice(0, 200));
     } catch (err) {
-      console.warn('[VoiceAssistant] Falha no OpenAI TTS, tentando Gemini TTS:', err);
+      console.warn('[VoiceAssistant] Falha no ElevenLabs TTS, tentando OpenAI/Gemini:', err);
     }
   }
 
-  // 2. Gemini 2.5 Flash Preview TTS nativo (suporta voz masculina Charon para o Léo e feminina Kore para a Clara)
-  if (params.geminiKey && params.geminiKey.length > 25) {
+  // 1. OpenAI gpt-4o-mini-tts (voz humana expressiva em PT-BR) com fallback para tts-1-hd
+  if (openaiKey && openaiKey.length > 20) {
+    const voice = resolveOpenAIVoice(effectiveGender, params.voiceId);
+    const tentativasOpenAI: Array<{ model: string; voice: string; instructions?: string }> = [
+      {
+        model: 'gpt-4o-mini-tts',
+        voice,
+        instructions:
+          'Fale em português do Brasil com sotaque brasileiro natural, voz acolhedora, simpática e espontânea, como uma pessoa real mandando um áudio no WhatsApp. Use ritmo fluido, entonação viva e pausas leves nas vírgulas e pontos, sem soar robótico ou mecânico.',
+      },
+      {
+        model: 'tts-1-hd',
+        voice: effectiveGender === 'male' ? 'echo' : 'nova',
+      },
+    ];
+
+    for (const tentativa of tentativasOpenAI) {
+      try {
+        const payload: Record<string, any> = {
+          model: tentativa.model,
+          voice: tentativa.voice,
+          input: spokenText.slice(0, 900),
+          response_format: 'opus',
+          speed: 1.0,
+        };
+        if (tentativa.instructions) {
+          payload.instructions = tentativa.instructions;
+        }
+
+        const res = await fetch('https://api.openai.com/v1/audio/speech', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(18000),
+        });
+
+        if (res.ok) {
+          const arrBuf = await res.arrayBuffer();
+          const b64 = Buffer.from(arrBuf).toString('base64');
+          return {
+            audioDataUrl: `data:audio/ogg; codecs=opus;base64,${b64}`,
+            mimeType: 'audio/ogg; codecs=opus',
+          };
+        } else {
+          const errTxt = await res.text().catch(() => '');
+          console.warn(`[VoiceAssistant] OpenAI ${tentativa.model} HTTP ${res.status}:`, errTxt.slice(0, 180));
+        }
+      } catch (err) {
+        console.warn(`[VoiceAssistant] Falha no OpenAI ${tentativa.model}:`, err);
+      }
+    }
+  }
+
+  // 2. Gemini 2.5 Flash Preview TTS nativo (entonação conversacional brasileira + 128kbps MP3)
+  if (geminiKey && geminiKey.length > 25) {
     try {
       const geminiVoice = resolveGeminiVoice(effectiveGender, params.voiceId);
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${params.geminiKey}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${geminiKey}`;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -302,7 +547,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
             {
               parts: [
                 {
-                  text: `Fale exatamente o texto abaixo em português do Brasil, com entonação natural, cordial e executiva:\n\n${spokenText.slice(0, 900)}`,
+                  text: `Leia exatamente o texto abaixo em português do Brasil com voz humana, calorosa, leve e espontânea, como uma pessoa real mandando um áudio amigável no WhatsApp. Faça pausas naturais nas vírgulas e pontos, sem entonação de locutor nem robótica:\n\n${spokenText.slice(0, 900)}`,
                 },
               ],
             },
@@ -318,7 +563,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
             },
           },
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(22000),
       });
 
       if (res.ok) {
@@ -340,7 +585,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
           if (mp3Buffer.length > 0) {
             return {
               audioDataUrl: `data:audio/mpeg;base64,${mp3Buffer.toString('base64')}`,
-              mimeType: 'audio/mp4',
+              mimeType: 'audio/mpeg',
             };
           }
         }
@@ -403,7 +648,7 @@ export async function synthesizeVoiceReplyPtBr(params: {
       const combined = Buffer.concat(buffers);
       return {
         audioDataUrl: `data:audio/mpeg;base64,${combined.toString('base64')}`,
-        mimeType: 'audio/mp4',
+        mimeType: 'audio/mpeg',
       };
     }
   } catch (err) {

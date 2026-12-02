@@ -8,19 +8,21 @@ import TwoFactorModal from './TwoFactorModal';
 import CommandPalette from './CommandPalette';
 import NotificationCenter from './NotificationCenter';
 import MobileNavShell from './MobileNavShell';
+import EscritorioBrandingModal, { aplicarTemaWhiteLabel, type BrandingState } from './EscritorioBrandingModal';
 import {
   Settings, LayoutDashboard, Lightbulb, BrainCircuit, Radar, CalendarDays, Timer,
   NotebookPen, FolderInput, Scale, Target, Wallet, Users, CreditCard, Banknote,
   ReceiptText, Landmark, ClipboardList, Building2, ListTree, Tag, FileText, Mail,
-  ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText,
+  ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText, HardHat,
   UserCog, UserSearch, ChevronsLeft, ChevronsRight, Search, Globe, Clock, ChevronDown,
-  Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, MessageSquare, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, type LucideIcon,
+  Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, MessageSquare, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, Palette, type LucideIcon,
 } from 'lucide-react';
 
 // Marcador em allowedRoutes que o admin ativa para deixar o usuário SÓ no painel fiscal
 // (esconde o Dashboard Financeiro). Precisa ser idêntico ao usado na tela de Usuários.
 export const ROTA_SOMENTE_FISCAL = 'somente-painel-fiscal';
 export const ROTA_SOMENTE_WHATSAPP = 'somente-whatsapp';
+export const ROTA_CONTADOR_TERCEIRO = 'contador-terceiro-nfse';
 
 const getAvatarGradient = (name: string) => {
   const colors = [
@@ -78,9 +80,13 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Centros de Custo', href: '/consultor/centros-custo', icon: Tag },
       { label: 'Projeção de Caixa', href: '/consultor/projecao-caixa', icon: Activity },
       { label: 'Orçamento', href: '/consultor/orcamento', icon: PiggyBank },
+      { label: 'Privilege Léo', href: '/consultor/financas-pessoais', icon: Wallet },
+      { label: 'Controle de Obras', href: '/consultor/obras', icon: HardHat },
       { label: 'Relatórios Financeiros', href: '/consultor/relatorios', icon: BarChart3 },
+      { label: 'Relatório Mensal (cliente)', href: '/consultor/relatorios/mensal', icon: BarChart3 },
       { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
       { label: 'NF-e Destinadas', href: '/consultor/nfe-destinadas', icon: Inbox },
+      { label: 'Carteira & Fechamento', href: '/consultor/carteira', icon: Activity },
       { label: 'Situação Fiscal & CNDs', href: '/consultor/cnd-federal', icon: ShieldCheck },
       { label: 'Comparador de SPED', href: '/consultor/comparador-sped', icon: FileSearch },
     ],
@@ -140,6 +146,12 @@ const clienteNav: { section: string; items: NavItem[] }[] = [
       { label: 'Fluxograma Financeiro', href: '/cliente/financeiro/fluxograma', icon: GitBranch },
       { label: 'Extrato', href: '/cliente/extrato', icon: ScrollText },
       { label: 'Lançamentos', href: '/cliente/lancamentos', icon: NotebookPen },
+      { label: 'Contas a Pagar', href: '/cliente/contas-pagar', icon: CreditCard },
+      { label: 'Contas a Receber', href: '/cliente/contas-receber', icon: Banknote },
+      { label: 'Clientes / Fornecedores', href: '/cliente/clientes', icon: Users },
+      { label: 'NF-e Recebidas', href: '/cliente/nfe-destinadas', icon: Inbox },
+      { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
+      { label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat },
       { label: 'Importar OFX', href: '/cliente/importar-ofx', icon: FolderInput },
       { label: 'Contas via ERP', href: '/cliente/contas-erp', icon: Landmark },
       { label: 'Atas de Atendimento', href: '/cliente/atas', icon: FileText },
@@ -213,7 +225,44 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   const [selectedEmpresa, setSelectedEmpresa] = useState('');
   const [appMode, setAppMode] = useState<'empresarial' | 'condominio'>('empresarial');
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'error' | 'idle'>('idle');
+  const [branding, setBranding] = useState<BrandingState | null>(null);
+  const [showBrandingModal, setShowBrandingModal] = useState(false);
   const acessoNfse = useAcessoNfse(role === 'cliente');
+
+  // Carrega identidade visual white-label (logo + cores) para contadores parceiros e seus clientes
+  useEffect(() => {
+    let cancelado = false;
+    try {
+      const cached = sessionStorage.getItem('cf_brand_whitelabel');
+      if (cached) {
+        const parsed = JSON.parse(cached) as BrandingState;
+        setBranding(parsed);
+        aplicarTemaWhiteLabel(parsed);
+      }
+    } catch {}
+
+    fetch('/api/escritorio/branding', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: BrandingState | null) => {
+        if (cancelado || !d) return;
+        if (d.customizado || d.podeEditar) {
+          setBranding(d);
+          aplicarTemaWhiteLabel(d);
+          try {
+            sessionStorage.setItem('cf_brand_whitelabel', JSON.stringify(d));
+          } catch {}
+        } else {
+          setBranding(null);
+          aplicarTemaWhiteLabel(null);
+          try {
+            sessionStorage.removeItem('cf_brand_whitelabel');
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
+    return () => { cancelado = true; };
+  }, []);
 
   useEffect(() => {
     // Sincronização de status do banco
@@ -525,9 +574,15 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     return () => window.removeEventListener('selecionarEmpresa', selecionar);
   });
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     store.setCurrentUser(null);
-    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    aplicarTemaWhiteLabel(null);
+    try {
+      sessionStorage.removeItem('cf_postgres_synced');
+      sessionStorage.removeItem('cf_empresa_sel');
+      sessionStorage.removeItem('cf_brand_whitelabel');
+    } catch {}
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     router.push('/');
   };
 
@@ -535,8 +590,23 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   // Financeiro e deixar o usuário apenas no painel fiscal. Ausente = mostra os dois (padrão).
   const somenteFiscal = (user?.allowedRoutes || []).includes(ROTA_SOMENTE_FISCAL);
   const somenteWhatsApp = (user?.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP);
+  const ehContadorTerceiro = (user?.allowedRoutes || []).includes(ROTA_CONTADOR_TERCEIRO);
 
   const getFilteredNav = () => {
+    if (ehContadorTerceiro) {
+      return [
+        {
+          section: 'Fiscal',
+          items: [
+            { label: 'Carteira & Fechamento', href: '/consultor/carteira', icon: Activity },
+            { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
+            { label: 'NF-e Destinadas', href: '/consultor/nfe-destinadas', icon: Inbox },
+            { label: 'Controle de Certificados', href: '/consultor/nfe-destinadas?aba=certificados', icon: ShieldCheck },
+          ],
+        },
+      ];
+    }
+
     if (somenteWhatsApp) {
       return [
         {
@@ -554,10 +624,30 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
 
     if (role === 'cliente') {
       const allowedClient = user?.allowedRoutes || [];
+      const somenteFinancasPf =
+        allowedClient.length > 0 &&
+        allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3' || r === '/cliente/obras');
+
+      if (somenteFinancasPf) {
+        return [
+          {
+            section: 'Finanças Pessoais',
+            items: [
+              { label: 'Dashboard 3 (Finanças Pessoais)', href: '/cliente/dashboard3', icon: LayoutDashboard },
+              { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
+              ...(allowedClient.includes('/cliente/obras')
+                ? [{ label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat }]
+                : []),
+            ],
+          },
+        ];
+      }
+
       const temNfseNoUsuario = allowedClient.length === 0 || allowedClient.some(r => r.includes('nfse'));
       const itensVisaoGeral: NavItem[] = [
         { label: 'Dashboard 2 (Fiscal & CNDs)', href: '/cliente/dashboard2', icon: ShieldCheck },
         { label: 'Dashboard Financeiro', href: '/cliente/dashboard', icon: LayoutDashboard },
+        { label: 'Dashboard 3 (Finanças Pessoais)', href: '/cliente/dashboard3', icon: Wallet },
         ...(acessoNfse.liberado || temNfseNoUsuario ? [
           { label: 'NFS-e / Emissão', href: '/cliente/nfse', icon: ReceiptText },
           { label: 'Comparador de SPED', href: '/cliente/comparador-sped', icon: FileSearch },
@@ -575,8 +665,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       if (allowedClient.length === 0) return navClienteBase;
       return navClienteBase.map(section => {
         const items = section.items.filter(item => {
-          if (item.href === '/cliente/dashboard') return !somenteFiscal;
-          if (item.href === '/cliente/dashboard2' || item.href === '/cliente/nfse' || item.href === '/cliente/comparador-sped' || item.href === '/cliente/whatsapp') return true;
+          if (item.href === '/cliente/dashboard') return !somenteFiscal && allowedClient.includes('/cliente/dashboard');
+          if (item.href === '/cliente/dashboard2' || item.href === '/cliente/nfse' || item.href === '/cliente/comparador-sped' || item.href === '/cliente/whatsapp' || item.href === '/cliente/financas-pessoais') return true;
           return allowedClient.some(route => item.href.startsWith(route));
         });
         return { ...section, items };
@@ -589,8 +679,19 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     const filterByCompany = (item: NavItem) => {
       if (item.href === '/consultor/dashboard' || item.href === '/consultor/dashboard2') return true;
       if (item.href === '/consultor/administrativo') return true;
-      // Escolhem a empresa na própria tela: a selecionada no menu não decide se aparecem (ver app/consultor/layout.tsx).
-      if (item.href === '/consultor/nfse' || item.href === '/consultor/nfe-destinadas' || item.href === '/consultor/cnd-federal' || item.href === '/consultor/comparador-sped' || item.href === '/consultor/dashboard2' || item.href === '/consultor/whatsapp') return true;
+      // Escolhem a empresa na própria tela ou são ferramentas pessoais do consultor (Agenda, Tarefas, Atividades, WhatsApp):
+      // a empresa selecionada no menu não decide se aparecem (ver app/consultor/layout.tsx).
+      if (
+        item.href === '/consultor/nfse'
+        || item.href === '/consultor/nfe-destinadas'
+        || item.href === '/consultor/cnd-federal'
+        || item.href === '/consultor/comparador-sped'
+        || item.href === '/consultor/dashboard2'
+        || item.href === '/consultor/whatsapp'
+        || item.href === '/consultor/agenda'
+        || item.href === '/consultor/tarefas'
+        || item.href === '/consultor/atividades'
+      ) return true;
       if (companyAllowed.length > 0) {
         return companyAllowed.some(route => item.href.startsWith(route));
       }
@@ -602,14 +703,14 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     }
 
     // Se consultor, filtra itens do consultor + empresa
-    const allowed = user?.allowedRoutes || ['/consultor/dashboard', '/consultor/dashboard2'];
+    const allowed = user?.allowedRoutes || ['/consultor/dashboard2'];
     // Quem opera o módulo fiscal (NFS-e / NF-e / CND) enxerga também o Comparador de SPED,
     // mesmo sem a rota explícita no allowedRoutes — era por isso que não aparecia para o setor fiscal.
     const operaFiscal = (user?.allowedRoutes || []).some(r => r.includes('nfse') || r.includes('nfe-destinadas') || r.includes('cnd'));
 
     return baseNav.map(section => {
       const items = section.items.filter(item => {
-        if (item.href === '/consultor/dashboard') return !somenteFiscal;
+        if (item.href === '/consultor/dashboard') return !somenteFiscal && allowed.includes('/consultor/dashboard');
         if (item.href === '/consultor/dashboard2') return true;
         if (item.href === '/consultor/whatsapp') return true;
         if (item.href === '/consultor/comparador-sped') return operaFiscal || allowed.some(route => item.href.startsWith(route));
@@ -665,15 +766,42 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
           padding: '0 16px 0 0',
           flexShrink: 0,
         }}
-        onClick={() => router.push(
-          somenteWhatsApp
-            ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
-            : somenteFiscal
-            ? (role === 'cliente' ? '/cliente/dashboard2' : '/consultor/dashboard2')
-            : (role === 'cliente' ? '/cliente/dashboard2' : '/consultor/dashboard')
-        )}
+        onClick={() => {
+          const allowedLogo = user?.allowedRoutes || [];
+          const ehSomentePf =
+            role === 'cliente' &&
+            allowedLogo.length > 0 &&
+            allowedLogo.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+          router.push(
+            ehContadorTerceiro
+              ? '/consultor/nfse'
+              : somenteWhatsApp
+              ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
+              : ehSomentePf
+              ? '/cliente/dashboard3'
+              : role === 'administrador'
+              ? '/consultor/dashboard'
+              : role === 'cliente'
+              ? '/cliente/dashboard2'
+              : (!somenteFiscal && (user?.allowedRoutes || []).includes('/consultor/dashboard'))
+              ? '/consultor/dashboard'
+              : '/consultor/dashboard2'
+          );
+        }}
       >
-        <BrandLogo size={42} />
+        {branding?.logoData ? (
+          <img
+            src={branding.logoData}
+            alt={branding.nome || 'Logo do Escritório'}
+            style={{ height: 40, maxWidth: 165, objectFit: 'contain' }}
+          />
+        ) : branding?.customizado && branding?.nome ? (
+          <span style={{ fontWeight: 800, fontSize: 16, color: branding.corPrimaria || 'var(--accent)', letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+            {branding.nome}
+          </span>
+        ) : (
+          <BrandLogo size={42} />
+        )}
       </div>
 
       {!isFiscalUser && !isFiscalRoute && selectableEmpresas.length > 0 && (
@@ -914,7 +1042,32 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
           </div>
         )}
 
-        {role !== 'cliente' && (
+        {branding?.podeEditar && (
+          <button
+            type="button"
+            onClick={() => setShowBrandingModal(true)}
+            title="Alterar logo e cores do seu escritório e do painel dos seus clientes"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 11px',
+              borderRadius: 99,
+              background: 'var(--accent-glow)',
+              color: 'var(--accent)',
+              border: '1px solid var(--accent)',
+              fontSize: 13.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Palette size={14} />
+            {!isSidebarCompact && <span className="topbar-rotulo">Personalizar Painel</span>}
+          </button>
+        )}
+
+        {role !== 'cliente' && !ehContadorTerceiro && (
         <button
           type="button"
           onClick={() => router.push('/consultor/whatsapp')}
@@ -1077,6 +1230,14 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       onNavigate={href => router.push(href)}
       onLogout={handleLogout}
     />
+
+    {showBrandingModal && branding && (
+      <EscritorioBrandingModal
+        brandingAtual={branding}
+        onFechar={() => setShowBrandingModal(false)}
+        onSalvo={(novo) => setBranding(novo)}
+      />
+    )}
     </>
   );
 }

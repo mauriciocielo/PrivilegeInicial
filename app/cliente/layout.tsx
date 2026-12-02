@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { store, User } from '../../lib/store';
 import Sidebar from '../../components/Sidebar';
+import TermoSistemaAceite from '../../components/TermoSistemaAceite';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
+import PedirWhatsAppPf from '../../components/PedirWhatsAppPf';
 import { useAcessoNfse } from '../../lib/nfse/use-acesso-nfse';
 
 const ROTA_NFSE = '/cliente/nfse';
@@ -42,6 +44,20 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
     if ((user.allowedRoutes || []).includes('somente-whatsapp')) {
       if (!isWhatsApp) {
         router.replace('/cliente/whatsapp');
+        return;
+      }
+      setAuthorized(true);
+      return;
+    }
+
+    const allowedRoutesList = user.allowedRoutes || [];
+    const somenteFinancasPf =
+      allowedRoutesList.length > 0 &&
+      allowedRoutesList.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+
+    if (somenteFinancasPf) {
+      if (!pathname.startsWith('/cliente/financas-pessoais') && !pathname.startsWith('/cliente/dashboard3')) {
+        router.replace('/cliente/dashboard3');
         return;
       }
       setAuthorized(true);
@@ -134,6 +150,8 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       </main>
       {!acessoNfse.liberado && !acessoNfse.carregando && <FloatingCopilot />}
       <WhatsAppGlobalNotifier whatsappHref="/cliente/whatsapp" />
+      {authorized && <PedirWhatsAppPf />}
+      <TermoSistemaAceite />
     </div>
   );
 }

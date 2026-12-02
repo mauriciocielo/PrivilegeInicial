@@ -741,6 +741,7 @@ export async function startBaileysSocket(
         st.qr = null;
         st.connected = true;
         st.starting = false;
+        iniciarWorkerOutboxWhatsApp();
         const phone = sock.user?.id ? sock.user.id.split(':')[0] : 'Conectado';
         const name = sock.user?.name || 'Privilege Contabilidade';
 
@@ -900,7 +901,28 @@ export async function startBaileysSocket(
             if (!text) text = '📷 Imagem';
           } else if (unwrapped.audioMessage) {
             mediaType = 'audio';
-            const buf = (await downloadMediaMessage(m, 'buffer', {})) as Buffer;
+            let buf: Buffer;
+            try {
+              buf = (await downloadMediaMessage(m, 'buffer', {})) as Buffer;
+            } catch {
+              await new Promise((r) => setTimeout(r, 800));
+              const noopLogger: any = {
+                level: 'silent',
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {},
+                fatal: () => {},
+                child: () => noopLogger,
+              };
+              buf = (await downloadMediaMessage(
+                m,
+                'buffer',
+                {},
+                { logger: noopLogger, reuploadRequest: sock.updateMediaMessage }
+              )) as Buffer;
+            }
             const mime = unwrapped.audioMessage.mimetype || 'audio/ogg; codecs=opus';
             mediaUrl = `data:${mime};base64,${buf.toString('base64')}`;
             if (!text) text = '🎤 Mensagem de áudio';
@@ -1146,8 +1168,234 @@ export async function disconnectBaileysSocket(ownerId = 'default'): Promise<void
   }
 }
 
+let outboxTableEnsured = false;
+
+async function ensureWhatsAppOutboxTable(pool: ReturnType<typeof getEmailDbPool>) {
+  if (!pool || outboxTableEnsured) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS whatsapp_outbox (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL DEFAULT 'default',
+      telefone TEXT NOT NULL,
+      texto TEXT NOT NULL DEFAULT '',
+      media_type TEXT NOT NULL DEFAULT 'text',
+      media_url TEXT,
+      file_name TEXT,
+      mime_type TEXT,
+      status TEXT NOT NULL DEFAULT 'pendente',
+      tentativas INTEGER NOT NULL DEFAULT 0,
+      erro TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      sent_at TIMESTAMP
+    )
+  `);
+  await pool.query(
+    `CREATE INDEX IF NOT EXISTS idx_wa_outbox_status_dt ON whatsapp_outbox(status, created_at ASC)`
+  );
+  outboxTableEnsured = true;
+}
+
+function isServerlessRuntime(): boolean {
+  return Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
+
+async function enfileirarOutboxWhatsApp(params: {
+  ownerId: string;
+  telefone: string;
+  texto: string;
+  options?: {
+    mediaType?: 'text' | 'image' | 'audio' | 'document';
+    mediaUrl?: string;
+    fileName?: string;
+    mimeType?: string;
+  };
+}): Promise<{ queued: boolean; id?: string; error?: string }> {
+  const pool = getEmailDbPool();
+  if (!pool) return { queued: false, error: 'Banco indisponível para enfileirar envio.' };
+  try {
+    await ensureWhatsAppOutboxTable(pool);
+    const id = `out_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    await pool.query(
+      `INSERT INTO whatsapp_outbox (id, owner_id, telefone, texto, media_type, media_url, file_name, mime_type, status, tentativas, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pendente', 0, NOW())`,
+      [
+        id,
+        params.ownerId || 'default',
+        params.telefone,
+        params.texto || '',
+        params.options?.mediaType || 'text',
+        params.options?.mediaUrl || null,
+        params.options?.fileName || null,
+        params.options?.mimeType || null,
+      ]
+    );
+    console.log(`[Baileys:Outbox] Mensagem enfileirada (${id}) para ${params.telefone} (owner=${params.ownerId || 'default'}).`);
+    return { queued: true, id };
+  } catch (err: any) {
+    console.error('[Baileys:Outbox] Erro ao enfileirar mensagem:', err);
+    return { queued: false, error: err?.message || 'Erro ao enfileirar no outbox.' };
+  }
+}
+
 /**
- * Envia mensagem de texto, imagem, áudio ou documento pelo WhatsApp real via Baileys
+ * Worker residente (roda no Railway onde o Baileys está conectado 24h):
+ * drena a fila `whatsapp_outbox` criada por funções serverless (Vercel/Netlify)
+ * — ex.: NFS-e emitida, boas-vindas do Privilege Léo, lembretes e fechamento mensal.
+ */
+export function iniciarWorkerOutboxWhatsApp() {
+  if (isServerlessRuntime()) return;
+  const g = globalThis as any;
+  if (g.__waOutboxWorkerStarted) return;
+  g.__waOutboxWorkerStarted = true;
+  // Deixa registrado no Monitor 24h quais chaves de IA o servidor do WhatsApp enxerga
+  import('./ia-monitor').then((m) => m.registrarEventoIa({ tipo: 'inicio', ok: true })).catch(() => {});
+
+  let rodando = false;
+  const processarLote = async () => {
+    if (rodando) return;
+    const ativas = listarSessoesBaileysAtivas().filter((s) => s.connected || s.userId);
+    if (ativas.length === 0) return;
+
+    const pool = getEmailDbPool();
+    if (!pool) return;
+
+    rodando = true;
+    try {
+      await ensureWhatsAppOutboxTable(pool);
+      const { rows } = await pool.query(
+        `UPDATE whatsapp_outbox
+         SET status = 'processando', tentativas = tentativas + 1
+         WHERE id IN (
+           SELECT id FROM whatsapp_outbox
+           WHERE status = 'pendente' AND tentativas < 3
+           ORDER BY created_at ASC
+           LIMIT 10
+           FOR UPDATE SKIP LOCKED
+         )
+         RETURNING *`
+      );
+      for (const item of rows) {
+        const ownerAlvo = ativas.some((s) => s.ownerId === item.owner_id)
+          ? String(item.owner_id)
+          : ativas[0].ownerId;
+        const res = await sendBaileysLiveMessage(
+          String(item.telefone),
+          String(item.texto || ''),
+          item.media_url
+            ? {
+                mediaType: (item.media_type as any) || 'document',
+                mediaUrl: String(item.media_url),
+                fileName: item.file_name ? String(item.file_name) : undefined,
+                mimeType: item.mime_type ? String(item.mime_type) : undefined,
+              }
+            : undefined,
+          ownerAlvo,
+          true
+        );
+        if (res.sent) {
+          await pool.query(
+            `UPDATE whatsapp_outbox SET status = 'enviado', sent_at = NOW(), erro = NULL WHERE id = $1`,
+            [item.id]
+          );
+        } else {
+          const proxStatus = Number(item.tentativas || 1) >= 3 ? 'falha' : 'pendente';
+          await pool.query(
+            `UPDATE whatsapp_outbox SET status = $2, erro = $3 WHERE id = $1`,
+            [item.id, proxStatus, String(res.error || 'Falha no envio').slice(0, 300)]
+          );
+        }
+      }
+    } catch (err) {
+      console.warn('[Baileys:Outbox] Erro no worker:', err);
+    } finally {
+      rodando = false;
+    }
+  };
+
+  setInterval(() => {
+    processarLote().catch(() => {});
+  }, 3000);
+  // Executa uma primeira drenagem imediata
+  setTimeout(() => {
+    processarLote().catch(() => {});
+  }, 1500);
+}
+
+/**
+ * Grava no histórico (whatsapp_messages) uma mensagem enviada direto para um número.
+ * Reaproveita a conversa existente do contato (mesmos 8 últimos dígitos + DDD, como no recebimento).
+ * A mídia não é guardada (só o nome/legenda), para não encher o banco com PDFs e áudios repetidos.
+ */
+async function registrarEnvioDiretoNoHistorico(params: {
+  ownerId: string;
+  digits: string;
+  jid: string;
+  texto: string;
+  mediaType: string;
+  fileName?: string;
+  waKey?: any;
+}): Promise<string | null> {
+  const pool = getEmailDbPool();
+  const digits = params.digits.replace(/\D/g, '');
+  if (!pool || digits.length < 10) return null;
+
+  const last8 = digits.slice(-8);
+  const ddd = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2, 4) : digits.length <= 11 ? digits.slice(0, 2) : '';
+  const existente = await pool.query(
+    `SELECT id FROM whatsapp_chats
+     WHERE COALESCE(owner_id, 'default') = $1
+       AND RIGHT(regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $2
+       AND ($3 = '' OR regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g') LIKE $4)
+     ORDER BY last_message_time DESC NULLS LAST LIMIT 1`,
+    [params.ownerId, last8, ddd, `%${ddd}%${last8}`]
+  );
+
+  const snippet =
+    params.mediaType === 'document'
+      ? `📄 ${params.fileName || 'Documento'}`
+      : params.mediaType === 'image'
+        ? `📷 ${params.texto || 'Imagem'}`
+        : params.mediaType === 'audio'
+          ? '🎤 Mensagem de áudio'
+          : params.texto;
+
+  let chatId: string = existente.rows[0]?.id;
+  if (!chatId) {
+    chatId = buildChatIdForOwner(digits, params.ownerId);
+    await pool.query(
+      `INSERT INTO whatsapp_chats (id, owner_id, phone, name, remote_jid, last_message, last_message_time, unread_count, bot_enabled, crm_stage)
+       VALUES ($1, $2, $3, $3, $4, $5, NOW(), 0, TRUE, 'em_atendimento')
+       ON CONFLICT (id) DO NOTHING`,
+      [chatId, params.ownerId, digits, params.jid, snippet.slice(0, 500)]
+    );
+  } else {
+    await pool.query(`UPDATE whatsapp_chats SET last_message = $1, last_message_time = NOW() WHERE id = $2`, [
+      snippet.slice(0, 500),
+      chatId,
+    ]);
+  }
+
+  await pool.query(
+    `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, wa_key, reactions, status, timestamp, sent_by)
+     VALUES ($1, $2, $3, TRUE, 'Léo (Assistente Virtual)', $4, $5, NULL, $6, $7, '[]'::jsonb, 'enviado', NOW(), 'bot')
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      `msg_out_${params.waKey?.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`}`,
+      params.ownerId,
+      chatId,
+      params.texto || snippet,
+      params.mediaType,
+      params.fileName || null,
+      params.waKey ? JSON.stringify(params.waKey) : null,
+    ]
+  );
+  return chatId;
+}
+
+/**
+ * Envia mensagem de texto, imagem, áudio ou documento pelo WhatsApp real via Baileys.
+ * Em ambiente serverless (Vercel/Netlify) ou quando o socket não está conectado em memória,
+ * enfileira automaticamente na tabela `whatsapp_outbox` para entrega imediata pelo Railway!
  */
 export async function sendBaileysLiveMessage(
   phoneOrChatId: string,
@@ -1158,12 +1406,28 @@ export async function sendBaileysLiveMessage(
     fileName?: string;
     mimeType?: string;
   },
-  ownerId = 'default'
-): Promise<{ sent: boolean; waKey?: any; profilePic?: string | null; error?: string }> {
-  const sock = await ensureBaileysConnected(true, ownerId);
+  ownerId = 'default',
+  pularOutbox = false
+): Promise<{ sent: boolean; queued?: boolean; waKey?: any; profilePic?: string | null; error?: string }> {
+  const stInicial = getSessionState(ownerId);
+  const temSocketVivoEmMemoria = Boolean(stInicial.sock && (stInicial.connected || stInicial.sock.user?.id));
+
+  // Em funções serverless (Vercel/Netlify), nunca abre socket Baileys concorrente (derrubaria o Railway!):
+  // enfileira no PostgreSQL para o worker do Railway entregar em até 3 segundos.
+  if (!temSocketVivoEmMemoria && !pularOutbox && isServerlessRuntime()) {
+    const q = await enfileirarOutboxWhatsApp({ ownerId, telefone: phoneOrChatId, texto: text, options });
+    if (q.queued) return { sent: true, queued: true };
+    return { sent: false, error: q.error };
+  }
+
+  const sock = temSocketVivoEmMemoria ? stInicial.sock : await ensureBaileysConnected(true, ownerId);
   const st = getSessionState(ownerId);
   if (!sock) {
     console.warn(`[Baileys:${ownerId}] Socket não está conectado no momento do envio.`);
+    if (!pularOutbox) {
+      const q = await enfileirarOutboxWhatsApp({ ownerId, telefone: phoneOrChatId, texto: text, options });
+      if (q.queued) return { sent: true, queued: true };
+    }
     return { sent: false, error: `Socket da sessão "${ownerId}" não está conectado.` };
   }
 
@@ -1186,10 +1450,20 @@ export async function sendBaileysLiveMessage(
           mimetype: mime,
         });
       } else if (options.mediaType === 'audio') {
+        const isOggOpus =
+          mime.includes('ogg') ||
+          mime.includes('opus') ||
+          (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS');
+        const isMp3 =
+          !isOggOpus &&
+          (mime.includes('mpeg') ||
+            mime.includes('mp3') ||
+            (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'ID3') ||
+            (buffer.length >= 2 && buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0));
         sentMsg = await sock.sendMessage(jid, {
           audio: buffer,
-          mimetype: mime.includes('ogg') ? mime : 'audio/mp4',
-          ptt: true,
+          mimetype: isOggOpus ? 'audio/ogg; codecs=opus' : isMp3 ? 'audio/mpeg' : mime || 'audio/mpeg',
+          ptt: isOggOpus,
         });
       } else if (options.mediaType === 'document') {
         sentMsg = await sock.sendMessage(jid, {
@@ -1208,9 +1482,27 @@ export async function sendBaileysLiveMessage(
     }
 
     const cleanDigits = phoneOrChatId.replace(/^.*_chat_/, '').replace(/^chat_/, '').replace(/[^0-9]/g, '');
-    const chatId = phoneOrChatId.includes('chat_')
+    let chatId = phoneOrChatId.includes('chat_')
       ? phoneOrChatId
       : buildChatIdForOwner(cleanDigits, ownerId);
+
+    // Envio direto para um número (boas-vindas, NFS-e, PDFs do Léo, lembretes): o eco do próprio
+    // envio é ignorado no recebimento, então sem isto a mensagem nunca entra no histórico — o painel
+    // mostra a conversa vazia e a IA não sabe o que foi perguntado ao cliente.
+    // (Envios por chatId já são gravados por sendMessage em whatsapp-service.)
+    // @lid é um identificador interno do WhatsApp, não um telefone: não dá para achar a conversa por ele
+    if (!phoneOrChatId.includes('chat_') && !jid.endsWith('@g.us') && !jid.endsWith('@lid') && !phoneOrChatId.includes('@lid')) {
+      chatId =
+        (await registrarEnvioDiretoNoHistorico({
+          ownerId,
+          digits: cleanDigits,
+          jid,
+          texto: text,
+          mediaType: options?.mediaUrl && options.mediaType && options.mediaType !== 'text' ? options.mediaType : 'text',
+          fileName: options?.fileName,
+          waKey: sentMsg?.key,
+        }).catch(() => null)) || chatId;
+    }
     const profilePic = await syncContactProfilePic(chatId, jid, ownerId).catch(() => null);
 
     notifySocketIoClients(chatId, ownerId);
@@ -1320,5 +1612,25 @@ export async function deleteBaileysMessage(
   } catch (err) {
     console.warn(`[Baileys:${ownerId}] Aviso ao apagar mensagem no WhatsApp:`, err);
     return false;
+  }
+}
+
+/**
+ * Envia status de presença humana ("digitando..." / "gravando áudio..." / "paused") no WhatsApp.
+ */
+export async function sendBaileysPresence(
+  phoneOrJid: string,
+  presence: 'composing' | 'recording' | 'paused',
+  ownerId = 'default'
+): Promise<void> {
+  try {
+    const sock = getBaileysSocketForOwner(ownerId);
+    if (!sock?.user?.id || !phoneOrJid) return;
+    const jid = phoneOrJid.includes('@')
+      ? phoneOrJid
+      : await resolveWhatsAppJid(sock, phoneOrJid, ownerId);
+    await sock.sendPresenceUpdate(presence, jid);
+  } catch {
+    // silencioso
   }
 }

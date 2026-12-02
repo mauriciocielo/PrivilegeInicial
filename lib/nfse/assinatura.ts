@@ -58,7 +58,12 @@ export function lerCertificadoA1(pfx: Buffer, senha: string): CredencialA1 {
   const nome = String(titular.subject.getField('CN')?.value || '');
   const documento = nome.match(/:(\d{14}|\d{11})\s*$/)?.[1] || null;
   const cnpj = documento?.length === 14 ? documento : null;
-  const cadeia = [titular, ...certificados.filter(c => c !== titular)];
+  // Exclui certificados raiz auto-assinados da cadeia mTLS: o SERPRO (ADN/Sefin)
+  // derruba o handshake com ECONNRESET quando o cliente envia a AC Raiz ICP-Brasil.
+  const intermediarias = certificados.filter(
+    c => c !== titular && c.subject.hash !== c.issuer.hash
+  );
+  const cadeia = [titular, ...intermediarias];
 
   return {
     chavePem: forge.pki.privateKeyToPem(bagChave),

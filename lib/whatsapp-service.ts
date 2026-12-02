@@ -1,10 +1,26 @@
 import { getEmailDbPool } from './email-db';
 import QRCode from 'qrcode';
-import { findTaughtAnswer, getTaughtLessonsContext, autoLearnFromConsultantReply, learnFromAllHistoricalMessages } from './knowledge-service';
-import { sendBaileysLiveMessage, sendBaileysReaction, editBaileysMessage, deleteBaileysMessage, ensureBaileysConnected, verificarNumeroNoWhatsApp } from './baileys-manager';
+import { findTaughtAnswer, getTaughtLessonsContext, autoLearnFromConsultantReply, learnFromAllHistoricalMessages, teachAssistant } from './knowledge-service';
+import { sendBaileysLiveMessage, sendBaileysPresence, sendBaileysReaction, editBaileysMessage, deleteBaileysMessage, ensureBaileysConnected, verificarNumeroNoWhatsApp } from './baileys-manager';
 import { runTriageStep, handoverToTeam, saveDemandForAi, isValidContactName } from './triage-agent';
 import { processarRespostaLeadComercial } from './comercial-funil-ia';
 import { generateText } from './ai-provider';
+import {
+  clientePediuHumanoExplicitamente,
+  ehClientePrivilegeLeo,
+  responderComAprendizadoContinuoPf,
+  telefoneConfereComAssinaturaPf,
+  pedidoPareceBuscaNaWeb,
+} from './financas-pessoais-aprendizado';
+import { buildWhatsAppAiContext } from './whatsapp-ai-context';
+import { buscarNaInternetParaBot } from './web-search';
+import { formatarTextoParaWhatsApp } from './formatar-whatsapp';
+import { registrarEventoIa } from './ia-monitor';
+import {
+  analisarImagemWhatsApp,
+  enriquecerCrmAutomaticamente,
+  processarAutoatendimentoClienteWhatsApp,
+} from './whatsapp-premium-plus';
 import {
   AssistantPersona,
   DEFAULT_ASSISTANTS,
@@ -251,7 +267,7 @@ async function ensureConfigColumns(pool: any) {
   try {
     await pool.query(`
       ALTER TABLE whatsapp_config
-        ADD COLUMN IF NOT EXISTS ai_provider TEXT DEFAULT 'gemini',
+        ADD COLUMN IF NOT EXISTS ai_provider TEXT DEFAULT 'groq',
         ADD COLUMN IF NOT EXISTS ai_model TEXT DEFAULT 'gemini-2.5-flash',
         ADD COLUMN IF NOT EXISTS gemini_api_key TEXT DEFAULT '',
         ADD COLUMN IF NOT EXISTS claude_api_key TEXT DEFAULT '',
@@ -336,8 +352,8 @@ export async function getWhatsAppConfig(ownerId = 'default'): Promise<WhatsAppCo
         typeof r.assistants === 'string'
           ? JSON.parse(r.assistants)
           : Array.isArray(r.assistants) && r.assistants.length > 0
-          ? r.assistants
-          : DEFAULT_ASSISTANTS,
+            ? r.assistants
+            : DEFAULT_ASSISTANTS,
       updated_at: r.updated_at,
     };
   } catch (err) {
@@ -555,7 +571,7 @@ export async function ensureChatColumns(pool: any) {
     await pool.query(`
       ALTER TABLE whatsapp_messages
         ADD COLUMN IF NOT EXISTS owner_id TEXT DEFAULT 'default';
-    `).catch(() => {});
+    `).catch(() => { });
     await pool.query(`
       CREATE TABLE IF NOT EXISTS whatsapp_protocols (
         id TEXT PRIMARY KEY,
@@ -570,7 +586,7 @@ export async function ensureChatColumns(pool: any) {
         created_at TIMESTAMPTZ DEFAULT NOW(),
         closed_at TIMESTAMPTZ
       );
-    `).catch(() => {});
+    `).catch(() => { });
     await pool.query(`UPDATE whatsapp_chats SET ticket_status = 'aberto' WHERE ticket_status IS NULL`);
     await pool.query(`UPDATE whatsapp_chats SET owner_id = 'default' WHERE owner_id IS NULL`);
     __chatColumnsEnsured = true;
@@ -706,7 +722,7 @@ export async function checkAndDispatchDueFollowups(pool: any) {
         sentBy: 'consultor',
         senderName: 'Follow-up Privilege',
         ownerId: row.owner_id || 'default',
-      }).catch(() => {});
+      }).catch(() => { });
     }
   } catch {
   } finally {
@@ -726,7 +742,7 @@ export async function runWhatsAppBackgroundTick(): Promise<void> {
   const now = Date.now();
   if (now - __lastAutoLearnAt > 10 * 60 * 1000) {
     __lastAutoLearnAt = now;
-    learnFromAllHistoricalMessages().catch(() => {});
+    learnFromAllHistoricalMessages().catch(() => { });
   }
 }
 
@@ -739,13 +755,13 @@ export async function listChats(
   ownerId = 'default'
 ): Promise<WhatsAppChat[]> {
   // Garante que o socket do WhatsApp (Baileys) esteja conectado em background escutando novas mensagens
-  ensureBaileysConnected(false, ownerId).catch(() => {});
+  ensureBaileysConnected(false, ownerId).catch(() => { });
 
   const pool = getEmailDbPool();
   if (!pool) return [];
 
   await ensureChatColumns(pool);
-  checkAndDispatchDueFollowups(pool).catch(() => {});
+  checkAndDispatchDueFollowups(pool).catch(() => { });
 
   try {
     let query = `SELECT * FROM whatsapp_chats`;
@@ -1010,10 +1026,11 @@ export async function sendMessage(params: {
     !config.api_url.includes('example')
   );
 
-  // 2. Se tiver API externa configurada (Zappfy ou Evolution API) e o Baileys não enviou (ou em paralelo), despacha e valida resposta real
+  // 2. API externa (Zappfy ou Evolution API) só como reserva, quando o Baileys não enviou.
+  // Antes ia sempre em paralelo: o cliente podia receber em dobro e cada resposta esperava até 8 s a mais.
   let externalSent = false;
   let externalErro = '';
-  if (hasExternalApi) {
+  if (hasExternalApi && !baileysSent) {
     try {
       let cleanNumber = params.chatId.replace(/^.*_chat_/, '').replace(/^chat_/, '').replace(/[^0-9]/g, '');
       if (cleanNumber.length === 10 || cleanNumber.length === 11) {
@@ -1066,8 +1083,8 @@ export async function sendMessage(params: {
   if (!baileysSent && !externalSent) {
     throw new Error(
       baileysErro ||
-        externalErro ||
-        'WhatsApp desconectado ou número sem WhatsApp. Verifique a conexão na aba Conexão QR Code.'
+      externalErro ||
+      'WhatsApp desconectado ou número sem WhatsApp. Verifique a conexão na aba Conexão QR Code.'
     );
   }
 
@@ -1100,10 +1117,10 @@ export async function sendMessage(params: {
       mediaType === 'audio'
         ? '🎤 Mensagem de áudio'
         : mediaType === 'image'
-        ? '📷 ' + (params.text || 'Imagem')
-        : mediaType === 'document'
-        ? '📄 ' + (params.fileName || params.text || 'Documento')
-        : message.text;
+          ? '📷 ' + (params.text || 'Imagem')
+          : mediaType === 'document'
+            ? '📄 ' + (params.fileName || params.text || 'Documento')
+            : message.text;
     const pauseParams: any[] = [snippet, params.chatId];
 
     if (params.sentBy === 'consultor' && config.human_takeover_minutes > 0) {
@@ -1120,7 +1137,7 @@ export async function sendMessage(params: {
       autoLearnFromConsultantReply({
         chatId: params.chatId,
         consultantReply: message.text,
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }
 
@@ -1149,7 +1166,7 @@ export async function editMessage(params: {
 
   let waKey = row.wa_key;
   if (typeof waKey === 'string') {
-    try { waKey = JSON.parse(waKey); } catch {}
+    try { waKey = JSON.parse(waKey); } catch { }
   }
 
   const editedOnWhatsapp = await editBaileysMessage(row.chat_id || params.chatId, cleanText, waKey, ownerId);
@@ -1184,7 +1201,7 @@ export async function deleteMessage(params: {
 
   let waKey = row.wa_key;
   if (typeof waKey === 'string') {
-    try { waKey = JSON.parse(waKey); } catch {}
+    try { waKey = JSON.parse(waKey); } catch { }
   }
 
   const deletedOnWhatsapp = await deleteBaileysMessage(row.chat_id || params.chatId, waKey, ownerId);
@@ -1241,7 +1258,7 @@ export async function reactToMessage(params: {
 
   // Despacha reação para o WhatsApp real via Baileys
   if (waKey) {
-    sendBaileysReaction(params.chatId, params.emoji, waKey, ownerId).catch(() => {});
+    sendBaileysReaction(params.chatId, params.emoji, waKey, ownerId).catch(() => { });
   }
 
   return current;
@@ -1540,99 +1557,201 @@ export async function generateGeminiBotReply(
 
 /** Marca que a IA coloca no fim da resposta quando a conversa precisa ir para a equipe. */
 const HANDOVER_MARKER = /\[\s*CHAMAR[_\s]EQUIPE\s*\]/gi;
+/** Marca que a IA usa quando não sabe a resposta e quer pesquisar na internet antes de responder. */
+const WEB_SEARCH_MARKER = /\[\s*BUSCAR[_\s]WEB\s*:\s*([^\]]+)\]/i;
 
 /** Existe algum provedor de IA utilizável (mesma lista que o generateText tenta)? */
 function isAiAvailable(config: WhatsAppConfig): boolean {
   return Boolean(
     config.gemini_api_key ||
-      config.claude_api_key ||
-      config.openai_api_key ||
-      (config.api_key && config.api_key.length > 20) ||
-      process.env.GROQ_API_KEY ||
-      process.env.OLLAMA_BASE_URL ||
-      (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.length > 30) ||
-      process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
-      process.env.ANTHROPIC_API_KEY ||
-      process.env.CLAUDE_API_KEY ||
-      process.env.OPENAI_API_KEY
+    config.claude_api_key ||
+    config.openai_api_key ||
+    // api_key também guarda o token da API de WhatsApp (Zappfy): só conta se tiver formato de chave de IA
+    (config.api_key && /^(gsk_|csk-|AIza|sk-)/.test(config.api_key.trim())) ||
+    process.env.GROQ_API_KEY ||
+    process.env.CEREBRAS_API_KEY ||
+    process.env.OLLAMA_BASE_URL ||
+    (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.length > 30) ||
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
+    process.env.ANTHROPIC_API_KEY ||
+    process.env.CLAUDE_API_KEY ||
+    process.env.OPENAI_API_KEY
   );
 }
 
 /**
- * Gera a resposta do Léo pela IA. `handover` indica que a IA pediu para chamar a equipe
- * (marca [CHAMAR_EQUIPE], removida do texto). Sem nenhum provedor, usa as respostas fixas.
+ * Gera a resposta do Léo pela IA com memória multi-turn real (até 20 msgs + áudios),
+ * contexto do CRM, dados reais da empresa cliente e data/hora atual de Brasília.
+ * `handover` indica que a IA pediu para chamar a equipe (marca [CHAMAR_EQUIPE]).
  */
 async function generateLeoReply(
   userMessage: string,
   customPrompt?: string,
   ownerId = 'default',
-  chatId?: string
+  chatId?: string,
+  phone?: string,
+  extraContext?: string
 ): Promise<{ text: string; handover: boolean }> {
+  // Cliente do Privilege Léo (PF/MEI): vai direto para o assistente pessoal do Léo, que pesquisa
+  // e resolve o pedido. O roteiro comercial da contabilidade abaixo não serve para ele e, somado
+  // ao histórico, passa do limite de tokens da Groq (HTTP 413), deixando o cliente sem resposta.
+  if (phone && !clientePediuHumanoExplicitamente(userMessage) && (await ehClientePrivilegeLeo(phone))) {
+    const suf = phone.replace(/\D/g, '').slice(-8);
+    const ownerKey = `phone:${suf}`;
+    const respPf = await responderComAprendizadoContinuoPf({
+      ownerKey,
+      ownerKeys: [ownerKey],
+      cleanPhone: phone,
+      mensagem: userMessage,
+      chatId,
+    });
+    return { text: respPf, handover: false };
+  }
+
   const config = await getWhatsAppConfig(ownerId).catch(() => DEFAULT_CONFIG);
 
   const prompt = customPrompt || config.bot_prompt || DEFAULT_CONFIG.bot_prompt;
-  const taughtContext = await getTaughtLessonsContext().catch(() => '');
-
-  let historyContext = '';
-  if (chatId) {
-    const pool = getEmailDbPool();
-    if (pool) {
-      try {
-        const histRes = await pool.query(
-          `SELECT from_me, sender_name, text FROM whatsapp_messages
-           WHERE chat_id = $1 AND media_type = 'text' AND text IS NOT NULL
-           ORDER BY timestamp DESC LIMIT 10`,
-          [chatId]
-        );
-        const rows = (histRes.rows || []).reverse();
-        if (rows.length > 0) {
-          historyContext = rows
-            .map((r: any) => `${r.from_me ? 'Privilege/Léo' : 'Cliente'}: ${String(r.text || '').trim()}`)
-            .join('\n');
-        }
-      } catch {}
-    }
-  }
+  const [taughtContext, aiCtx] = await Promise.all([
+    getTaughtLessonsContext().catch(() => ''),
+    buildWhatsAppAiContext({ chatId, phone, currentUserMessage: userMessage }),
+  ]);
 
   const enrichedPrompt = `
 ${prompt}
 
+DATA E HORA ATUAIS:
+${aiCtx.dateTimeBrasilia}
+${aiCtx.crmSummary ? `\nPERFIL DO CONTATO NO CRM:\n${aiCtx.crmSummary}` : ''}
+${aiCtx.empresaSummary ? `\n${aiCtx.empresaSummary}` : ''}
+${aiCtx.financasPfSummary ? `\n${aiCtx.financasPfSummary}` : ''}
+${extraContext ? `\nCONTEXTO COMERCIAL ADICIONAL:\n${extraContext}` : ''}
+
 CONHECIMENTO OFICIAL ENSINADO E APRENDIDO PELA EQUIPE DA PRIVILEGE CONTABILIDADE:
 ${taughtContext || 'Nenhuma lição específica cadastrada ainda.'}
-${historyContext ? `\nHISTÓRICO RECENTE DESTA CONVERSA:\n${historyContext}` : ''}
 
-INSTRUÇÕES DE INTELIGÊNCIA E ATENDIMENTO:
-1. Utilize estritamente as informações e regras acima para responder ao cliente com mensagens curtas, naturais, humanas e simpáticas.
-2. NUNCA chame o cliente pelo nome completo — use sempre apenas o PRIMEIRO NOME (se souber).
-3. Nunca repita perguntas já respondidas anteriormente pelo cliente e conduza para o próximo passo com objetividade.
-4. SCRIPT SDR ANÚNCIO DO INSTAGRAM ("vídeo no carro sobre preço / onde meu lucro está vazando"):
-   - Se o lead veio desse anúncio (ou respondeu ao Passo 1 sobre ramo e como calcula preço):
-     * PASSO 2A — Se disser que usa planilha/sistema, mas ainda falta dinheiro: responda exatamente na linha de: "Entendi perfeitamente. Muitas vezes o sistema até calcula, mas fica faltando colocar o peso real dos impostos, das taxas de cartão ou dos custos fixos da empresa na conta. Hoje, você sente que o maior aperto está na falta de dinheiro em caixa ou você não tem certeza se o preço atual realmente dá lucro?"
-     * PASSO 2B — Se disser que faz "de cabeça" ou "olha o concorrente": responda exatamente na linha de: "Isso acontece muito na correria do dia a dia! O perigo de olhar o concorrente é que a gente não sabe se a conta dele fecha ou se ele também está no prejuízo sem saber. Hoje, qual é a média de faturamento mensal da sua empresa, só para eu direcionar você para o diagnóstico certo?"
-     * PASSO 3 — Após o lead responder o Passo 2 (dor de caixa/lucro ou faturamento), faça o fechamento para agendamento: "Perfeito! Pelo que você me passou, vale muito a pena o Mauricio dar uma olhada rápida na sua estrutura de preços para estancar esse vazamento.\n\nEle separou dois horários na agenda para fazer um Raio-X rápido e gratuito com quem veio desse vídeo: amanhã às 10h ou às 15h30. Algum desses horários funciona para você (pode ser online ou aqui no escritório)?"
-5. QUANDO NÃO SOUBER A RESPOSTA EXATA: não transfira a conversa de imediato. Responda você mesmo com o que sabe sobre a Privilege e sobre gestão de empresas, mostrando conhecimento prático sobre o ramo do cliente (ex.: se disser "loja de roupas", comente desafios típicos do varejo de moda, como estoque parado, margem por coleção, sazonalidade e taxas de cartão, e diga como a Privilege ajuda nisso). Depois faça UMA pergunta para entender melhor o desafio dele.
-   - Nunca invente preços, prazos, horários disponíveis, dados de clientes ou informações que não estejam acima. Se a dúvida exigir isso, diga com naturalidade que a equipe confirma esse ponto.
-6. CHAMAR A EQUIPE: só quando (a) o cliente pedir para falar com uma pessoa, (b) ele já tiver escolhido formato/turno para a Sessão de Diagnóstico, (c) for assunto da empresa dele que exige consultar o sistema/documentos (boletos, guias, notas, prazos do contador), ou (d) você realmente não conseguir ajudar. Nesses casos, diga que vai chamar alguém da equipe, que responde por aqui mesmo, e termine a mensagem com a marca [CHAMAR_EQUIPE] (ela é removida antes do envio; nunca use em outros casos).
+REFERÊNCIAS TÉCNICAS OFICIAIS (NUNCA ERRE ESSES CONCEITOS):
+- MEI (Microempreendedor Individual): limite anual de faturamento de R$ 81.000,00/ano (média de R$ 6.750/mês). MEI paga DAS fixo mensal e NÃO usa Fator R.
+- Fator R (Simples Nacional — ME/EPP prestadoras de serviço): é a razão entre a Folha de Pagamento + Pró-labore dos últimos 12 meses (FS12) dividida pelo Faturamento dos últimos 12 meses (RBT12). Se Fator R >= 28%, a empresa é tributada no Anexo III (alíquota inicial 6%); se < 28%, vai para o Anexo V (alíquota inicial 15,5%).
+- Simples Nacional: teto anual de R$ 4.800.000,00 (com sublimite estadual de R$ 3.600.000,00 para ICMS/ISS).
+- Reforma Tributária (EC 132/2023): transição de 2026 a 2033 substituindo PIS/COFINS/ICMS/ISS por CBS e IBS (IVA Dual).
+
+INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
+1. Você está em uma conversa real de WhatsApp (use todo o histórico de mensagens abaixo para manter continuidade perfeita). NUNCA repita perguntas que o cliente já respondeu, NUNCA se apresente de novo se já falou com ele hoje.
+2. Entenda abreviações informais de WhatsApp ("vc", "qto", "blz", "pfv", "tbm", "pq"), mensagens curtas ("Sim", "Manhã", "10h", "MEI", "Pode ser") e áudios transcritos usando o contexto das mensagens anteriores.
+3. Chame o cliente sempre apenas pelo PRIMEIRO NOME (se souber). Nunca use nome completo.
+4. Mostre inteligência consultiva real:
+   - Se o cliente trouxer uma dor de negócio (caixa apertado, imposto alto, Fator R, MEI estourando, Reforma Tributária IBS/CBS, precificação, vendas, equipe), entregue 1 insight prático e específico para o ramo dele em 2-3 linhas e conduza com UMA pergunta objetiva para o próximo passo.
+   - Se for um CLIENTE CADASTRADO (dados acima), ajude diretamente com base nos dados reais dele (ex.: validade do certificado A1, notas do mês, emissão de NFS-e pelo próprio WhatsApp) sem tratar como se fosse um lead desconhecido!
+5. SCRIPT SDR ANÚNCIO DO INSTAGRAM ("vídeo no carro sobre preço / onde meu lucro está vazando"):
+   - Se o lead veio desse anúncio (ou respondeu sobre ramo e como calcula preço):
+     * PASSO 2A — Se disser que usa planilha/sistema, mas ainda falta dinheiro: valide que muitas vezes falta incluir o peso real dos impostos, taxas de cartão e custos fixos na conta, e pergunte se o maior aperto está na falta de caixa ou na dúvida se o preço realmente dá lucro.
+     * PASSO 2B — Se disser que faz "de cabeça" ou "olha o concorrente": explique o risco de copiar quem pode estar no prejuízo e pergunte a média de faturamento mensal para direcionar ao diagnóstico certo.
+     * PASSO 3 — Após o Passo 2, convide para o Raio-X rápido e gratuito com o Mauricio (30 min, online ou presencial em Francisco Beltrão), oferecendo duas opções práticas de turno/horário.
+6. FORMATO WHATSAPP: respostas curtas e naturais (máximo 2 parágrafos ou 4-5 linhas), sem textos gigantes, sem listas burocráticas e sem linguagem robótica ("Certo, me conte mais").
+7. Nunca invente preços fechados (exceto MEI: Essencial R$ 100, Plus R$ 150, Premium R$ 200), prazos ou agendamentos confirmados.
+8. PESQUISA NA INTERNET QUANDO NÃO SOUBER: se o cliente fizer uma pergunta técnica, fiscal, tributária, trabalhista, sobre tabela/alíquota vigente, prazo oficial da Receita ou qualquer assunto factual que você NÃO tem 100% de certeza, NÃO chute e NÃO transfira ainda! Responda APENAS com:
+   [BUSCAR_WEB: termo objetivo da pesquisa em português Brasil]
+   (O sistema vai pesquisar na internet automaticamente em segundos e te devolver os resultados para você formular uma ótima resposta.)
+9. CHAMAR O CONSULTOR / EQUIPE: só quando (a) o cliente pedir explicitamente para falar com um humano/atendente, (b) já tiver escolhido formato/horário para a Sessão de Diagnóstico, (c) exigir acesso interno a documentos/boletos/decisão exclusiva do consultor, ou (d) você realmente não conseguir responder mesmo após pesquisar. Nesses casos, diga de forma cordial que vai encaminhar para um consultor da equipe continuar por aqui mesmo e termine com [CHAMAR_EQUIPE] (removida antes do envio).
 `.trim();
 
-  // Ollama primeiro; o provedor salvo na configuração e os demais ficam como contingência.
   const ai = await generateText({
+    preferred: 'groq',
     system: enrichedPrompt,
-    prompt: `MENSAGEM RECEBIDA DO CLIENTE NO WHATSAPP:\n"${userMessage}"\n\nResponda diretamente ao cliente de forma curta, simpática e seguindo todas as regras.`,
-    maxTokens: 450,
-    temperature: 0.4,
+    messages: aiCtx.historyMessages,
+    prompt: userMessage,
+    maxTokens: 700,
+    temperature: 0.55,
     configs: [config],
-    timeoutMs: 8500,
+    timeoutMs: 18000,
     ollamaTimeoutMs: 45000,
   });
+
   if (ai.text) {
+    // Se a IA pediu pesquisa na internet, executa a busca em tempo real e gera a resposta final!
+    const matchWeb = ai.text.match(WEB_SEARCH_MARKER);
+    if (matchWeb && matchWeb[1]) {
+      const queryWeb = matchWeb[1].trim();
+      console.log(`[WhatsApp IA] Pesquisando na internet para responder ao cliente: "${queryWeb}"`);
+      const resultadosWeb = await buscarNaInternetParaBot(queryWeb).catch(() => '');
+
+      if (resultadosWeb) {
+        const aiComWeb = await generateText({
+          system: `${enrichedPrompt}\n\nRESULTADOS PESQUISADOS AGORA NA INTERNET PARA "${queryWeb}":\n${resultadosWeb}\n\nINSTRUÇÃO FINAL: Use os resultados acima para responder ao cliente de forma clara, objetiva, humana e útil (máx. 2 parágrafos curtos, sem inventar dados). Se mesmo com essa pesquisa a dúvida exigir análise específica de um consultor, diga que está encaminhando para o consultor da equipe continuar por aqui mesmo e termine com [CHAMAR_EQUIPE]. Nunca use [BUSCAR_WEB] novamente.`,
+          messages: aiCtx.historyMessages,
+          prompt: userMessage,
+          maxTokens: 700,
+          temperature: 0.45,
+          configs: [config],
+          timeoutMs: 18000,
+          ollamaTimeoutMs: 45000,
+        });
+        if (aiComWeb.text) {
+          const handoverWeb = HANDOVER_MARKER.test(aiComWeb.text);
+          HANDOVER_MARKER.lastIndex = 0;
+          const textoFinal = aiComWeb.text
+            .replace(HANDOVER_MARKER, '')
+            .replace(WEB_SEARCH_MARKER, '')
+            .trim();
+          if (textoFinal) {
+            // Auto-aprendizado contínuo: salva respostas técnicas pesquisadas na web na base de conhecimento da IA
+            if (!handoverWeb && userMessage.length >= 10 && userMessage.length <= 220 && textoFinal.length >= 25) {
+              teachAssistant({
+                topic: 'Auto-Aprendizado IA',
+                question: userMessage.trim(),
+                answer: textoFinal.slice(0, 700),
+              }).catch(() => {});
+            }
+            return { text: textoFinal, handover: handoverWeb };
+          }
+        }
+      }
+
+      // Se a pesquisa na internet não trouxe resposta suficiente, encaminha para o consultor!
+      return {
+        text: 'Essa é uma questão bem específica e quero garantir que você tenha a orientação exata. Vou encaminhar sua mensagem para um de nossos consultores, que continua o atendimento com você por aqui mesmo!',
+        handover: true,
+      };
+    }
+
     const handover = HANDOVER_MARKER.test(ai.text);
     HANDOVER_MARKER.lastIndex = 0;
-    const text = ai.text.replace(HANDOVER_MARKER, '').trim();
+    const text = ai.text.replace(HANDOVER_MARKER, '').replace(WEB_SEARCH_MARKER, '').trim();
+    if (text && (!handover || !phone || clientePediuHumanoExplicitamente(userMessage))) {
+      return { text, handover };
+    }
+    // Cliente usando o Privilege Léo (PF/MEI): mesmo quando a IA geral marcar handover,
+    // nunca abandona o cliente sem tentar entender e aprender (salvo se pediu humano explicitamente).
+    if (phone && !clientePediuHumanoExplicitamente(userMessage) && (await ehClientePrivilegeLeo(phone))) {
+      const suf = phone.replace(/\D/g, '').slice(-8);
+      const ownerKey = `phone:${suf}`;
+      const respPf = await responderComAprendizadoContinuoPf({
+        ownerKey,
+        ownerKeys: [ownerKey],
+        cleanPhone: phone,
+        mensagem: userMessage,
+      });
+      return { text: respPf, handover: false };
+    }
     if (text) return { text, handover };
   }
 
-  return { text: fallbackLeoReply(userMessage), handover: false };
+  // Sem resposta da IA geral: se for cliente do Privilege Léo, tenta entender e aprender com Groq antes de qualquer fallback
+  if (phone && !clientePediuHumanoExplicitamente(userMessage) && (await ehClientePrivilegeLeo(phone))) {
+    const suf = phone.replace(/\D/g, '').slice(-8);
+    const ownerKey = `phone:${suf}`;
+    const respPf = await responderComAprendizadoContinuoPf({
+      ownerKey,
+      ownerKeys: [ownerKey],
+      cleanPhone: phone,
+      mensagem: userMessage,
+    });
+    return { text: respPf, handover: false };
+  }
+
+  // Sem resposta da IA: encaminha para o consultor (handover = true)
+  const fb = fallbackLeoReply(userMessage);
+  return { text: fb, handover: fb.includes('chamar alguém da nossa equipe') };
 }
 
 /** Respostas fixas usadas só quando nenhum provedor de IA respondeu. */
@@ -1675,15 +1794,73 @@ function fallbackLeoReply(userMessage: string): string {
 
   if (
     lower.includes('o que fazem') ||
+    lower.includes('o que você faz') ||
+    lower.includes('o que voce faz') ||
+    lower.includes('tudo que você faz') ||
+    lower.includes('tudo que voce faz') ||
+    lower.includes('como você funciona') ||
+    lower.includes('como voce funciona') ||
     lower.includes('consultoria') ||
     lower.includes('360') ||
     lower.includes('atendem')
   ) {
-    return `Somos um escritório de Consultoria Empresarial e atendemos todos os tipos de empresa! Nossa consultoria é completa 360º (Marketing, Pessoas, Financeiro e Comercial), além de atendermos as áreas separadamente. Como posso te chamar e o que você procura?`;
+    return [
+      `👋 *Sou o Léo, assistente com IA da Privilege!* Olha como posso te ajudar aqui mesmo no WhatsApp:`,
+      ``,
+      `• 💰 *Finanças Pessoais & MEI:* anoto seus gastos/receitas por texto, áudio ou foto, controlo contas fixas, contas a pagar, Pasta IRPF (NFS-e), limite MEI e cobranças Pix.`,
+      `• 🧭 *Concierge 360°:* monto viagens com hotel barato e comparativo de transporte, pesquiso preços, calculo estrada e simulo financiamento vs consórcio no seu bolso real.`,
+      `• 🛡️ *Escudo Anti-Golpe:* audito boletos, Pix e CNPJs na Receita Federal antes de você pagar.`,
+      `• 🏢 *Contabilidade & Consultoria 360°:* atendemos empresas em Financeiro, Fiscal/NFS-e, Marketing, Pessoas e Comercial.`,
+      ``,
+      `Me conta o que você precisa agora (pode mandar por áudio ou texto)! 😊`,
+    ].join('\n');
   }
 
   // Quando não souber ou precisar da equipe: diga que vai chamar alguém da equipe, que responde por aqui mesmo (sem prometer tempo e sem dizer que anotou)
   return `Vou chamar alguém da nossa equipe, que te responde por aqui mesmo!`;
+}
+
+/** Preferência de resposta ('audio' | 'texto' | '') do cliente do Léo dono desta conversa. */
+async function preferenciaRespostaDoChat(chatId: string): Promise<'audio' | 'texto' | ''> {
+  try {
+    const pool = getEmailDbPool();
+    if (!pool) return '';
+    const r = await pool.query(`SELECT phone FROM whatsapp_chats WHERE id = $1 LIMIT 1`, [chatId]);
+    const phone = String(r.rows[0]?.phone || '');
+    if (!phone) return '';
+    const { obterPerfilLeo } = await import('./leo-premium-dia');
+    const perfil = await obterPerfilLeo(phone);
+    return perfil?.preferencia || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Versão falada de uma resposta longa: as primeiras frases (sem links nem marcadores), até ~450
+ * caracteres, terminando em frase completa, com um convite para ver o resto no texto.
+ */
+export function montarResumoFalado(texto: string): string {
+  const linhas = String(texto || '')
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/[*_~`]/g, '')
+        .replace(/^\s*[•\-–]\s*/, '')
+        .replace(/^\s*\d+[.)]\s*/, '')
+        .trim()
+    )
+    .filter((l) => l.length > 2 && !/^(fonte|fontes)\s*:/i.test(l));
+  let falado = '';
+  for (const l of linhas) {
+    const frase = /[.!?:]$/.test(l) ? l : `${l}.`;
+    if ((falado + ' ' + frase).trim().length > 450) break;
+    falado = `${falado} ${frase}`.trim();
+  }
+  if (!falado && linhas[0]) falado = `${linhas[0].slice(0, 420)}.`;
+  if (!falado) return '';
+  return falado.length < String(texto || '').length * 0.8 ? `${falado} Os detalhes estão aqui na mensagem.` : falado;
 }
 
 async function dispatchBotReply(params: {
@@ -1693,7 +1870,9 @@ async function dispatchBotReply(params: {
   isIncomingAudio: boolean;
   ownerId?: string;
 }) {
-  const { chatId, text, config, isIncomingAudio } = params;
+  const { chatId, config, isIncomingAudio } = params;
+  // A IA às vezes devolve Markdown (tabelas, **negrito**, ###): o WhatsApp não renderiza isso
+  const text = formatarTextoParaWhatsApp(params.text);
   const ownerId = params.ownerId || config.id || 'default';
   const assistants =
     Array.isArray(config.assistants) && config.assistants.length > 0
@@ -1702,19 +1881,35 @@ async function dispatchBotReply(params: {
   const activeAssistant =
     assistants.find(a => a.id === config.active_assistant_id) || assistants[0];
 
-  const shouldSendAudio =
-    (isIncomingAudio &&
-      (activeAssistant?.replyAudioOnAudio ?? config.reply_audio_on_audio !== false)) ||
-    !!activeAssistant?.alwaysReplyAudio ||
-    !!config.always_reply_audio;
+  // Preferência do cliente do Léo ("responde sempre em áudio" / "só texto") manda mais que a regra geral
+  const preferencia = await preferenciaRespostaDoChat(chatId);
+  const querAudio =
+    preferencia === 'audio' ||
+    (preferencia !== 'texto' &&
+      ((isIncomingAudio && (activeAssistant?.replyAudioOnAudio ?? config.reply_audio_on_audio !== false)) ||
+        !!activeAssistant?.alwaysReplyAudio ||
+        !!config.always_reply_audio));
+  // Só responde em áudio com voz de verdade para o assistente (sem chave de voz, o Léo saía com a
+  // voz feminina robótica de reserva do Google).
+  const vozDisponivel =
+    (activeAssistant?.gender || 'male') === 'female' ||
+    (await import('./financas-pessoais-premium-plus')).temVozDoLeoConfigurada();
+  // Texto curto vira só áudio. Texto longo (lista, resumo, links): vai o texto completo e, em
+  // seguida, um áudio curto com a parte principal — quem mandou áudio quer ouvir a resposta.
+  const textoBomParaOuvir = text.length <= 600 && !/https?:\/\//.test(text) && (text.match(/\n\s*[•\-\d]/g) || []).length < 3;
+  const shouldSendAudio = querAudio && vozDisponivel;
 
   const senderName = `${activeAssistant?.name || 'Léo'} (Assistente Virtual)`;
 
   if (shouldSendAudio) {
+    const defaultCfg = ownerId !== 'default' ? await getWhatsAppConfig('default').catch(() => null) : null;
     const geminiKey =
       config.gemini_api_key ||
       (config.api_key && config.api_key.startsWith('AIza') ? config.api_key : '') ||
+      defaultCfg?.gemini_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('AIza') ? defaultCfg.api_key : '') ||
       process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
       process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
       '';
     const openaiKey =
@@ -1722,23 +1917,35 @@ async function dispatchBotReply(params: {
       (config.api_key && config.api_key.startsWith('sk-') && !config.api_key.startsWith('sk-ant-')
         ? config.api_key
         : '') ||
+      defaultCfg?.openai_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('sk-') && !defaultCfg.api_key.startsWith('sk-ant-')
+        ? defaultCfg.api_key
+        : '') ||
       process.env.OPENAI_API_KEY ||
       '';
 
-    const voiceRes = await synthesizeVoiceReplyPtBr({
-      text,
-      gender: activeAssistant?.gender || 'male',
-      voiceId: activeAssistant?.voiceId,
-      assistantId: activeAssistant?.id,
-      assistantName: activeAssistant?.name,
-      openaiKey,
-      geminiKey,
-    }).catch(() => null);
+    // Resposta longa: o texto completo vai primeiro (fica para consulta) e o áudio resume
+    const textoFalado = textoBomParaOuvir ? text : montarResumoFalado(text);
+    if (!textoBomParaOuvir) {
+      await sendMessage({ chatId, text, sentBy: 'bot', senderName, ownerId });
+    }
+
+    const voiceRes = textoFalado
+      ? await synthesizeVoiceReplyPtBr({
+          text: textoFalado,
+          gender: activeAssistant?.gender || 'male',
+          voiceId: activeAssistant?.voiceId,
+          assistantId: activeAssistant?.id,
+          assistantName: activeAssistant?.name,
+          openaiKey,
+          geminiKey,
+        }).catch(() => null)
+      : null;
 
     if (voiceRes?.audioDataUrl) {
       await sendMessage({
         chatId,
-        text,
+        text: textoBomParaOuvir ? text : `🎧 ${textoFalado}`,
         sentBy: 'bot',
         senderName,
         mediaType: 'audio',
@@ -1748,6 +1955,8 @@ async function dispatchBotReply(params: {
       });
       return;
     }
+    // O texto longo já foi enviado; se o áudio falhar, não manda de novo
+    if (!textoBomParaOuvir) return;
   }
 
   await sendMessage({
@@ -1783,11 +1992,23 @@ export async function processIncomingMessage(params: {
   let cleanText = (params.text || '').trim();
 
   // Se o cliente mandou áudio, tenta transcrever para entender exatamente o que ele pediu
+  let audioTranscritoComSucesso = false;
   if (isIncomingAudio && params.mediaUrl) {
+    const defaultCfg = ownerId !== 'default' ? await getWhatsAppConfig('default').catch(() => null) : null;
+    const groqKey =
+      (config as any).groq_api_key ||
+      (config.api_key && config.api_key.startsWith('gsk_') ? config.api_key : '') ||
+      (defaultCfg as any)?.groq_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('gsk_') ? defaultCfg.api_key : '') ||
+      process.env.GROQ_API_KEY ||
+      '';
     const geminiKey =
       config.gemini_api_key ||
       (config.api_key && config.api_key.startsWith('AIza') ? config.api_key : '') ||
+      defaultCfg?.gemini_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('AIza') ? defaultCfg.api_key : '') ||
       process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
       process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
       '';
     const openaiKey =
@@ -1795,17 +2016,73 @@ export async function processIncomingMessage(params: {
       (config.api_key && config.api_key.startsWith('sk-') && !config.api_key.startsWith('sk-ant-')
         ? config.api_key
         : '') ||
+      defaultCfg?.openai_api_key ||
+      (defaultCfg?.api_key && defaultCfg.api_key.startsWith('sk-') && !defaultCfg.api_key.startsWith('sk-ant-')
+        ? defaultCfg.api_key
+        : '') ||
       process.env.OPENAI_API_KEY ||
       '';
 
-    const transcript = await transcribeWhatsAppAudio({
+    let transcript = await transcribeWhatsAppAudio({
       mediaUrl: params.mediaUrl,
+      groqKey,
       geminiKey,
       openaiKey,
     }).catch(() => null);
 
+    // Retry rápido em caso de instabilidade momentânea na API de transcrição
+    if (!transcript) {
+      await new Promise((r) => setTimeout(r, 1200));
+      transcript = await transcribeWhatsAppAudio({
+        mediaUrl: params.mediaUrl,
+        groqKey,
+        geminiKey,
+        openaiKey,
+      }).catch(() => null);
+    }
+
+    registrarEventoIa({
+      tipo: 'transcricao',
+      ok: Boolean(transcript),
+      erro: transcript
+        ? null
+        : `Sem transcrição (chaves: groq=${Boolean(groqKey)}, gemini=${Boolean(geminiKey)}, openai=${Boolean(openaiKey)})`,
+    });
+
     if (transcript) {
       cleanText = transcript;
+      audioTranscritoComSucesso = true;
+      console.log(`[WhatsApp] Áudio transcrito com sucesso (${params.phone}): "${transcript.slice(0, 120)}"`);
+    } else {
+      console.warn(`[WhatsApp] Não foi possível transcrever áudio de ${params.phone} (groq=${Boolean(groqKey)}, gemini=${Boolean(geminiKey)}, openai=${Boolean(openaiKey)})`);
+    }
+  }
+
+  // Visão Computacional Premium Plus: se o cliente mandou foto (boleto, comprovante, print de erro, documento),
+  // lê o conteúdo da imagem para a IA responder com total precisão!
+  if (params.mediaType === 'image' && params.mediaUrl && params.mediaUrl.startsWith('data:image/')) {
+    const geminiKey =
+      config.gemini_api_key ||
+      (config.api_key && config.api_key.startsWith('AIza') ? config.api_key : '') ||
+      process.env.GEMINI_API_KEY ||
+      process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
+      '';
+    const groqKey =
+      process.env.GROQ_API_KEY ||
+      (config.api_key && config.api_key.startsWith('gsk_') ? config.api_key : '');
+
+    const leituraImagem = await analisarImagemWhatsApp({
+      mediaUrl: params.mediaUrl,
+      caption: cleanText,
+      groqKey,
+      geminiKey,
+    }).catch(() => null);
+
+    if (leituraImagem) {
+      cleanText =
+        cleanText && cleanText !== '📷 Imagem'
+          ? `${cleanText}\n[Análise da imagem enviada pelo cliente: ${leituraImagem}]`
+          : `[Análise da imagem enviada pelo cliente: ${leituraImagem}]`;
     }
   }
 
@@ -1846,7 +2123,7 @@ export async function processIncomingMessage(params: {
             params.chatId = dupRes.rows[0].id;
           }
         }
-      } catch {}
+      } catch { }
     }
 
     const snippetForChat = isIncomingAudio
@@ -1907,6 +2184,146 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
+  // Mostra "gravando…"/"digitando…" imediatamente para o cliente do Léo enquanto processa a resposta
+  if (!ehGrupo && params.phone) {
+    ehClientePrivilegeLeo(params.phone)
+      .then((ehLeo) => {
+        if (!ehLeo) return;
+        sendBaileysPresence(params.remoteJid || params.phone, isIncomingAudio ? 'recording' : 'composing', ownerId).catch(() => { });
+      })
+      .catch(() => { });
+  }
+
+  // LGPD: assinante do Léo sem aceite da versão vigente do termo não tem os dados tratados.
+  // Ele recebe o pedido de aceite (com o link do termo); "ACEITO" registra e libera tudo.
+  if (!ehGrupo && params.phone && cleanText) {
+    // "Apagar meus dados" (com confirmação APAGAR TUDO) e "cancelar assinatura" (com motivo)
+    try {
+      const { tratarSaidaClienteWhatsApp } = await import('./leo-saida-cliente');
+      const tratadoSaida = await tratarSaidaClienteWhatsApp({
+        cleanPhone: params.phone,
+        texto: cleanText,
+        enviar: (texto) => dispatchBotReply({ chatId: params.chatId, text: texto, config, isIncomingAudio: false, ownerId }),
+      });
+      if (tratadoSaida) return { source: 'rule' };
+    } catch (err) {
+      console.warn('[WhatsApp] Falha no pedido de exclusão/cancelamento do Léo:', err);
+    }
+    try {
+      const { tratarTravaLgpdWhatsApp } = await import('./leo-lgpd');
+      const tratadoLgpd = await tratarTravaLgpdWhatsApp({
+        cleanPhone: params.phone,
+        texto: cleanText,
+        enviar: (texto) => dispatchBotReply({ chatId: params.chatId, text: texto, config, isIncomingAudio: false, ownerId }),
+      });
+      if (tratadoLgpd) return { source: 'rule' };
+    } catch (err) {
+      console.warn('[WhatsApp] Falha na verificação do termo LGPD:', err);
+    }
+  }
+
+  // Foto/PDF de fatura ou boleto (ou mensagem com código de barras/Pix copia e cola) vai direto para o Léo:
+  // evita que descrições automáticas ("nota", "Valor:", zeros do código de barras) caiam no emissor de NFS-e
+  const temCodigoBoletoOuPix = /\d[\d.\t -]{43,66}\d/.test(cleanText) || /000201[\x20-\x7E]{40,}6304[0-9A-Fa-f]{4}/.test(cleanText);
+  const ehArquivoDeFatura =
+    temCodigoBoletoOuPix ||
+    (Boolean(params.mediaUrl) &&
+      /\bfatura\b|\bcart[aã]o\s+de\s+cr[eé]dito\b|\bboleto\b|\bextrato\b|\bc[oó]digo\s+de\s+barras\b|\bparcelamento\b|\bvencimento\b/i.test(
+        `${params.text || ''} ${params.fileName || ''} ${cleanText}`
+      ));
+
+  // Emissor de NFS-e via WhatsApp (funciona com TEXTO ou ÁUDIO transcrito, no privado ou em grupo vinculado à empresa!)
+  if (cleanText && cleanText !== '🎤 Mensagem de áudio') {
+    try {
+      const { processarComandoNfseWhatsApp } = await import('./nfse/whatsapp-emissor-bot');
+      const sendTarget = params.remoteJid || params.phone;
+      const tratadoNfse = ehArquivoDeFatura ? false : await processarComandoNfseWhatsApp({
+        rawJid: params.remoteJid || params.chatId,
+        sendJid: sendTarget,
+        cleanPhone: params.phone,
+        isGroup: ehGrupo,
+        text: cleanText,
+        ownerId,
+        enviarMensagem: (jid, msg, media) => sendBaileysLiveMessage(jid, msg, media, ownerId),
+      });
+      if (tratadoNfse) {
+        return { source: 'ai' };
+      }
+
+      // Autoatendimento Premium Plus: envio instantâneo do PDF da última NFS-e emitida
+      const tratadoAuto = ehArquivoDeFatura ? false : await processarAutoatendimentoClienteWhatsApp({
+        rawJid: params.remoteJid || params.chatId,
+        sendJid: sendTarget,
+        cleanPhone: params.phone,
+        isGroup: ehGrupo,
+        text: cleanText,
+        enviarMensagem: (jid, msg, media) => sendBaileysLiveMessage(jid, msg, media, ownerId),
+      });
+      if (tratadoAuto) {
+        return { source: 'ai' };
+      }
+
+      // Controle Financeiro Pessoal (PF) no WhatsApp — texto, áudio ou foto de comprovante (apenas privado).
+      // Trava de privacidade: número com o mesmo final de um assinante, mas de outro DDD, não acessa os dados dele.
+      if (!ehGrupo && (await telefoneConfereComAssinaturaPf(params.phone))) {
+        const { processarComandoFinancasPessoaisWhatsApp } = await import('./financas-pessoais');
+        const tratadoPf = await processarComandoFinancasPessoaisWhatsApp({
+          chatId: params.chatId,
+          sendJid: sendTarget,
+          cleanPhone: params.phone,
+          text: cleanText,
+          mediaUrl: params.mediaUrl || null,
+          fileName: params.fileName || null,
+          enviarMensagem: async (_jid, msg, media) => {
+            if (media?.mediaUrl) {
+              await sendBaileysLiveMessage(sendTarget, msg, media, ownerId);
+            } else {
+              await dispatchBotReply({
+                chatId: params.chatId,
+                text: msg,
+                config,
+                isIncomingAudio,
+                ownerId,
+              });
+            }
+          },
+        });
+        if (tratadoPf) {
+          return { source: 'ai' };
+        }
+
+        // Assessor Pessoal PF no WhatsApp (Lembretes/Google Agenda, Cofre de Documentos e Lista de Compras)
+        const { processarComandoAssessorPfWhatsApp } = await import('./financas-pessoais-assessor');
+        const tratadoAssessor = await processarComandoAssessorPfWhatsApp({
+          chatId: params.chatId,
+          sendJid: sendTarget,
+          cleanPhone: params.phone,
+          text: cleanText,
+          mediaUrl: params.mediaUrl || null,
+          fileName: params.fileName || null,
+          enviarMensagem: async (_jid, msg, media) => {
+            if (media?.mediaUrl) {
+              await sendBaileysLiveMessage(sendTarget, msg, media, ownerId);
+            } else {
+              await dispatchBotReply({
+                chatId: params.chatId,
+                text: msg,
+                config,
+                isIncomingAudio,
+                ownerId,
+              });
+            }
+          },
+        });
+        if (tratadoAssessor) {
+          return { source: 'ai' };
+        }
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Erro no emissor de NFS-e via WhatsApp:', err);
+    }
+  }
+
   // Bot nunca responde automaticamente em grupos de WhatsApp (evita excesso de mensagens)
   if (ehGrupo) {
     return { source: 'none' };
@@ -1940,6 +2357,21 @@ export async function processIncomingMessage(params: {
       isIncomingAudio,
     });
     return { reply: config.off_hours_message, source: 'off_hours' };
+  }
+
+  // Se era um áudio mas a transcrição falhou (ou não veio mídia), NÃO passa "🎤 Mensagem de áudio" para a IA
+  // nem transfere/pausa para atendente: pede de forma simpática para reenviar ou escrever, mantendo o bot ativo!
+  if (isIncomingAudio && !audioTranscritoComSucesso && (!cleanText || cleanText === '🎤 Mensagem de áudio')) {
+    const retryMsg =
+      'Ops! Tive uma instabilidade rápida para ouvir seu áudio agora. 🎤 Pode me mandar novamente ou escrever rapidinho por texto o que precisa? Já te respondo na hora!';
+    await dispatchBotReply({
+      chatId: params.chatId,
+      text: retryMsg,
+      config,
+      isIncomingAudio: false,
+      ownerId,
+    });
+    return { reply: retryMsg, source: 'ai', paused: false };
   }
 
   // Carrega estado atual da triagem do Léo
@@ -2019,13 +2451,29 @@ export async function processIncomingMessage(params: {
     return { reply: passo1Reply, source: 'rule', ruleId: 'rule_instagram_lucro' };
   }
 
+  // Regras fixas:
+  // - Gatilhos curtos/numéricos (<= 2 chars, ex.: "1", "2", "5") só casam por igualdade EXATA (evita "15h" disparar regra "1" ou "5"!).
+  // - Quando a IA está ativa (modo IA ou Híbrido), regras genéricas NÃO sequestram a conversa — apenas opção numérica exata ou pedido explícito de atendente humano.
   if (config.bot_mode !== 'ia') {
     const rules = config.auto_reply_rules || [];
     for (const rule of rules) {
       const match = rule.gatilhos.some(g => {
         const gat = g.toLowerCase().trim();
         if (!gat) return false;
-        return lowerText === gat || lowerText.includes(gat);
+        if (/^\d+$/.test(gat) || gat.length <= 2) {
+          return lowerText === gat;
+        }
+        // Com IA ativa, evita sequestrar frases normais com palavras genéricas como "falar", "ajuda", "consultoria"
+        if (aiActive && !rule.pausarBot) {
+          return lowerText === gat;
+        }
+        if (aiActive && rule.pausarBot) {
+          return (
+            lowerText === gat ||
+            /\b(falar com (um |uma )?(atendente|humano|pessoa|consultor)|quero (um )?atendente|transferir para humano)\b/i.test(lowerText)
+          );
+        }
+        return lowerText === gat || new RegExp(`\\b${gat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lowerText);
       });
 
       if (match) {
@@ -2041,6 +2489,7 @@ export async function processIncomingMessage(params: {
           text: rule.resposta,
           config,
           isIncomingAudio,
+          ownerId,
         });
 
         return { reply: rule.resposta, source: 'rule', ruleId: rule.id, paused: !!rule.pausarBot };
@@ -2048,15 +2497,31 @@ export async function processIncomingMessage(params: {
     }
   }
 
+  // Só envia boas-vindas fixa se for primeiro contato (sem conversa nas últimas 12h).
+  // Se já existe conversa recente, deixa a IA responder naturalmente dando continuidade!
   const isGreeting = ['oi', 'olá', 'ola', 'bom dia', 'boa tarde', 'boa noite', 'menu', 'inicio', 'início'].includes(lowerText);
   if (isGreeting && config.welcome_message) {
-    await dispatchBotReply({
-      chatId: params.chatId,
-      text: config.welcome_message,
-      config,
-      isIncomingAudio,
-    });
-    return { reply: config.welcome_message, source: 'rule' };
+    let temHistoricoRecente = false;
+    if (pool) {
+      try {
+        const hRes = await pool.query(
+          `SELECT COUNT(*)::int AS total FROM whatsapp_messages
+           WHERE chat_id = $1 AND timestamp >= NOW() - INTERVAL '12 hours'`,
+          [params.chatId]
+        );
+        temHistoricoRecente = Number(hRes.rows[0]?.total || 0) > 1;
+      } catch { }
+    }
+    if (!temHistoricoRecente && !aiActive) {
+      await dispatchBotReply({
+        chatId: params.chatId,
+        text: config.welcome_message,
+        config,
+        isIncomingAudio,
+        ownerId,
+      });
+      return { reply: config.welcome_message, source: 'rule' };
+    }
   }
 
   // Funil Comercial Automático (Garimpador B2B -> Kanban -> Horários livres da agenda)
@@ -2078,15 +2543,9 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  const isRealQuestionOrConversation =
-    cleanText.includes('?') ||
-    cleanText.split(/\s+/).length >= 4 ||
-    Boolean(currentTriage?.nomeCliente && !isGreeting) ||
-    Boolean(contextoComercialIA);
-
-  // Quando estiver em modo IA ou Híbrido com chave configurada e o cliente já tiver nome/dúvida real,
-  // usa o Gemini/Claude com todo o histórico e base aprendida antes de cair nas respostas fixas de triagem.
-  if (aiActive && isRealQuestionOrConversation) {
+  // Com IA disponível (modo IA ou Híbrido), TODA conversa (inclusive respostas curtas como "Sim", "Manhã", "MEI", "10h")
+  // vai direto para a IA com memória multi-turn completa + dados do cliente + CRM!
+  if (aiActive) {
     const assistantsList =
       Array.isArray(config.assistants) && config.assistants.length > 0
         ? config.assistants
@@ -2096,13 +2555,32 @@ export async function processIncomingMessage(params: {
     const basePersonaPrompt = activePersona?.customPrompt
       ? `${config.bot_prompt}\n\nVocê está atuando como ${activePersona.name} (${activePersona.role}):\n${activePersona.customPrompt}`
       : activePersona && activePersona.id !== 'leo'
-      ? `${config.bot_prompt}\n\nNota: Nesta conversa você atende como ${activePersona.name} (${activePersona.role}) da Privilege Contabilidade e Consultoria.`
-      : config.bot_prompt;
-    const personaPrompt = contextoComercialIA
-      ? `${basePersonaPrompt}${contextoComercialIA}`
-      : basePersonaPrompt;
+        ? `${config.bot_prompt}\n\nNota: Nesta conversa você atende como ${activePersona.name} (${activePersona.role}) da Privilege Contabilidade e Consultoria.`
+        : config.bot_prompt;
 
-    const { text: aiReply, handover } = await generateLeoReply(cleanText, personaPrompt, ownerId, params.chatId);
+    // Presença humana ("digitando..." ou "gravando áudio...") enquanto a IA pensa
+    const sendTarget = params.remoteJid || params.phone;
+    sendBaileysPresence(sendTarget, isIncomingAudio ? 'recording' : 'composing', ownerId).catch(() => { });
+
+    // Pesquisa real leva alguns segundos: avisa o cliente do Léo antes, para não parecer travado
+    if (pedidoPareceBuscaNaWeb(cleanText) && (await ehClientePrivilegeLeo(params.phone))) {
+      await dispatchBotReply({
+        chatId: params.chatId,
+        text: '🔎 Pesquisando pra você… já te mando o resultado.',
+        config,
+        isIncomingAudio: false,
+        ownerId,
+      }).catch(() => { });
+    }
+
+    const { text: aiReply, handover } = await generateLeoReply(
+      cleanText,
+      basePersonaPrompt,
+      ownerId,
+      params.chatId,
+      params.phone,
+      contextoComercialIA
+    );
     await dispatchBotReply({
       chatId: params.chatId,
       text: aiReply,
@@ -2110,6 +2588,9 @@ export async function processIncomingMessage(params: {
       isIncomingAudio,
       ownerId,
     });
+    sendBaileysPresence(sendTarget, 'paused', ownerId).catch(() => { });
+    // Auto-qualificação silenciosa de CRM (tags + temperatura do lead)
+    enriquecerCrmAutomaticamente({ chatId: params.chatId, userMessage: cleanText }).catch(() => { });
     if (handover) {
       // A própria IA decidiu chamar a equipe: gera o resumo da triagem e pausa o bot
       await handoverToTeam({
@@ -2159,8 +2640,8 @@ export async function processIncomingMessage(params: {
     const personaPrompt = activePersona?.customPrompt
       ? `${config.bot_prompt}\n\nVocê está atuando como ${activePersona.name} (${activePersona.role}):\n${activePersona.customPrompt}`
       : activePersona && activePersona.id !== 'leo'
-      ? `${config.bot_prompt}\n\nNota: Nesta conversa você atende como ${activePersona.name} (${activePersona.role}) da Privilege Contabilidade e Consultoria.`
-      : config.bot_prompt;
+        ? `${config.bot_prompt}\n\nNota: Nesta conversa você atende como ${activePersona.name} (${activePersona.role}) da Privilege Contabilidade e Consultoria.`
+        : config.bot_prompt;
 
     const aiReply = await generateGeminiBotReply(cleanText, personaPrompt, ownerId, params.chatId);
     await dispatchBotReply({
@@ -2248,7 +2729,10 @@ export async function simulateBotResponse(
     for (const rule of config.auto_reply_rules || []) {
       const match = rule.gatilhos.some(g => {
         const gat = g.toLowerCase().trim();
-        return lower === gat || lower.includes(gat);
+        if (!gat) return false;
+        if (/^\d+$/.test(gat) || gat.length <= 2) return lower === gat;
+        if (aiActive) return lower === gat;
+        return lower === gat || new RegExp(`\\b${gat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower);
       });
       if (match) {
         return {
@@ -2262,7 +2746,7 @@ export async function simulateBotResponse(
     }
   }
 
-  if (['oi', 'olá', 'ola', 'bom dia', 'boa tarde', 'boa noite', 'menu'].includes(lower) && config.welcome_message) {
+  if (['oi', 'olá', 'ola', 'bom dia', 'boa tarde', 'boa noite', 'menu'].includes(lower) && config.welcome_message && !aiActive) {
     return {
       reply: config.welcome_message,
       source: 'welcome',
@@ -2271,8 +2755,8 @@ export async function simulateBotResponse(
     };
   }
 
-  // Com IA disponível e cliente já identificado (ou dúvida real), a IA responde em vez da triagem fixa
-  if (aiActive && (triageState?.nomeCliente || clean.includes('?') || clean.split(/\s+/).length >= 4)) {
+  // Com IA disponível, TODA mensagem no simulador também passa pela IA inteligente
+  if (aiActive) {
     const { text: aiText, handover } = await generateLeoReply(clean, config.bot_prompt);
     return {
       reply: aiText,

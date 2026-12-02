@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateText, IA_NAO_CONFIGURADA } from './ai-provider';
 
-const CHAVES = ['GROQ_API_KEY', 'GEMINI_API_KEY', 'NEXT_PUBLIC_GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL'];
+const CHAVES = ['GROQ_API_KEY', 'GROQ_KEY', 'NEXT_PUBLIC_GROQ_API_KEY', 'CEREBRAS_API_KEY', 'CEREBRAS_MODEL', 'GROQ_MODEL', 'GEMINI_API_KEY', 'NEXT_PUBLIC_GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL'];
 const salvas: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -22,6 +22,87 @@ describe('generateText', () => {
     expect(r.text).toBeNull();
     expect(r.error).toBe(IA_NAO_CONFIGURADA);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  describe('Limite por minuto da Groq', () => {
+    it('lê o tempo de espera da mensagem ou do cabeçalho', async () => {
+      const { segundosParaTentarDeNovo } = await import('./ai-provider');
+      expect(segundosParaTentarDeNovo(null, 'Rate limit reached ... Please try again in 6.52s. Need more tokens?')).toBe(7);
+      expect(segundosParaTentarDeNovo(null, 'Please try again in 850ms')).toBe(1);
+      expect(segundosParaTentarDeNovo(null, 'Please try again in 1m12.5s')).toBe(73);
+      expect(segundosParaTentarDeNovo('4', '')).toBe(4);
+      expect(segundosParaTentarDeNovo(null, 'outro erro')).toBe(0);
+    });
+
+    it('espera e repete a mesma busca em vez de cair para um modelo sem busca', async () => {
+      process.env.GROQ_API_KEY = 'gsk_teste_123456789012345';
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Please try again in 0.1s' } }), { status: 429 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'com busca' } }] }), { status: 200 }));
+      vi.stubGlobal('fetch', fetch);
+
+      const r = await generateText({ ...pergunta, webSearch: true });
+
+      expect(r).toMatchObject({ text: 'com busca', model: 'openai/gpt-oss-120b+busca' });
+      expect(JSON.parse(fetch.mock.calls[1][1].body).tools).toEqual([{ type: 'browser_search' }]);
+    });
+  });
+
+  describe('Groq + Cerebras', () => {
+    const resposta = (status: number, corpo: any) => new Response(JSON.stringify(corpo), { status });
+
+    it('usa a Cerebras quando todos os modelos da Groq estão no limite', async () => {
+      process.env.GROQ_API_KEY = 'gsk_teste_123456789012345';
+      process.env.CEREBRAS_API_KEY = 'csk-teste';
+      const fetch = vi.fn(async (url: string) =>
+        String(url).includes('groq.com')
+          ? resposta(429, { error: { message: 'rate limit' } })
+          : resposta(200, { choices: [{ message: { content: 'Resposta da Cerebras' } }] })
+      );
+      vi.stubGlobal('fetch', fetch);
+
+      const r = await generateText(pergunta);
+
+      expect(r).toMatchObject({ text: 'Resposta da Cerebras', provider: 'cerebras', model: 'gpt-oss-120b' });
+      const chamadaCerebras = fetch.mock.calls.find(([u]) => String(u).includes('cerebras'));
+      expect(chamadaCerebras?.[0]).toBe('https://api.cerebras.ai/v1/chat/completions');
+    });
+
+    it('descobre os modelos da conta quando o padrão não existe', async () => {
+      process.env.CEREBRAS_API_KEY = 'csk-teste';
+      const fetch = vi.fn(async (url: string, init?: any) => {
+        if (String(url).endsWith('/v1/models')) return resposta(200, { data: [{ id: 'modelo-novo' }] });
+        const model = JSON.parse(init.body).model;
+        return model === 'modelo-novo'
+          ? resposta(200, { choices: [{ message: { content: 'ok' } }] })
+          : resposta(404, { message: 'model not found' });
+      });
+      vi.stubGlobal('fetch', fetch);
+
+      const r = await generateText(pergunta);
+
+      expect(r).toMatchObject({ text: 'ok', provider: 'cerebras', model: 'modelo-novo' });
+    });
+
+    it('pede busca na Groq e avisa o modelo sem internet para não inventar', async () => {
+      process.env.GROQ_API_KEY = 'gsk_teste_123456789012345';
+      process.env.CEREBRAS_API_KEY = 'csk-teste';
+      const fetch = vi.fn(async (url: string) =>
+        String(url).includes('groq.com')
+          ? resposta(429, { error: { message: 'rate limit' } })
+          : resposta(200, { choices: [{ message: { content: 'sem busca' } }] })
+      );
+      vi.stubGlobal('fetch', fetch);
+
+      await generateText({ ...pergunta, system: 'Você é o Léo.', webSearch: true });
+
+      const corpoGroq = JSON.parse((fetch.mock.calls[0] as any)[1].body);
+      expect(corpoGroq.tools).toEqual([{ type: 'browser_search' }]);
+      const corpoCerebras = JSON.parse((fetch.mock.calls.find(([u]) => String(u).includes('cerebras')) as any)[1].body);
+      expect(corpoCerebras.messages[0].content).toContain('SEM acesso à internet');
+      expect(corpoCerebras).not.toHaveProperty('tools');
+    });
   });
 
   describe('Claude', () => {

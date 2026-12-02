@@ -14,7 +14,7 @@ import { cnpjValido } from '../../../../lib/nfse/dps';
 import { CertificadoInvalidoError, lerCertificadoA1 } from '../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError, cifrar } from '../../../../lib/nfse/cofre';
 
-const TAMANHO_MAX_PFX = 64 * 1024;
+const TAMANHO_MAX_PFX = 2 * 1024 * 1024; // 2 MB
 
 const certificadoPublico = { titular: true, documento: true, nomeArquivo: true, validoAte: true } as const;
 
@@ -46,6 +46,7 @@ export async function GET(request: Request) {
               ambiente: true, usarProcuracao: true, codigoMunicipio: true,
               procuracaoStatus: true, procuracaoMensagem: true, procuracaoVerificadaEm: true,
               dadosImportadosEm: true, servicosConhecidos: true,
+              certValidoAte: true, certTitular: true,
             },
           },
         },

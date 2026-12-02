@@ -55,8 +55,50 @@ app.prepare().then(() => {
     agendarMonitorNfeDestinadas(port);
     agendarWhatsAppDaemon(port);
     agendarFilaEmails(port);
+    agendarRotinasLeo(port);
   });
 });
+
+// Rotinas do Privilege Léo no servidor contínuo (Railway): bom dia completo às 7h (clima, notícias,
+// compromissos, contas, insights e áudio), alertas de preço às 10h e 18h e alerta de qualidade da IA.
+// Na Vercel isso estouraria o tempo-limite da função (pesquisa na web + áudio por cliente).
+// Só roda no Railway (ou com LEO_ROTINAS_ATIVAS=1): localmente o banco é o de produção e dispararia
+// mensagens reais. LEO_ROTINAS_DESATIVADAS=1 desliga. LEO_BOM_DIA_HORA muda a hora (padrão 7, Brasília).
+function agendarRotinasLeo(port) {
+  const ativo = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_SERVICE_ID || process.env.LEO_ROTINAS_ATIVAS === '1');
+  if (!ativo || process.env.LEO_ROTINAS_DESATIVADAS === '1') return;
+  const segredo = process.env.CRON_SECRET || '';
+  const horaBomDia = Number(process.env.LEO_BOM_DIA_HORA ?? 7);
+  const feitos = new Set();
+
+  const chamar = (modo) =>
+    fetch(`http://127.0.0.1:${port}/api/cron/financas-pessoais-lembrete?modo=${modo}`, {
+      headers: segredo ? { Authorization: `Bearer ${segredo}` } : {},
+    })
+      .then((r) => r.json())
+      .then((d) => console.log(`[leo-rotinas] ${modo}:`, JSON.stringify(d).slice(0, 300)))
+      .catch((err) => console.error(`[leo-rotinas] Falha em ${modo}:`, err.message));
+
+  setInterval(() => {
+    const agora = new Date(Date.now() - 3 * 3600 * 1000); // Brasília
+    const dia = agora.toISOString().slice(0, 10);
+    const hora = agora.getUTCHours();
+    const minuto = agora.getUTCMinutes();
+    const umaVez = (chave, fn) => {
+      if (feitos.has(chave)) return;
+      feitos.add(chave);
+      fn();
+    };
+    if (hora === horaBomDia) umaVez(`matinal|${dia}`, () => chamar('matinal'));
+    if (hora === 10 || hora === 18) umaVez(`alertas|${dia}|${hora}`, () => chamar('alertas'));
+    // Avisos automáticos às empresas (só envia se estiverem ligados no sistema)
+    if (hora === 9) umaVez(`avisos|${dia}`, () => chamar('avisos'));
+    if (hora >= 8 && hora <= 22 && (minuto === 0 || minuto === 30)) umaVez(`qualidade|${dia}|${hora}|${minuto}`, () => chamar('qualidade'));
+    // Lembretes da agenda: a cada 5 min (avisa em 30, 15, 10 e 5 min antes do compromisso)
+    if (minuto % 5 === 0) umaVez(`lembretes|${dia}|${hora}|${minuto}`, () => chamar('lembretes'));
+    if (feitos.size > 500) feitos.clear();
+  }, 60 * 1000);
+}
 
 // Mantém todas as sessões de WhatsApp (Baileys), follow-ups e campanhas em lote rodando
 // automaticamente 24h em 2º plano mesmo quando nenhum usuário está com o navegador aberto.

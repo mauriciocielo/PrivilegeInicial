@@ -9,6 +9,7 @@ import AIInsights from '../../../components/AIInsights';
 import HealthScore from '../../../components/HealthScore';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
+import OportunidadePrivilegeCard from '../../../components/OportunidadePrivilegeCard';
 import { TrendingUp, TrendingDown, Activity, Percent, Scale, CalendarDays, ShieldCheck, ReceiptText, UploadCloud, MessageSquare, Clock } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
@@ -538,6 +539,21 @@ export default function ClienteDashboard() {
 
         {/* Foco na Semana */}
         <ProjecaoCaixaResumo empresaId={empresaId} meses={6} href={null} />
+
+        {/* Recomendação Consultiva Privilege: Capital de Giro & Consórcio Patrimonial */}
+        {carregado && (
+          <div style={{ marginTop: 18 }}>
+            <OportunidadePrivilegeCard
+              origem="pj_bpo"
+              empresaNome={empresa?.nomeFantasia || empresa?.razaoSocial}
+              saldoAtual={totais.saldo}
+              saldoProjetado={totais.portadores - contasSemana.valor}
+              totalDividas={valuation.divida}
+              totalPatrimonio={Math.max(0, totais.portadores)}
+              contextoResumo={`Empresa ${empresa?.nomeFantasia || empresa?.razaoSocial || ''} (${mesSelecionado}): Receitas ${fmt.currency(totais.receitas)}, Despesas ${fmt.currency(totais.despesas)}, Resultado ${fmt.currency(totais.saldo)}, Caixa atual ${fmt.currency(totais.portadores)}, Contas 7d ${fmt.currency(contasSemana.valor)}, Dívidas ${fmt.currency(valuation.divida)}`}
+            />
+          </div>
+        )}
 
         <div className="stat-grid" style={{ marginBottom: 28 }}>
           <div className="stat-card" style={{ opacity: carregado ? 1 : 0.4, transition: 'opacity .3s' }}>

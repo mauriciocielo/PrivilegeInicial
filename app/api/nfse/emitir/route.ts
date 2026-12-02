@@ -16,6 +16,8 @@ import { consultarTributosIbpt } from '../../../../lib/nfse/ibpt';
 import { sincronizarNotasAdn } from '../../../../lib/nfse/sincronizar-adn';
 import { enviarEmailNfseEmitida } from '../../../../lib/nfse/enviar-email-nfse';
 import { enviarNfsePorWhatsAppAoEmissor } from '../../../../lib/nfse/enviar-whatsapp-nfse';
+import { registrarEntregaNfse } from '../../../../lib/nfse/entregas-db';
+import { registrarAuditoriaEscritorio } from '../../../../lib/escritorio-recursos';
 
 const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const textoOuNull = (v: unknown) => texto(v) || null;
@@ -40,12 +42,14 @@ async function reservarNDps(empresaId: string, ambiente: AmbienteNfse, cnpjPrest
       select: { numero: true, nDps: true },
     });
 
+    // Ignora numerações municipais longas (ex: 2026000000100) que excedem INT4 do PostgreSQL
+    const MAX_NDPS_INT4 = 2_000_000_000;
     let maxEmitido = 0;
     for (const nota of notasEmitidas) {
       const num = parseInt(nota.numero || '0', 10);
-      if (!isNaN(num) && num > maxEmitido) maxEmitido = num;
+      if (!isNaN(num) && num > maxEmitido && num <= MAX_NDPS_INT4) maxEmitido = num;
       const dps = parseInt(nota.nDps || '0', 10);
-      if (!isNaN(dps) && dps > maxEmitido) maxEmitido = dps;
+      if (!isNaN(dps) && dps > maxEmitido && dps <= MAX_NDPS_INT4) maxEmitido = dps;
     }
 
     const cfgAtual = await db.nfseConfig.findUnique({ where: { empresaId }, select: { proximoNDpsProducao: true } });
@@ -149,6 +153,13 @@ export async function POST(request: Request) {
         complemento: textoOuNull(n.obraComplemento),
         bairro: textoOuNull(n.obraBairro),
       },
+      substituicao: body?.substituicao?.chaveSubstituida
+        ? {
+            chaveSubstituida: texto(body.substituicao.chaveSubstituida),
+            codigoMotivo: texto(body.substituicao.codigoMotivo) || '01',
+            motivo: textoOuNull(body.substituicao.motivo),
+          }
+        : null,
     };
 
     // A alíquota do Simples muda com o faturamento: a digitada na nota vale para esta emissão.
@@ -349,7 +360,16 @@ export async function POST(request: Request) {
       }
     }
 
+    await registrarAuditoriaEscritorio({
+      userId: auth.session.userId,
+      acao: 'nfse_emitida',
+      empresaId,
+      empresaNome: autorizada.prestadorRazaoSocial,
+      detalhes: `Emitiu NFS-e nº ${autorizada.numero || 'SN'} para ${dados.tomadorNome} (R$ ${Number(autorizada.valorLiquido || 0).toFixed(2)})`,
+    });
+
     const emailEnviado = await enviarEmailNfseEmitida({
+      empresaId,
       numero: autorizada.numero || '',
       dataEmissao: autorizada.dataEmissao,
       prestadorNome: autorizada.prestadorRazaoSocial,
@@ -376,12 +396,51 @@ export async function POST(request: Request) {
       })
       : { enviado: false };
 
+    // Envio direto ao WhatsApp do cliente/tomador informado na nota via (46) 99980-0010
+    // (funciona para todos: Privilege, contadores terceiros e clientes externos)
+    const tomadorWhatsapp = texto(body?.tomadorWhatsapp) || texto(n.tomadorTelefone);
+    const digTomador = apenasDigitos(tomadorWhatsapp);
+    const digEmissor = apenasDigitos(whatsappEmissor);
+    const mesmoNumeroJaEnviado = Boolean(whatsappEnviado.enviado && digEmissor && digTomador.slice(-8) === digEmissor.slice(-8));
+    const whatsappTomadorEnviado = digTomador.length >= 10 && !mesmoNumeroJaEnviado
+      ? await enviarNfsePorWhatsAppAoEmissor({
+        telefoneDestino: tomadorWhatsapp,
+        numero: autorizada.numero || '',
+        dataEmissao: autorizada.dataEmissao,
+        prestadorNome: autorizada.prestadorRazaoSocial,
+        tomadorNome: dados.tomadorNome,
+        valorLiquido: autorizada.valorLiquido,
+        nfseXml: resultado.nfseXml,
+        ambiente,
+      })
+      : { enviado: false };
+
+    // Se esta emissão substituiu uma NFS-e anterior, marca a substituída como cancelada
+    if (dados.substituicao?.chaveSubstituida) {
+      await db.nfsE.updateMany({
+        where: { empresaId, chaveAcesso: dados.substituicao.chaveSubstituida },
+        data: { status: 'cancelada' },
+      }).catch(() => {});
+    }
+
+    // Registra histórico de entrega (e-mail / WhatsApp) para exibição no painel
+    await registrarEntregaNfse({
+      nfseId: autorizada.id,
+      empresaId,
+      emailEnviado: Boolean(emailEnviado?.enviado),
+      whatsappEnviado: Boolean(whatsappTomadorEnviado?.enviado || whatsappEnviado?.enviado),
+      whatsappDestino: whatsappTomadorEnviado?.enviado
+        ? tomadorWhatsapp
+        : (whatsappEnviado?.enviado ? whatsappEmissor : null),
+    });
+
     return NextResponse.json({
       recuperada: resultado.recuperada,
       alertas: [...alertasEmissao(cfg, dados), ...resultado.alertas],
       aliquotaNaDps: exigeAliquotaNaDps(cfg, issRetido),
       emailEnviado,
       whatsappEnviado,
+      whatsappTomadorEnviado,
       nota: {
         status: autorizada.status,
         numero: autorizada.numero,

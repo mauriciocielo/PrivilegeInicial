@@ -7,8 +7,22 @@ import {
 import { toast } from 'sonner';
 import { KpiCard, StatusBadge, TableSkeleton } from './ui';
 
+interface SaudeIaServidor {
+  servidor: string;
+  chaves: Record<string, boolean>;
+  total: number;
+  falhas: number;
+  transcricoes: number;
+  transcricoesFalhas: number;
+  ultimoSucesso: string | null;
+  ultimaFalha: string | null;
+  ultimoErro: string | null;
+  provedores: Record<string, number>;
+}
+
 interface SaudePayload {
   atualizadoEm: string;
+  ia?: { servidores: SaudeIaServidor[]; respostasSemIaHoje: number; alerta: string | null };
   uptimeSegundos: number;
   banco: { ok: boolean; latencyMs: number };
   whatsapp: {
@@ -217,6 +231,68 @@ export default function MonitorSaude24h() {
           tone={dados.fiscal.certificadosAlerta.length + dados.fiscal.nfseComErro > 0 ? 'danger' : 'success'}
         />
       </div>
+
+      {/* IA do Léo (WhatsApp) — dados gravados pelo próprio servidor que atende */}
+      {dados.ia && (
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>IA do Léo no WhatsApp (últimas 24h)</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
+                Chaves que cada servidor enxerga e se a IA respondeu. Hoje, {dados.ia.respostasSemIaHoje} resposta(s) saíram sem IA.
+              </div>
+            </div>
+            <StatusBadge tone={dados.ia.alerta ? 'danger' : 'success'} dot>
+              {dados.ia.alerta ? 'Atenção' : 'Funcionando'}
+            </StatusBadge>
+          </div>
+          {dados.ia.alerta && (
+            <div
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 8, marginBottom: 10,
+                background: '#fef2f2', border: '1px solid #fecaca', fontSize: 14, color: '#991b1b',
+              }}
+            >
+              <AlertTriangle size={15} /> {dados.ia.alerta}
+            </div>
+          )}
+          {dados.ia.servidores.length === 0 ? (
+            <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
+              Nenhuma chamada de IA registrada ainda. O servidor do WhatsApp registra ao conectar e a cada resposta.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {dados.ia.servidores.map(s => (
+                <div key={s.servidor} style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-base)', fontSize: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ textTransform: 'capitalize' }}>{s.servidor}</strong>
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      Respostas: {s.total - s.falhas}/{s.total} • Áudios: {s.transcricoes - s.transcricoesFalhas}/{s.transcricoes}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    {Object.entries(s.chaves).map(([nome, ok]) => (
+                      <StatusBadge key={nome} tone={ok ? 'success' : 'warning'}>
+                        {nome}: {ok ? 'ok' : 'sem chave'}
+                      </StatusBadge>
+                    ))}
+                  </div>
+                  {Object.keys(s.provedores).length > 0 && (
+                    <div style={{ marginTop: 6, color: 'var(--text-muted)', fontSize: 13 }}>
+                      Quem respondeu: {Object.entries(s.provedores).map(([p, n]) => `${p} (${n})`).join(', ')}
+                    </div>
+                  )}
+                  {s.ultimoErro && (
+                    <div style={{ marginTop: 6, fontSize: 12.5, color: '#991b1b', wordBreak: 'break-word' }}>
+                      Último erro{s.ultimaFalha ? ` (${new Date(s.ultimaFalha).toLocaleString('pt-BR')})` : ''}: {s.ultimoErro.slice(0, 260)}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Integrações + Alerta WhatsApp */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>

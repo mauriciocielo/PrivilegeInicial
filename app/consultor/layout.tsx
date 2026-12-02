@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { store, User } from '../../lib/store';
 import Sidebar from '../../components/Sidebar';
+import TermoSistemaAceite from '../../components/TermoSistemaAceite';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
 
@@ -57,8 +58,19 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
     }
     setCurrentUser(user);
 
-    // As telas de NFS-e, NF-e Destinadas, CND Federal, Dashboard 2, Comparador SPED e WhatsApp operam de forma independente da empresa selecionada no menu lateral.
-    const isRotaIndependente = pathname === '/consultor/dashboard' || pathname.startsWith('/consultor/dashboard2') || pathname.startsWith('/consultor/nfse') || pathname.startsWith('/consultor/nfe-destinadas') || pathname.startsWith('/consultor/cnd-federal') || pathname.startsWith('/consultor/comparador-sped') || pathname.startsWith('/consultor/whatsapp');
+    // As telas de NFS-e, NF-e Destinadas, CND Federal, Dashboard 2, Comparador SPED, WhatsApp, Agenda, Tarefas e Atividades operam de forma independente da empresa selecionada no menu lateral.
+    const isRotaIndependente = pathname === '/consultor/dashboard'
+      || pathname.startsWith('/consultor/dashboard2')
+      || pathname.startsWith('/consultor/nfse')
+      || pathname.startsWith('/consultor/nfe-destinadas')
+      || pathname.startsWith('/consultor/carteira')
+      || pathname.startsWith('/consultor/financas-pessoais')
+      || pathname.startsWith('/consultor/cnd-federal')
+      || pathname.startsWith('/consultor/comparador-sped')
+      || pathname.startsWith('/consultor/whatsapp')
+      || pathname.startsWith('/consultor/agenda')
+      || pathname.startsWith('/consultor/tarefas')
+      || pathname.startsWith('/consultor/atividades');
 
     // Permissão da rota com base na empresa ativa
     let companyOk = true;
@@ -73,12 +85,28 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
     if (user.role === 'administrador') {
       setAuthorized(true);
     } else if (user.role === 'consultor') {
-      const allowed = user.allowedRoutes || ['/consultor/dashboard'];
+      const allowed = user.allowedRoutes || ['/consultor/dashboard2'];
+      if (allowed.includes('contador-terceiro-nfse')) {
+        const rotaPermitidaContador =
+          pathname.startsWith('/consultor/nfse') ||
+          pathname.startsWith('/consultor/nfe-destinadas') ||
+          pathname.startsWith('/consultor/carteira');
+        if (!rotaPermitidaContador) {
+          router.replace('/consultor/carteira');
+          return;
+        }
+        setAuthorized(true);
+        return;
+      }
       if (allowed.includes('somente-whatsapp') && !pathname.startsWith('/consultor/whatsapp')) {
         router.replace('/consultor/whatsapp');
         return;
       }
-      const userOk = pathname === '/consultor/dashboard' || pathname.startsWith('/consultor/whatsapp') || allowed.some(route => pathname.startsWith(route));
+      if (pathname === '/consultor/dashboard' && (!allowed.includes('/consultor/dashboard') || allowed.includes('somente-painel-fiscal'))) {
+        router.replace('/consultor/dashboard2');
+        return;
+      }
+      const userOk = pathname.startsWith('/consultor/dashboard2') || pathname.startsWith('/consultor/whatsapp') || allowed.some(route => pathname.startsWith(route));
       
       const isGroup = selectedEmpresaId.startsWith('grupo:');
       let hasCompanyAccess = false;
@@ -124,6 +152,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
           </div>
         )}
       </main>
+      <TermoSistemaAceite />
       <FloatingCopilot />
       <WhatsAppGlobalNotifier whatsappHref="/consultor/whatsapp" />
     </div>

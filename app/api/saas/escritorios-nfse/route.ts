@@ -57,9 +57,83 @@ export async function GET(request: Request) {
       usersByEsc.set(u.escritorio_id, arr);
     }
 
+    const empresasVinculadasRows = await db.$queryRawUnsafe<any[]>(`
+      SELECT ee.escritorio_id, emp.id, emp."razaoSocial", emp."nomeFantasia", emp.cnpj
+      FROM nfse_empresa_escritorio ee
+      INNER JOIN "Empresa" emp ON emp.id = ee.empresa_id
+      ORDER BY emp."razaoSocial" ASC
+    `);
+    const empresasByEsc = new Map<string, Array<{ id: string; nome: string; cnpj: string }>>();
+    const idsJaVinculadas = new Set<string>();
+    for (const em of empresasVinculadasRows) {
+      idsJaVinculadas.add(String(em.id));
+      const arr = empresasByEsc.get(em.escritorio_id) || [];
+      arr.push({
+        id: String(em.id),
+        nome: String(em.nomeFantasia || em.razaoSocial || ''),
+        cnpj: String(em.cnpj || ''),
+      });
+      empresasByEsc.set(em.escritorio_id, arr);
+    }
+
+    const todasEmpresas = await db.empresa.findMany({
+      select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true },
+      orderBy: { razaoSocial: 'asc' },
+    });
+    const empresasDisponiveis = todasEmpresas
+      .filter(e => !idsJaVinculadas.has(e.id))
+      .map(e => ({ id: e.id, nome: e.nomeFantasia || e.razaoSocial, cnpj: e.cnpj }));
+
+    // Ativação: empresas com NFS-e configurada e notas emitidas por escritório
+    const idsVinculadas = Array.from(idsJaVinculadas);
+    const trintaDiasAtras = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [configs, notasPorEmpresa, notas30d] = idsVinculadas.length
+      ? await Promise.all([
+          db.nfseConfig.findMany({ where: { empresaId: { in: idsVinculadas } }, select: { empresaId: true } }),
+          db.nfsE.groupBy({
+            by: ['empresaId'],
+            where: { empresaId: { in: idsVinculadas }, status: 'emitida' },
+            _count: { _all: true },
+            _max: { createdAt: true },
+          }),
+          db.nfsE.groupBy({
+            by: ['empresaId'],
+            where: { empresaId: { in: idsVinculadas }, status: 'emitida', createdAt: { gte: trintaDiasAtras } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], [], []];
+    const comConfig = new Set(configs.map((c) => c.empresaId));
+    const notasMap = new Map(notasPorEmpresa.map((n) => [n.empresaId, { total: n._count._all, ultima: n._max.createdAt }]));
+    const notas30Map = new Map(notas30d.map((n) => [n.empresaId, n._count._all]));
+    const atividade = (escId: string) => {
+      const emps = empresasByEsc.get(escId) || [];
+      let notas = 0;
+      let notasUlt30d = 0;
+      let ultima: Date | null = null;
+      for (const e of emps) {
+        const n = notasMap.get(e.id);
+        notas += n?.total || 0;
+        notasUlt30d += notas30Map.get(e.id) || 0;
+        if (n?.ultima && (!ultima || n.ultima > ultima)) ultima = n.ultima;
+      }
+      return { empresasComNfse: emps.filter((e) => comConfig.has(e.id)).length, notasEmitidas: notas, notasUlt30d, ultimaNota: ultima };
+    };
+    const atividades = new Map(rows.map((r) => [String(r.id), atividade(String(r.id))]));
+    const funil = {
+      cadastrados: rows.length,
+      comEmpresa: rows.filter((r) => Number(r.total_empresas || 0) > 0).length,
+      comNfseConfigurada: rows.filter((r) => (atividades.get(String(r.id))?.empresasComNfse || 0) > 0).length,
+      primeiraNota: rows.filter((r) => (atividades.get(String(r.id))?.notasEmitidas || 0) > 0).length,
+      ativos30d: rows.filter((r) => (atividades.get(String(r.id))?.notasUlt30d || 0) > 0).length,
+    };
+
     return NextResponse.json({
       success: true,
+      empresasDisponiveis,
+      funil,
       escritorios: rows.map((r) => ({
+        ...atividades.get(String(r.id)),
         id: r.id,
         nome: r.nome,
         cnpj: r.cnpj || '',
@@ -67,7 +141,7 @@ export async function GET(request: Request) {
         email: r.email || '',
         telefone: r.telefone || '',
         ativo: Boolean(r.ativo),
-        limiteEmpresas: Number(r.limite_empresas || 50),
+        limiteEmpresas: Number(r.limite_empresas || 0),
         createdAt: r.created_at,
         certificado: r.cert_titular
           ? { titular: r.cert_titular, documento: r.cert_documento, validoAte: r.cert_valido_ate }
@@ -75,6 +149,7 @@ export async function GET(request: Request) {
         totalUsuarios: Number(r.total_usuarios || 0),
         totalEmpresas: Number(r.total_empresas || 0),
         usuarios: usersByEsc.get(r.id) || [],
+        empresas: empresasByEsc.get(r.id) || [],
       })),
     });
   } catch (error) {
@@ -108,7 +183,8 @@ export async function POST(request: Request) {
     const responsavel = typeof body?.responsavel === 'string' ? body.responsavel.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const telefone = typeof body?.telefone === 'string' ? body.telefone.trim() : '';
-    const limiteEmpresas = Math.max(1, Math.min(2000, Number(body?.limiteEmpresas) || 50));
+    // Contadores parceiros operam sem limite de CNPJs (0 = ilimitado)
+    const limiteEmpresas = 0;
 
     const criarLogin = Boolean(body?.criarLogin);
     const loginEmail = typeof body?.loginEmail === 'string' ? body.loginEmail.trim().toLowerCase() : email;
@@ -152,7 +228,7 @@ export async function POST(request: Request) {
           role: 'consultor',
           phone: telefone || null,
           empresaIds: [],
-          allowedRoutes: ['/consultor/nfse', 'somente-painel-fiscal'],
+          allowedRoutes: ['contador-terceiro-nfse', '/consultor/nfse', '/consultor/nfe-destinadas', 'somente-painel-fiscal'],
         },
         select: { id: true, email: true },
       });
@@ -198,11 +274,36 @@ export async function PATCH(request: Request) {
       );
     }
     if (body?.limiteEmpresas != null) {
-      const lim = Math.max(1, Math.min(2000, Number(body.limiteEmpresas) || 50));
+      const lim = Math.max(0, Number(body.limiteEmpresas) || 0);
       await db.$executeRawUnsafe(
         `UPDATE nfse_escritorios SET limite_empresas = $2, updated_at = NOW() WHERE id = $1`,
         id,
         lim
+      );
+    }
+
+    // Vincula uma empresa / cliente avulso a este contador parceiro
+    if (typeof body?.vincularEmpresaId === 'string' && body.vincularEmpresaId.trim()) {
+      const empId = body.vincularEmpresaId.trim();
+      const existe = await db.empresa.findUnique({ where: { id: empId }, select: { id: true } });
+      if (!existe) {
+        return NextResponse.json({ error: 'Empresa não encontrada.' }, { status: 404 });
+      }
+      await db.$executeRawUnsafe(
+        `INSERT INTO nfse_empresa_escritorio (empresa_id, escritorio_id, created_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (empresa_id) DO UPDATE SET escritorio_id = EXCLUDED.escritorio_id`,
+        empId,
+        id
+      );
+    }
+
+    // Desvincula uma empresa deste contador parceiro (volta para avulso/padrão)
+    if (typeof body?.desvincularEmpresaId === 'string' && body.desvincularEmpresaId.trim()) {
+      await db.$executeRawUnsafe(
+        `DELETE FROM nfse_empresa_escritorio WHERE empresa_id = $1 AND escritorio_id = $2`,
+        body.desvincularEmpresaId.trim(),
+        id
       );
     }
 

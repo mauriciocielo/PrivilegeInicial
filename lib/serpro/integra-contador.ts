@@ -9,7 +9,8 @@
 import https from 'https';
 import zlib from 'zlib';
 import db from '../prisma';
-import { ID_CERT_ESCRITORIO, ESCOPO_CERT_ESCRITORIO } from '../nfse/servidor';
+import { ID_CERT_ESCRITORIO } from '../nfse/servidor';
+import { escopoCertificadoEscritorio } from '../nfse/escritorios-terceiros';
 import { decifrar } from '../nfse/cofre';
 import { lerCertificadoA1 } from '../nfse/assinatura';
 import { classificarRelatorioSitfis, type SituacaoFederal } from '../certidoes/situacao';
@@ -35,7 +36,7 @@ interface TokenCache {
   contratanteCnpj: string;
 }
 
-let tokenCache: TokenCache | null = null;
+const tokenCachePorEscritorio = new Map<string, TokenCache>();
 
 /**
  * Remove formatação de CNPJ/CPF (somente dígitos).
@@ -45,16 +46,20 @@ export function apenasDigitos(val: string | null | undefined): string {
 }
 
 /**
- * Carrega a credencial A1 do escritório de contabilidade para mTLS.
+ * Carrega a credencial A1 do escritório de contabilidade (padrão ou terceiro) para mTLS.
  */
-async function obterAgenteMtls(): Promise<{ agent: https.Agent; cnpjContratante: string }> {
-  const cert = await db.nfseCertificadoEscritorio.findUnique({ where: { id: ID_CERT_ESCRITORIO } });
+async function obterAgenteMtls(
+  escritorioId: string = ID_CERT_ESCRITORIO
+): Promise<{ agent: https.Agent; cnpjContratante: string }> {
+  const idAlvo = escritorioId || ID_CERT_ESCRITORIO;
+  const escopo = escopoCertificadoEscritorio(idAlvo);
+  const cert = await db.nfseCertificadoEscritorio.findUnique({ where: { id: idAlvo } });
   if (!cert) {
     throw new Error('Certificado do contador não configurado. Envie o certificado digital do escritório.');
   }
 
-  const pfx = decifrar(cert.certPfxCifrado, ESCOPO_CERT_ESCRITORIO);
-  const senha = decifrar(cert.certSenhaCifrada, ESCOPO_CERT_ESCRITORIO).toString('utf8');
+  const pfx = decifrar(cert.certPfxCifrado, escopo);
+  const senha = decifrar(cert.certSenhaCifrada, escopo).toString('utf8');
   const credencial = lerCertificadoA1(pfx, senha);
 
   const cnpj = apenasDigitos(credencial.documento || credencial.cnpj || '');
@@ -72,19 +77,24 @@ async function obterAgenteMtls(): Promise<{ agent: https.Agent; cnpjContratante:
 }
 
 /**
- * Obtém tokens OAuth2 e JWT junto ao SERPRO via mTLS com cache inteligente.
+ * Obtém tokens OAuth2 e JWT junto ao SERPRO via mTLS com cache isolado por escritório.
  */
-export async function obterTokensSerpro(forcarRenovacao = false): Promise<{ accessToken: string; jwtToken: string; cnpjContratante: string }> {
+export async function obterTokensSerpro(
+  forcarRenovacao = false,
+  escritorioId: string = ID_CERT_ESCRITORIO
+): Promise<{ accessToken: string; jwtToken: string; cnpjContratante: string }> {
+  const idAlvo = escritorioId || ID_CERT_ESCRITORIO;
   const agora = Date.now();
-  if (!forcarRenovacao && tokenCache && tokenCache.expiresAt > agora + 60000) {
+  const cached = tokenCachePorEscritorio.get(idAlvo);
+  if (!forcarRenovacao && cached && cached.expiresAt > agora + 60000) {
     return {
-      accessToken: tokenCache.accessToken,
-      jwtToken: tokenCache.jwtToken,
-      cnpjContratante: tokenCache.contratanteCnpj,
+      accessToken: cached.accessToken,
+      jwtToken: cached.jwtToken,
+      cnpjContratante: cached.contratanteCnpj,
     };
   }
 
-  const { agent, cnpjContratante } = await obterAgenteMtls();
+  const { agent, cnpjContratante } = await obterAgenteMtls(idAlvo);
   const basicAuth = Buffer.from(`${SERPRO_CONFIG.consumerKey}:${SERPRO_CONFIG.consumerSecret}`).toString('base64');
 
   const authData = await new Promise<any>((resolve, reject) => {
@@ -118,16 +128,17 @@ export async function obterTokensSerpro(forcarRenovacao = false): Promise<{ acce
   });
 
   const expiresInSec = Number(authData.expires_in) || 1800;
-  tokenCache = {
+  const novoCache: TokenCache = {
     accessToken: authData.access_token,
     jwtToken: authData.jwt_token,
     expiresAt: agora + (expiresInSec * 1000) - 120000, // renova 2 min antes
     contratanteCnpj: cnpjContratante,
   };
+  tokenCachePorEscritorio.set(idAlvo, novoCache);
 
   return {
-    accessToken: tokenCache.accessToken,
-    jwtToken: tokenCache.jwtToken,
+    accessToken: novoCache.accessToken,
+    jwtToken: novoCache.jwtToken,
     cnpjContratante,
   };
 }
@@ -143,9 +154,10 @@ export async function chamarIntegraContador(
     idServico: string;
     versaoSistema: string;
     dados: string;
-  }
+  },
+  escritorioId: string = ID_CERT_ESCRITORIO
 ): Promise<{ status: number; dados: any; mensagens: any[]; headers: Record<string, any> }> {
-  const { accessToken, jwtToken, cnpjContratante } = await obterTokensSerpro();
+  const { accessToken, jwtToken, cnpjContratante } = await obterTokensSerpro(false, escritorioId);
   const cnpjLimpo = apenasDigitos(contribuinteCnpj);
 
   const payload = JSON.stringify({
@@ -307,7 +319,10 @@ function extrairIssDoTextoPdf(textoPipe: string, rpa: number, aliquotaEfetiva: n
 /**
  * Consulta a Alíquota Efetiva do Simples Nacional via Integra Contador (PGDAS-D).
  */
-export async function buscarAliquotaSimplesNacional(cnpj: string): Promise<AliquotaSimplesResult> {
+export async function buscarAliquotaSimplesNacional(
+  cnpj: string,
+  escritorioId: string = ID_CERT_ESCRITORIO
+): Promise<AliquotaSimplesResult> {
   const cnpjLimpo = apenasDigitos(cnpj);
   if (cnpjLimpo.length !== 14) {
     throw new Error('CNPJ inválido para consulta do Simples Nacional.');
@@ -327,7 +342,7 @@ export async function buscarAliquotaSimplesNacional(cnpj: string): Promise<Aliqu
         idServico: 'CONSDECLARACAO13',
         versaoSistema: '1.0',
         dados: JSON.stringify({ anoCalendario: String(ano) }),
-      });
+      }, escritorioId);
       const periodos = res.status === 200 && Array.isArray(res.dados?.periodos) ? res.dados.periodos : [];
       for (const periodo of periodos) {
         const operacoes = Array.isArray(periodo?.operacoes) ? periodo.operacoes : [];
@@ -374,7 +389,7 @@ export async function buscarAliquotaSimplesNacional(cnpj: string): Promise<Aliqu
         idServico: 'CONSEXTRATO16',
         versaoSistema: '1.0',
         dados: JSON.stringify({ numeroDas }),
-      });
+      }, escritorioId);
 
       if (resExtrato.status === 200 && resExtrato.dados?.extrato?.pdf) {
         const pdfB64 = resExtrato.dados.extrato.pdf;
@@ -457,7 +472,7 @@ export async function buscarAliquotaSimplesNacional(cnpj: string): Promise<Aliqu
     idServico: 'CONSULTIMADECREC14',
     versaoSistema: '1.0',
     dados: JSON.stringify({ periodoApuracao: paString }),
-  });
+  }, escritorioId);
 
   if (resUltima.status === 200) {
     return {
@@ -490,7 +505,10 @@ export interface CertidaoFederalResult {
  * Emite o Relatório de Situação Fiscal (SITFIS) pelo Integra Contador.
  * É um relatório, não uma certidão: a CND é emitida pela Receita, em serviço próprio.
  */
-export async function consultarCertidaoNegativaFederal(cnpj: string): Promise<CertidaoFederalResult> {
+export async function consultarCertidaoNegativaFederal(
+  cnpj: string,
+  escritorioId: string = ID_CERT_ESCRITORIO
+): Promise<CertidaoFederalResult> {
   const cnpjLimpo = apenasDigitos(cnpj);
   if (cnpjLimpo.length !== 14) {
     throw new Error('CNPJ inválido para consulta de Certidão Negativa Federal.');
@@ -502,7 +520,7 @@ export async function consultarCertidaoNegativaFederal(cnpj: string): Promise<Ce
     idServico: 'SOLICITARPROTOCOLO91',
     versaoSistema: '2.0',
     dados: '',
-  });
+  }, escritorioId);
 
   let protocolo = '';
   let tempoEsperaMs = 3000;
@@ -539,7 +557,7 @@ export async function consultarCertidaoNegativaFederal(cnpj: string): Promise<Ce
     idServico: 'RELATORIOSITFIS92',
     versaoSistema: '2.0',
     dados: JSON.stringify({ protocoloRelatorio: protocolo }),
-  });
+  }, escritorioId);
 
   if (resEmitir.status === 200 && resEmitir.dados?.pdf) {
     const pdfB64 = resEmitir.dados.pdf;

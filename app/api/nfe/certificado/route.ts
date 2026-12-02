@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import { acessoNegado, ID_CERT_ESCRITORIO, abrirCredencialEscritorio } from '../../../../lib/nfse/servidor';
+import { acessoNegado } from '../../../../lib/nfse/servidor';
+import { obterEscritorioDaEmpresa } from '../../../../lib/nfse/escritorios-terceiros';
 import { lerCertificadoA1, certificadoPertenceAoCnpj, CertificadoInvalidoError } from '../../../../lib/nfse/assinatura';
 import { cifrar, CofreNaoConfiguradoError } from '../../../../lib/nfse/cofre';
 import { apenasDigitos } from '../../../../lib/nfse/dps';
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
     const negado = await acessoNegado(auth.session, empresaId);
     if (negado) return negado;
 
+    const escritorioId = await obterEscritorioDaEmpresa(empresaId);
     const [empresa, certEscritorio] = await Promise.all([
       db.empresa.findUnique({
         where: { id: empresaId },
@@ -36,7 +38,7 @@ export async function GET(request: Request) {
         },
       }),
       db.nfseCertificadoEscritorio.findUnique({
-        where: { id: ID_CERT_ESCRITORIO },
+        where: { id: escritorioId },
         select: { titular: true, documento: true, validoAte: true, nomeArquivo: true },
       }),
     ]);
@@ -205,8 +207,9 @@ export async function PUT(request: Request) {
         return NextResponse.json({ error: 'Esta empresa não possui um certificado A1 próprio válido cadastrado. Faça o upload do arquivo .pfx primeiro.' }, { status: 422 });
       }
     } else {
-      // Se for usar procuração, checa se o escritório possui certificado
-      const certEscritorio = await db.nfseCertificadoEscritorio.findUnique({ where: { id: ID_CERT_ESCRITORIO } });
+      // Se for usar procuração, checa se o escritório dono desta empresa possui certificado
+      const escritorioId = await obterEscritorioDaEmpresa(empresaId);
+      const certEscritorio = await db.nfseCertificadoEscritorio.findUnique({ where: { id: escritorioId } });
       if (!certEscritorio) {
         return NextResponse.json({ error: 'O escritório ainda não enviou o certificado digital em Emissores por Procuração.' }, { status: 422 });
       }
