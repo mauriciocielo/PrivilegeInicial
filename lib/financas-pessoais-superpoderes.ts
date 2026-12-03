@@ -196,7 +196,29 @@ async function consultarCnpjAntiGolpe(cnpj14: string): Promise<{
   }
 }
 
-export async function executarEscudoAntiGolpe(texto: string): Promise<string> {
+export interface AuditoriaAntiGolpeResultado {
+  risco: 'alto' | 'medio' | 'baixo' | 'vazio';
+  resumoRisco: string;
+  tipo: 'pix' | 'boleto' | 'cnpj' | 'indefinido';
+  pix: AnalisePixEmv | null;
+  boleto: AnaliseBoleto | null;
+  cnpjInfo: {
+    cnpjFormatado: string;
+    razaoSocial: string;
+    nomeFantasia: string;
+    situacao: string;
+    dataAbertura: string;
+    diasDeVida: number | null;
+    uf: string;
+    municipio: string;
+    cnaePrincipal: string;
+  } | null;
+  detalhes: string[];
+  alertas: string[];
+  relatorioTexto: string;
+}
+
+export async function auditarCodigoAntiGolpeEstruturado(texto: string): Promise<AuditoriaAntiGolpeResultado> {
   const pix = decodificarPixCopiaECola(texto);
   const boleto = !pix ? decodificarLinhaDigitavelBoleto(texto) : null;
   const mCnpj = texto.match(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/);
@@ -204,24 +226,25 @@ export async function executarEscudoAntiGolpe(texto: string): Promise<string> {
 
   const alertas: string[] = [];
   const detalhes: string[] = [];
+  let cnpjInfo: AuditoriaAntiGolpeResultado['cnpjInfo'] = null;
 
   if (pix) {
-    detalhes.push(`• *Tipo:* Pix Copia e Cola (EMV)`);
-    if (pix.nomeRecebedor) detalhes.push(`• *Recebedor no Pix:* ${pix.nomeRecebedor}${pix.cidade ? ` (${pix.cidade})` : ''}`);
-    if (pix.valor !== null) detalhes.push(`• *Valor embutido:* ${fmtBRL(pix.valor)}`);
-    if (pix.chavePix) detalhes.push(`• *Chave:* ${pix.chavePix}`);
+    detalhes.push(`Tipo: Pix Copia e Cola (EMV)`);
+    if (pix.nomeRecebedor) detalhes.push(`Recebedor no Pix: ${pix.nomeRecebedor}${pix.cidade ? ` (${pix.cidade})` : ''}`);
+    if (pix.valor !== null) detalhes.push(`Valor embutido: ${fmtBRL(pix.valor)}`);
+    if (pix.chavePix) detalhes.push(`Chave: ${pix.chavePix}`);
     if (!pix.cnpjDetectado && pix.chavePix && !pix.chavePix.includes('@') && pix.chavePix.length > 25) {
       alertas.push('Chave aleatória/dinâmica sem CNPJ explícito: confirme o nome do beneficiário na tela do seu banco antes de digitar a senha.');
     }
   }
 
   if (boleto) {
-    detalhes.push(`• *Tipo:* Boleto Bancário`);
-    detalhes.push(`• *Banco emissor:* ${boleto.bancoNome} (${boleto.bancoCodigo})`);
-    if (boleto.valor !== null) detalhes.push(`• *Valor no código de barras:* ${fmtBRL(boleto.valor)}`);
+    detalhes.push(`Tipo: Boleto Bancário`);
+    detalhes.push(`Banco emissor: ${boleto.bancoNome} (${boleto.bancoCodigo})`);
+    if (boleto.valor !== null) detalhes.push(`Valor no código de barras: ${fmtBRL(boleto.valor)}`);
     if (['290', '323', '380', '260'].includes(boleto.bancoCodigo)) {
       alertas.push(
-        `O boleto foi gerado por conta de pagamento (${boleto.bancoNome}). Golpistas costumam usar boletos de depósito de contas digitais fingindo ser concessionária/banco tradicional — confira o *Beneficiário Final* antes de pagar!`
+        `O boleto foi gerado por conta de pagamento (${boleto.bancoNome}). Golpistas costumam usar boletos de depósito de contas digitais fingindo ser concessionária/banco tradicional — confira o Beneficiário Final antes de pagar!`
       );
     }
   }
@@ -229,28 +252,38 @@ export async function executarEscudoAntiGolpe(texto: string): Promise<string> {
   if (cnpj && cnpj.length === 14) {
     const info = await consultarCnpjAntiGolpe(cnpj);
     if (info) {
-      detalhes.push(`• *CNPJ na Receita:* ${cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}`);
-      detalhes.push(`• *Razão Social:* ${info.razaoSocial}${info.nomeFantasia ? ` (${info.nomeFantasia})` : ''}`);
-      detalhes.push(`• *Situação Cadastral:* ${info.situacao || 'Não informada'}`);
+      const cnpjFormatado = cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      cnpjInfo = { cnpjFormatado, ...info };
+      detalhes.push(`CNPJ na Receita: ${cnpjFormatado}`);
+      detalhes.push(`Razão Social: ${info.razaoSocial}${info.nomeFantasia ? ` (${info.nomeFantasia})` : ''}`);
+      detalhes.push(`Situação Cadastral: ${info.situacao || 'Não informada'}`);
       if (info.dataAbertura) {
-        detalhes.push(`• *Abertura:* ${info.dataAbertura}${info.diasDeVida !== null ? ` (${info.diasDeVida} dias)` : ''}`);
+        detalhes.push(`Abertura: ${info.dataAbertura}${info.diasDeVida !== null ? ` (${info.diasDeVida} dias)` : ''}`);
       }
-      if (info.municipio || info.uf) detalhes.push(`• *Local:* ${info.municipio}/${info.uf}`);
-      if (info.cnaePrincipal) detalhes.push(`• *Atividade:* ${info.cnaePrincipal}`);
+      if (info.municipio || info.uf) detalhes.push(`Local: ${info.municipio}/${info.uf}`);
+      if (info.cnaePrincipal) detalhes.push(`Atividade: ${info.cnaePrincipal}`);
 
       if (info.situacao && !/ativa/i.test(info.situacao)) {
-        alertas.push(`🚨 *CNPJ com situação "${info.situacao}" na Receita Federal!* Alto risco de fraude.`);
+        alertas.push(`CNPJ com situação "${info.situacao}" na Receita Federal! Alto risco de fraude.`);
       }
       if (info.diasDeVida !== null && info.diasDeVida < 90) {
-        alertas.push(`⚠️ *Empresa recém-aberta (${info.diasDeVida} dias).* Golpes de boleto/loja falsa usam CNPJs novos.`);
+        alertas.push(`Empresa recém-aberta (${info.diasDeVida} dias). Golpes de boleto/loja falsa usam CNPJs novos.`);
       }
     } else {
       alertas.push('Não consegui validar esse CNPJ na Receita Federal agora. Desconfie se não reconhecer o remetente.');
     }
   }
 
+  const tipo: AuditoriaAntiGolpeResultado['tipo'] = pix
+    ? 'pix'
+    : boleto
+      ? 'boleto'
+      : cnpjInfo || cnpj
+        ? 'cnpj'
+        : 'indefinido';
+
   if (detalhes.length === 0) {
-    return [
+    const vazioTexto = [
       `🛡️ *Escudo Anti-Golpe do Léo ativado!*`,
       `Para eu auditar se é golpe antes de você pagar, me mande aqui:`,
       `• O *código Pix Copia e Cola*, ou`,
@@ -259,26 +292,65 @@ export async function executarEscudoAntiGolpe(texto: string): Promise<string> {
       ``,
       `_Eu consulto a Receita Federal na hora e te aviso se há sinal de fraude!_`,
     ].join('\n');
+    return {
+      risco: 'vazio',
+      resumoRisco: 'Cole um código Pix Copia e Cola, linha digitável de boleto (47 dígitos) ou CNPJ.',
+      tipo,
+      pix,
+      boleto,
+      cnpjInfo,
+      detalhes,
+      alertas,
+      relatorioTexto: vazioTexto,
+    };
   }
 
-  const risco =
-    alertas.some((a) => a.includes('🚨'))
-      ? '🔴 *RISCO ALTO — NÃO PAGUE ANTES DE CONFIRMAR!*'
-      : alertas.length > 0
-        ? '🟡 *ATENÇÃO — CONFIRA OS DADOS ANTES DE PAGAR*'
-        : '🟢 *SEM SINAIS ÓBVIOS DE FRAUDE (confira o nome na tela do banco)*';
+  const temSituacaoCritica = alertas.some((a) => /Alto risco de fraude/i.test(a));
+  const risco: AuditoriaAntiGolpeResultado['risco'] = temSituacaoCritica
+    ? 'alto'
+    : alertas.length > 0
+      ? 'medio'
+      : 'baixo';
 
-  return [
+  const resumoRisco =
+    risco === 'alto'
+      ? 'RISCO ALTO — NÃO PAGUE ANTES DE CONFIRMAR!'
+      : risco === 'medio'
+        ? 'ATENÇÃO — CONFIRA OS DADOS ANTES DE PAGAR'
+        : 'SEM SINAIS ÓBVIOS DE FRAUDE (confira o nome na tela do banco)';
+
+  const emojiRisco = risco === 'alto' ? '🔴' : risco === 'medio' ? '🟡' : '🟢';
+  const relatorioTexto = [
     `🛡️ *ESCUDO ANTI-GOLPE — ANÁLISE DO LÉO*`,
-    risco,
+    `${emojiRisco} *${resumoRisco}*`,
     ``,
-    ...detalhes,
+    ...detalhes.map((d) => {
+      const sep = d.indexOf(':');
+      return sep > 0 ? `• *${d.slice(0, sep + 1)}*${d.slice(sep + 1)}` : `• ${d}`;
+    }),
     alertas.length > 0 ? `\n⚠️ *Pontos de Atenção:*\n${alertas.map((a) => `• ${a}`).join('\n')}` : '',
     ``,
     `✅ _Regra de ouro: nunca pague sem confirmar se o *Beneficiário Final* exibido no app do seu banco bate exatamente com quem você contratou._`,
   ]
     .filter(Boolean)
     .join('\n');
+
+  return {
+    risco,
+    resumoRisco,
+    tipo,
+    pix,
+    boleto,
+    cnpjInfo,
+    detalhes,
+    alertas,
+    relatorioTexto,
+  };
+}
+
+export async function executarEscudoAntiGolpe(texto: string): Promise<string> {
+  const res = await auditarCodigoAntiGolpeEstruturado(texto);
+  return res.relatorioTexto;
 }
 
 // ============================================================================

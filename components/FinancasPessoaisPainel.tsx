@@ -13,6 +13,7 @@ import {
   CreditCard,
   Download,
   FileSpreadsheet,
+  Compass,
   Gift,
   HardHat,
   Landmark,
@@ -68,6 +69,10 @@ import {
   ScoreESugestoesIaBar,
   useFinancasPremium,
 } from './FinancasPessoaisPremiumWidgets';
+import {
+  Planejamento360Tab,
+  SuperpoderesSegurancaTab,
+} from './FinancasPessoaisSuperpoderesTab';
 
 const CATEGORIAS = [
   'Alimentação',
@@ -173,6 +178,8 @@ export type AbaPainelPf =
   | 'premium'
   | 'cartoes'
   | 'investimentos'
+  | 'planejamento'
+  | 'superpoderes'
   | 'relatorios'
   | 'irpf'
   | 'assessor'
@@ -382,7 +389,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
     const abaUrl = params.get('aba');
     if (
       abaUrl &&
-      ['geral', 'obras', 'logistica', 'agro', 'premium', 'cartoes', 'investimentos', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
+      ['geral', 'obras', 'logistica', 'agro', 'premium', 'cartoes', 'investimentos', 'planejamento', 'superpoderes', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
         abaUrl
       )
     ) {
@@ -1440,6 +1447,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           <option value="agro">Agro & LCDPR (Produtor Rural)</option>
           <option value="cartoes">Cartões & Dívidas</option>
           <option value="investimentos">Investimentos & Consórcios</option>
+          <option value="planejamento">Planejamento 360°, 12m & FIRE</option>
+          <option value="superpoderes">Escudo Anti-Golpe & Superpoderes</option>
           <option value="relatorios">Relatórios & Consultor IA</option>
           <option value="irpf">Pasta IRPF ({dedutiveisIrpf.length})</option>
           <option value="premium">Metas, Contas Fixas & IA</option>
@@ -1469,6 +1478,12 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         </button>
         <button type="button" onClick={() => setAba('investimentos')} className={`fp-tab-btn${aba === 'investimentos' ? ' active' : ''}`}>
           <TrendingUp size={14} /> Investimentos & Consórcios ({wealthData?.patrimonio.length || 0})
+        </button>
+        <button type="button" onClick={() => setAba('planejamento')} className={`fp-tab-btn${aba === 'planejamento' ? ' active' : ''}`}>
+          <Compass size={14} /> Planejamento 12m & FIRE
+        </button>
+        <button type="button" onClick={() => setAba('superpoderes')} className={`fp-tab-btn${aba === 'superpoderes' ? ' active' : ''}`}>
+          <ShieldCheck size={14} /> Escudo & Superpoderes
         </button>
         <button type="button" onClick={() => setAba('relatorios')} className={`fp-tab-btn${aba === 'relatorios' ? ' active' : ''}`}>
           <Brain size={14} /> Relatórios & IA
@@ -2254,6 +2269,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         />
       ) : aba === 'investimentos' ? (
         <InvestimentosWealthTab wealth={wealthData} onAtualizado={recarregarWealth} />
+      ) : aba === 'planejamento' ? (
+        <Planejamento360Tab mes={mes} />
+      ) : aba === 'superpoderes' ? (
+        <SuperpoderesSegurancaTab mes={mes} />
       ) : aba === 'relatorios' ? (
         <>
           <FinancasPessoaisConciergeCard

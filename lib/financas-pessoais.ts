@@ -137,6 +137,17 @@ import {
   gerarRelatorioInflacaoPessoal,
   registrarItensMercadoEMedirInflacao,
 } from './financas-pessoais-superpoderes';
+import {
+  calcularDiagnostico503020,
+  detectarPedidoPlanejamentoWhatsApp,
+  formatarFireWhatsApp,
+  formatarProjecao12MesesWhatsApp,
+  formatarQuitadorDividasWhatsApp,
+  formatarRegra503020WhatsApp,
+  projetarFluxoCaixa12Meses,
+  simularIndependenciaFire,
+  simularQuitacaoDividas,
+} from './financas-pessoais-planejamento';
 
 export const CATEGORIAS_PF = [
   'Alimentação',
@@ -611,11 +622,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `• Monto *viagens completas* (hotel barato, alimentação, carro vs ônibus vs aéreo), pesquiso *menor preço*, *gasto de estrada/pedágio*, *compra do mês econômica* e *financiamento vs consórcio* — já cruzando com o seu saldo real!`,
         `• Depois você pode só responder: _"Salva como sonho"_, _"Lança como conta a pagar"_, _"Joga na lista de compras"_ ou _"Manda em PDF"_`,
         ``,
-        `🛡️ *6. Superpoderes Extras*`,
+        `🛡️ *6. Superpoderes Extras & Planejamento 360°*`,
         `• *Escudo Anti-Golpe:* _"Léo, esse boleto/Pix é golpe?"_ (audito na Receita Federal antes de você pagar)`,
         `• *Caçador de Assinaturas:* _"Onde posso cortar gastos?"_ (com texto pronto de renegociação)`,
         `• *Modo Casal:* _"Acerto do casal"_ (calcula o Pix exato 50/50 das contas da casa)`,
         `• *Radar de Inflação Pessoal:* compara os preços do seu supermercado mês a mês`,
+        `• *Projeção 12m, 50/30/20, Dívidas & FIRE:* _"Projeção 12 meses"_, _"Como está meu 50 30 20?"_, _"Qual dívida pagar primeiro?"_ ou _"Quando alcanço minha independência financeira?"_`,
         `• *Controle de Obras (Construtor):* _"Gastei 850 de areia na obra Casa Silva"_ ou _"Cota 50 sacos de cimento"_`,
         `• *Logística & Frota:* _"Abasteci ABC-1234 150L R$ 940 km 125400"_ ou _"Frete Beltrão → Curitiba R$ 4.800"_`,
         `• *Agro, Plantio, Leite & LCDPR:* _"Comecei o plantio da soja"_, _"Ordenha hoje 680 litros com 28 vacas"_, _"Gastei 18.500 de adubo"_ ou _"Como está meu LCDPR?"_`,
@@ -3569,6 +3581,107 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       );
       return true;
     }
+  }
+
+  // 0.14C PLANEJAMENTO 360° NO WHATSAPP: Projeção 12m | Regra 50/30/20 | Quitador de Dívidas | FIRE
+  const pedidoPlan = detectarPedidoPlanejamentoWhatsApp(limpo);
+  if (pedidoPlan) {
+    await ensureFinancasPessoaisTables();
+    const sufixoPl = apenasDigitos(params.cleanPhone).slice(-8);
+    const uPl = sufixoPl.length === 8 ? await buscarUsuariosPorTelefonePf(params.cleanPhone) : [];
+    const keysPl = uPl[0]?.id ? [ownerKey, `user:${uPl[0].id}`] : [ownerKey];
+    const mesAtualPl = hojeBrasilia().slice(0, 7);
+    const inicio3mPl = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+
+    const [contasPl, movsPl, recPl, lancsPl, dividasPl, patrPl, perfilPl] = await Promise.all([
+      db.$queryRawUnsafe<any[]>(`SELECT nome, saldo_inicial FROM financas_pessoais_contas_bancarias WHERE owner_key = ANY($1::text[])`, keysPl).catch(() => []),
+      db.$queryRawUnsafe<any[]>(
+        `SELECT conta_ou_cartao, tipo, COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND status = 'pago' AND conta_ou_cartao <> '' GROUP BY conta_ou_cartao, tipo`,
+        keysPl
+      ).catch(() => []),
+      db.$queryRawUnsafe<any[]>(`SELECT tipo, valor, descricao, categoria, dia_vencimento FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[]) AND ativo = TRUE`, keysPl).catch(() => []),
+      db.$queryRawUnsafe<any[]>(`SELECT tipo, valor, categoria, descricao, data, status, COALESCE(escopo, 'pf') AS escopo FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data >= $2 ORDER BY data ASC`, keysPl, inicio3mPl).catch(() => []),
+      db.$queryRawUnsafe<any[]>(`SELECT id, credor, tipo, saldo_devedor, taxa_juros_mensal, valor_parcela, parcelas_restantes FROM financas_pessoais_dividas WHERE owner_key = ANY($1::text[]) AND saldo_devedor > 0`, keysPl).catch(() => []),
+      db.$queryRawUnsafe<any[]>(`SELECT valor_atual FROM financas_pessoais_patrimonio WHERE owner_key = ANY($1::text[])`, keysPl).catch(() => []),
+      db.$queryRawUnsafe<any[]>(`SELECT renda_mensal FROM financas_pessoais_perfil WHERE owner_key = ANY($1::text[]) LIMIT 1`, keysPl).catch(() => []),
+    ]);
+
+    let saldoContasPl = 0;
+    for (const c of contasPl) {
+      const nl = String(c.nome || '').trim().toLowerCase();
+      let mv = 0;
+      for (const m of movsPl) {
+        if (String(m.conta_ou_cartao || '').trim().toLowerCase() === nl) {
+          mv += m.tipo === 'receita' ? Number(m.total || 0) : -Number(m.total || 0);
+        }
+      }
+      saldoContasPl += Number(c.saldo_inicial || 0) + mv;
+    }
+
+    const pfPl = lancsPl.filter((l) => String(l.escopo || 'pf') === 'pf');
+    const mesListaPl = pfPl.filter((l) => String(l.data || '').startsWith(mesAtualPl));
+    const recMesPl = mesListaPl.filter((l) => l.tipo === 'receita').reduce((a, l) => a + Number(l.valor || 0), 0);
+    const despMesPl = mesListaPl.filter((l) => l.tipo === 'despesa').map((l) => ({
+      categoria: String(l.categoria || 'Outros'),
+      valor: Number(l.valor || 0),
+      descricao: String(l.descricao || ''),
+    }));
+    const despMesTotPl = despMesPl.reduce((a, d) => a + d.valor, 0);
+    if (contasPl.length === 0) saldoContasPl = Math.round((recMesPl - despMesTotPl) * 100) / 100;
+
+    const recsNorm = recPl.map((r) => ({
+      tipo: (r.tipo === 'receita' ? 'receita' : 'despesa') as 'receita' | 'despesa',
+      valor: Number(r.valor || 0),
+      descricao: String(r.descricao || ''),
+      categoria: String(r.categoria || ''),
+      diaVencimento: Number(r.dia_vencimento || 5),
+    }));
+    const divsNorm = dividasPl.map((d) => ({
+      id: String(d.id),
+      credor: String(d.credor || 'Dívida'),
+      tipo: String(d.tipo || 'emprestimo'),
+      saldoDevedor: Number(d.saldo_devedor || 0),
+      taxaJurosMensal: Number(d.taxa_juros_mensal || 0),
+      valorParcela: Number(d.valor_parcela || 0),
+      parcelasRestantes: Number(d.parcelas_restantes || 1),
+    }));
+
+    let respostaPl = '';
+    if (pedidoPlan === 'projecao_12m') {
+      const proj = projetarFluxoCaixa12Meses({
+        saldoInicial: saldoContasPl,
+        mesBase: mesAtualPl,
+        recorrencias: recsNorm,
+        lancamentosFuturos: pfPl.filter((l) => String(l.data || '') >= `${mesAtualPl}-01`),
+        dividas: divsNorm,
+        mediaReceitaFallback: Math.round((pfPl.filter((l) => l.tipo === 'receita').reduce((a, l) => a + Number(l.valor || 0), 0) / 3) * 100) / 100,
+        mediaDespesaFallback: Math.round((pfPl.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + Number(l.valor || 0), 0) / 3) * 100) / 100,
+      });
+      respostaPl = formatarProjecao12MesesWhatsApp(proj);
+    } else if (pedidoPlan === 'regra_50_30_20') {
+      const rendaBase = Math.max(
+        recMesPl,
+        Number(perfilPl[0]?.renda_mensal || 0),
+        recsNorm.filter((r) => r.tipo === 'receita').reduce((a, r) => a + r.valor, 0)
+      );
+      respostaPl = formatarRegra503020WhatsApp(calcularDiagnostico503020({ rendaMensal: rendaBase, despesas: despMesPl }));
+    } else if (pedidoPlan === 'quitador_dividas') {
+      respostaPl = formatarQuitadorDividasWhatsApp(simularQuitacaoDividas({ dividas: divsNorm, mesBase: mesAtualPl }));
+    } else {
+      const patInv = patrPl.reduce((a, p) => a + Math.max(0, Number(p.valor_atual || 0)), 0);
+      const rendaBase = Math.max(recMesPl, Number(perfilPl[0]?.renda_mensal || 0));
+      const gastoAlvo = Math.max(2500, despMesTotPl || 4500);
+      respostaPl = formatarFireWhatsApp(
+        simularIndependenciaFire({
+          patrimonioInvestido: patInv,
+          gastoMensalAlvo: gastoAlvo,
+          aporteMensal: Math.max(500, rendaBase - gastoAlvo),
+        })
+      );
+    }
+
+    await params.enviarMensagem(params.sendJid, respostaPl);
+    return true;
   }
 
   // 0.15 MODO CONCIERGE 360° (Pesquisa Web ao vivo + Bolso Real + Ações em 1 mensagem!)
