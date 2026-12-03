@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calcularResumoAgro,
+  encontrarSafraPorTexto,
+  inferirCategoriaELcdprAgro,
+  interpretarComandoAgroTexto,
+  simularMargemSafra,
+} from './financas-pessoais-agro-utils';
+
+describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp', () => {
+  it('classifica categorias rurais e dedutibilidade LCDPR', () => {
+    expect(inferirCategoriaELcdprAgro('Compra de 5t adubo NPK', 'despesa')).toEqual({
+      categoria: 'Adubos & Fertilizantes',
+      classificacaoLcdpr: 'custeio_dedutivel',
+      dedutivelLcdpr: true,
+    });
+    expect(inferirCategoriaELcdprAgro('Aquisição de trator novo', 'despesa').classificacaoLcdpr).toBe(
+      'investimento_dedutivel'
+    );
+    expect(inferirCategoriaELcdprAgro('Venda de 600 sacas de soja', 'receita').classificacaoLcdpr).toBe(
+      'receita_rural'
+    );
+  });
+
+  it('calcula resumo agro com comparativo LCDPR real vs presumido 20%', () => {
+    const resumo = calcularResumoAgro({
+      propriedades: [
+        {
+          id: 'p1',
+          nome: 'Fazenda São José',
+          municipio: 'Francisco Beltrão',
+          uf: 'PR',
+          areaTotalHa: 100,
+          inscricaoEstadual: '123456',
+          nirfCib: '',
+          tipoExploracao: 'agricultura',
+        },
+      ],
+      safras: [
+        {
+          id: 's1',
+          propriedadeId: 'p1',
+          nome: 'Soja 26/27',
+          culturaOuAtividade: 'Soja',
+          talhaoOuLote: 'Talhão Fundo',
+          areaHa: 50,
+          orcamentoCusteio: 250000,
+          metaProdutividadeSacasHa: 65,
+          status: 'ativa',
+          dataInicio: '2026-09-01',
+          previsaoColheita: '2027-02-28',
+        },
+      ],
+      lancamentos: [
+        {
+          id: 'l1',
+          propriedadeId: 'p1',
+          safraId: 's1',
+          tipo: 'despesa',
+          categoria: 'Adubos & Fertilizantes',
+          classificacaoLcdpr: 'custeio_dedutivel',
+          tipoDocFiscal: 'NF-e',
+          numeroDoc: '4521',
+          cpfCnpjContraparte: '',
+          quantidade: 0,
+          unidade: '',
+          valorUnitario: 0,
+          valorTotal: 150000,
+          data: '2026-10-10',
+          descricao: 'Adubo NPK',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+        {
+          id: 'l2',
+          propriedadeId: 'p1',
+          safraId: 's1',
+          tipo: 'receita',
+          categoria: 'Venda de Produção Rural',
+          classificacaoLcdpr: 'receita_rural',
+          tipoDocFiscal: 'NF-e',
+          numeroDoc: '9001',
+          cpfCnpjContraparte: '',
+          quantidade: 1500,
+          unidade: 'sc',
+          valorUnitario: 120,
+          valorTotal: 180000,
+          data: '2026-12-01',
+          descricao: 'Venda soja',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+      ],
+      estoques: [
+        {
+          id: 'e1',
+          propriedadeId: 'p1',
+          nomeItem: 'Semente Soja',
+          grupo: 'insumo',
+          unidade: 'sc',
+          quantidadeAtual: 10,
+          custoMedioUnitario: 350,
+          estoqueMinimo: 15,
+        },
+      ],
+      contratosBarter: [
+        {
+          id: 'b1',
+          safraId: 's1',
+          contraparte: 'Cooperativa',
+          produtoRecebido: 'Adubo',
+          valorReferenciaInsumo: 50000,
+          commodityEntrega: 'Soja',
+          sacasComprometidas: 400,
+          sacasEntregues: 100,
+          precoReferenciaSaca: 125,
+          dataVencimento: '2027-03-01',
+          status: 'parcial',
+          observacoes: '',
+        },
+      ],
+      anoFiscal: '2026',
+    });
+
+    expect(resumo.resultadoGeral).toBe(30000);
+    expect(resumo.lcdpr.receitaBruta).toBe(180000);
+    expect(resumo.lcdpr.despesaDedutivel).toBe(150000);
+    expect(resumo.lcdpr.resultadoReal).toBe(30000);
+    expect(resumo.lcdpr.basePresumida20Pct).toBe(36000);
+    // Real (30k) < Presumido 20% (36k)
+    expect(resumo.lcdpr.regimeMaisVantajoso).toBe('livro_caixa_real');
+    expect(resumo.itensEstoqueBaixo.length).toBe(1);
+    expect(resumo.sacasPendentesBarter).toBe(300);
+    expect(resumo.porSafra[0].custoPorHa).toBe(3000);
+  });
+
+  it('simula margem por hectare e ponto de equilíbrio', () => {
+    const sim = simularMargemSafra({
+      hectares: 50,
+      produtividadeSacasHa: 65,
+      precoSaca: 128,
+      custoPorHa: 4500,
+    });
+    expect(sim.producaoTotalSacas).toBe(3250);
+    expect(sim.receitaBruta).toBe(416000);
+    expect(sim.custoTotal).toBe(225000);
+    expect(sim.resultadoLiquido).toBe(191000);
+    expect(sim.pontoEquilibrioSacasHa).toBe(35.2);
+  });
+
+  it('encontra safra por nome ou talhão e interpreta comandos WhatsApp Agro', () => {
+    const safras = [
+      { id: 's1', nome: 'Soja 26/27', culturaOuAtividade: 'Soja', talhaoOuLote: 'Talhão Fundo', status: 'ativa' },
+    ];
+    expect(encontrarSafraPorTexto('Gastei adubo na safra soja fundo', safras)?.id).toBe('s1');
+
+    const gasto = interpretarComandoAgroTexto('Gastei 18.500 de adubo na safra soja 26/27 NF 4521');
+    expect(gasto?.kind).toBe('gasto_agro');
+    if (gasto?.kind === 'gasto_agro') {
+      expect(gasto.valorTotal).toBe(18500);
+      expect(gasto.numeroDoc).toBe('4521');
+    }
+
+    const venda = interpretarComandoAgroTexto('Vendi 600 sacas de soja a 128 reais na Coasul');
+    expect(venda?.kind).toBe('venda_agro');
+    if (venda?.kind === 'venda_agro') {
+      expect(venda.valorTotal).toBe(76800);
+      expect(venda.quantidade).toBe(600);
+      expect(venda.valorUnitario).toBe(128);
+    }
+
+    const barter = interpretarComandoAgroTexto('Contrato barter 500 sacas de soja por adubo na cooperativa');
+    expect(barter?.kind).toBe('barter_contrato');
+    if (barter?.kind === 'barter_contrato') {
+      expect(barter.sacas).toBe(500);
+      expect(barter.commodity).toBe('soja');
+    }
+
+    const estoque = interpretarComandoAgroTexto('Colhi 1200 sacas de soja no armazém');
+    expect(estoque?.kind).toBe('estoque_agro');
+    if (estoque?.kind === 'estoque_agro') {
+      expect(estoque.operacao).toBe('entrada');
+      expect(estoque.quantidade).toBe(1200);
+    }
+
+    const cot = interpretarComandoAgroTexto('Cotação da soja hoje');
+    expect(cot?.kind).toBe('cotacao_agro');
+
+    const sim = interpretarComandoAgroTexto('Simula 50 ha 65 sc a R$ 130 com custo 4500/ha de soja');
+    expect(sim?.kind).toBe('cotacao_agro');
+    if (sim?.kind === 'cotacao_agro') {
+      expect(sim.simulacao?.hectares).toBe(50);
+    }
+
+    const lcdpr = interpretarComandoAgroTexto('Como está meu LCDPR esse ano?');
+    expect(lcdpr?.kind).toBe('resumo_agro');
+    if (lcdpr?.kind === 'resumo_agro') {
+      expect(lcdpr.focoLcdpr).toBe(true);
+    }
+
+    // Não pode capturar gastos pessoais comuns nem construção civil
+    expect(interpretarComandoAgroTexto('Gastei 85 no mercado')).toBeNull();
+    expect(interpretarComandoAgroTexto('Cota 50 sacos de cimento para obra Jardim')).toBeNull();
+  });
+});

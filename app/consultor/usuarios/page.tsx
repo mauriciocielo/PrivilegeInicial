@@ -65,12 +65,14 @@ const AVAILABLE_SCREENS = [
   { label: 'Relatórios', route: '/consultor/relatorios' },
   { label: 'Logística', route: '/consultor/logistica' },
   { label: 'Controle de Obras (Construtores)', route: '/consultor/obras' },
+  { label: 'Controle Financeiro Agro & LCDPR', route: '/consultor/agro' },
   { label: 'Painel Condomínio', route: '/consultor/condominio' },
 ];
 
 const AVAILABLE_CLIENT_SCREENS = [
   { label: 'Privilege Léo (Finanças Pessoais)', route: '/cliente/financas-pessoais' },
   { label: 'Controle de Obras (Construtores)', route: '/cliente/obras' },
+  { label: 'Controle Financeiro Agro & LCDPR', route: '/cliente/agro' },
   { label: 'Dashboard', route: '/cliente/dashboard' },
   { label: 'Dashboard 2 (Fiscal & CNDs)', route: '/cliente/dashboard2' },
   { label: 'NFS-e / Emissão', route: '/cliente/nfse' },

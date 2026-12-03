@@ -109,6 +109,14 @@ import {
   processarComandoObrasWhatsApp,
 } from './financas-pessoais-obras';
 import {
+  interpretarComandoLogisticaTexto,
+  processarComandoLogisticaWhatsApp,
+} from './financas-pessoais-logistica';
+import {
+  interpretarComandoAgroTexto,
+  processarComandoAgroWhatsApp,
+} from './financas-pessoais-agro';
+import {
   detectarAcaoRapidaConcierge,
   detectarIntencaoConcierge,
   executarAcaoRapidaConcierge,
@@ -575,6 +583,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `• *Modo Casal:* _"Acerto do casal"_ (calcula o Pix exato 50/50 das contas da casa)`,
         `• *Radar de Inflação Pessoal:* compara os preços do seu supermercado mês a mês`,
         `• *Controle de Obras (Construtor):* _"Gastei 850 de areia na obra Casa Silva"_ ou _"Cota 50 sacos de cimento"_`,
+        `• *Logística & Frota:* _"Abasteci ABC-1234 150L R$ 940 km 125400"_ ou _"Frete Beltrão → Curitiba R$ 4.800"_`,
+        `• *Agro & LCDPR:* _"Gastei 18.500 de adubo na safra soja"_ ou _"Vendi 600 sacas de soja a 128 reais"_`,
         ``,
         `✨ *Quer testar agora?* Mande um gasto por áudio ou texto, ou peça algo como _"Monta uma viagem de 3 dias pra Gramado com hotel barato"_!`,
       ].join('\n')
@@ -3287,6 +3297,55 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       enviarMensagem: params.enviarMensagem,
     });
     if (tratadoObra) return true;
+  }
+
+  // 0.13C Controle Logístico & Frota (abastecimento com km/L, pedágio, manutenção, frete e CNH)
+  if (interpretarComandoLogisticaTexto(limpo)) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysLog = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    let empresaIdsCliente: string[] = [];
+    if (userIds[0]) {
+      const uInfo = await db.user
+        .findUnique({ where: { id: userIds[0] }, select: { role: true, empresaIds: true } })
+        .catch(() => null);
+      if (uInfo?.role === 'cliente' && Array.isArray(uInfo.empresaIds)) {
+        empresaIdsCliente = uInfo.empresaIds;
+      }
+    }
+    const tratadoLog = await processarComandoLogisticaWhatsApp({
+      ownerKey,
+      allKeys: allKeysLog,
+      empresaIdsCliente,
+      userId: userIds[0] || null,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: limpo,
+      mediaUrl: params.mediaUrl || null,
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoLog) return true;
+  }
+
+  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, cotações ao vivo, estoque e barter)
+  if (interpretarComandoAgroTexto(limpo)) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysAgro = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    const tratadoAgro = await processarComandoAgroWhatsApp({
+      ownerKey,
+      allKeys: allKeysAgro,
+      chatId: params.chatId,
+      userId: userIds[0] || null,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: limpo,
+      formaPagamento: inferirFormaPagamento(limpo),
+      mediaUrl: params.mediaUrl || null,
+      fileName: params.fileName || null,
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoAgro) return true;
   }
 
   // 0.14 Consulta de Orçamento / Gasto por Categoria ("Quanto sobrou do orçamento de alimentação?", "Quanto gastei de mercado?", "Quanto sobrou pra fechar o mês?")

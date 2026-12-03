@@ -2319,6 +2319,43 @@ export async function processIncomingMessage(params: {
           return { source: 'ai' };
         }
       }
+
+      // Motoristas autorizados na Frota (podem enviar abastecimento, pedágio, manutenção e frete direto do próprio WhatsApp)
+      if (!ehGrupo) {
+        const {
+          interpretarComandoLogisticaTexto,
+          encontrarMotoristaAutorizadoPorTelefone,
+          processarComandoLogisticaWhatsApp,
+        } = await import('./financas-pessoais-logistica');
+        if (interpretarComandoLogisticaTexto(cleanText)) {
+          const mot = await encontrarMotoristaAutorizadoPorTelefone(params.phone);
+          if (mot) {
+            const tratadoMot = await processarComandoLogisticaWhatsApp({
+              ownerKey: mot.ownerKey,
+              allKeys: [mot.ownerKey, ...(mot.userId ? [`user:${mot.userId}`] : [])].filter(Boolean),
+              empresaId: mot.empresaId,
+              userId: mot.userId || null,
+              cleanPhone: params.phone,
+              sendJid: sendTarget,
+              texto: cleanText,
+              mediaUrl: params.mediaUrl || null,
+              motoristaIdentificado: mot,
+              enviarMensagem: async (_jid, msg) => {
+                await dispatchBotReply({
+                  chatId: params.chatId,
+                  text: msg,
+                  config,
+                  isIncomingAudio,
+                  ownerId,
+                });
+              },
+            });
+            if (tratadoMot) {
+              return { source: 'ai' };
+            }
+          }
+        }
+      }
     } catch (err) {
       console.warn('[WhatsApp] Erro no emissor de NFS-e via WhatsApp:', err);
     }

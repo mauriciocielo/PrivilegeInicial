@@ -23,9 +23,11 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Sprout,
   Target,
   Trash2,
   TrendingUp,
+  Truck,
   Upload,
   Users,
   Wallet,
@@ -52,6 +54,8 @@ import FinancasPessoaisAssessorTab from './FinancasPessoaisAssessorTab';
 import FinancasPessoaisIndiqueTab from './FinancasPessoaisIndiqueTab';
 import FinancasPessoaisStartupTab from './FinancasPessoaisStartupTab';
 import FinancasPessoaisObrasTab from './FinancasPessoaisObrasTab';
+import FinancasPessoaisLogisticaTab from './FinancasPessoaisLogisticaTab';
+import FinancasPessoaisAgroTab from './FinancasPessoaisAgroTab';
 import FinancasPessoaisConciergeCard from './FinancasPessoaisConciergeCard';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
@@ -161,6 +165,8 @@ interface PreviewExtratoState {
 export type AbaPainelPf =
   | 'geral'
   | 'obras'
+  | 'logistica'
+  | 'agro'
   | 'premium'
   | 'cartoes'
   | 'investimentos'
@@ -361,7 +367,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
     const abaUrl = params.get('aba');
     if (
       abaUrl &&
-      ['geral', 'obras', 'premium', 'cartoes', 'investimentos', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
+      ['geral', 'obras', 'logistica', 'agro', 'premium', 'cartoes', 'investimentos', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
         abaUrl
       )
     ) {
@@ -1341,6 +1347,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         >
           <option value="geral">Gastos & Extrato ({lancamentos.length})</option>
           <option value="obras">🏗️ Controle de Obras & Cotações</option>
+          <option value="logistica">🚚 Logística & Frota (WhatsApp)</option>
+          <option value="agro">🌾 Agro & LCDPR (Produtor Rural)</option>
           <option value="cartoes">Cartões & Dívidas</option>
           <option value="investimentos">Investimentos & Consórcios</option>
           <option value="relatorios">Relatórios & Consultor IA</option>
@@ -1392,6 +1400,44 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           }}
         >
           <HardHat size={15} /> Obras (Construtor)
+        </button>
+        <button
+          type="button"
+          onClick={() => setAba('logistica')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: 10,
+            border: aba === 'logistica' ? 'none' : '1px solid #bfdbfe',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: 13.5,
+            background: aba === 'logistica' ? '#1d4ed8' : '#eff6ff',
+            color: aba === 'logistica' ? '#fff' : '#1e40af',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Truck size={15} /> Logística & Frota
+        </button>
+        <button
+          type="button"
+          onClick={() => setAba('agro')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: 10,
+            border: aba === 'agro' ? 'none' : '1px solid #bbf7d0',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: 13.5,
+            background: aba === 'agro' ? '#15803d' : '#f0fdf4',
+            color: aba === 'agro' ? '#fff' : '#166534',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Sprout size={15} /> Agro & LCDPR
         </button>
         <button
           type="button"
@@ -2307,6 +2353,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             recarregarWealth();
           }}
         />
+      ) : aba === 'logistica' ? (
+        <FinancasPessoaisLogisticaTab />
+      ) : aba === 'agro' ? (
+        <FinancasPessoaisAgroTab />
       ) : aba === 'premium' ? (
         <FinancasPessoaisPremiumTab
           premium={premiumData}

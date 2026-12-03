@@ -1,0 +1,367 @@
+import { NextResponse } from 'next/server';
+import crypto from 'crypto';
+import db from '../../../../lib/prisma';
+import { requireAuth } from '../../../../lib/api-auth';
+import { captureError } from '../../../../lib/sentry-helper';
+import {
+  ensureFinancasPessoaisTables,
+  resolverChavesFinancasUsuario,
+} from '../../../../lib/financas-pessoais';
+import {
+  carregarDadosAgro,
+  ensureFinancasAgroTables,
+  inferirCategoriaELcdprAgro,
+  registrarLancamentoAgroELancamentoPf,
+} from '../../../../lib/financas-pessoais-agro';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasAgroTables()]);
+    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const url = new URL(request.url);
+    const acao = String(url.searchParams.get('acao') || '').trim();
+    const anoFiscal = String(url.searchParams.get('ano') || new Date().getFullYear()).slice(0, 4);
+
+    if (acao === 'exportar_lcdpr') {
+      const dados = await carregarDadosAgro(allKeys, anoFiscal);
+      const linhas = [
+        ['Data', 'Tipo', 'Classificacao_LCDPR', 'Categoria', 'Documento', 'Numero_Doc', 'CPF_CNPJ_Contraparte', 'Safra', 'Descricao', 'Dedutivel_LCDPR', 'Valor_BRL'].join(';'),
+        ...dados.lancamentos
+          .filter((l) => String(l.data || '').startsWith(anoFiscal))
+          .map((l) => {
+            const safra = dados.safras.find((s) => s.id === l.safraId)?.nome || 'Geral';
+            const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+            return [
+              l.data,
+              l.tipo === 'receita' ? 'RECEITA_RURAL' : 'DESPESA_CUSTEIO_INVEST',
+              l.classificacaoLcdpr,
+              cleanCsv(l.categoria),
+              cleanCsv(l.tipoDocFiscal),
+              cleanCsv(l.numeroDoc),
+              cleanCsv(l.cpfCnpjContraparte),
+              cleanCsv(safra),
+              cleanCsv(l.descricao),
+              l.dedutivelLcdpr ? 'SIM' : 'NAO',
+              Number(l.valorTotal || 0).toFixed(2).replace('.', ','),
+            ].join(';');
+          }),
+      ];
+
+      return new NextResponse('\uFEFF' + linhas.join('\r\n'), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="LCDPR_Agro_${anoFiscal}.csv"`,
+        },
+      });
+    }
+
+    const dados = await carregarDadosAgro(allKeys, anoFiscal);
+    return NextResponse.json({ ok: true, ...dados });
+  } catch (error) {
+    console.error('Erro em GET /api/financas-pessoais/agro:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao carregar módulo Agro & LCDPR.' }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasAgroTables()]);
+    const { primaryKey, allKeys, phone } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const body = await request.json().catch(() => ({}));
+    const acao = String(body?.acao || '').trim();
+
+    if (acao === 'criar_propriedade') {
+      const nome = String(body?.nome || '').trim().slice(0, 100);
+      if (!nome) {
+        return NextResponse.json({ error: 'Informe o nome da fazenda ou propriedade.' }, { status: 400 });
+      }
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_propriedades
+          (id, owner_key, user_id, nome, municipio, uf, area_total_ha, inscricao_estadual, nirf_cib, tipo_exploracao, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        nome,
+        String(body?.municipio || '').trim().slice(0, 60),
+        String(body?.uf || 'PR').trim().toUpperCase().slice(0, 2),
+        Math.max(0, Number(body?.areaTotalHa || 0)),
+        String(body?.inscricaoEstadual || '').trim().slice(0, 30),
+        String(body?.nirfCib || '').trim().slice(0, 30),
+        String(body?.tipoExploracao || 'agricultura').trim().slice(0, 30)
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'criar_safra') {
+      const nome = String(body?.nome || '').trim().slice(0, 90);
+      if (!nome) {
+        return NextResponse.json({ error: 'Informe o nome da safra ou lote (ex.: Soja 2026/27).' }, { status: 400 });
+      }
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_safras
+          (id, owner_key, user_id, propriedade_id, nome, cultura_ou_atividade, talhao_ou_lote, area_ha, orcamento_custeio, meta_produtividade_sacas_ha, status, data_inicio, previsao_colheita, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ativa', $11, $12, NOW(), NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        String(body?.propriedadeId || '').trim(),
+        nome,
+        String(body?.culturaOuAtividade || 'Soja').trim().slice(0, 60),
+        String(body?.talhaoOuLote || '').trim().slice(0, 60),
+        Math.max(0, Number(body?.areaHa || 0)),
+        Math.max(0, Number(body?.orcamentoCusteio || 0)),
+        Math.max(0, Number(body?.metaProdutividadeSacasHa || 0)),
+        String(body?.dataInicio || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        String(body?.previsaoColheita || '').slice(0, 10)
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'lancar_agro') {
+      const tipo = body?.tipo === 'receita' ? 'receita' : 'despesa';
+      const descricao = String(body?.descricao || '').trim().slice(0, 140);
+      const valorTotal = Math.max(0, Number(body?.valorTotal || 0));
+      if (!descricao || valorTotal <= 0) {
+        return NextResponse.json({ error: 'Informe descrição e valor maior que zero.' }, { status: 400 });
+      }
+      const inferido = inferirCategoriaELcdprAgro(descricao, tipo);
+      const safraId = String(body?.safraId || '').trim();
+      let safraNome = '';
+      if (safraId) {
+        const sRows = await db.$queryRawUnsafe<Array<{ nome: string }>>(
+          `SELECT nome FROM financas_pessoais_agro_safras WHERE id = $1 AND owner_key = ANY($2) LIMIT 1`,
+          safraId,
+          allKeys
+        );
+        safraNome = sRows[0]?.nome || '';
+      }
+
+      const res = await registrarLancamentoAgroELancamentoPf({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        phone,
+        propriedadeId: String(body?.propriedadeId || '').trim(),
+        safraId,
+        safraNome,
+        tipo,
+        categoria: String(body?.categoria || inferido.categoria).trim(),
+        classificacaoLcdpr: String(body?.classificacaoLcdpr || inferido.classificacaoLcdpr).trim(),
+        tipoDocFiscal: String(body?.tipoDocFiscal || 'NF-e').trim().slice(0, 30),
+        numeroDoc: String(body?.numeroDoc || '').trim().slice(0, 30),
+        cpfCnpjContraparte: String(body?.cpfCnpjContraparte || '').trim().slice(0, 20),
+        quantidade: Math.max(0, Number(body?.quantidade || 0)),
+        unidade: String(body?.unidade || '').trim().slice(0, 15),
+        valorUnitario: Math.max(0, Number(body?.valorUnitario || 0)),
+        valorTotal,
+        data: String(body?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        descricao,
+        formaPagamento: String(body?.formaPagamento || 'PIX').trim(),
+        status: body?.status === 'pendente' ? 'pendente' : 'pago',
+        dedutivelLcdpr: body?.dedutivelLcdpr !== false,
+        origem: 'painel_agro',
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
+    if (acao === 'movimentar_estoque') {
+      const nomeItem = String(body?.nomeItem || '').trim().slice(0, 80);
+      const quantidade = Number(body?.quantidade || 0);
+      const operacao = body?.operacao === 'saida' ? 'saida' : 'entrada';
+      if (!nomeItem || quantidade <= 0) {
+        return NextResponse.json({ error: 'Informe item e quantidade.' }, { status: 400 });
+      }
+      const existingId = String(body?.estoqueId || '').trim();
+      if (existingId) {
+        const rows = await db.$queryRawUnsafe<Array<{ id: string; quantidade_atual: number }>>(
+          `SELECT id, quantidade_atual FROM financas_pessoais_agro_estoque WHERE id = $1 AND owner_key = ANY($2) LIMIT 1`,
+          existingId,
+          allKeys
+        );
+        if (!rows[0]) return NextResponse.json({ error: 'Item de estoque não encontrado.' }, { status: 404 });
+        const novaQtd = Math.max(
+          0,
+          Math.round((Number(rows[0].quantidade_atual || 0) + (operacao === 'saida' ? -quantidade : quantidade)) * 100) / 100
+        );
+        await db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_agro_estoque SET quantidade_atual = $2, updated_at = NOW() WHERE id = $1`,
+          existingId,
+          novaQtd
+        );
+        return NextResponse.json({ ok: true, id: existingId, quantidadeAtual: novaQtd });
+      }
+
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_estoque
+          (id, owner_key, user_id, propriedade_id, nome_item, grupo, unidade, quantidade_atual, custo_medio_unitario, estoque_minimo, updated_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        String(body?.propriedadeId || '').trim(),
+        nomeItem,
+        ['insumo', 'grao', 'pecuaria'].includes(String(body?.grupo)) ? String(body.grupo) : 'insumo',
+        String(body?.unidade || 'sc').trim().slice(0, 15),
+        operacao === 'saida' ? 0 : quantidade,
+        Math.max(0, Number(body?.custoMedioUnitario || 0)),
+        Math.max(0, Number(body?.estoqueMinimo || 0))
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'criar_barter') {
+      const contraparte = String(body?.contraparte || '').trim().slice(0, 80);
+      const produtoRecebido = String(body?.produtoRecebido || '').trim().slice(0, 120);
+      const sacasComprometidas = Math.max(0, Number(body?.sacasComprometidas || 0));
+      if (!contraparte || !produtoRecebido || sacasComprometidas <= 0) {
+        return NextResponse.json({ error: 'Informe contraparte, insumo/produto e sacas comprometidas.' }, { status: 400 });
+      }
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_barter
+          (id, owner_key, user_id, safra_id, contraparte, produto_recebido, valor_referencia_insumo, commodity_entrega, sacas_comprometidas, sacas_entregues, preco_referencia_saca, data_vencimento, status, observacoes, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, $11, 'aberto', $12, NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        String(body?.safraId || '').trim(),
+        contraparte,
+        produtoRecebido,
+        Math.max(0, Number(body?.valorReferenciaInsumo || 0)),
+        String(body?.commodityEntrega || 'Soja').trim().slice(0, 30),
+        sacasComprometidas,
+        Math.max(0, Number(body?.precoReferenciaSaca || 0)),
+        String(body?.dataVencimento || '').slice(0, 10),
+        String(body?.observacoes || '').trim().slice(0, 250)
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'registrar_entrega_barter') {
+      const id = String(body?.barterId || '').trim();
+      const sacasEntreguesAdd = Math.max(0, Number(body?.sacasEntregues || 0));
+      if (!id || sacasEntreguesAdd <= 0) {
+        return NextResponse.json({ error: 'Informe contrato e quantidade de sacas entregues.' }, { status: 400 });
+      }
+      const rows = await db.$queryRawUnsafe<Array<{ id: string; sacas_comprometidas: number; sacas_entregues: number }>>(
+        `SELECT id, sacas_comprometidas, sacas_entregues FROM financas_pessoais_agro_barter WHERE id = $1 AND owner_key = ANY($2) LIMIT 1`,
+        id,
+        allKeys
+      );
+      if (!rows[0]) return NextResponse.json({ error: 'Contrato barter não encontrado.' }, { status: 404 });
+      const novoTotal = Math.round((Number(rows[0].sacas_entregues || 0) + sacasEntreguesAdd) * 100) / 100;
+      const novoStatus = novoTotal >= Number(rows[0].sacas_comprometidas || 0) ? 'quitado' : 'parcial';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_barter SET sacas_entregues = $2, status = $3 WHERE id = $1`,
+        id,
+        novoTotal,
+        novoStatus
+      );
+      return NextResponse.json({ ok: true, sacasEntregues: novoTotal, status: novoStatus });
+    }
+
+    return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
+  } catch (error) {
+    console.error('Erro em POST /api/financas-pessoais/agro:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao salvar dados Agro.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await ensureFinancasAgroTables();
+    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const body = await request.json().catch(() => ({}));
+    const tipo = String(body?.tipo || '').trim();
+    const id = String(body?.id || '').trim();
+    if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
+
+    if (tipo === 'alternar_status_lancamento') {
+      const novoStatus = body?.status === 'pendente' ? 'pendente' : 'pago';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_lancamentos SET status = $1 WHERE id = $2 AND owner_key = ANY($3)`,
+        novoStatus,
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (tipo === 'alternar_dedutivel_lcdpr') {
+      const dedutivel = Boolean(body?.dedutivelLcdpr);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_lancamentos SET dedutivel_lcdpr = $1 WHERE id = $2 AND owner_key = ANY($3)`,
+        dedutivel,
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (tipo === 'safra_status') {
+      const novoStatus = ['ativa', 'colhida', 'encerrada'].includes(String(body?.status)) ? String(body.status) : 'ativa';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_safras SET status = $1, updated_at = NOW() WHERE id = $2 AND owner_key = ANY($3)`,
+        novoStatus,
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: 'Tipo de atualização inválido.' }, { status: 400 });
+  } catch (error) {
+    console.error('Erro em PATCH /api/financas-pessoais/agro:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao atualizar registro Agro.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await ensureFinancasAgroTables();
+    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const url = new URL(request.url);
+    const tipo = String(url.searchParams.get('tipo') || '').trim();
+    const id = String(url.searchParams.get('id') || '').trim();
+
+    const tabelasPermitidas: Record<string, string> = {
+      propriedade: 'financas_pessoais_agro_propriedades',
+      safra: 'financas_pessoais_agro_safras',
+      lancamento: 'financas_pessoais_agro_lancamentos',
+      estoque: 'financas_pessoais_agro_estoque',
+      barter: 'financas_pessoais_agro_barter',
+    };
+    const tabela = tabelasPermitidas[tipo];
+    if (!tabela || !id) {
+      return NextResponse.json({ error: 'Informe tipo e id válidos.' }, { status: 400 });
+    }
+
+    await db.$executeRawUnsafe(`DELETE FROM ${tabela} WHERE id = $1 AND owner_key = ANY($2)`, id, allKeys);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error('Erro em DELETE /api/financas-pessoais/agro:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao excluir registro Agro.' }, { status: 500 });
+  }
+}
