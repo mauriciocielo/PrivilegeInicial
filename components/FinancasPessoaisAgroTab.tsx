@@ -12,6 +12,7 @@ import {
   FileText,
   Handshake,
   MessageSquare,
+  Milk,
   Package,
   Plus,
   Sprout,
@@ -30,11 +31,12 @@ import {
   type EstoqueAgroItem,
   type EtapaPlantioItem,
   type LancamentoAgroItem,
+  type ProducaoLeiteItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
 } from '../lib/financas-pessoais-agro-utils';
 
-type SubAbaAgro = 'plantio' | 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
+type SubAbaAgro = 'plantio' | 'leite' | 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
 
 interface ResumoAgroPayload {
   totalPropriedades: number;
@@ -92,7 +94,22 @@ export default function FinancasPessoaisAgroTab() {
   const [barterList, setBarterList] = useState<BarterAgroItem[]>([]);
   const [etapasPlantio, setEtapasPlantio] = useState<EtapaPlantioItem[]>([]);
   const [diarioCampo, setDiarioCampo] = useState<DiarioCampoItem[]>([]);
+  const [producaoLeite, setProducaoLeite] = useState<ProducaoLeiteItem[]>([]);
   const [resumo, setResumo] = useState<ResumoAgroPayload | null>(null);
+  const [resumoLeite, setResumoLeite] = useState<any>(null);
+
+  // Produção de Leite
+  const [leiteTipoReg, setLeiteTipoReg] = useState<'ordenha' | 'entrega' | 'qualidade'>('ordenha');
+  const [leitePeriodo, setLeitePeriodo] = useState<'dia' | 'manha' | 'tarde'>('dia');
+  const [leiteData, setLeiteData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leiteLitros, setLeiteLitros] = useState('');
+  const [leiteVacas, setLeiteVacas] = useState('');
+  const [leitePrecoLitro, setLeitePrecoLitro] = useState('');
+  const [leiteLaticinio, setLeiteLaticinio] = useState('');
+  const [leiteCcs, setLeiteCcs] = useState('');
+  const [leiteCbt, setLeiteCbt] = useState('');
+  const [leiteGordura, setLeiteGordura] = useState('');
+  const [leiteObs, setLeiteObs] = useState('');
 
   // Controle do Plantio & Diário de Campo
   const [safraPlantioSelId, setSafraPlantioSelId] = useState('');
@@ -158,7 +175,9 @@ export default function FinancasPessoaisAgroTab() {
         setBarterList(j.contratosBarter || []);
         setEtapasPlantio(j.etapasPlantio || []);
         setDiarioCampo(j.diarioCampo || []);
+        setProducaoLeite(j.producaoLeite || []);
         setResumo(j.resumo || null);
+        setResumoLeite(j.resumoLeite || null);
       }
     } finally {
       setCarregando(false);
@@ -294,7 +313,8 @@ export default function FinancasPessoaisAgroTab() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {([
-            { id: 'plantio', label: `🚜 Controle do Plantio & Campo (${diarioCampo.length})` },
+            { id: 'plantio', label: `🚜 Plantio & Campo (${diarioCampo.length})` },
+            { id: 'leite', label: `🥛 Produção de Leite (${producaoLeite.length})` },
             { id: 'safras', label: `🌱 Propriedades & Safras (${safras.length})` },
             { id: 'lcdpr', label: `📘 Livro Caixa & LCDPR (${lancamentos.length})` },
             { id: 'estoque_barter', label: `📦 Estoque (${estoques.length}) & 🤝 Barter (${barterList.length})` },
@@ -394,17 +414,30 @@ export default function FinancasPessoaisAgroTab() {
                 </div>
 
                 {etapasSafraAtual.length === 0 ? (
-                  <button
-                    type="button"
-                    disabled={salvando}
-                    onClick={async () => {
-                      await postAcao({ acao: 'gerar_etapas_plantio', safraId: safraAtivaPlantio.id });
-                      toast.success('Etapas padrão do plantio geradas!');
-                    }}
-                    style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    + Gerar 10 Etapas Padrão do Ciclo de Plantio
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      disabled={salvando}
+                      onClick={async () => {
+                        await postAcao({ acao: 'gerar_etapas_plantio', safraId: safraAtivaPlantio.id, tipoCiclo: 'lavoura' });
+                        toast.success('Etapas padrão da lavoura geradas!');
+                      }}
+                      style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      + Gerar 10 Etapas (Lavoura / Plantio)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={salvando}
+                      onClick={async () => {
+                        await postAcao({ acao: 'gerar_etapas_plantio', safraId: safraAtivaPlantio.id, tipoCiclo: 'pecuaria_leite' });
+                        toast.success('Etapas de Pecuária Leiteira geradas!');
+                      }}
+                      style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: '#1d4ed8', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      + Gerar 10 Etapas (Pecuária / Leite)
+                    </button>
+                  </div>
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
                     {etapasSafraAtual.map((et) => {
@@ -566,6 +599,184 @@ export default function FinancasPessoaisAgroTab() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {subAba === 'leite' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* KPIs do Leite */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #bfdbfe' }}>
+              <div style={{ fontSize: 12, color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Milk size={14} /> Produção no Mês
+              </div>
+              <div style={{ fontSize: 21, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
+                {(resumoLeite?.litrosOrdenhaMes || 0).toLocaleString('pt-BR')} L
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
+                Média: {resumoLeite?.mediaLitrosDia || 0} L/dia · Entregas: {(resumoLeite?.litrosEntreguesMes || 0).toLocaleString('pt-BR')} L
+              </div>
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>Produtividade / Vaca</div>
+              <div style={{ fontSize: 21, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+                {resumoLeite?.mediaLitrosPorVacaDia || 0} L/vaca
+              </div>
+              <div style={{ fontSize: 11.5, color: resumoLeite?.alertaQuedaProducao ? '#b91c1c' : '#6e6c66' }}>
+                {resumoLeite?.alertaQuedaProducao
+                  ? `⚠️ Queda de ${resumoLeite.variacaoUltimoDiaPct}% na última ordenha`
+                  : 'Média das ordenhas com contagem de vacas'}
+              </div>
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>Preço x Custo por Litro</div>
+              <div style={{ fontSize: 19, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
+                {formatarMoedaAgro(resumoLeite?.precoMedioLitro || 0)}/L{' '}
+                <span style={{ fontSize: 12.5, color: '#b91c1c' }}>
+                  (Custo {formatarMoedaAgro(resumoLeite?.custoPorLitro || 0)})
+                </span>
+              </div>
+              <div style={{ fontSize: 11.5, color: (resumoLeite?.margemPorLitro || 0) >= 0 ? '#15803d' : '#b91c1c', fontWeight: 700 }}>
+                Margem: {formatarMoedaAgro(resumoLeite?.margemPorLitro || 0)}/L · Saldo mês: {formatarMoedaAgro(resumoLeite?.resultadoLeiteMes || 0)}
+              </div>
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>Qualidade (IN 76/77)</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
+                CCS {resumoLeite?.ultimoCcs ? resumoLeite.ultimoCcs.toLocaleString('pt-BR') : '—'} · CBT{' '}
+                {resumoLeite?.ultimoCbt ? resumoLeite.ultimoCbt.toLocaleString('pt-BR') : '—'}
+              </div>
+              <div
+                style={{
+                  fontSize: 11.5,
+                  color:
+                    resumoLeite?.qualidadeAvaliacao?.nivel === 'critico'
+                      ? '#b91c1c'
+                      : resumoLeite?.qualidadeAvaliacao?.nivel === 'atencao'
+                      ? '#b45309'
+                      : '#15803d',
+                }}
+              >
+                {resumoLeite?.qualidadeAvaliacao?.alerta || 'Sem análise recente'}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Registrar Ordenha, Entrega ou Qualidade</h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const litrosNum = Number(leiteLitros.replace(',', '.')) || 0;
+                    const precoNum = Number(leitePrecoLitro.replace(',', '.')) || 0;
+                    await postAcao({
+                      acao: 'registrar_leite',
+                      tipoRegistro: leiteTipoReg,
+                      periodo: leitePeriodo,
+                      data: leiteData,
+                      litros: litrosNum,
+                      vacasLactacao: Number(leiteVacas) || 0,
+                      precoLitro: precoNum,
+                      valorVenda: leiteTipoReg === 'entrega' && litrosNum > 0 && precoNum > 0 ? Math.round(litrosNum * precoNum * 100) / 100 : 0,
+                      laticinio: leiteLaticinio,
+                      ccs: Number(leiteCcs.replace(/\./g, '')) || 0,
+                      cbt: Number(leiteCbt.replace(/\./g, '')) || 0,
+                      gorduraPct: Number(leiteGordura.replace(',', '.')) || 0,
+                      observacao: leiteObs,
+                    });
+                    toast.success('Registro de leite salvo!');
+                    setLeiteLitros('');
+                    setLeitePrecoLitro('');
+                    setLeiteCcs('');
+                    setLeiteCbt('');
+                    setLeiteGordura('');
+                    setLeiteObs('');
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao registrar leite.');
+                  }
+                }}
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
+              >
+                <select value={leiteTipoReg} onChange={(e) => setLeiteTipoReg(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                  <option value="ordenha">Ordenha Diária</option>
+                  <option value="entrega">Entrega / Venda Laticínio (LCDPR)</option>
+                  <option value="qualidade">Análise Qualidade (CCS/CBT)</option>
+                </select>
+                <input value={leiteData} onChange={(e) => setLeiteData(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+
+                {leiteTipoReg !== 'qualidade' ? (
+                  <>
+                    <input value={leiteLitros} onChange={(e) => setLeiteLitros(e.target.value)} placeholder="Litros*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                    {leiteTipoReg === 'ordenha' ? (
+                      <>
+                        <input value={leiteVacas} onChange={(e) => setLeiteVacas(e.target.value)} placeholder="Vacas em lactação" type="number" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                        <select value={leitePeriodo} onChange={(e) => setLeitePeriodo(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                          <option value="dia">Total do Dia</option>
+                          <option value="manha">Ordenha Manhã</option>
+                          <option value="tarde">Ordenha Tarde</option>
+                        </select>
+                      </>
+                    ) : (
+                      <>
+                        <input value={leitePrecoLitro} onChange={(e) => setLeitePrecoLitro(e.target.value)} placeholder="Preço/L (ex.: 2,65)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                        <input value={leiteLaticinio} onChange={(e) => setLeiteLaticinio(e.target.value)} placeholder="Laticínio / Cooperativa" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <input value={leiteCcs} onChange={(e) => setLeiteCcs(e.target.value)} placeholder="CCS (ex.: 180000)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                    <input value={leiteCbt} onChange={(e) => setLeiteCbt(e.target.value)} placeholder="CBT (ex.: 25000)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                    <input value={leiteGordura} onChange={(e) => setLeiteGordura(e.target.value)} placeholder="Gordura %" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                  </>
+                )}
+
+                <input value={leiteObs} onChange={(e) => setLeiteObs(e.target.value)} placeholder="Observação (opcional)" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#1d4ed8', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                  + Salvar Registro do Leite
+                </button>
+              </form>
+            </div>
+
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Histórico do Leite ({producaoLeite.length})</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 360, overflowY: 'auto' }}>
+                {producaoLeite.map((item) => {
+                  const med = item.vacasLactacao > 0 && item.litros > 0 ? Math.round((item.litros / item.vacasLactacao) * 10) / 10 : 0;
+                  return (
+                    <div key={item.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>
+                          {item.data.split('-').reverse().join('/')} ·{' '}
+                          {item.tipoRegistro === 'qualidade'
+                            ? `Qualidade: CCS ${item.ccs.toLocaleString('pt-BR')} | CBT ${item.cbt.toLocaleString('pt-BR')}`
+                            : item.tipoRegistro === 'entrega'
+                            ? `Entrega: ${item.litros} L (${formatarMoedaAgro(item.valorVenda)})`
+                            : `Ordenha (${item.periodo}): ${item.litros} L`}
+                        </div>
+                        <div style={{ fontSize: 12, color: '#6e6c66' }}>
+                          {item.vacasLactacao > 0 ? `${item.vacasLactacao} vacas (${med} L/vaca) · ` : ''}
+                          {item.laticinio ? `${item.laticinio} · ` : ''}
+                          {item.observacao}
+                        </div>
+                      </div>
+                      <button type="button" onClick={() => excluir('leite', item.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+                {producaoLeite.length === 0 && (
+                  <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum registro de leite lançado ainda.</div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -972,7 +1183,8 @@ export default function FinancasPessoaisAgroTab() {
             </h3>
             <ul style={{ fontSize: 13, color: '#1b1b18', lineHeight: 1.85, paddingLeft: 18 }}>
               <li><strong>Plantio & Diário de Campo:</strong> <code>Comecei o plantio da soja</code>, <code>Apliquei fungicida em 30 ha</code>, <code>Terminei o plantio 100%</code> ou mande uma foto da lavoura com legenda!</li>
-              <li><strong>Andamento do Plantio:</strong> <code>Como está o plantio?</code> ou <code>Em que etapa está a safra soja?</code></li>
+              <li><strong>Produção de Leite & Qualidade:</strong> <code>Ordenha hoje 680 litros com 28 vacas</code>, <code>Entreguei 850 litros de leite a 2,65 na Latco</code>, <code>Qualidade do leite CCS 180 mil CBT 25 mil</code> ou <code>Resumo do leite</code></li>
+              <li><strong>Andamento do Plantio / Rebanho:</strong> <code>Como está o plantio?</code> ou <code>Vacinei as vacas contra aftosa 100%</code></li>
               <li><strong>Custeio / Nota Fiscal:</strong> <code>Gastei 18.500 de adubo na safra soja NF 4521</code></li>
               <li><strong>Venda de Produção / Gado:</strong> <code>Vendi 600 sacas de soja a 128 reais na Coasul</code></li>
               <li><strong>Guardar Nota do Produtor (PDF/Foto):</strong> mande a foto da nota com legenda <code>NF 8841 semente soja 9.400</code></li>

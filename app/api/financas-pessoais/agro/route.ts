@@ -8,12 +8,14 @@ import {
   resolverChavesFinancasUsuario,
 } from '../../../../lib/financas-pessoais';
 import {
+  ETAPAS_PADRAO_PECUARIA_LEITE,
   carregarDadosAgro,
   criarEtapasPadraoParaSafra,
   ensureFinancasAgroTables,
   inferirCategoriaELcdprAgro,
   registrarLancamentoAgroELancamentoPf,
   registrarPassoPlantio,
+  registrarProducaoLeite,
 } from '../../../../lib/financas-pessoais-agro';
 
 export const dynamic = 'force-dynamic';
@@ -142,7 +144,11 @@ export async function POST(request: Request) {
         String(body?.previsaoColheita || '').slice(0, 10)
       );
       if (body?.criarEtapasPadrao !== false) {
-        await criarEtapasPadraoParaSafra({ ownerKey: primaryKey, safraId: id });
+        await criarEtapasPadraoParaSafra({
+          ownerKey: primaryKey,
+          safraId: id,
+          culturaOuAtividade: String(body?.culturaOuAtividade || 'Soja').trim().slice(0, 60),
+        });
       }
       return NextResponse.json({ ok: true, id });
     }
@@ -150,8 +156,52 @@ export async function POST(request: Request) {
     if (acao === 'gerar_etapas_plantio') {
       const safraId = String(body?.safraId || '').trim();
       if (!safraId) return NextResponse.json({ error: 'Informe a safra.' }, { status: 400 });
-      const criadas = await criarEtapasPadraoParaSafra({ ownerKey: primaryKey, safraId });
+      const criadas = await criarEtapasPadraoParaSafra({
+        ownerKey: primaryKey,
+        safraId,
+        nomes: body?.tipoCiclo === 'pecuaria_leite' ? [...ETAPAS_PADRAO_PECUARIA_LEITE] : undefined,
+      });
       return NextResponse.json({ ok: true, criadas });
+    }
+
+    if (acao === 'registrar_leite') {
+      const tipoRegistro = ['ordenha', 'entrega', 'qualidade'].includes(String(body?.tipoRegistro))
+        ? (String(body.tipoRegistro) as 'ordenha' | 'entrega' | 'qualidade')
+        : 'ordenha';
+      const litros = Math.max(0, Number(body?.litros || 0));
+      const ccs = Math.max(0, Math.trunc(Number(body?.ccs || 0)));
+      const cbt = Math.max(0, Math.trunc(Number(body?.cbt || 0)));
+      if (tipoRegistro !== 'qualidade' && litros <= 0) {
+        return NextResponse.json({ error: 'Informe o volume em litros.' }, { status: 400 });
+      }
+      if (tipoRegistro === 'qualidade' && ccs <= 0 && cbt <= 0) {
+        return NextResponse.json({ error: 'Informe CCS e/ou CBT da análise do leite.' }, { status: 400 });
+      }
+      const res = await registrarProducaoLeite({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        phone,
+        propriedadeId: String(body?.propriedadeId || '').trim(),
+        safraId: String(body?.safraId || '').trim(),
+        safraNome: String(body?.safraNome || 'Produção de Leite').trim(),
+        data: String(body?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        periodo: ['dia', 'manha', 'tarde', 'fechamento'].includes(String(body?.periodo))
+          ? (String(body.periodo) as 'dia' | 'manha' | 'tarde' | 'fechamento')
+          : 'dia',
+        tipoRegistro,
+        litros,
+        vacasLactacao: Math.max(0, Math.trunc(Number(body?.vacasLactacao || 0))),
+        precoLitro: Math.max(0, Number(body?.precoLitro || 0)),
+        valorVenda: Math.max(0, Number(body?.valorVenda || 0)),
+        laticinio: String(body?.laticinio || '').trim(),
+        ccs,
+        cbt,
+        gorduraPct: Math.max(0, Number(body?.gorduraPct || 0)),
+        proteinaPct: Math.max(0, Number(body?.proteinaPct || 0)),
+        observacao: String(body?.observacao || '').trim(),
+        origem: 'painel_leite',
+      });
+      return NextResponse.json({ ok: true, ...res });
     }
 
     if (acao === 'registrar_passo_plantio') {
@@ -435,6 +485,7 @@ export async function DELETE(request: Request) {
       barter: 'financas_pessoais_agro_barter',
       etapa: 'financas_pessoais_agro_etapas',
       diario: 'financas_pessoais_agro_diario',
+      leite: 'financas_pessoais_agro_leite',
     };
     const tabela = tabelasPermitidas[tipo];
     if (!tabela || !id) {

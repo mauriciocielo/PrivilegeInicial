@@ -590,7 +590,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         `• *Radar de Inflação Pessoal:* compara os preços do seu supermercado mês a mês`,
         `• *Controle de Obras (Construtor):* _"Gastei 850 de areia na obra Casa Silva"_ ou _"Cota 50 sacos de cimento"_`,
         `• *Logística & Frota:* _"Abasteci ABC-1234 150L R$ 940 km 125400"_ ou _"Frete Beltrão → Curitiba R$ 4.800"_`,
-        `• *Agro, Plantio & LCDPR:* _"Comecei o plantio da soja"_, _"Gastei 18.500 de adubo na safra"_ ou _"Como está meu LCDPR?"_`,
+        `• *Agro, Plantio, Leite & LCDPR:* _"Comecei o plantio da soja"_, _"Ordenha hoje 680 litros com 28 vacas"_, _"Gastei 18.500 de adubo"_ ou _"Como está meu LCDPR?"_`,
         ``,
         `✨ *Quer testar agora?* Mande um gasto por áudio ou texto, ou peça algo como _"Monta uma viagem de 3 dias pra Gramado com hotel barato"_!`,
       ].join('\n')

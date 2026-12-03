@@ -7,9 +7,13 @@ import db from './prisma';
 import { generateText } from './ai-provider';
 import {
   ETAPAS_PADRAO_PLANTIO,
+  avaliarQualidadeLeite,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
+  calcularResumoLeite,
+  ehAtividadeLeite,
   encontrarSafraPorTexto,
+  etapasPadraoPorAtividade,
   formatarMoedaAgro,
   inferirCategoriaELcdprAgro,
   interpretarComandoAgroTexto,
@@ -20,6 +24,7 @@ import {
   type EstoqueAgroItem,
   type EtapaPlantioItem,
   type LancamentoAgroItem,
+  type ProducaoLeiteItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
 } from './financas-pessoais-agro-utils';
@@ -193,12 +198,41 @@ export async function ensureFinancasAgroTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_agro_diario_safra ON financas_pessoais_agro_diario(owner_key, safra_id, data DESC, created_at DESC)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_leite (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      propriedade_id TEXT NOT NULL DEFAULT '',
+      safra_id TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      periodo TEXT NOT NULL DEFAULT 'dia',
+      tipo_registro TEXT NOT NULL DEFAULT 'ordenha',
+      litros DOUBLE PRECISION NOT NULL DEFAULT 0,
+      vacas_lactacao INTEGER NOT NULL DEFAULT 0,
+      preco_litro DOUBLE PRECISION NOT NULL DEFAULT 0,
+      valor_venda DOUBLE PRECISION NOT NULL DEFAULT 0,
+      laticinio TEXT NOT NULL DEFAULT '',
+      ccs INTEGER NOT NULL DEFAULT 0,
+      cbt INTEGER NOT NULL DEFAULT 0,
+      gordura_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+      proteina_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+      observacao TEXT NOT NULL DEFAULT '',
+      origem TEXT NOT NULL DEFAULT 'painel',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_leite_owner ON financas_pessoais_agro_leite(owner_key, data DESC, created_at DESC)`
+  );
+
   tabelasAgroGarantidas = true;
 }
 
 export async function criarEtapasPadraoParaSafra(params: {
   ownerKey: string;
   safraId: string;
+  culturaOuAtividade?: string;
   nomes?: string[];
 }): Promise<number> {
   await ensureFinancasAgroTables();
@@ -208,7 +242,21 @@ export async function criarEtapasPadraoParaSafra(params: {
   );
   if (existentes[0]) return 0;
 
-  const lista = params.nomes && params.nomes.length > 0 ? params.nomes : [...ETAPAS_PADRAO_PLANTIO];
+  let atividade = params.culturaOuAtividade || '';
+  if (!atividade && !params.nomes?.length) {
+    const sRow = await db
+      .$queryRawUnsafe<Array<{ cultura_ou_atividade: string }>>(
+        `SELECT cultura_ou_atividade FROM financas_pessoais_agro_safras WHERE id = $1 LIMIT 1`,
+        params.safraId
+      )
+      .catch(() => []);
+    atividade = sRow[0]?.cultura_ou_atividade || '';
+  }
+
+  const lista =
+    params.nomes && params.nomes.length > 0
+      ? params.nomes
+      : [...(atividade ? etapasPadraoPorAtividade(atividade) : ETAPAS_PADRAO_PLANTIO)];
   for (let i = 0; i < lista.length; i++) {
     const nome = String(lista[i] || '').trim().slice(0, 70);
     if (!nome) continue;
@@ -234,7 +282,7 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
   await ensureFinancasAgroTables();
   const keys = allKeys.length > 0 ? allKeys : ['__none__'];
 
-  const [propRows, safraRows, lancRows, estRows, barterRows, etapaRows, diarioRows] = await Promise.all([
+  const [propRows, safraRows, lancRows, estRows, barterRows, etapaRows, diarioRows, leiteRows] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_propriedades WHERE owner_key = ANY($1) ORDER BY nome ASC`,
       keys
@@ -273,6 +321,10 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
        WHERE owner_key = ANY($1)
        ORDER BY data DESC, created_at DESC
        LIMIT 300`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_leite WHERE owner_key = ANY($1) ORDER BY data DESC, created_at DESC LIMIT 365`,
       keys
     ),
   ]);
@@ -390,6 +442,31 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     createdAt: d.created_at ? new Date(d.created_at).toISOString() : '',
   }));
 
+  const producaoLeite: ProducaoLeiteItem[] = leiteRows.map((l) => ({
+    id: String(l.id),
+    propriedadeId: String(l.propriedade_id || ''),
+    safraId: String(l.safra_id || ''),
+    data: String(l.data || ''),
+    periodo: (['dia', 'manha', 'tarde', 'fechamento'].includes(String(l.periodo))
+      ? l.periodo
+      : 'dia') as ProducaoLeiteItem['periodo'],
+    tipoRegistro: (['ordenha', 'entrega', 'qualidade'].includes(String(l.tipo_registro))
+      ? l.tipo_registro
+      : 'ordenha') as ProducaoLeiteItem['tipoRegistro'],
+    litros: Number(l.litros || 0),
+    vacasLactacao: Number(l.vacas_lactacao || 0),
+    precoLitro: Number(l.preco_litro || 0),
+    valorVenda: Number(l.valor_venda || 0),
+    laticinio: String(l.laticinio || ''),
+    ccs: Number(l.ccs || 0),
+    cbt: Number(l.cbt || 0),
+    gorduraPct: Number(l.gordura_pct || 0),
+    proteinaPct: Number(l.proteina_pct || 0),
+    observacao: String(l.observacao || ''),
+    origem: String(l.origem || 'painel'),
+    createdAt: l.created_at ? new Date(l.created_at).toISOString() : '',
+  }));
+
   const resumo = calcularResumoAgro({
     propriedades,
     safras,
@@ -400,6 +477,12 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     anoFiscal,
   });
 
+  const resumoLeite = calcularResumoLeite({
+    registros: producaoLeite,
+    lancamentos,
+    safras,
+  });
+
   return {
     propriedades,
     safras,
@@ -408,8 +491,101 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     contratosBarter,
     etapasPlantio,
     diarioCampo,
+    producaoLeite,
     resumo,
+    resumoLeite,
   };
+}
+
+export async function registrarProducaoLeite(params: {
+  ownerKey: string;
+  userId?: string | null;
+  phone?: string | null;
+  propriedadeId?: string;
+  safraId?: string;
+  safraNome?: string;
+  data?: string;
+  periodo?: 'dia' | 'manha' | 'tarde' | 'fechamento';
+  tipoRegistro: 'ordenha' | 'entrega' | 'qualidade';
+  litros?: number;
+  vacasLactacao?: number;
+  precoLitro?: number;
+  valorVenda?: number;
+  laticinio?: string;
+  ccs?: number;
+  cbt?: number;
+  gorduraPct?: number;
+  proteinaPct?: number;
+  observacao?: string;
+  comprovanteData?: string | null;
+  comprovanteNome?: string | null;
+  origem?: string;
+}) {
+  await ensureFinancasAgroTables();
+  const id = crypto.randomUUID();
+  const hoje = params.data || hojeBrasiliaAgro();
+  const litros = Math.round(Math.max(0, Number(params.litros || 0)) * 100) / 100;
+  const vacas = Math.max(0, Math.trunc(Number(params.vacasLactacao || 0)));
+  const preco = Math.round(Math.max(0, Number(params.precoLitro || 0)) * 100) / 100;
+  const valorVenda =
+    Math.round(
+      Math.max(0, Number(params.valorVenda || 0) > 0 ? Number(params.valorVenda) : litros * preco) * 100
+    ) / 100;
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_agro_leite
+      (id, owner_key, user_id, propriedade_id, safra_id, data, periodo, tipo_registro, litros, vacas_lactacao, preco_litro, valor_venda, laticinio, ccs, cbt, gordura_pct, proteina_pct, observacao, origem, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW())`,
+    id,
+    params.ownerKey,
+    params.userId || '',
+    params.propriedadeId || '',
+    params.safraId || '',
+    hoje,
+    params.periodo || 'dia',
+    params.tipoRegistro,
+    litros,
+    vacas,
+    preco,
+    valorVenda,
+    String(params.laticinio || '').slice(0, 80),
+    Math.max(0, Math.trunc(Number(params.ccs || 0))),
+    Math.max(0, Math.trunc(Number(params.cbt || 0))),
+    Math.max(0, Number(params.gorduraPct || 0)),
+    Math.max(0, Number(params.proteinaPct || 0)),
+    String(params.observacao || '').slice(0, 220),
+    params.origem || 'painel'
+  );
+
+  // Se houve faturamento/entrega ao laticínio com valor em R$, registra automaticamente como Receita Rural (LCDPR)
+  if (params.tipoRegistro === 'entrega' && valorVenda > 0) {
+    await registrarLancamentoAgroELancamentoPf({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.phone,
+      propriedadeId: params.propriedadeId,
+      safraId: params.safraId,
+      safraNome: params.safraNome || 'Produção de Leite',
+      tipo: 'receita',
+      categoria: 'Venda de Produção Rural',
+      classificacaoLcdpr: 'receita_rural',
+      tipoDocFiscal: 'NF-e / Talão Laticínio',
+      quantidade: litros,
+      unidade: 'L',
+      valorUnitario: preco || (litros > 0 ? Math.round((valorVenda / litros) * 100) / 100 : 0),
+      valorTotal: valorVenda,
+      data: hoje,
+      descricao: `${params.laticinio ? `${params.laticinio} — ` : ''}Entrega de ${litros}L de leite`.slice(0, 140),
+      formaPagamento: 'PIX',
+      status: 'pago',
+      dedutivelLcdpr: true,
+      comprovanteData: params.comprovanteData || null,
+      comprovanteNome: params.comprovanteNome || null,
+      origem: params.origem || 'painel_leite',
+    });
+  }
+
+  return { id, valorVenda };
 }
 
 export async function registrarPassoPlantio(params: {
@@ -968,6 +1144,164 @@ export async function processarComandoAgroWhatsApp(params: {
     return true;
   }
 
+  if (cmd.kind === 'resumo_leite') {
+    const rl = dados.resumoLeite;
+    if (dados.producaoLeite.length === 0 && rl.custoLeiteMes === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🥛 *Controle da Produção de Leite*`,
+          `Você ainda não tem ordenhas nem entregas de leite registradas.`,
+          ``,
+          `Comece mandando direto por aqui:`,
+          `• _"Ordenha hoje 680 litros com 28 vacas"_`,
+          `• _"Deu 350 litros de manhã e 310 à tarde no leite"_`,
+          `• _"Entreguei 850 litros de leite a 2,65 na Latco"_`,
+          `• _"Qualidade do leite CCS 180 mil CBT 25 mil gordura 3,8%"_`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    const linhas = [
+      `🥛 *Resumo da Produção de Leite (${rl.mes})*`,
+      rl.litrosOrdenhaMes > 0
+        ? `• *Produção no mês:* ${rl.litrosOrdenhaMes.toLocaleString('pt-BR')} L (${rl.diasComProducao} dia(s) · média *${rl.mediaLitrosDia} L/dia*)`
+        : '',
+      rl.mediaLitrosPorVacaDia > 0
+        ? `• *Produtividade:* *${rl.mediaLitrosPorVacaDia} L/vaca/dia*`
+        : '',
+      rl.litrosEntreguesMes > 0
+        ? `• *Entregas ao laticínio:* ${rl.litrosEntreguesMes.toLocaleString('pt-BR')} L`
+        : '',
+      rl.receitaLeiteMes > 0 || rl.custoLeiteMes > 0
+        ? `• *Receita:* ${formatarMoedaAgro(rl.receitaLeiteMes)} | *Custo (ração/vet/manejo):* ${formatarMoedaAgro(rl.custoLeiteMes)} | *Resultado:* ${formatarMoedaAgro(rl.resultadoLeiteMes)}`
+        : '',
+      rl.precoMedioLitro > 0 || rl.custoPorLitro > 0
+        ? `• *Preço médio:* ${formatarMoedaAgro(rl.precoMedioLitro)}/L | *Custo/L:* ${formatarMoedaAgro(rl.custoPorLitro)}/L${
+            rl.margemPorLitro !== 0 ? ` | *Margem:* ${formatarMoedaAgro(rl.margemPorLitro)}/L` : ''
+          }`
+        : '',
+      rl.ultimoCcs > 0 || rl.ultimoCbt > 0
+        ? `• *Qualidade:* CCS ${rl.ultimoCcs.toLocaleString('pt-BR')} | CBT ${rl.ultimoCbt.toLocaleString('pt-BR')}${
+            rl.ultimaGorduraPct > 0 ? ` | Gordura ${rl.ultimaGorduraPct}%` : ''
+          }`
+        : '',
+      rl.alertaQuedaProducao
+        ? `⚠️ *Alerta de queda:* última ordenha ficou ${rl.variacaoUltimoDiaPct}% abaixo da média recente!`
+        : '',
+      rl.qualidadeAvaliacao.nivel === 'critico' || rl.qualidadeAvaliacao.nivel === 'atencao'
+        ? `⚠️ ${rl.qualidadeAvaliacao.alerta}`
+        : rl.qualidadeAvaliacao.nivel === 'excelente'
+        ? `✅ ${rl.qualidadeAvaliacao.alerta}`
+        : '',
+    ].filter(Boolean);
+
+    await params.enviarMensagem(params.sendJid, linhas.join('\n'));
+    return true;
+  }
+
+  if (cmd.kind === 'qualidade_leite') {
+    const loteLeite =
+      dados.safras.find((s) => ehAtividadeLeite(s.culturaOuAtividade)) || null;
+    await registrarProducaoLeite({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.cleanPhone,
+      propriedadeId: loteLeite?.propriedadeId || dados.propriedades[0]?.id || '',
+      safraId: loteLeite?.id || '',
+      data: hojeBrasiliaAgro(),
+      tipoRegistro: 'qualidade',
+      ccs: cmd.ccs,
+      cbt: cmd.cbt,
+      gorduraPct: cmd.gorduraPct,
+      proteinaPct: cmd.proteinaPct,
+      observacao: cmd.texto,
+      origem: 'whatsapp_leite',
+    });
+
+    const av = avaliarQualidadeLeite(cmd.ccs, cmd.cbt);
+    const icon = av.nivel === 'critico' ? '🚨' : av.nivel === 'atencao' ? '⚠️' : '✅';
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🧪 *Qualidade do Leite registrada!*`,
+        cmd.ccs > 0 ? `• *CCS:* ${cmd.ccs.toLocaleString('pt-BR')} cél/mL` : '',
+        cmd.cbt > 0 ? `• *CBT:* ${cmd.cbt.toLocaleString('pt-BR')} UFC/mL` : '',
+        cmd.gorduraPct > 0 ? `• *Gordura:* ${cmd.gorduraPct}%` : '',
+        cmd.proteinaPct > 0 ? `• *Proteína:* ${cmd.proteinaPct}%` : '',
+        `${icon} ${av.alerta}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'ordenha_leite') {
+    const loteLeite =
+      encontrarSafraPorTexto(cmd.texto, dados.safras) ||
+      dados.safras.find((s) => ehAtividadeLeite(s.culturaOuAtividade)) ||
+      null;
+
+    let mediaData = params.mediaUrl || null;
+    let mediaNome = params.fileName || null;
+    if (!mediaData && params.chatId && cmd.ehEntrega) {
+      const ult = await buscarUltimaMidiaChat(params.chatId);
+      if (ult) {
+        mediaData = ult.mediaUrl;
+        mediaNome = ult.fileName;
+      }
+    }
+
+    const res = await registrarProducaoLeite({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.cleanPhone,
+      propriedadeId: loteLeite?.propriedadeId || dados.propriedades[0]?.id || '',
+      safraId: loteLeite?.id || '',
+      safraNome: loteLeite?.nome || 'Produção de Leite',
+      data: hojeBrasiliaAgro(),
+      periodo: cmd.periodo,
+      tipoRegistro: cmd.ehEntrega ? 'entrega' : 'ordenha',
+      litros: cmd.litros,
+      vacasLactacao: cmd.vacasLactacao,
+      precoLitro: cmd.precoLitro,
+      valorVenda: cmd.valorVenda,
+      laticinio: cmd.laticinio,
+      observacao: cmd.texto,
+      comprovanteData: mediaData,
+      comprovanteNome: mediaNome,
+      origem: 'whatsapp_leite',
+    });
+
+    const mediaVaca =
+      cmd.vacasLactacao > 0 ? Math.round((cmd.litros / cmd.vacasLactacao) * 10) / 10 : 0;
+    const rl = dados.resumoLeite;
+    const totalMesAtualizado =
+      !cmd.ehEntrega ? Math.round((rl.litrosOrdenhaMes + cmd.litros) * 10) / 10 : rl.litrosOrdenhaMes;
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        cmd.ehEntrega ? `🚛 *Entrega de Leite registrada!*` : `🥛 *Ordenha registrada!*`,
+        `• *Volume:* ${cmd.litros.toLocaleString('pt-BR')} litros`,
+        cmd.vacasLactacao > 0 ? `• *Vacas em lactação:* ${cmd.vacasLactacao} (*${mediaVaca} L/vaca*)` : '',
+        cmd.laticinio ? `• *Laticínio/Coop:* ${cmd.laticinio}` : '',
+        res.valorVenda > 0
+          ? `• *Faturamento:* ${formatarMoedaAgro(res.valorVenda)} (${formatarMoedaAgro(cmd.precoLitro)}/L) — lançado no *LCDPR*!`
+          : '',
+        !cmd.ehEntrega && totalMesAtualizado > 0
+          ? `• *Acumulado do mês:* ${totalMesAtualizado.toLocaleString('pt-BR')} L`
+          : '',
+        rl.custoPorLitro > 0 ? `📊 *Custo atual no mês:* ${formatarMoedaAgro(rl.custoPorLitro)}/L` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
   if (cmd.kind === 'status_plantio') {
     if (dados.safras.length === 0) {
       await params.enviarMensagem(
@@ -1040,9 +1374,14 @@ export async function processarComandoAgroWhatsApp(params: {
       else if (dados.safras.length === 1) safraAlvo = dados.safras[0];
       else if (dados.safras.length === 0) {
         const novaSafraId = crypto.randomUUID();
-        const mCult = cmd.texto.match(/\b(soja|milho|trigo|feij[aã]o|arroz|algod[aã]o|caf[eé]|pastagem|cana)\b/i);
-        const cultura = mCult ? mCult[1].charAt(0).toUpperCase() + mCult[1].slice(1).toLowerCase() : 'Soja';
-        const nomeAuto = `Safra ${cultura} ${new Date().getFullYear()}`;
+        const ehLeite = ehAtividadeLeite(cmd.texto) || /\b(mastite|aftosa|brucelose|iatf|inseminac\w*)\b/i.test(cmd.texto);
+        const mCult = cmd.texto.match(/\b(soja|milho|trigo|feij[aã]o|arroz|algod[aã]o|caf[eé]|pastagem|cana|leite|gado)\b/i);
+        const cultura = ehLeite
+          ? 'Gado de Leite'
+          : mCult
+          ? mCult[1].charAt(0).toUpperCase() + mCult[1].slice(1).toLowerCase()
+          : 'Soja';
+        const nomeAuto = ehLeite ? `Lote Leiteiro ${new Date().getFullYear()}` : `Safra ${cultura} ${new Date().getFullYear()}`;
         await db.$executeRawUnsafe(
           `INSERT INTO financas_pessoais_agro_safras
             (id, owner_key, user_id, propriedade_id, nome, cultura_ou_atividade, talhao_ou_lote, area_ha, orcamento_custeio, meta_produtividade_sacas_ha, status, data_inicio, previsao_colheita, created_at, updated_at)
@@ -1056,7 +1395,11 @@ export async function processarComandoAgroWhatsApp(params: {
           cmd.areaHa || 0,
           hojeBrasiliaAgro()
         );
-        await criarEtapasPadraoParaSafra({ ownerKey: params.ownerKey, safraId: novaSafraId });
+        await criarEtapasPadraoParaSafra({
+          ownerKey: params.ownerKey,
+          safraId: novaSafraId,
+          culturaOuAtividade: cultura,
+        });
         safraAlvo = {
           id: novaSafraId,
           propriedadeId: dados.propriedades[0]?.id || '',

@@ -34,6 +34,31 @@ export const ETAPAS_PADRAO_PLANTIO = [
   'Colheita & Entrega',
 ] as const;
 
+export const ETAPAS_PADRAO_PECUARIA_LEITE = [
+  'Formação & Divisão de Lotes (Lactação / Secas / Novilhas)',
+  'Manejo de Pastagem & Silagem',
+  'Vacinação Obrigatória (Aftosa / Brucelose / Raiva)',
+  'Vermifugação & Controle de Carrapatos/Moscas',
+  'Manejo Nutricional (Ração / Sal Mineral)',
+  'Protocolo Reprodutivo (Cio / Inseminação / IATF)',
+  'Diagnóstico de Gestação (Toque / Ultrassom)',
+  'Pré-Parto & Secagem das Vacas',
+  'Controle de Mastite & Qualidade do Leite (CCS/CBT)',
+  'Fechamento Mensal & Entrega ao Laticínio',
+] as const;
+
+export function ehAtividadeLeite(culturaOuAtividade: string): boolean {
+  const t = String(culturaOuAtividade || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return /\b(leite|leiteiro|leiteira|vaca|gado|bovino|pecuaria|lactacao|novilha|ordenha)\b/.test(t);
+}
+
+export function etapasPadraoPorAtividade(culturaOuAtividade: string): readonly string[] {
+  return ehAtividadeLeite(culturaOuAtividade) ? ETAPAS_PADRAO_PECUARIA_LEITE : ETAPAS_PADRAO_PLANTIO;
+}
+
 export const CLASSIFICACOES_LCDPR = [
   { value: 'custeio_dedutivel', label: 'Despesa de Custeio (Dedutível LCDPR)' },
   { value: 'investimento_dedutivel', label: 'Investimento / Atividade Rural (Dedutível LCDPR)' },
@@ -149,6 +174,27 @@ export interface DiarioCampoItem {
   temFoto?: boolean;
   fotoNome?: string | null;
   origem: string;
+  createdAt?: string;
+}
+
+export interface ProducaoLeiteItem {
+  id: string;
+  propriedadeId: string;
+  safraId: string;
+  data: string;
+  periodo: 'dia' | 'manha' | 'tarde' | 'fechamento';
+  tipoRegistro: 'ordenha' | 'entrega' | 'qualidade';
+  litros: number;
+  vacasLactacao: number;
+  precoLitro: number;
+  valorVenda: number;
+  laticinio: string;
+  ccs: number;
+  cbt: number;
+  gorduraPct: number;
+  proteinaPct: number;
+  observacao: string;
+  origem?: string;
   createdAt?: string;
 }
 
@@ -364,7 +410,179 @@ export function inferirEtapaPlantioPorTexto(texto: string): string {
   if (/\b(plantio|plantando|plantei|plantamos|semeadura|semeando|semeamos|plantadeira)\b/.test(t)) {
     return 'Plantio / Semeadura';
   }
+  // Etapas de Pecuária & Produção de Leite
+  if (/\b(mastite|ccs|cbt|cmt|caneca|qualidade do leite)\b/.test(t)) {
+    return 'Controle de Mastite & Qualidade do Leite (CCS/CBT)';
+  }
+  if (/\b(vacin\w*|aftosa|brucelose|raiva|clostridiose)\b/.test(t)) {
+    return 'Vacinação Obrigatória (Aftosa / Brucelose / Raiva)';
+  }
+  if (/\b(vermifug\w*|carrapato|mosca|berne|parasita)\b/.test(t)) {
+    return 'Vermifugação & Controle de Carrapatos/Moscas';
+  }
+  if (/\b(inseminac\w*|iatf|cio|cobertura touro|semen)\b/.test(t)) {
+    return 'Protocolo Reprodutivo (Cio / Inseminação / IATF)';
+  }
+  if (/\b(toque|ultrassom|prenhez|prenhe|gestacao|diagnostico.*gest)\b/.test(t)) {
+    return 'Diagnóstico de Gestação (Toque / Ultrassom)';
+  }
+  if (/\b(secagem|seca das vacas|pre.?parto|pariu|parto|bezerro nasceu)\b/.test(t)) {
+    return 'Pré-Parto & Secagem das Vacas';
+  }
+  if (/\b(racao|sal mineral|dieta|volumoso|nutricao)\b/.test(t)) {
+    return 'Manejo Nutricional (Ração / Sal Mineral)';
+  }
+  if (/\b(piquete|rotacionado|pastagem|pasto|silagem)\b/.test(t)) {
+    return 'Manejo de Pastagem & Silagem';
+  }
   return '';
+}
+
+export function avaliarQualidadeLeite(ccs: number, cbt: number): {
+  nivel: 'excelente' | 'atencao' | 'critico' | 'sem_dados';
+  alerta: string;
+} {
+  const ccsN = Math.max(0, Number(ccs || 0));
+  const cbtN = Math.max(0, Number(cbt || 0));
+  if (ccsN === 0 && cbtN === 0) {
+    return { nivel: 'sem_dados', alerta: 'Sem análise de CCS/CBT registrada ainda.' };
+  }
+  // Limites oficiais MAPA IN 76/77 (CCS até 500.000 cél/mL, CBT até 300.000 UFC/mL)
+  if (ccsN > 500000 || cbtN > 300000) {
+    return {
+      nivel: 'critico',
+      alerta: 'Acima do limite IN 76/77 (CCS > 500 mil ou CBT > 300 mil) — risco de bloqueio de coleta/desconto.',
+    };
+  }
+  if (ccsN > 250000 || cbtN > 100000) {
+    return {
+      nivel: 'atencao',
+      alerta: 'Qualidade intermediária — vale revisar mastite subclínica e higiene da ordenhadeira/tanque.',
+    };
+  }
+  return {
+    nivel: 'excelente',
+    alerta: 'Dentro da faixa de bonificação (CCS <= 250 mil e CBT <= 100 mil).',
+  };
+}
+
+export function calcularResumoLeite(params: {
+  registros: ProducaoLeiteItem[];
+  lancamentos: LancamentoAgroItem[];
+  safras: SafraAgroItem[];
+  mesReferencia?: string;
+}) {
+  const mes = String(params.mesReferencia || new Date().toISOString().slice(0, 7)).slice(0, 7);
+  const doMes = params.registros.filter((r) => String(r.data || '').startsWith(mes));
+
+  let litrosOrdenhaMes = 0;
+  let litrosEntreguesMes = 0;
+  let valorVendasRegistros = 0;
+  let litrosComPreco = 0;
+  let somaVacas = 0;
+  let litrosComVacas = 0;
+  const diasOrdenha = new Map<string, number>();
+
+  for (const r of doMes) {
+    const l = Math.max(0, Number(r.litros || 0));
+    if (r.tipoRegistro === 'ordenha') {
+      litrosOrdenhaMes += l;
+      if (l > 0 && r.data) {
+        diasOrdenha.set(r.data, (diasOrdenha.get(r.data) || 0) + l);
+      }
+      if (Number(r.vacasLactacao || 0) > 0 && l > 0) {
+        somaVacas += Number(r.vacasLactacao);
+        litrosComVacas += l;
+      }
+    } else if (r.tipoRegistro === 'entrega') {
+      litrosEntreguesMes += l;
+    }
+
+    const vVenda = Number(r.valorVenda || 0) > 0 ? Number(r.valorVenda) : l > 0 && Number(r.precoLitro || 0) > 0 ? l * Number(r.precoLitro) : 0;
+    if (vVenda > 0) {
+      valorVendasRegistros += vVenda;
+      if (l > 0) litrosComPreco += l;
+    }
+  }
+
+  const litrosBase = litrosOrdenhaMes > 0 ? litrosOrdenhaMes : litrosEntreguesMes;
+  const diasComProducao = diasOrdenha.size;
+  const mediaLitrosDia = diasComProducao > 0 ? Math.round((litrosOrdenhaMes / diasComProducao) * 10) / 10 : 0;
+  const mediaLitrosPorVacaDia = somaVacas > 0 ? Math.round((litrosComVacas / somaVacas) * 10) / 10 : 0;
+
+  // Detecta queda brusca (>= 15%) comparando último dia com média dos dias anteriores do mês
+  const diasOrd = Array.from(diasOrdenha.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  let alertaQuedaProducao = false;
+  let variacaoUltimoDiaPct = 0;
+  if (diasOrd.length >= 3) {
+    const ult = diasOrd[diasOrd.length - 1][1];
+    const ant = diasOrd.slice(0, -1);
+    const medAnt = ant.reduce((a, x) => a + x[1], 0) / ant.length;
+    if (medAnt > 0) {
+      variacaoUltimoDiaPct = Math.round(((ult - medAnt) / medAnt) * 1000) / 10;
+      if (variacaoUltimoDiaPct <= -15) alertaQuedaProducao = true;
+    }
+  }
+
+  const idsSafrasLeite = new Set(params.safras.filter((s) => ehAtividadeLeite(s.culturaOuAtividade)).map((s) => s.id));
+  const lancsLeiteMes = params.lancamentos.filter((l) => {
+    if (!String(l.data || '').startsWith(mes)) return false;
+    if (l.safraId && idsSafrasLeite.has(l.safraId)) return true;
+    const descNorm = normalizarTextoAgro(`${l.categoria} ${l.descricao}`);
+    return /\b(leite|laticinio|ordenha|ordenhadeira|vaca|bezerro|mastite|racao|silagem|sal mineral|veterinario|vacina)\b/.test(descNorm);
+  });
+
+  const custoLeiteMes =
+    Math.round(lancsLeiteMes.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + Number(l.valorTotal || 0), 0) * 100) / 100;
+  const receitaLancLeiteMes =
+    Math.round(
+      lancsLeiteMes
+        .filter((l) => l.tipo === 'receita')
+        .reduce((a, l) => a + Number(l.valorTotal || 0), 0) * 100
+    ) / 100;
+
+  const receitaLeiteMes = receitaLancLeiteMes > 0 ? receitaLancLeiteMes : Math.round(valorVendasRegistros * 100) / 100;
+  const precoMedioLitro =
+    litrosComPreco > 0
+      ? Math.round((valorVendasRegistros / litrosComPreco) * 100) / 100
+      : litrosBase > 0 && receitaLeiteMes > 0
+      ? Math.round((receitaLeiteMes / litrosBase) * 100) / 100
+      : 0;
+  const custoPorLitro = litrosBase > 0 && custoLeiteMes > 0 ? Math.round((custoLeiteMes / litrosBase) * 100) / 100 : 0;
+  const margemPorLitro =
+    precoMedioLitro > 0 && custoPorLitro > 0 ? Math.round((precoMedioLitro - custoPorLitro) * 100) / 100 : 0;
+
+  const ultimoComQualidade =
+    [...params.registros]
+      .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))
+      .find((r) => Number(r.ccs || 0) > 0 || Number(r.cbt || 0) > 0) || null;
+
+  const qualidadeAvaliacao = avaliarQualidadeLeite(
+    Number(ultimoComQualidade?.ccs || 0),
+    Number(ultimoComQualidade?.cbt || 0)
+  );
+
+  return {
+    mes,
+    totalRegistrosMes: doMes.length,
+    litrosOrdenhaMes: Math.round(litrosOrdenhaMes * 10) / 10,
+    litrosEntreguesMes: Math.round(litrosEntreguesMes * 10) / 10,
+    diasComProducao,
+    mediaLitrosDia,
+    mediaLitrosPorVacaDia,
+    alertaQuedaProducao,
+    variacaoUltimoDiaPct,
+    receitaLeiteMes,
+    custoLeiteMes,
+    resultadoLeiteMes: Math.round((receitaLeiteMes - custoLeiteMes) * 100) / 100,
+    precoMedioLitro,
+    custoPorLitro,
+    margemPorLitro,
+    ultimoCcs: Number(ultimoComQualidade?.ccs || 0),
+    ultimoCbt: Number(ultimoComQualidade?.cbt || 0),
+    ultimaGorduraPct: Number(ultimoComQualidade?.gorduraPct || 0),
+    qualidadeAvaliacao,
+  };
 }
 
 export function calcularResumoAgro(params: {
@@ -492,6 +710,9 @@ export type IntencaoAgroWhatsApp =
   | { kind: 'cotacao_agro'; commodity: string; simulacao?: { hectares: number; prod: number; preco: number; custoHa: number }; texto: string }
   | { kind: 'barter_contrato'; sacas: number; commodity: string; contraparte: string; produtoRecebido: string; texto: string }
   | { kind: 'estoque_agro'; operacao: 'entrada' | 'saida' | 'consulta'; nomeItem: string; quantidade: number; unidade: string; texto: string }
+  | { kind: 'resumo_leite'; texto: string }
+  | { kind: 'qualidade_leite'; ccs: number; cbt: number; gorduraPct: number; proteinaPct: number; texto: string }
+  | { kind: 'ordenha_leite'; litros: number; vacasLactacao: number; periodo: 'dia' | 'manha' | 'tarde'; precoLitro: number; valorVenda: number; laticinio: string; ehEntrega: boolean; texto: string }
   | { kind: 'status_plantio'; texto: string }
   | { kind: 'atualizar_plantio'; etapaSugerida: string; novoStatus: 'em_andamento' | 'concluida'; progressoPct: number | null; areaHa: number; texto: string }
   | { kind: 'venda_agro'; valorTotal: number; quantidade: number; unidade: string; valorUnitario: number; numeroDoc: string; texto: string }
@@ -522,7 +743,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   if (/\b(obra\s+[a-z]|cimento|pedreiro|reboco|alvenaria)\b/i.test(lower)) return null;
 
   const termosAgro =
-    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vaca|leite|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
+    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vacas?|novilha|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
 
   // 1. Simulação rápida de margem ou cotação ao vivo de commodities agro
   const mSim = limpo.match(
@@ -603,6 +824,91 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
     };
   }
 
+  const tNormPre = normalizarTextoAgro(limpo);
+
+  // 3.1 Produção de Leite — Resumo / Custo por Litro / Média por Vaca
+  if (
+    (/\b(resumo|como (?:ta|esta|anda)|media|custo|quanto custa|lucro|margem|producao|resultado)\b/.test(tNormPre) &&
+      /\b(leite|ordenha|vacas em lactacao)\b/.test(tNormPre) &&
+      !/\b\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros?)\b/.test(tNormPre)) ||
+    /^(?:leite|resumo do leite|producao de leite)$/.test(tNormPre)
+  ) {
+    return { kind: 'resumo_leite', texto: limpo };
+  }
+
+  // 3.2 Produção de Leite — Qualidade (CCS / CBT / Gordura / Proteína)
+  if (/\b(ccs|cbt)\b/.test(tNormPre)) {
+    const parseContagem = (rotulo: 'ccs' | 'cbt') => {
+      const m = limpo.match(new RegExp(`\\b${rotulo}\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(mil|k)?`, 'i'));
+      if (!m) return 0;
+      const base = parseValorAgro(m[1]);
+      return m[2] ? Math.round(base * 1000) : base < 1500 ? Math.round(base * 1000) : Math.round(base);
+    };
+    const mGord = limpo.match(/\bgordura\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*%?/i);
+    const mProt = limpo.match(/\bprote[ií]na\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*%?/i);
+    return {
+      kind: 'qualidade_leite',
+      ccs: parseContagem('ccs'),
+      cbt: parseContagem('cbt'),
+      gorduraPct: mGord ? parseValorAgro(mGord[1]) : 0,
+      proteinaPct: mProt ? parseValorAgro(mProt[1]) : 0,
+      texto: limpo,
+    };
+  }
+
+  // 3.3 Produção de Leite — Ordenha Diária / Manhã+Tarde / Entrega no Laticínio
+  const mDuplaLeite = tNormPre.match(
+    /\b(\d+(?:[.,]\d+)?)\s*(?:l|lt|lts|litros?)?\s*(?:de|na|pela)?\s*manha.*?\b(\d+(?:[.,]\d+)?)\s*(?:l|lt|lts|litros?)?\s*(?:de|a|na|pela)?\s*tarde\b/
+  );
+  if (
+    /\b(leite|ordenha)\b/.test(tNormPre) &&
+    (mDuplaLeite || /\b\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros?)\b/.test(tNormPre))
+  ) {
+    const matchesLitros = Array.from(limpo.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:l|lt|lts|litros?)\b/gi));
+    const litros = mDuplaLeite
+      ? Math.round((parseValorAgro(mDuplaLeite[1]) + parseValorAgro(mDuplaLeite[2])) * 100) / 100
+      : Math.round(matchesLitros.reduce((acc, m) => acc + parseValorAgro(m[1]), 0) * 100) / 100;
+    if (litros > 0) {
+      const mVacas = limpo.match(/\b(\d{1,4})\s*vacas?\b/i);
+      const vacasLactacao = mVacas ? parseInt(mVacas[1], 10) : 0;
+      const periodo: 'dia' | 'manha' | 'tarde' =
+        matchesLitros.length >= 2 || (/\bmanha\b/.test(tNormPre) && /\btarde\b/.test(tNormPre))
+          ? 'dia'
+          : /\bmanha\b/.test(tNormPre)
+          ? 'manha'
+          : /\btarde\b/.test(tNormPre)
+          ? 'tarde'
+          : 'dia';
+      const ehEntrega = /\b(entreguei|entrega|laticinio|cooperativa|vendi|recebi)\b/.test(tNormPre);
+      const mPreco = limpo.match(/(?:\ba|\bpor)\s*(?:r\$\s*)?(\d+(?:[.,]\d{1,2}))\b/i);
+      const precoLitro = mPreco && parseValorAgro(mPreco[1]) <= 30 ? parseValorAgro(mPreco[1]) : 0;
+      const mLat = limpo.match(/\b(?:n[ao]|d[ao]|pela|pro)\s+([A-ZÀ-ÿa-z0-9\s]{3,35}?)(?:\s+(?:a\s+\d|r\$|com|$))/i);
+      const semLitrosEVacas = limpo
+        .replace(/\b\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros?)\b/gi, ' ')
+        .replace(/\b\d{1,4}\s*vacas?\b/gi, ' ');
+      const valExplicito = Math.round(extrairNumeroValor(semLitrosEVacas) * 100) / 100;
+      const valorVenda =
+        ehEntrega && precoLitro > 0
+          ? Math.round(litros * precoLitro * 100) / 100
+          : ehEntrega && valExplicito > 30
+          ? valExplicito
+          : 0;
+      const precoFinal = precoLitro > 0 ? precoLitro : valorVenda > 0 ? Math.round((valorVenda / litros) * 100) / 100 : 0;
+
+      return {
+        kind: 'ordenha_leite',
+        litros,
+        vacasLactacao,
+        periodo,
+        precoLitro: precoFinal,
+        valorVenda,
+        laticinio: mLat?.[1]?.trim() || '',
+        ehEntrega,
+        texto: limpo,
+      };
+    }
+  }
+
   const numeroDoc = extrairDocFiscalNoTexto(limpo);
   const { quantidade, unidade } = extrairQuantidadeEUnidadeAgro(limpo);
 
@@ -649,7 +955,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   const tNorm = normalizarTextoAgro(limpo);
   const temVerboFinanceiro = /\b(gastei|paguei|comprei|vendi|recebi|custeio|nota fiscal|nf-?e?)\b|r\$|reais/.test(tNorm) || /r\$/i.test(lower);
   const sinalPlantioCampo =
-    /\b(plantio|plantando|plantei|plantamos|semeadura|semeando|semeamos|dessec\w*|preparo d[eo] solo|calcario|calagem|gradagem|emergencia|emergiu|germinacao|nasceu|nascendo|brotou|cobertura|capina|herbicida|fungicida|inseticida|pulveriz\w*|floracao|enchimento|pre colheita|pre-colheita|colhendo|colheita|diario de campo|etapa d[ao] (?:plantio|safra)|passo d[ao] agro)\b/.test(
+    /\b(plantio|plantando|plantei|plantamos|semeadura|semeando|semeamos|dessec\w*|preparo d[eo] solo|calcario|calagem|gradagem|emergencia|emergiu|germinacao|nasceu|nascendo|brotou|cobertura|capina|herbicida|fungicida|inseticida|pulveriz\w*|floracao|enchimento|pre colheita|pre-colheita|colhendo|colheita|mastite|vacin\w*|aftosa|brucelose|vermifug\w*|inseminac\w*|iatf|secagem|toque|ultrassom|diario de campo|etapa d[ao] (?:plantio|safra|lote)|passo d[ao] agro)\b/.test(
       tNorm
     );
 
@@ -658,16 +964,16 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
     (/\b(como (?:ta|esta|anda)|status|andamento|resumo|progresso|em que (?:etapa|passo|fase)|quais (?:etapas|passos)|diario de campo)\b/.test(
       tNorm
     ) &&
-      /\b(plantio|lavoura|talhao|campo|etapas?|passos?|ciclo|colheita|emergencia|safra)\b/.test(tNorm) &&
-      !/\b(lcdpr|livro caixa|gastei|custeio|lucro|orcamento)\b/.test(tNorm)) ||
+      /\b(plantio|lavoura|talhao|campo|etapas?|passos?|ciclo|colheita|emergencia|safra|rebanho|lote|vacas?)\b/.test(tNorm) &&
+      !/\b(lcdpr|livro caixa|gastei|custeio|lucro|orcamento|leite)\b/.test(tNorm)) ||
     /^(?:plantio|diario de campo|etapas? d[ao] (?:plantio|safra))$/.test(tNorm)
   ) {
     return { kind: 'status_plantio', texto: limpo };
   }
 
-  // 4.6 Atualização de passo / etapa do plantio ("Comecei o plantio da soja", "Terminei o plantio 100%", "Apliquei fungicida em 30 ha")
+  // 4.6 Atualização de passo / etapa do plantio ou lote ("Comecei o plantio da soja", "Vacinei as vacas contra aftosa 100%")
   const acaoCampo =
-    /\b(comecei|iniciei|terminei|conclui|finalizei|acabei|plantei|plantando|plantamos|semeando|semeamos|apliquei|passei|pulverizei|emergiu|nasceu|nascendo|germinou|brotou|colhendo|avanca(?:r)?|atualiza(?:r)?)\b/.test(
+    /\b(comecei|iniciei|terminei|conclui|finalizei|acabei|plantei|plantando|plantamos|semeando|semeamos|apliquei|passei|pulverizei|emergiu|nasceu|nascendo|germinou|brotou|colhendo|fiz|testei|vacinei|vermifuguei|inseminei|sequei|pariu|avanca(?:r)?|atualiza(?:r)?)\b/.test(
       tNorm
     ) || /\b\d{1,3}\s*%/.test(lower);
 

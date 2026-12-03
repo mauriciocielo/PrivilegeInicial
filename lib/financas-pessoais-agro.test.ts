@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ETAPAS_PADRAO_PECUARIA_LEITE,
+  ETAPAS_PADRAO_PLANTIO,
+  avaliarQualidadeLeite,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
+  calcularResumoLeite,
   encontrarSafraPorTexto,
+  etapasPadraoPorAtividade,
   inferirCategoriaELcdprAgro,
   inferirEtapaPlantioPorTexto,
   interpretarComandoAgroTexto,
@@ -248,5 +253,173 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
 
     const st = interpretarComandoAgroTexto('Como está o plantio da soja?');
     expect(st?.kind).toBe('status_plantio');
+  });
+
+  it('controla produção de leite, CCS/CBT, custo por litro, etapas leiteiras e WhatsApp', () => {
+    expect(etapasPadraoPorAtividade('Soja')).toEqual(ETAPAS_PADRAO_PLANTIO);
+    expect(etapasPadraoPorAtividade('Gado de Leite')).toEqual(ETAPAS_PADRAO_PECUARIA_LEITE);
+
+    expect(avaliarQualidadeLeite(180000, 25000).nivel).toBe('excelente');
+    expect(avaliarQualidadeLeite(320000, 50000).nivel).toBe('atencao');
+    expect(avaliarQualidadeLeite(620000, 40000).nivel).toBe('critico');
+
+    const resumoLeite = calcularResumoLeite({
+      mesReferencia: '2026-12',
+      safras: [
+        {
+          id: 's_leite',
+          propriedadeId: 'p1',
+          nome: 'Lote Lactação',
+          culturaOuAtividade: 'Gado de Leite',
+          talhaoOuLote: 'Piquete 1',
+          areaHa: 15,
+          orcamentoCusteio: 0,
+          metaProdutividadeSacasHa: 0,
+          status: 'ativa',
+          dataInicio: '2026-01-01',
+          previsaoColheita: '',
+        },
+      ],
+      registros: [
+        {
+          id: 'r1',
+          propriedadeId: 'p1',
+          safraId: 's_leite',
+          data: '2026-12-01',
+          periodo: 'dia',
+          tipoRegistro: 'ordenha',
+          litros: 700,
+          vacasLactacao: 28,
+          precoLitro: 0,
+          valorVenda: 0,
+          laticinio: '',
+          ccs: 0,
+          cbt: 0,
+          gorduraPct: 0,
+          proteinaPct: 0,
+          observacao: '',
+        },
+        {
+          id: 'r2',
+          propriedadeId: 'p1',
+          safraId: 's_leite',
+          data: '2026-12-02',
+          periodo: 'dia',
+          tipoRegistro: 'ordenha',
+          litros: 700,
+          vacasLactacao: 28,
+          precoLitro: 0,
+          valorVenda: 0,
+          laticinio: '',
+          ccs: 0,
+          cbt: 0,
+          gorduraPct: 0,
+          proteinaPct: 0,
+          observacao: '',
+        },
+        {
+          id: 'r3',
+          propriedadeId: 'p1',
+          safraId: 's_leite',
+          data: '2026-12-03',
+          periodo: 'dia',
+          tipoRegistro: 'ordenha',
+          litros: 500, // queda > 15% vs 700
+          vacasLactacao: 25,
+          precoLitro: 0,
+          valorVenda: 0,
+          laticinio: '',
+          ccs: 0,
+          cbt: 0,
+          gorduraPct: 0,
+          proteinaPct: 0,
+          observacao: '',
+        },
+        {
+          id: 'r4',
+          propriedadeId: 'p1',
+          safraId: 's_leite',
+          data: '2026-12-03',
+          periodo: 'fechamento',
+          tipoRegistro: 'entrega',
+          litros: 1900,
+          vacasLactacao: 0,
+          precoLitro: 2.6,
+          valorVenda: 4940,
+          laticinio: 'Latco',
+          ccs: 190000,
+          cbt: 30000,
+          gorduraPct: 3.9,
+          proteinaPct: 3.4,
+          observacao: '',
+        },
+      ],
+      lancamentos: [
+        {
+          id: 'l1',
+          propriedadeId: 'p1',
+          safraId: 's_leite',
+          tipo: 'despesa',
+          categoria: 'Ração & Sal Mineral',
+          classificacaoLcdpr: 'custeio_dedutivel',
+          tipoDocFiscal: 'NF-e',
+          numeroDoc: '101',
+          cpfCnpjContraparte: '',
+          quantidade: 0,
+          unidade: '',
+          valorUnitario: 0,
+          valorTotal: 2280,
+          data: '2026-12-02',
+          descricao: 'Ração vacas',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+      ],
+    });
+
+    expect(resumoLeite.litrosOrdenhaMes).toBe(1900);
+    expect(resumoLeite.custoPorLitro).toBe(1.2); // 2280 / 1900
+    expect(resumoLeite.precoMedioLitro).toBe(2.6);
+    expect(resumoLeite.margemPorLitro).toBe(1.4);
+    expect(resumoLeite.alertaQuedaProducao).toBe(true);
+    expect(resumoLeite.qualidadeAvaliacao.nivel).toBe('excelente');
+
+    const ord = interpretarComandoAgroTexto('Ordenha hoje 680 litros com 28 vacas');
+    expect(ord?.kind).toBe('ordenha_leite');
+    if (ord?.kind === 'ordenha_leite') {
+      expect(ord.litros).toBe(680);
+      expect(ord.vacasLactacao).toBe(28);
+      expect(ord.ehEntrega).toBe(false);
+    }
+
+    const ordDupla = interpretarComandoAgroTexto('Deu 350 litros de manhã e 310 à tarde no leite');
+    expect(ordDupla?.kind).toBe('ordenha_leite');
+    if (ordDupla?.kind === 'ordenha_leite') {
+      expect(ordDupla.litros).toBe(660);
+    }
+
+    const ent = interpretarComandoAgroTexto('Entreguei 850 litros de leite a 2,65 na Latco');
+    expect(ent?.kind).toBe('ordenha_leite');
+    if (ent?.kind === 'ordenha_leite') {
+      expect(ent.ehEntrega).toBe(true);
+      expect(ent.litros).toBe(850);
+      expect(ent.precoLitro).toBe(2.65);
+      expect(ent.valorVenda).toBe(2252.5);
+    }
+
+    const qual = interpretarComandoAgroTexto('Qualidade do leite CCS 180 mil CBT 25 mil gordura 3,8%');
+    expect(qual?.kind).toBe('qualidade_leite');
+    if (qual?.kind === 'qualidade_leite') {
+      expect(qual.ccs).toBe(180000);
+      expect(qual.cbt).toBe(25000);
+      expect(qual.gorduraPct).toBe(3.8);
+    }
+
+    expect(interpretarComandoAgroTexto('Resumo do leite')?.kind).toBe('resumo_leite');
+    expect(interpretarComandoAgroTexto('Quanto custa meu litro de leite?')?.kind).toBe('resumo_leite');
+    expect(inferirEtapaPlantioPorTexto('Vacinei as vacas contra aftosa 100%')).toBe(
+      'Vacinação Obrigatória (Aftosa / Brucelose / Raiva)'
+    );
   });
 });
