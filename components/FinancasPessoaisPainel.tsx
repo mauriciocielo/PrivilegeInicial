@@ -951,10 +951,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           gap: 4px;
           margin-bottom: 18px;
           flex-wrap: wrap;
-          background: var(--bg-card, #ffffff);
-          border: 1px solid var(--border, #e6e4de);
+          background: var(--bg-secondary, #efede8);
+          border: 1px solid #e2dfd7;
           border-radius: 12px;
-          padding: 5px;
+          padding: 4px;
+          box-shadow: inset 0 1px 2px rgba(20, 20, 19, 0.04);
         }
         .fp-tab-btn {
           padding: 7px 13px;
@@ -968,16 +969,17 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          transition: background 0.15s ease, color 0.15s ease;
+          transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
           white-space: nowrap;
         }
         .fp-tab-btn:hover {
-          background: var(--bg-hover, #f4f3ef);
+          background: rgba(255, 255, 255, 0.72);
           color: var(--text-primary, #141413);
         }
         .fp-tab-btn.active {
-          background: var(--accent, #600000);
+          background: linear-gradient(180deg, #6e0808 0%, #560000 100%);
           color: #ffffff;
+          box-shadow: 0 1px 3px rgba(69, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.15);
         }
         .fp-tabs::-webkit-scrollbar {
           height: 4px;
@@ -1323,57 +1325,80 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         </div>
       </div>
 
-      {/* 4 Cards Principais */}
+      {/* 4 Cards Principais Private Banking */}
       <div className="saas-bento-kpi-grid fp-kpis" style={{ marginBottom: 18 }}>
+        <div className="saas-obsidian-card">
+          <div className="saas-bento-kpi-top">
+            <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#dfd0ad' }}>
+              Saldo do Mês ({mes})
+            </span>
+            <span className="saas-icon-box obsidian">
+              <Wallet size={16} />
+            </span>
+          </div>
+          <div
+            className="fp-kpi-val"
+            style={{
+              fontSize: 25,
+              fontWeight: 700,
+              letterSpacing: '-0.025em',
+              fontVariantNumeric: 'tabular-nums',
+              lineHeight: 1.15,
+              color: resumo.saldo >= 0 ? '#ffffff' : '#fca5a5',
+            }}
+          >
+            {fmt.currency(resumo.saldo)}
+          </div>
+          <div style={{ fontSize: 12.5, color: '#b5b2a8' }}>
+            {resumo.saldo >= 0 ? 'Resultado positivo no período' : 'Saídas acima das entradas'}
+          </div>
+        </div>
+
         <div className="saas-bento-kpi-card">
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Entrou ({mes})</span>
-            <ArrowUpCircle size={16} style={{ color: 'var(--green, #15803d)' }} />
+            <span className="saas-icon-box green">
+              <ArrowUpCircle size={16} />
+            </span>
           </div>
           <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--green, #15803d)' }}>
             {fmt.currency(resumo.entrou)}
           </div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Receitas efetivadas</div>
         </div>
 
         <div className="saas-bento-kpi-card">
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Saiu ({mes})</span>
-            <ArrowDownCircle size={16} style={{ color: 'var(--red, #b91c1c)' }} />
+            <span className="saas-icon-box red">
+              <ArrowDownCircle size={16} />
+            </span>
           </div>
           <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--red, #b91c1c)' }}>
             {fmt.currency(resumo.saiu)}
           </div>
-        </div>
-
-        <div className="saas-bento-kpi-card">
-          <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Saldo do Mês</span>
-            <Wallet size={16} style={{ color: 'var(--accent, #600000)' }} />
-          </div>
-          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: resumo.saldo >= 0 ? 'var(--text-primary, #141413)' : 'var(--red, #b91c1c)' }}>
-            {fmt.currency(resumo.saldo)}
-          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Despesas liquidadas</div>
         </div>
 
         <div className="saas-bento-kpi-card">
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Dedutíveis IRPF ({mes.slice(0, 4)})</span>
-            <ShieldCheck size={16} style={{ color: 'var(--green, #15803d)' }} />
+            <span className="saas-icon-box gold">
+              <ShieldCheck size={16} />
+            </span>
           </div>
-          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--green, #15803d)' }}>
+          <div className="saas-bento-kpi-val fp-kpi-val">
             {fmt.currency(resumo.totalDedutivelAno)}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>Saúde, Educação e Previdência</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Saúde, Educação e Previdência</div>
         </div>
       </div>
 
       {/* Dica de Comandos do WhatsApp */}
       <div
+        className="card"
         style={{
-          background: 'var(--bg-card, #ffffff)',
-          border: '1px solid var(--border, #e6e4de)',
-          borderRadius: 12,
-          padding: '10px 16px',
+          padding: '12px 16px',
           marginBottom: 16,
           display: 'flex',
           alignItems: 'center',
@@ -1382,13 +1407,15 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           gap: 10,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 30, height: 30, borderRadius: 8, background: '#f0fdf4', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span className="saas-icon-box green">
             <MessageSquare size={16} />
-          </div>
-          <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>
-            <strong>WhatsApp rápido (texto, áudio ou foto):</strong>{' '}
-            <em>&quot;Gastei 85 no mercado no crédito&quot;</em> · <em>&quot;Recebi 5000 de pró-labore&quot;</em> · <em>&quot;Meta de alimentação 1000&quot;</em>
+          </span>
+          <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <strong style={{ color: 'var(--text-primary, #141413)' }}>WhatsApp rápido:</strong>
+            <span style={{ background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 99, padding: '2px 9px', fontSize: 12.5 }}>Gastei 85 no mercado</span>
+            <span style={{ background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 99, padding: '2px 9px', fontSize: 12.5 }}>Recebi 5000 de pró-labore</span>
+            <span style={{ background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 99, padding: '2px 9px', fontSize: 12.5 }}>Meta alimentação 1000</span>
           </div>
         </div>
         <span className={`saas-delta-pill ${whatsappVinculado ? 'up' : 'neutral'}`}>
@@ -1612,17 +1639,19 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                         <div
                           key={cb.id}
                           style={{
-                            border: ativa ? '1.5px solid #1d4ed8' : '1px solid var(--border, #e6e4de)',
+                            border: ativa ? '1.5px solid var(--accent, #600000)' : '1px solid var(--border, #e2dfd7)',
                             borderRadius: 12,
-                            padding: '12px 14px',
-                            background: ativa ? '#eff6ff' : 'var(--bg-card2, #f3f2ee)',
+                            padding: '13px 15px',
+                            background: ativa ? 'rgba(96, 0, 0, 0.03)' : '#ffffff',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 6,
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                            <strong style={{ fontSize: 14, color: 'var(--text-primary, #141413)' }}>🏦 {cb.nome}</strong>
+                            <strong style={{ fontSize: 14, color: 'var(--text-primary, #141413)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                              <Landmark size={14} color="#600000" /> {cb.nome}
+                            </strong>
                             <button
                               type="button"
                               title="Editar nome ou saldo inicial"
@@ -1632,12 +1661,12 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 setNovaContaSaldo(String(cb.saldoInicial));
                                 setFormContaAberta(true);
                               }}
-                              style={{ background: 'transparent', border: 'none', color: '#1d4ed8', cursor: 'pointer', padding: 2 }}
+                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer', padding: 2 }}
                             >
                               <Pencil size={13} />
                             </button>
                           </div>
-                          <div style={{ fontSize: 19, fontWeight: 900, color: cb.saldoAtual >= 0 ? '#15803d' : '#b91c1c' }}>
+                          <div style={{ fontSize: 19, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: cb.saldoAtual >= 0 ? 'var(--green, #15803d)' : 'var(--red, #b91c1c)' }}>
                             {fmt.currency(cb.saldoAtual)}
                           </div>
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', lineHeight: 1.4 }}>
@@ -1740,19 +1769,24 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             ].sort((a, b) => a.data.localeCompare(b.data));
 
             return (
-              <div style={{ background: '#fff', border: '1px solid #fde68a', borderRadius: 16, padding: 18, marginBottom: 20 }}>
+              <div className="card" style={{ padding: 20, marginBottom: 20 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <Calendar size={17} /> Contas a Pagar ({mes}{proximoMesLabel ? ` e ${proximoMesLabel}` : ''})
-                    </h3>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
-                      Este mês: <strong style={{ color: '#b91c1c' }}>{fmt.currency(totalMesPagar)}</strong> ({pendentesMes.length})
-                      {proximoMesLabel && (
-                        <>
-                          {' '}· Próximo mês ({proximoMesLabel}): <strong style={{ color: '#92400e' }}>{fmt.currency(totalProxPagar)}</strong> ({contasAPagarProximoMes.length})
-                        </>
-                      )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span className="saas-icon-box gold">
+                      <Calendar size={16} />
+                    </span>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+                        Contas a Pagar ({mes}{proximoMesLabel ? ` e ${proximoMesLabel}` : ''})
+                      </h3>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                        Este mês: <strong style={{ color: 'var(--red, #b91c1c)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(totalMesPagar)}</strong> ({pendentesMes.length})
+                        {proximoMesLabel && (
+                          <>
+                            {' '}· Próximo mês ({proximoMesLabel}): <strong style={{ color: 'var(--yellow, #b45309)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(totalProxPagar)}</strong> ({contasAPagarProximoMes.length})
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

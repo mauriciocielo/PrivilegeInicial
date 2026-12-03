@@ -41,7 +41,8 @@ const NfseInsights = dynamic(() => import('./NfseInsights'), { ssr: false });
 import {
   Search, Download, FileCode, FileText, ArrowLeftRight, RefreshCw, Sparkles,
   ChevronDown, SlidersHorizontal, Settings, Plus, KeyRound, Users, Trash2,
-  CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, MessageSquare, CalendarClock
+  CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, MessageSquare, CalendarClock,
+  Inbox, Clock, XCircle
 } from 'lucide-react';
 import {
   SEM_RETENCAO, TRIBUTOS_RETIDOS, calcularRetidos, escolherRegra, percentuaisDosValores, totalRetidoFederal, type ValoresRetidos,
@@ -99,46 +100,62 @@ const ehSimulada = (n: NfsE) => n.status !== 'rascunho' && !n.chaveAcesso;
  * Cartão de resumo no mesmo padrão do Dashboard Fiscal / NF-e Destinadas:
  * rótulo em caixa alta, número em sans-serif e, se clicável, filtra a lista ao ser pressionado.
  */
-function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, onClick }: {
+function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, icone, tomIcone = 'burgundy', obsidian = false, onClick }: {
   rotulo: string;
   valor: string | number;
   sub: string;
   acento?: string;
   badge?: { texto: string; cor: string; fundo: string } | null;
+  icone?: ReactNode;
+  tomIcone?: 'green' | 'blue' | 'gold' | 'burgundy' | 'obsidian';
+  obsidian?: boolean;
   onClick?: () => void;
 }) {
-  const [hover, setHover] = useState(false);
   const interativo = !!onClick;
   return (
     <div
       onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       role={interativo ? 'button' : undefined}
       tabIndex={interativo ? 0 : undefined}
       onKeyDown={e => { if (interativo && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick!(); } }}
+      className={obsidian ? 'saas-obsidian-card' : 'saas-bento-kpi-card'}
       style={{
-        background: 'var(--bg-card, #ffffff)',
-        border: `1px solid ${hover && interativo ? 'rgba(96, 0, 0, 0.35)' : 'var(--border, #e6e4de)'}`,
-        borderRadius: 14,
-        padding: '18px 20px',
-        boxShadow: hover && interativo ? '0 4px 12px rgba(20,20,19,0.05)' : '0 1px 2px rgba(20,20,19,0.025)',
-        transform: hover && interativo ? 'translateY(-1px)' : 'none',
-        transition: 'transform .16s ease, box-shadow .16s ease, border-color .16s ease',
         cursor: interativo ? 'pointer' : 'default',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{rotulo}</span>
-        {badge && (
-          <span style={{ background: badge.fundo, color: badge.cor, fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap' }}>{badge.texto}</span>
-        )}
+      <div className="saas-bento-kpi-top">
+        <span
+          className={obsidian ? undefined : 'saas-bento-kpi-label'}
+          style={obsidian ? { fontSize: 11.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#dfd0ad' } : undefined}
+        >
+          {rotulo}
+        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {badge && (
+            <span style={{ background: badge.fundo, color: badge.cor, fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap' }}>
+              {badge.texto}
+            </span>
+          )}
+          {icone && (
+            <span className={`saas-icon-box ${obsidian ? 'obsidian' : tomIcone}`}>
+              {icone}
+            </span>
+          )}
+        </div>
       </div>
-      <div style={{ fontSize: 24, fontWeight: 700, color: acento || 'var(--text-primary, #141413)', lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>{valor}</div>
-      <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>{sub}</div>
+      <div
+        className={obsidian ? undefined : 'saas-bento-kpi-val'}
+        style={
+          obsidian
+            ? { fontSize: 25, fontWeight: 700, letterSpacing: '-0.025em', color: '#ffffff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 }
+            : acento
+            ? { color: acento }
+            : undefined
+        }
+      >
+        {valor}
+      </div>
+      <div style={{ fontSize: 13, color: obsidian ? '#b5b2a8' : 'var(--text-secondary, #4a4945)' }}>{sub}</div>
     </div>
   );
 }
@@ -2414,26 +2431,22 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           onAbrirCopilot={() => window.dispatchEvent(new CustomEvent('abrirCopilotoFiscal'))}
         />
 
-        {/* Resumo no padrão do Dashboard Fiscal / NF-e Destinadas: cartões clicáveis que filtram a lista. */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-            gap: 16,
-            marginBottom: 24,
-          }}
-        >
+        {/* Resumo Private Banking: cartões clicáveis que filtram a lista. */}
+        <div className="saas-bento-kpi-grid" style={{ marginBottom: 20 }}>
           <CartaoResumoNfse
             rotulo="Notas Emitidas (Prestadas)"
             valor={fmt.currency(totais.emitidas)}
             sub={`${totais.qtdEmitidasPrestadas} nota(s) autorizada(s) no período`}
-            acento="#16a34a"
+            obsidian
+            icone={<CheckCircle2 size={16} />}
             onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro('emitida'); }}
           />
           <CartaoResumoNfse
             rotulo="Serviços Tomados (Recebidas)"
             valor={fmt.currency(totais.tomadasValor)}
             sub={`${totais.qtdTomadas} nota(s) tomada(s) de fornecedores`}
+            icone={<Inbox size={16} />}
+            tomIcone="blue"
             onClick={() => { setPapelFiltro('tomadas'); setStatusFiltro(''); }}
           />
           <CartaoResumoNfse
@@ -2441,6 +2454,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             valor={fmt.currency(totais.pendentes)}
             sub={`${totais.qtdRascunhos} nota(s) pendente(s) de envio`}
             acento={totais.qtdRascunhos > 0 ? '#b45309' : undefined}
+            icone={<Clock size={16} />}
+            tomIcone="gold"
             badge={totais.qtdRascunhos > 0 ? { texto: `${totais.qtdRascunhos} a enviar`, cor: '#b45309', fundo: '#fef3c7' } : null}
             onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro('rascunho'); }}
           />
@@ -2449,6 +2464,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             valor={totais.qtdCanceladasAba}
             sub="Notas canceladas na visão atual"
             acento={totais.qtdCanceladasAba > 0 ? '#600000' : undefined}
+            icone={<XCircle size={16} />}
+            tomIcone="burgundy"
             onClick={() => setStatusFiltro('cancelada')}
           />
         </div>

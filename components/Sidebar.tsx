@@ -961,19 +961,77 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             type="button"
             onClick={() => router.push('/consultor/whatsapp')}
             title="Abrir WhatsApp & Bot IA"
-            className={`saas-nav-link ${pathname?.includes('/whatsapp') ? 'active' : ''}`}
+            className="saas-nav-link"
             style={{
               width: '100%',
-              border: '1px solid rgba(21, 128, 61, 0.25)',
-              background: pathname?.includes('/whatsapp') ? '#15803d' : 'var(--green-bg)',
-              color: pathname?.includes('/whatsapp') ? '#ffffff' : 'var(--green)',
+              border: pathname?.includes('/whatsapp') ? '1px solid #15803d' : '1px solid var(--border)',
+              background: pathname?.includes('/whatsapp') ? '#15803d' : '#ffffff',
+              color: pathname?.includes('/whatsapp') ? '#ffffff' : 'var(--text-primary)',
               fontWeight: 600,
               cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(20,20,19,0.03)',
             }}
           >
-            <MessageSquare size={15} style={{ flexShrink: 0 }} />
+            <MessageSquare
+              size={15}
+              style={{
+                flexShrink: 0,
+                color: pathname?.includes('/whatsapp') ? '#ffffff' : '#15803d',
+              }}
+            />
             {!isSidebarCompact && <span>WhatsApp & Bot IA</span>}
           </button>
+        )}
+
+        {!isSidebarCompact && user && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 9,
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: 'var(--bg-base)',
+              border: '1px solid var(--border-light)',
+              marginTop: 2,
+            }}
+          >
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: '50%',
+                background: '#141413',
+                color: '#dfd0ad',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 11.5,
+                fontWeight: 700,
+                flexShrink: 0,
+                border: '1px solid rgba(168, 137, 72, 0.35)',
+              }}
+            >
+              {initials}
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--text-primary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {user.name}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--gold)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                {role === 'administrador' ? 'Executive Admin' : role === 'consultor' ? 'Consultoria' : 'Portal Cliente'}
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </aside>

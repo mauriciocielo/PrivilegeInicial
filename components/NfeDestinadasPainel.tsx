@@ -1358,17 +1358,21 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           </div>
         )}
 
-        {/* 4 KPIs Bento Limpos */}
+        {/* 4 KPIs Bento Private Banking */}
         <div className="saas-bento-kpi-grid">
-          <div className="saas-bento-kpi-card">
+          <div className="saas-obsidian-card">
             <div className="saas-bento-kpi-top">
-              <span className="saas-bento-kpi-label">Notas Recebidas (Compras)</span>
-              <ArrowDownLeft size={16} style={{ color: 'var(--accent, #600000)' }} />
+              <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#dfd0ad' }}>
+                Notas Recebidas (Compras)
+              </span>
+              <span className="saas-icon-box obsidian">
+                <ArrowDownLeft size={16} />
+              </span>
             </div>
-            <div className="saas-bento-kpi-val">
+            <div style={{ fontSize: 25, fontWeight: 700, letterSpacing: '-0.025em', color: '#ffffff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 }}>
               {fmt.currency(totais.valorRecebidas)}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
+            <div style={{ fontSize: 13, color: '#b5b2a8' }}>
               {totais.qtdRecebidas} nota(s) destinadas de fornecedores
             </div>
           </div>
@@ -1376,7 +1380,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           <div className="saas-bento-kpi-card">
             <div className="saas-bento-kpi-top">
               <span className="saas-bento-kpi-label">Notas Emitidas (Vendas)</span>
-              <ArrowUpRight size={16} style={{ color: 'var(--green, #15803d)' }} />
+              <span className="saas-icon-box green">
+                <ArrowUpRight size={16} />
+              </span>
             </div>
             <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorEmitidas)}
@@ -1389,7 +1395,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           <div className="saas-bento-kpi-card">
             <div className="saas-bento-kpi-top">
               <span className="saas-bento-kpi-label">Com XML Completo</span>
-              <FileText size={16} style={{ color: 'var(--blue, #1d4ed8)' }} />
+              <span className="saas-icon-box blue">
+                <FileText size={16} />
+              </span>
             </div>
             <div className="saas-bento-kpi-val">
               {totais.comXmlCount}
@@ -1402,7 +1410,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           <div className="saas-bento-kpi-card">
             <div className="saas-bento-kpi-top">
               <span className="saas-bento-kpi-label">Total Movimentado</span>
-              <BarChart3 size={16} style={{ color: 'var(--gold, #a88948)' }} />
+              <span className="saas-icon-box gold">
+                <BarChart3 size={16} />
+              </span>
             </div>
             <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorTotal)}
