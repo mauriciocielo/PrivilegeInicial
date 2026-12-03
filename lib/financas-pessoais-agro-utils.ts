@@ -156,6 +156,68 @@ export interface ExtratoLaticinioDados {
   proteinaPct: number;
 }
 
+export const ESPECIES_REBANHO = [
+  { value: 'bovino_leite', label: 'Bovino de Leite' },
+  { value: 'bovino_corte', label: 'Bovino de Corte' },
+  { value: 'suino', label: 'Suínos' },
+  { value: 'ovino', label: 'Ovinos' },
+  { value: 'caprino', label: 'Caprinos' },
+  { value: 'equino', label: 'Equinos / Trabalho' },
+  { value: 'aves', label: 'Aves / Granja' },
+  { value: 'outro', label: 'Outros' },
+] as const;
+
+export const CATEGORIAS_ANIMAL_AGRO = [
+  { value: 'vaca_lactacao', label: 'Vaca em Lactação' },
+  { value: 'vaca_seca', label: 'Vaca Seca / Pré-parto' },
+  { value: 'novilha', label: 'Novilha / Garrote Fêmea' },
+  { value: 'bezerro', label: 'Bezerro(a) / Cria' },
+  { value: 'boi_engorda', label: 'Boi / Garrote Engorda' },
+  { value: 'touro', label: 'Touro / Reprodutor' },
+  { value: 'matriz', label: 'Matriz (Suíno/Ovino/Outro)' },
+  { value: 'lote_misto', label: 'Lote Misto' },
+] as const;
+
+export interface AnimalRebanhoItem {
+  id: string;
+  propriedadeId: string;
+  safraId: string;
+  brinco: string;
+  nome: string;
+  especie: string;
+  categoria: string;
+  raca: string;
+  sexo: 'F' | 'M';
+  quantidadeCabecas: number;
+  dataNascimento: string;
+  pesoAtualKg: number;
+  paiOuTouro: string;
+  maeBrinco: string;
+  sisbov: string;
+  pastoOuLote: string;
+  dataUltimaCobertura: string;
+  dataSecagemPrevista: string;
+  dataPartoPrevisto: string;
+  situacao: 'ativo' | 'secagem' | 'vendido' | 'abatido' | 'morto' | 'transferido';
+  dataSituacao: string;
+  numeroGtaSaida: string;
+  valorAquisicao: number;
+  valorVenda: number;
+  observacoes: string;
+  createdAt?: string;
+}
+
+export interface PesagemAnimalItem {
+  id: string;
+  animalId: string;
+  identificacaoAnimal: string;
+  dataPesagem: string;
+  pesoKg: number;
+  quantidadeCabecas: number;
+  observacao: string;
+  createdAt?: string;
+}
+
 export interface SafraAgroItem {
   id: string;
   propriedadeId: string;
@@ -1402,6 +1464,45 @@ export type IntencaoAgroWhatsApp =
   | { kind: 'duvida_lei_agro'; tema: string; texto: string }
   | { kind: 'mover_arrendamento_carne_leao'; texto: string }
   | {
+      kind: 'cadastro_animal';
+      ehNascimento: boolean;
+      brinco: string;
+      nome: string;
+      especie: string;
+      categoria: string;
+      raca: string;
+      sexo: 'F' | 'M';
+      quantidadeCabecas: number;
+      pesoKg: number;
+      maeBrinco: string;
+      pastoOuLote: string;
+      valorAquisicao: number;
+      texto: string;
+    }
+  | {
+      kind: 'pesagem_animal';
+      identificacao: string;
+      pesoKg: number;
+      texto: string;
+    }
+  | {
+      kind: 'prenhez_animal';
+      identificacao: string;
+      dataCobertura: string;
+      paiOuTouro: string;
+      texto: string;
+    }
+  | {
+      kind: 'baixa_animal';
+      identificacao: string;
+      situacao: 'vendido' | 'abatido' | 'morto' | 'transferido';
+      quantidadeBaixa: number;
+      valorVenda: number;
+      numeroGta: string;
+      texto: string;
+    }
+  | { kind: 'resumo_rebanho'; texto: string }
+  | {
       kind: 'evento_rebanho';
       tipoEvento: EventoRebanhoItem['tipoEvento'];
       identificacaoAnimal: string;
@@ -1555,6 +1656,157 @@ export function parseExtratoLaticinioJson(rawText: string): ExtratoLaticinioDado
   }
 }
 
+export function calcularPrevisoesGestacaoBovina(dataCoberturaIso: string): {
+  dataCobertura: string;
+  dataSecagemIdeal: string;
+  dataPartoPrevisto: string;
+} {
+  const baseStr = /^\d{4}-\d{2}-\d{2}$/.test(String(dataCoberturaIso || ''))
+    ? String(dataCoberturaIso)
+    : new Date().toISOString().slice(0, 10);
+  const dtSec = new Date(`${baseStr}T12:00:00Z`);
+  dtSec.setUTCDate(dtSec.getUTCDate() + 223);
+  const dtParto = new Date(`${baseStr}T12:00:00Z`);
+  dtParto.setUTCDate(dtParto.getUTCDate() + 283);
+  return {
+    dataCobertura: baseStr,
+    dataSecagemIdeal: dtSec.toISOString().slice(0, 10),
+    dataPartoPrevisto: dtParto.toISOString().slice(0, 10),
+  };
+}
+
+export function calcularArrobasGado(pesoVivoKg: number, rendimentoCarcacaPct = 50): number {
+  const peso = Math.max(0, Number(pesoVivoKg || 0));
+  const rend = Math.min(70, Math.max(35, Number(rendimentoCarcacaPct || 50)));
+  return Math.round(((peso * (rend / 100)) / 15) * 100) / 100;
+}
+
+export function calcularResumoRebanho(params: {
+  animais: AnimalRebanhoItem[];
+  pesagens: PesagemAnimalItem[];
+  eventosRebanho?: EventoRebanhoItem[];
+  precoArrobaRef?: number;
+  dataRef?: string;
+}) {
+  const hoje = params.dataRef || new Date().toISOString().slice(0, 10);
+  const precoArroba = Math.max(0, Number(params.precoArrobaRef || 310));
+  const em15dDt = new Date(`${hoje}T12:00:00Z`);
+  em15dDt.setUTCDate(em15dDt.getUTCDate() + 15);
+  const em15d = em15dDt.toISOString().slice(0, 10);
+  const em30dDt = new Date(`${hoje}T12:00:00Z`);
+  em30dDt.setUTCDate(em30dDt.getUTCDate() + 30);
+  const em30d = em30dDt.toISOString().slice(0, 10);
+
+  const ativos = params.animais.filter((a) => a.situacao === 'ativo' || a.situacao === 'secagem');
+
+  let totalCabecasAtivas = 0;
+  let totalVacasLactacao = 0;
+  let totalVacasSecas = 0;
+  let totalNovilhas = 0;
+  let totalBezerros = 0;
+  let totalBoisEngorda = 0;
+  let totalTouros = 0;
+  let totalOutras = 0;
+  let pesoVivoTotalKg = 0;
+  let valorPatrimonioEstimado = 0;
+
+  for (const a of ativos) {
+    const cab = Math.max(1, Math.trunc(Number(a.quantidadeCabecas || 1)));
+    const pesoUnit = Math.max(0, Number(a.pesoAtualKg || 0));
+    totalCabecasAtivas += cab;
+    pesoVivoTotalKg += pesoUnit * cab;
+
+    const arUnit = calcularArrobasGado(pesoUnit);
+    const valUnit = Number(a.valorAquisicao || 0) > 0 ? Number(a.valorAquisicao) : arUnit * precoArroba;
+    valorPatrimonioEstimado += valUnit * (Number(a.valorAquisicao || 0) > 0 ? 1 : cab);
+
+    if (a.categoria === 'vaca_lactacao') totalVacasLactacao += cab;
+    else if (a.categoria === 'vaca_seca' || a.situacao === 'secagem') totalVacasSecas += cab;
+    else if (a.categoria === 'novilha') totalNovilhas += cab;
+    else if (a.categoria === 'bezerro') totalBezerros += cab;
+    else if (a.categoria === 'boi_engorda') totalBoisEngorda += cab;
+    else if (a.categoria === 'touro') totalTouros += cab;
+    else totalOutras += cab;
+  }
+
+  const totalArrobasEstimadas = calcularArrobasGado(pesoVivoTotalKg);
+
+  // GMD (Ganho Médio Diário) por animal/lote com >= 2 pesagens
+  const gmdPorAnimal: Record<string, { gmdKgDia: number; ganhoKg: number; dias: number; arrobasAtuais: number }> = {};
+  let somaGmd = 0;
+  let contGmd = 0;
+
+  for (const a of params.animais) {
+    const ps = params.pesagens
+      .filter((p) => p.animalId === a.id && Number(p.pesoKg || 0) > 0)
+      .sort((x, y) => String(x.dataPesagem).localeCompare(String(y.dataPesagem)));
+    if (ps.length >= 2) {
+      const primeira = ps[0];
+      const ultima = ps[ps.length - 1];
+      const dt1 = new Date(`${primeira.dataPesagem}T12:00:00Z`).getTime();
+      const dt2 = new Date(`${ultima.dataPesagem}T12:00:00Z`).getTime();
+      const dias = Math.max(1, Math.round((dt2 - dt1) / (24 * 60 * 60 * 1000)));
+      const ganhoKg = Math.round((ultima.pesoKg - primeira.pesoKg) * 100) / 100;
+      const gmdKgDia = Math.round((ganhoKg / dias) * 1000) / 1000;
+      gmdPorAnimal[a.id] = {
+        gmdKgDia,
+        ganhoKg,
+        dias,
+        arrobasAtuais: calcularArrobasGado(ultima.pesoKg),
+      };
+      if (a.situacao === 'ativo' || a.situacao === 'secagem') {
+        somaGmd += gmdKgDia;
+        contGmd++;
+      }
+    } else if (a.pesoAtualKg > 0) {
+      gmdPorAnimal[a.id] = {
+        gmdKgDia: 0,
+        ganhoKg: 0,
+        dias: 0,
+        arrobasAtuais: calcularArrobasGado(a.pesoAtualKg),
+      };
+    }
+  }
+
+  const partosProximos30d = ativos.filter(
+    (a) => a.dataPartoPrevisto && a.dataPartoPrevisto >= hoje && a.dataPartoPrevisto <= em30d
+  );
+  const secagensProximas15d = ativos.filter(
+    (a) =>
+      a.situacao === 'ativo' &&
+      a.dataSecagemPrevista &&
+      a.dataSecagemPrevista >= hoje &&
+      a.dataSecagemPrevista <= em15d
+  );
+  const carenciasAtivas = (params.eventosRebanho || []).filter(
+    (e) =>
+      e.status === 'ativo' &&
+      e.tipoEvento === 'antibiotico_carencia' &&
+      (!e.dataLiberacao || e.dataLiberacao >= hoje)
+  ).length;
+
+  return {
+    totalRegistros: params.animais.length,
+    totalCabecasAtivas,
+    totalVacasLactacao,
+    totalVacasSecas,
+    totalNovilhas,
+    totalBezerros,
+    totalBoisEngorda,
+    totalTouros,
+    totalOutras,
+    pesoVivoTotalKg: Math.round(pesoVivoTotalKg * 10) / 10,
+    pesoMedioKg: totalCabecasAtivas > 0 ? Math.round((pesoVivoTotalKg / totalCabecasAtivas) * 10) / 10 : 0,
+    totalArrobasEstimadas,
+    valorPatrimonioEstimado: Math.round(valorPatrimonioEstimado * 100) / 100,
+    gmdMedioRebanho: contGmd > 0 ? Math.round((somaGmd / contGmd) * 1000) / 1000 : 0,
+    gmdPorAnimal,
+    partosProximos30d,
+    secagensProximas15d,
+    carenciasAtivas,
+  };
+}
+
 export function pareceAnexoOuComandoAgro(params: {
   texto?: string | null;
   mediaUrl?: string | null;
@@ -1592,7 +1844,153 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
 
   const tNormLei = normalizarTextoAgro(limpo);
   const termosAgro =
-    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vacas?|novilha|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
+    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|rebanho|gado|bois?|boi\s+gordo|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|inseminad\w*|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|ovino|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor|pronaf|pronamp|plano\s+safra)(?![a-zà-ÿ])/i;
+
+  // 0.0 Resumo / Inventário do Rebanho & Animais
+  if (
+    (/\b(como (?:ta|esta|anda)|resumo|saldo|inventario|quantas cabecas|quantos animais|ver)\b/.test(tNormLei) &&
+      /\b(rebanho|animais|gado|bois|vacas|bezerros|novilhas)\b/.test(tNormLei) &&
+      !/\b(leite|ccs|cbt|vacin\w*|carencia|gta|preco|cotacao)\b/.test(tNormLei)) ||
+    /^(?:rebanho|meu rebanho|inventario do rebanho)$/.test(tNormLei)
+  ) {
+    return { kind: 'resumo_rebanho', texto: limpo };
+  }
+
+  // 0.0B Cadastro de Animal / Nascimento / Lote no Rebanho
+  if (
+    (/\b(cadastrei|cadastrar|novo|nova|nasceu|nascido|nascida|cria)\b/.test(tNormLei) &&
+      /\b(vaca|vacas|boi|bois|bezerro|bezerra|novilha|novilho|touro|matriz|suino|ovino|rebanho|lote|animal|brinco)\b/.test(
+        tNormLei
+      ) &&
+      !/\b(gastei|paguei|como funciona|regra|lei)\b/.test(tNormLei))
+  ) {
+    const ehNascimento = /\b(nasceu|nascido|nascida|cria)\b/.test(tNormLei);
+    const mQtd = limpo.match(/\b(\d{1,4})\s*(?:cabecas?|cabe[cç]as|bois?|vacas?|novilhas?|bezerros?|bezerras?|garrotes?|su[ií]nos?|ovinos?)\b/i);
+    const quantidadeCabecas = mQtd ? Math.max(1, parseInt(mQtd[1], 10)) : 1;
+    const mBrinco = limpo.match(/\bbrinco\s*(?:n[°ºo.]?|#)?\s*([A-Za-z0-9_-]{1,20})/i);
+    const mNomeVaca = limpo.match(/\b(?:vaca|novilha|touro|boi|bezerro|bezerra)\s+([A-ZÀ-ÿa-z][A-Za-zÀ-ÿ0-9_-]{1,22})/i);
+    const mMae = limpo.match(/\b(?:da\s+vaca|m[aã]e)\s+([A-Za-zÀ-ÿ0-9_-]{1,25})/i);
+    const mPeso = limpo.match(/\b(\d{2,4}(?:[.,]\d{1,2})?)\s*(?:kg|kilos?)\b/i);
+    const mPasto = limpo.match(/\b(?:no|na)\s+(pasto\s*\w*|piquete\s*\w*|lote\s*\w*)/i);
+    const mVal = limpo.match(/(?:por|valor|custo)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+
+    const categoria = ehNascimento || /\bbezerro|bezerra\b/.test(tNormLei)
+      ? 'bezerro'
+      : /\bnovilha\b/.test(tNormLei)
+      ? 'novilha'
+      : /\btouro\b/.test(tNormLei)
+      ? 'touro'
+      : /\bboi|garrote|engorda\b/.test(tNormLei)
+      ? 'boi_engorda'
+      : /\bvaca\s+seca\b/.test(tNormLei)
+      ? 'vaca_seca'
+      : /\bvaca|lactacao|leite\b/.test(tNormLei)
+      ? 'vaca_lactacao'
+      : /\bsuino|ovino|matriz\b/.test(tNormLei)
+      ? 'matriz'
+      : 'lote_misto';
+
+    const especie = /\bsuino\b/.test(tNormLei)
+      ? 'suino'
+      : /\bovino\b/.test(tNormLei)
+      ? 'ovino'
+      : categoria === 'boi_engorda' || /\bnelore|angus|corte\b/.test(tNormLei)
+      ? 'bovino_corte'
+      : 'bovino_leite';
+
+    const textoSemMae = tNormLei.replace(/\b(?:d[ao]\s+vaca|mae)\s+[a-z0-9_-]+/g, ' ');
+    const sexo: 'F' | 'M' =
+      /\b(macho|boi|bezerro|touro|garrote)\b/.test(textoSemMae) &&
+      !/\b(femea|vaca|novilha|bezerra)\b/.test(textoSemMae)
+        ? 'M'
+        : 'F';
+
+    const racaM = limpo.match(/\b(holandesa|jersey|girolando|nelore|angus|brahman|senepol|tabapua|gir|guzera)\b/i);
+    const brincoStr = mBrinco?.[1] || '';
+    const nomeStr =
+      mNomeVaca && !/^(nelore|holandesa|jersey|girolando|angus|macho|femea|em|com|da|de|no|na|brinco|peso|\d+)/i.test(mNomeVaca[1])
+        ? mNomeVaca[1]
+        : '';
+
+    return {
+      kind: 'cadastro_animal',
+      ehNascimento,
+      brinco: brincoStr || (nomeStr ? '' : ehNascimento ? `CRIA-${Date.now().toString().slice(-4)}` : ''),
+      nome: nomeStr || (ehNascimento ? 'Cria Recém-nascida' : quantidadeCabecas > 1 ? `Lote ${quantidadeCabecas} cab.` : 'Animal'),
+      especie,
+      categoria,
+      raca: racaM?.[1] || '',
+      sexo,
+      quantidadeCabecas,
+      pesoKg: mPeso ? parseValorAgro(mPeso[1]) : 0,
+      maeBrinco: mMae?.[1] || '',
+      pastoOuLote: mPasto?.[1] || '',
+      valorAquisicao: mVal ? parseValorAgro(mVal[1]) : 0,
+      texto: limpo,
+    };
+  }
+
+  // 0.0C Pesagem de Animal / Lote (GMD & @)
+  if (
+    (/\b(pesei|pesagem|peso atual|pesou)\b/.test(tNormLei) &&
+      /\b(\d{2,4}(?:[.,]\d{1,2})?)\s*(?:kg|kilos?)\b/.test(tNormLei))
+  ) {
+    const mPeso = limpo.match(/\b(\d{2,4}(?:[.,]\d{1,2})?)\s*(?:kg|kilos?)\b/i);
+    const mId =
+      limpo.match(/\b((?:brinco|vaca|novilha|boi|lote)\s+[A-Za-zÀ-ÿ0-9_-]{1,25})/i) ||
+      limpo.match(/\b(?:pesei|pesagem)\s+(?:d[ao]\s+)?([A-Za-zÀ-ÿ0-9_-]{2,20})/i);
+    return {
+      kind: 'pesagem_animal',
+      identificacao: mId?.[1]?.trim() || 'Rebanho',
+      pesoKg: mPeso ? parseValorAgro(mPeso[1]) : 0,
+      texto: limpo,
+    };
+  }
+
+  // 0.0D Prenhez / Inseminação com previsão automática de Secagem (223d) e Parto (283d)
+  if (
+    /\b(prenhez|prenha|prenhe|cobertura|inseminad\w*|iatf)\b/.test(tNormLei) &&
+    /\b(vaca|novilha|brinco|mimosa|matriz|[0-9]{1,5})\b/.test(tNormLei) &&
+    !/\b(como funciona|regra|lei)\b/.test(tNormLei)
+  ) {
+    const mId = limpo.match(/\b((?:vaca|novilha|brinco)\s+[A-Za-zÀ-ÿ0-9_-]{1,25})/i);
+    const mData = limpo.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+    const dataCobertura = mData ? `${mData[3]}-${mData[2]}-${mData[1]}` : new Date().toISOString().slice(0, 10);
+    const mTouro = limpo.match(/\b(?:touro|semen)\s+([A-Za-zÀ-ÿ0-9_-]{2,25})/i);
+    return {
+      kind: 'prenhez_animal',
+      identificacao: mId?.[1]?.trim() || 'Vaca / Matriz',
+      dataCobertura,
+      paiOuTouro: mTouro?.[1] || '',
+      texto: limpo,
+    };
+  }
+
+  // 0.0E Baixa do Rebanho (Morte, Abate, Venda com GTA/LCDPR)
+  if (
+    (/\b(morreu|morte|perdi|perdemos|baixa|abate|abati|abatido)\b/.test(tNormLei) &&
+      /\b(vaca|vacas|boi|bois|bezerro|bezerra|novilha|touro|brinco|cabeca|cabecas|rebanho)\b/.test(tNormLei)) ||
+    (/\b(baixa)\b/.test(tNormLei) && /\b(vendid\w*|venda)\b/.test(tNormLei) && /\b(vaca|boi|brinco|lote|cabeca)\b/.test(tNormLei))
+  ) {
+    const situacao: 'vendido' | 'abatido' | 'morto' | 'transferido' = /\b(morreu|morte|perdi|perdemos)\b/.test(tNormLei)
+      ? 'morto'
+      : /\b(abate|abati|abatido)\b/.test(tNormLei)
+      ? 'abatido'
+      : 'vendido';
+    const mQtd = limpo.match(/\b(\d{1,4})\s*(?:cabecas?|cabe[cç]as|bois?|vacas?|novilhas?|bezerros?|bezerras?)\b/i);
+    const mId = limpo.match(/\b((?:brinco|vaca|novilha|boi|bezerro|lote)\s+[A-Za-zÀ-ÿ0-9_-]{1,25})/i);
+    const mGta = limpo.match(/\bgta\s*(?:n[°ºo.]?|#)?\s*(\d{3,12})\b/i);
+    const mVal = limpo.match(/(?:por|valor)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    return {
+      kind: 'baixa_animal',
+      identificacao: mId?.[1]?.trim() || 'Rebanho',
+      situacao,
+      quantidadeBaixa: mQtd ? Math.max(1, parseInt(mQtd[1], 10)) : 1,
+      valorVenda: mVal ? parseValorAgro(mVal[1]) : 0,
+      numeroGta: mGta?.[1] || '',
+      texto: limpo,
+    };
+  }
 
   // 0.1 Converter arrendamento recebido para Carnê-Leão / fora do LCDPR
   if (
@@ -1726,7 +2124,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
     /\b(\d+(?:[.,]\d+)?)\s*ha\b.*?\b(\d+(?:[.,]\d+)?)\s*(?:sc|sacas?)(?:\/ha)?\b.*?(?:r\$\s*|a\s+)(\d+(?:[.,]\d+)?)/i
   );
   if (mSim && termosAgro.test(lower)) {
-    const mCusto = limpo.match(/\bcusto\s*(?:de)?\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    const mCusto = limpo.match(/\bcusto\s*(?:de)?\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
     return {
       kind: 'cotacao_agro',
       commodity: 'soja/milho',

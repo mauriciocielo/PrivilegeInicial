@@ -7,11 +7,14 @@ import {
   avaliarConformidadeCampoPorTexto,
   avaliarJanelaPulverizacao,
   avaliarQualidadeLeite,
+  calcularArrobasGado,
   calcularFunruralEstimado,
+  calcularPrevisoesGestacaoBovina,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
   calcularResumoCreditoRural,
   calcularResumoLeite,
+  calcularResumoRebanho,
   encontrarSafraPorTexto,
   etapasPadraoPorAtividade,
   gerarArquivoLcdprTxt,
@@ -960,5 +963,242 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
     if (credCons?.kind === 'credito_rural') {
       expect(credCons.operacao).toBe('consulta');
     }
+  });
+
+  it('calcula arrobas (@), previsões de gestação bovina (223d/283d), GMD e resumo completo do rebanho', () => {
+    expect(calcularArrobasGado(500)).toBe(16.67);
+    expect(calcularArrobasGado(450, 50)).toBe(15);
+
+    const gest = calcularPrevisoesGestacaoBovina('2026-01-01');
+    expect(gest).toEqual({
+      dataCobertura: '2026-01-01',
+      dataSecagemIdeal: '2026-08-12',
+      dataPartoPrevisto: '2026-10-11',
+    });
+
+    const resumo = calcularResumoRebanho({
+      dataRef: '2026-06-15',
+      precoArrobaRef: 300,
+      animais: [
+        {
+          id: 'a1',
+          propriedadeId: 'p1',
+          safraId: '',
+          brinco: '104',
+          nome: 'Mimosa',
+          especie: 'bovino_leite',
+          categoria: 'vaca_lactacao',
+          raca: 'Holandesa',
+          sexo: 'F',
+          quantidadeCabecas: 1,
+          dataNascimento: '',
+          pesoAtualKg: 600,
+          paiOuTouro: 'Touro A',
+          maeBrinco: '',
+          sisbov: '',
+          pastoOuLote: 'Piquete 1',
+          dataUltimaCobertura: '2025-11-15',
+          dataSecagemPrevista: '2026-06-26',
+          dataPartoPrevisto: '2026-08-25',
+          situacao: 'ativo',
+          dataSituacao: '2025-11-15',
+          numeroGtaSaida: '',
+          valorAquisicao: 7500,
+          valorVenda: 0,
+          observacoes: '',
+        },
+        {
+          id: 'a2',
+          propriedadeId: 'p1',
+          safraId: '',
+          brinco: 'LOTE-01',
+          nome: 'Lote Novilhos Corte',
+          especie: 'bovino_corte',
+          categoria: 'boi_engorda',
+          raca: 'Nelore',
+          sexo: 'M',
+          quantidadeCabecas: 10,
+          dataNascimento: '',
+          pesoAtualKg: 450,
+          paiOuTouro: '',
+          maeBrinco: '',
+          sisbov: '',
+          pastoOuLote: 'Pasto Fundo',
+          dataUltimaCobertura: '',
+          dataSecagemPrevista: '',
+          dataPartoPrevisto: '',
+          situacao: 'ativo',
+          dataSituacao: '2026-01-10',
+          numeroGtaSaida: '',
+          valorAquisicao: 0,
+          valorVenda: 0,
+          observacoes: '',
+        },
+        {
+          id: 'a3',
+          propriedadeId: 'p1',
+          safraId: '',
+          brinco: '202',
+          nome: 'Bezerra Bela',
+          especie: 'bovino_leite',
+          categoria: 'bezerro',
+          raca: 'Girolando',
+          sexo: 'F',
+          quantidadeCabecas: 1,
+          dataNascimento: '2026-01-01',
+          pesoAtualKg: 90,
+          paiOuTouro: '',
+          maeBrinco: '104',
+          sisbov: '',
+          pastoOuLote: 'Bezerreiro',
+          dataUltimaCobertura: '',
+          dataSecagemPrevista: '',
+          dataPartoPrevisto: '',
+          situacao: 'ativo',
+          dataSituacao: '2026-01-01',
+          numeroGtaSaida: '',
+          valorAquisicao: 0,
+          valorVenda: 0,
+          observacoes: '',
+        },
+        {
+          id: 'a4',
+          propriedadeId: 'p1',
+          safraId: '',
+          brinco: '99',
+          nome: 'Estrela',
+          especie: 'bovino_leite',
+          categoria: 'vaca_seca',
+          raca: 'Jersey',
+          sexo: 'F',
+          quantidadeCabecas: 1,
+          dataNascimento: '',
+          pesoAtualKg: 480,
+          paiOuTouro: '',
+          maeBrinco: '',
+          sisbov: '',
+          pastoOuLote: 'Piquete Pré-parto',
+          dataUltimaCobertura: '2025-09-20',
+          dataSecagemPrevista: '2026-05-01',
+          dataPartoPrevisto: '2026-06-30',
+          situacao: 'secagem',
+          dataSituacao: '2026-05-01',
+          numeroGtaSaida: '',
+          valorAquisicao: 0,
+          valorVenda: 0,
+          observacoes: '',
+        },
+      ],
+      pesagens: [
+        {
+          id: 'ps1',
+          animalId: 'a2',
+          identificacaoAnimal: 'LOTE-01',
+          dataPesagem: '2026-04-16',
+          pesoKg: 390,
+          quantidadeCabecas: 10,
+          observacao: '',
+        },
+        {
+          id: 'ps2',
+          animalId: 'a2',
+          identificacaoAnimal: 'LOTE-01',
+          dataPesagem: '2026-06-15',
+          pesoKg: 450,
+          quantidadeCabecas: 10,
+          observacao: '',
+        },
+      ],
+      eventosRebanho: [
+        {
+          id: 'ev1',
+          propriedadeId: 'p1',
+          safraId: '',
+          identificacaoAnimal: 'Vaca Mimosa',
+          tipoEvento: 'antibiotico_carencia',
+          dataEvento: '2026-06-13',
+          dataLiberacao: '2026-06-18',
+          diasCarencia: 5,
+          numeroGta: '',
+          observacao: '',
+          status: 'ativo',
+        },
+      ],
+    });
+
+    expect(resumo.totalCabecasAtivas).toBe(13);
+    expect(resumo.totalVacasLactacao).toBe(1);
+    expect(resumo.totalBoisEngorda).toBe(10);
+    expect(resumo.totalBezerros).toBe(1);
+    expect(resumo.totalVacasSecas).toBe(1);
+    // 600 + (450*10) + 90 + 480 = 5670 kg -> 5670 / 30 = 189 @
+    expect(resumo.pesoVivoTotalKg).toBe(5670);
+    expect(resumo.totalArrobasEstimadas).toBe(189);
+    // 7500 + (15*300*10) + (3*300) + (16*300) = 7500 + 45000 + 900 + 4800 = 58200
+    expect(resumo.valorPatrimonioEstimado).toBe(58200);
+    expect(resumo.gmdPorAnimal.a2).toEqual({
+      gmdKgDia: 1,
+      ganhoKg: 60,
+      dias: 60,
+      arrobasAtuais: 15,
+    });
+    expect(resumo.gmdMedioRebanho).toBe(1);
+    expect(resumo.secagensProximas15d.map((a) => a.id)).toEqual(['a1']);
+    expect(resumo.partosProximos30d.map((a) => a.id)).toEqual(['a4']);
+    expect(resumo.carenciasAtivas).toBe(1);
+  });
+
+  it('interpreta comandos de WhatsApp do Rebanho (cadastro, nascimento, pesagem, prenhez, baixa e resumo)', () => {
+    const cad = interpretarComandoAgroTexto('Cadastrei vaca Mimosa brinco 104 holandesa 580 kg');
+    expect(cad?.kind).toBe('cadastro_animal');
+    if (cad?.kind === 'cadastro_animal') {
+      expect(cad.brinco).toBe('104');
+      expect(cad.nome).toBe('Mimosa');
+      expect(cad.categoria).toBe('vaca_lactacao');
+      expect(cad.raca.toLowerCase()).toBe('holandesa');
+      expect(cad.pesoKg).toBe(580);
+    }
+
+    const cria = interpretarComandoAgroTexto('Nasceu bezerro macho da vaca Mimosa');
+    expect(cria?.kind).toBe('cadastro_animal');
+    if (cria?.kind === 'cadastro_animal') {
+      expect(cria.ehNascimento).toBe(true);
+      expect(cria.categoria).toBe('bezerro');
+      expect(cria.sexo).toBe('M');
+      expect(cria.maeBrinco).toBe('Mimosa');
+    }
+
+    const pes = interpretarComandoAgroTexto('Pesei brinco 104 deu 610 kg');
+    expect(pes?.kind).toBe('pesagem_animal');
+    if (pes?.kind === 'pesagem_animal') {
+      expect(pes.identificacao).toBe('brinco 104');
+      expect(pes.pesoKg).toBe(610);
+    }
+
+    const pren = interpretarComandoAgroTexto('Prenhez confirmada vaca Mimosa hoje');
+    expect(pren?.kind).toBe('prenhez_animal');
+    if (pren?.kind === 'prenhez_animal') {
+      expect(pren.identificacao).toBe('vaca Mimosa');
+      expect(pren.dataCobertura).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+
+    const baixaVenda = interpretarComandoAgroTexto('Baixa vaca 104 vendida por 4200 GTA 99812');
+    expect(baixaVenda?.kind).toBe('baixa_animal');
+    if (baixaVenda?.kind === 'baixa_animal') {
+      expect(baixaVenda.identificacao).toBe('vaca 104');
+      expect(baixaVenda.situacao).toBe('vendido');
+      expect(baixaVenda.valorVenda).toBe(4200);
+      expect(baixaVenda.numeroGta).toBe('99812');
+    }
+
+    const baixaMorte = interpretarComandoAgroTexto('Morreu 1 novilha');
+    expect(baixaMorte?.kind).toBe('baixa_animal');
+    if (baixaMorte?.kind === 'baixa_animal') {
+      expect(baixaMorte.situacao).toBe('morto');
+      expect(baixaMorte.quantidadeBaixa).toBe(1);
+    }
+
+    const res = interpretarComandoAgroTexto('Como está meu rebanho?');
+    expect(res?.kind).toBe('resumo_rebanho');
   });
 });

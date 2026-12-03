@@ -26,13 +26,17 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  CATEGORIAS_ANIMAL_AGRO,
   CATEGORIAS_CUSTEIO_AGRO,
   CLASSIFICACOES_LCDPR,
+  ESPECIES_REBANHO,
   REGRAS_LEI_AGRO,
+  calcularArrobasGado,
   calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
   formatarMoedaAgro,
   simularMargemSafra,
+  type AnimalRebanhoItem,
   type BarterAgroItem,
   type ConfigFiscalAgroItem,
   type ContaBancariaRuralItem,
@@ -43,12 +47,13 @@ import {
   type EventoRebanhoItem,
   type LancamentoAgroItem,
   type PendenciaLegalAgro,
+  type PesagemAnimalItem,
   type ProducaoLeiteItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
 } from '../lib/financas-pessoais-agro-utils';
 
-type SubAbaAgro = 'plantio' | 'leite' | 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
+type SubAbaAgro = 'plantio' | 'leite' | 'rebanho' | 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
 
 interface ResumoAgroPayload {
   totalPropriedades: number;
@@ -126,11 +131,42 @@ export default function FinancasPessoaisAgroTab() {
   const [contasBancarias, setContasBancarias] = useState<ContaBancariaRuralItem[]>([]);
   const [eventosRebanho, setEventosRebanho] = useState<EventoRebanhoItem[]>([]);
   const [creditosRurais, setCreditosRurais] = useState<CreditoRuralItem[]>([]);
+  const [animais, setAnimais] = useState<AnimalRebanhoItem[]>([]);
+  const [pesagens, setPesagens] = useState<PesagemAnimalItem[]>([]);
   const [resumoCredito, setResumoCredito] = useState<any>(null);
+  const [resumoRebanho, setResumoRebanho] = useState<any>(null);
   const [climaPulverizacao, setClimaPulverizacao] = useState<any>(null);
   const [carregandoClima, setCarregandoClima] = useState(false);
   const [resumo, setResumo] = useState<ResumoAgroPayload | null>(null);
   const [resumoLeite, setResumoLeite] = useState<any>(null);
+
+  // Rebanho & Animais
+  const [anBrinco, setAnBrinco] = useState('');
+  const [anNome, setAnNome] = useState('');
+  const [anEspecie, setAnEspecie] = useState<string>('bovino_leite');
+  const [anCategoria, setAnCategoria] = useState<string>('vaca_lactacao');
+  const [anRaca, setAnRaca] = useState('');
+  const [anSexo, setAnSexo] = useState<'F' | 'M'>('F');
+  const [anQtd, setAnQtd] = useState('1');
+  const [anPeso, setAnPeso] = useState('');
+  const [anSisbov, setAnSisbov] = useState('');
+  const [anPasto, setAnPasto] = useState('');
+  const [anTouro, setAnTouro] = useState('');
+  const [anMae, setAnMae] = useState('');
+  const [anValorAq, setAnValorAq] = useState('');
+  const [anLancarLcdpr, setAnLancarLcdpr] = useState(false);
+
+  const [pesAnimalId, setPesAnimalId] = useState('');
+  const [pesPesoKg, setPesPesoKg] = useState('');
+  const [pesData, setPesData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [prenAnimalId, setPrenAnimalId] = useState('');
+  const [prenData, setPrenData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [prenTouro, setPrenTouro] = useState('');
+  const [baixaAnimalId, setBaixaAnimalId] = useState('');
+  const [baixaSituacao, setBaixaSituacao] = useState<'vendido' | 'abatido' | 'morto' | 'transferido'>('vendido');
+  const [baixaQtd, setBaixaQtd] = useState('1');
+  const [baixaValor, setBaixaValor] = useState('');
+  const [baixaGta, setBaixaGta] = useState('');
 
   // Crédito Rural / Plano Safra
   const [credBanco, setCredBanco] = useState('');
@@ -244,7 +280,10 @@ export default function FinancasPessoaisAgroTab() {
         setContasBancarias(j.contasBancarias || []);
         setEventosRebanho(j.eventosRebanho || []);
         setCreditosRurais(j.creditosRurais || []);
+        setAnimais(j.animais || []);
+        setPesagens(j.pesagens || []);
         setResumoCredito(j.resumoCredito || null);
+        setResumoRebanho(j.resumoRebanho || null);
         if (j.configFiscal) {
           setCpfDeclarante(String(j.configFiscal.cpfDeclarante || ''));
           setNomeDeclarante(String(j.configFiscal.nomeDeclarante || ''));
@@ -392,6 +431,7 @@ export default function FinancasPessoaisAgroTab() {
           {([
             { id: 'plantio', label: `🚜 Plantio & Campo (${diarioCampo.length})` },
             { id: 'leite', label: `🥛 Produção de Leite (${producaoLeite.length})` },
+            { id: 'rebanho', label: `🐄 Rebanho & Animais (${resumoRebanho?.totalCabecasAtivas || animais.length})` },
             { id: 'safras', label: `🌱 Propriedades & Safras (${safras.length})` },
             { id: 'lcdpr', label: `📘 Livro Caixa & LCDPR (${lancamentos.length})` },
             { id: 'estoque_barter', label: `📦 Estoque (${estoques.length}) & 🤝 Barter (${barterList.length})` },
@@ -1110,6 +1150,365 @@ export default function FinancasPessoaisAgroTab() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {subAba === 'rebanho' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* KPIs do Rebanho */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>Cabeças Ativas</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+                {resumoRebanho?.totalCabecasAtivas ?? 0}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                Lactação: {resumoRebanho?.totalVacasLactacao ?? 0} · Secas: {resumoRebanho?.totalVacasSecas ?? 0} · Nov/Bez: {(resumoRebanho?.totalNovilhas ?? 0) + (resumoRebanho?.totalBezerros ?? 0)}
+              </div>
+            </div>
+
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>Peso Vivo & Arrobas (@)</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#1e40af', marginTop: 4 }}>
+                {(resumoRebanho?.totalArrobasEstimadas ?? 0).toLocaleString('pt-BR')} @
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                {(resumoRebanho?.pesoVivoTotalKg ?? 0).toLocaleString('pt-BR')} kg totais (média {resumoRebanho?.pesoMedioKg ?? 0} kg/cab)
+              </div>
+            </div>
+
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>GMD Médio & Patrimônio</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#1f1e1b', marginTop: 4 }}>
+                {(resumoRebanho?.gmdMedioRebanho ?? 0).toFixed(3)} kg/dia
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                Patrimônio est.: {formatarMoedaAgro(resumoRebanho?.valorPatrimonioEstimado || 0)}
+              </div>
+            </div>
+
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: '#6e6c66' }}>Agenda Sanitária & Partos</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#b45309', marginTop: 4 }}>
+                {resumoRebanho?.partosProximos30d?.length ?? 0} parto(s) / {resumoRebanho?.secagensProximas15d?.length ?? 0} sec.
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                Carências antibiótico IN 77 ativas: {resumoRebanho?.carenciasAtivas ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {/* Barra de exportação + dicas WhatsApp */}
+          <div style={{ background: '#f7f6f2', border: '1px solid #e6e4de', borderRadius: 12, padding: 12, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ fontSize: 12.5, color: '#3e3d38' }}>
+              <strong>Pelo WhatsApp:</strong> <code>Cadastrei vaca Mimosa brinco 104 holandesa 580 kg</code> · <code>Pesei brinco 104 deu 610 kg</code> · <code>Prenhez confirmada vaca Mimosa hoje</code> · <code>Baixa vaca 104 vendida por 4200 GTA 99812</code>
+            </div>
+            <a
+              href={`/api/financas-pessoais/agro?acao=exportar_rebanho_csv`}
+              style={{ padding: '7px 12px', borderRadius: 8, background: '#15803d', color: '#fff', textDecoration: 'none', fontWeight: 700, fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Download size={14} /> Exportar Inventário CSV
+            </a>
+          </div>
+
+          {/* Formulários: Cadastro + Manejo (Pesagem / Prenhez / Baixa) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+            {/* Form Cadastrar Animal / Lote */}
+            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Cadastrar Animal ou Lote</h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!anBrinco.trim() && !anNome.trim()) {
+                    return toast.error('Informe o número do brinco ou o nome do animal/lote.');
+                  }
+                  try {
+                    await postAcao({
+                      acao: 'cadastrar_animal',
+                      brinco: anBrinco.trim(),
+                      nome: anNome.trim(),
+                      especie: anEspecie,
+                      categoria: anCategoria,
+                      raca: anRaca.trim(),
+                      sexo: anSexo,
+                      quantidadeCabecas: Math.max(1, Number(anQtd || 1)),
+                      pesoAtualKg: Number(String(anPeso).replace(',', '.') || 0),
+                      sisbov: anSisbov.trim(),
+                      pastoOuLote: anPasto.trim(),
+                      paiOuTouro: anTouro.trim(),
+                      maeBrinco: anMae.trim(),
+                      valorAquisicao: Number(String(anValorAq).replace(',', '.') || 0),
+                      registrarCusteioLcdpr: anLancarLcdpr,
+                    });
+                    toast.success('Animal/lote cadastrado no rebanho!');
+                    setAnBrinco('');
+                    setAnNome('');
+                    setAnRaca('');
+                    setAnQtd('1');
+                    setAnPeso('');
+                    setAnSisbov('');
+                    setAnPasto('');
+                    setAnTouro('');
+                    setAnMae('');
+                    setAnValorAq('');
+                    setAnLancarLcdpr(false);
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao cadastrar animal.');
+                  }
+                }}
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
+              >
+                <input value={anBrinco} onChange={(e) => setAnBrinco(e.target.value)} placeholder="Brinco / Tag (ex.: 104)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anNome} onChange={(e) => setAnNome(e.target.value)} placeholder="Nome ou Lote (ex.: Mimosa / Lote Engorda)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+
+                <select value={anEspecie} onChange={(e) => setAnEspecie(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                  {ESPECIES_REBANHO.map((esp) => (
+                    <option key={esp.value} value={esp.value}>{esp.label}</option>
+                  ))}
+                </select>
+
+                <select value={anCategoria} onChange={(e) => setAnCategoria(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                  {CATEGORIAS_ANIMAL_AGRO.map((cat) => (
+                    <option key={cat.value} value={cat.value}>{cat.label}</option>
+                  ))}
+                </select>
+
+                <input value={anRaca} onChange={(e) => setAnRaca(e.target.value)} placeholder="Raça (ex.: Holandesa, Nelore)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <select value={anSexo} onChange={(e) => setAnSexo(e.target.value as 'F' | 'M')} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                  <option value="F">Fêmea</option>
+                  <option value="M">Macho</option>
+                </select>
+
+                <input value={anQtd} onChange={(e) => setAnQtd(e.target.value)} type="number" min="1" placeholder="Qtd. cabeças" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anPeso} onChange={(e) => setAnPeso(e.target.value)} placeholder="Peso atual (kg)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+
+                <input value={anSisbov} onChange={(e) => setAnSisbov(e.target.value)} placeholder="SISBOV (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anPasto} onChange={(e) => setAnPasto(e.target.value)} placeholder="Pasto / Piquete / Lote" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+
+                <input value={anTouro} onChange={(e) => setAnTouro(e.target.value)} placeholder="Pai / Touro / Sêmen" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anMae} onChange={(e) => setAnMae(e.target.value)} placeholder="Mãe (nome ou brinco)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+
+                <input value={anValorAq} onChange={(e) => setAnValorAq(e.target.value)} placeholder="Valor aquisição R$ (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#3e3d38' }}>
+                  <input type="checkbox" checked={anLancarLcdpr} onChange={(e) => setAnLancarLcdpr(e.target.checked)} />
+                  Lançar compra no LCDPR
+                </label>
+
+                <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                  + Cadastrar no Rebanho
+                </button>
+              </form>
+            </div>
+
+            {/* Coluna direita: Pesagem (GMD), Prenhez (283d) e Baixa/GTA */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* Pesagem e GMD */}
+              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+                <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Registrar Pesagem (calcula GMD e @)</h4>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const kg = Number(String(pesPesoKg).replace(',', '.') || 0);
+                    if (!pesAnimalId || kg <= 0) {
+                      return toast.error('Selecione o animal/lote e informe o peso em kg.');
+                    }
+                    try {
+                      await postAcao({
+                        acao: 'registrar_pesagem',
+                        animalId: pesAnimalId,
+                        pesoKg: kg,
+                        dataPesagem: pesData,
+                      });
+                      toast.success('Pesagem registrada!');
+                      setPesPesoKg('');
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Erro ao registrar pesagem.');
+                    }
+                  }}
+                  style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr auto', gap: 8 }}
+                >
+                  <select value={pesAnimalId} onChange={(e) => setPesAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                    <option value="">Animal / Lote*</option>
+                    {animais.filter((a) => a.situacao === 'ativo' || a.situacao === 'secagem').map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.brinco ? `#${a.brinco} ` : ''}{a.nome} ({a.pesoAtualKg} kg)
+                      </option>
+                    ))}
+                  </select>
+                  <input value={pesPesoKg} onChange={(e) => setPesPesoKg(e.target.value)} placeholder="Peso (kg)*" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={pesData} onChange={(e) => setPesData(e.target.value)} type="date" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <button type="submit" disabled={salvando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
+                    Pesar
+                  </button>
+                </form>
+              </div>
+
+              {/* Prenhez / Cobertura (+223d secagem, +283d parto) */}
+              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+                <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Prenhez / Inseminação (Secagem 223d · Parto 283d)</h4>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!prenAnimalId) return toast.error('Selecione a matriz/vaca.');
+                    try {
+                      await postAcao({
+                        acao: 'registrar_prenhez',
+                        animalId: prenAnimalId,
+                        dataCobertura: prenData,
+                        paiOuTouro: prenTouro.trim(),
+                      });
+                      toast.success('Prenhez registrada com secagem e parto previstos!');
+                      setPrenTouro('');
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Erro ao registrar prenhez.');
+                    }
+                  }}
+                  style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr auto', gap: 8 }}
+                >
+                  <select value={prenAnimalId} onChange={(e) => setPrenAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                    <option value="">Vaca / Matriz*</option>
+                    {animais.filter((a) => (a.situacao === 'ativo' || a.situacao === 'secagem') && a.sexo === 'F').map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.brinco ? `#${a.brinco} ` : ''}{a.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <input value={prenData} onChange={(e) => setPrenData(e.target.value)} type="date" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={prenTouro} onChange={(e) => setPrenTouro(e.target.value)} placeholder="Touro / Sêmen" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <button type="submit" disabled={salvando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
+                    Salvar
+                  </button>
+                </form>
+              </div>
+
+              {/* Baixa / Venda / GTA / Óbito */}
+              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+                <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Baixa de Animal/Lote (Venda, Abate, Óbito ou GTA)</h4>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!baixaAnimalId) return toast.error('Selecione o animal ou lote para baixa.');
+                    try {
+                      await postAcao({
+                        acao: 'dar_baixa_animal',
+                        animalId: baixaAnimalId,
+                        situacao: baixaSituacao,
+                        quantidadeBaixa: Math.max(1, Number(baixaQtd || 1)),
+                        valorVenda: Number(String(baixaValor).replace(',', '.') || 0),
+                        numeroGta: baixaGta.trim(),
+                      });
+                      toast.success('Baixa registrada no rebanho!');
+                      setBaixaValor('');
+                      setBaixaGta('');
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Erro ao dar baixa.');
+                    }
+                  }}
+                  style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
+                >
+                  <select value={baixaAnimalId} onChange={(e) => setBaixaAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                    <option value="">Animal / Lote*</option>
+                    {animais.filter((a) => a.situacao === 'ativo' || a.situacao === 'secagem').map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.brinco ? `#${a.brinco} ` : ''}{a.nome} ({a.quantidadeCabecas} cab.)
+                      </option>
+                    ))}
+                  </select>
+                  <select value={baixaSituacao} onChange={(e) => setBaixaSituacao(e.target.value as any)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                    <option value="vendido">Vendido (lança receita LCDPR se R$ &gt; 0)</option>
+                    <option value="abatido">Abatido / Frigorífico</option>
+                    <option value="morto">Óbito / Mortalidade</option>
+                    <option value="transferido">Transferido p/ outro pasto/fazenda</option>
+                  </select>
+                  <input value={baixaQtd} onChange={(e) => setBaixaQtd(e.target.value)} type="number" min="1" placeholder="Qtd. cabeças" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={baixaValor} onChange={(e) => setBaixaValor(e.target.value)} placeholder="Valor venda R$ (opcional)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={baixaGta} onChange={(e) => setBaixaGta(e.target.value)} placeholder="Nº GTA saída (opcional)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <button type="submit" disabled={salvando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#b91c1c', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
+                    Confirmar Baixa
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          {/* Lista / Inventário Completo do Rebanho */}
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700 }}>Inventário do Rebanho ({animais.length} registros)</h3>
+              <span style={{ fontSize: 12, color: '#6e6c66' }}>Últimas pesagens registradas: {pesagens.length}</span>
+            </div>
+
+            {animais.length === 0 ? (
+              <div style={{ fontSize: 13, color: '#6e6c66' }}>
+                Nenhum animal ou lote cadastrado ainda. Cadastre acima ou envie pelo WhatsApp: <code>Cadastrei vaca Mimosa brinco 104 holandesa 580 kg</code>.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 440, overflowY: 'auto' }}>
+                {animais.map((an) => {
+                  const gmdInfo = resumoRebanho?.gmdPorAnimal?.[an.id];
+                  const catLabel = CATEGORIAS_ANIMAL_AGRO.find((c) => c.value === an.categoria)?.label || an.categoria;
+                  const espLabel = ESPECIES_REBANHO.find((e) => e.value === an.especie)?.label || an.especie;
+                  const ativo = an.situacao === 'ativo' || an.situacao === 'secagem';
+                  return (
+                    <div key={an.id} style={{ padding: 10, borderRadius: 10, border: '1px solid #ebe8e0', background: ativo ? '#fff' : '#faf9f6', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                      <div>
+                        <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1f1e1b' }}>
+                          {an.brinco ? `#${an.brinco} · ` : ''}{an.nome}{' '}
+                          <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 99, background: an.situacao === 'ativo' ? '#dcfce7' : an.situacao === 'secagem' ? '#fef3c7' : '#fee2e2', color: an.situacao === 'ativo' ? '#166534' : an.situacao === 'secagem' ? '#92400e' : '#991b1b', fontWeight: 700 }}>
+                            {an.situacao.toUpperCase()}
+                          </span>
+                          {an.quantidadeCabecas > 1 && (
+                            <span style={{ marginLeft: 6, fontSize: 11.5, color: '#1e40af' }}>({an.quantidadeCabecas} cab.)</span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12, color: '#5c5a54', marginTop: 2 }}>
+                          {espLabel} · {catLabel}{an.raca ? ` · ${an.raca}` : ''} · Sexo: {an.sexo === 'M' ? 'Macho' : 'Fêmea'}
+                          {an.pesoAtualKg > 0 ? ` · ${an.pesoAtualKg} kg (${calcularArrobasGado(an.pesoAtualKg)} @)` : ''}
+                          {gmdInfo && gmdInfo.dias > 0 ? ` · GMD: ${gmdInfo.gmdKgDia.toFixed(3)} kg/d (+${gmdInfo.ganhoKg} kg em ${gmdInfo.dias}d)` : ''}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                          {an.pastoOuLote ? `Pasto/Lote: ${an.pastoOuLote} · ` : ''}
+                          {an.sisbov ? `SISBOV: ${an.sisbov} · ` : ''}
+                          {an.paiOuTouro ? `Pai/Touro: ${an.paiOuTouro} · ` : ''}
+                          {an.maeBrinco ? `Mãe: ${an.maeBrinco} · ` : ''}
+                          {an.dataSecagemPrevista ? `Secagem prev.: ${an.dataSecagemPrevista.split('-').reverse().join('/')} · ` : ''}
+                          {an.dataPartoPrevisto ? `Parto prev.: ${an.dataPartoPrevisto.split('-').reverse().join('/')} · ` : ''}
+                          {an.numeroGtaSaida ? `GTA saída: ${an.numeroGtaSaida} · ` : ''}
+                          {an.valorVenda > 0 ? `Venda: ${formatarMoedaAgro(an.valorVenda)}` : an.valorAquisicao > 0 ? `Aquisição: ${formatarMoedaAgro(an.valorAquisicao)}` : ''}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        {ativo && an.sexo === 'F' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch('/api/financas-pessoais/agro', {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  tipo: 'editar_situacao_animal',
+                                  id: an.id,
+                                  situacao: an.situacao === 'secagem' ? 'ativo' : 'secagem',
+                                }),
+                              });
+                              await carregar();
+                            }}
+                            style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            {an.situacao === 'secagem' ? 'Voltar Lactação' : 'Secar Vaca'}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => excluir('animal', an.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }} title="Excluir animal/lote">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1897,6 +2296,7 @@ export default function FinancasPessoaisAgroTab() {
               <li><strong>Prévia & Arquivo LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code> ou exporte <code>.TXT</code> PVA e Dossiê <code>.ZIP</code> do contador</li>
               <li><strong>NF-e / XML & Extrato Laticínio:</strong> mande o arquivo <code>.xml</code> (com ou sem legenda) ou foto com legenda <code>Extrato do laticínio</code></li>
               <li><strong>Carência de Leite & GTA:</strong> <code>Vaca Mimosa em antibiótico 5 dias de carência</code> ou <code>Emiti GTA 44521 venda de 20 bois</code></li>
+              <li><strong>Rebanho, Pesagem & Prenhez:</strong> <code>Cadastrei vaca Mimosa brinco 104 holandesa 580 kg</code>, <code>Pesei brinco 104 deu 610 kg</code>, <code>Prenhez confirmada vaca Mimosa hoje</code>, <code>Nasceu bezerro macho da vaca Mimosa</code> ou <code>Como está meu rebanho?</code></li>
               <li><strong>Janela de Pulverização & Crédito Rural:</strong> <code>Posso pulverizar hoje?</code> ou <code>Custeio Pronaf Banco do Brasil 120.000 juros 6%</code></li>
               <li><strong>Arrendamento x Parceria:</strong> <code>Mover arrendamento para carnê-leão</code> ou cadastre parceria com <code>%</code> na fazenda</li>
               <li><strong>⚖️ Dúvidas na Lei do Agro:</strong> <code>Qual o limite do LCDPR?</code>, <code>Como funciona o Funrural?</code>, <code>Arrendamento entra no LCDPR?</code></li>

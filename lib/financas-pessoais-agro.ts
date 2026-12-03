@@ -15,11 +15,14 @@ import {
   avaliarConformidadeCampoPorTexto,
   avaliarJanelaPulverizacao,
   avaliarQualidadeLeite,
+  calcularArrobasGado,
   calcularFunruralEstimado,
+  calcularPrevisoesGestacaoBovina,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
   calcularResumoCreditoRural,
   calcularResumoLeite,
+  calcularResumoRebanho,
   ehAtividadeLeite,
   encontrarSafraPorTexto,
   etapasPadraoPorAtividade,
@@ -32,6 +35,7 @@ import {
   parseExtratoLaticinioJson,
   parseXmlNfeAgro,
   simularMargemSafra,
+  type AnimalRebanhoItem,
   type BarterAgroItem,
   type ConfigFiscalAgroItem,
   type ContaBancariaRuralItem,
@@ -42,6 +46,7 @@ import {
   type EventoRebanhoItem,
   type ExtratoLaticinioDados,
   type LancamentoAgroItem,
+  type PesagemAnimalItem,
   type ProducaoLeiteItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
@@ -356,6 +361,61 @@ export async function ensureFinancasAgroTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_agro_cred_owner ON financas_pessoais_agro_credito(owner_key, status, data_vencimento ASC)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_animais (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      propriedade_id TEXT NOT NULL DEFAULT '',
+      safra_id TEXT NOT NULL DEFAULT '',
+      brinco TEXT NOT NULL DEFAULT '',
+      nome TEXT NOT NULL DEFAULT '',
+      especie TEXT NOT NULL DEFAULT 'bovino_leite',
+      categoria TEXT NOT NULL DEFAULT 'vaca_lactacao',
+      raca TEXT NOT NULL DEFAULT '',
+      sexo TEXT NOT NULL DEFAULT 'F',
+      quantidade_cabecas INTEGER NOT NULL DEFAULT 1,
+      data_nascimento TEXT NOT NULL DEFAULT '',
+      peso_atual_kg DOUBLE PRECISION NOT NULL DEFAULT 0,
+      pai_ou_touro TEXT NOT NULL DEFAULT '',
+      mae_brinco TEXT NOT NULL DEFAULT '',
+      sisbov TEXT NOT NULL DEFAULT '',
+      pasto_ou_lote TEXT NOT NULL DEFAULT '',
+      data_ultima_cobertura TEXT NOT NULL DEFAULT '',
+      data_secagem_prevista TEXT NOT NULL DEFAULT '',
+      data_parto_previsto TEXT NOT NULL DEFAULT '',
+      situacao TEXT NOT NULL DEFAULT 'ativo',
+      data_situacao TEXT NOT NULL DEFAULT '',
+      numero_gta_saida TEXT NOT NULL DEFAULT '',
+      valor_aquisicao DOUBLE PRECISION NOT NULL DEFAULT 0,
+      valor_venda DOUBLE PRECISION NOT NULL DEFAULT 0,
+      observacoes TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_animais_owner ON financas_pessoais_agro_animais(owner_key, situacao, categoria)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_pesagens (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      animal_id TEXT NOT NULL DEFAULT '',
+      identificacao_animal TEXT NOT NULL DEFAULT '',
+      data_pesagem TEXT NOT NULL,
+      peso_kg DOUBLE PRECISION NOT NULL DEFAULT 0,
+      quantidade_cabecas INTEGER NOT NULL DEFAULT 1,
+      observacao TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_pesagens_animal ON financas_pessoais_agro_pesagens(owner_key, animal_id, data_pesagem DESC)`
+  );
+
   tabelasAgroGarantidas = true;
 }
 
@@ -425,6 +485,8 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     rebanhoRows,
     configRows,
     creditoRows,
+    animalRows,
+    pesagemRows,
   ] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_propriedades WHERE owner_key = ANY($1) ORDER BY nome ASC`,
@@ -485,6 +547,14 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     ),
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_credito WHERE owner_key = ANY($1) ORDER BY status ASC, data_vencimento ASC, created_at DESC LIMIT 100`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_animais WHERE owner_key = ANY($1) ORDER BY situacao ASC, categoria ASC, brinco ASC, nome ASC LIMIT 500`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_pesagens WHERE owner_key = ANY($1) ORDER BY data_pesagem DESC, created_at DESC LIMIT 600`,
       keys
     ),
   ]);
@@ -722,6 +792,55 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
 
   const resumoCredito = calcularResumoCreditoRural(creditosRurais);
 
+  const animais: AnimalRebanhoItem[] = animalRows.map((a) => ({
+    id: String(a.id),
+    propriedadeId: String(a.propriedade_id || ''),
+    safraId: String(a.safra_id || ''),
+    brinco: String(a.brinco || ''),
+    nome: String(a.nome || ''),
+    especie: String(a.especie || 'bovino_leite'),
+    categoria: String(a.categoria || 'vaca_lactacao'),
+    raca: String(a.raca || ''),
+    sexo: a.sexo === 'M' ? 'M' : 'F',
+    quantidadeCabecas: Math.max(1, Math.trunc(Number(a.quantidade_cabecas || 1))),
+    dataNascimento: String(a.data_nascimento || ''),
+    pesoAtualKg: Number(a.peso_atual_kg || 0),
+    paiOuTouro: String(a.pai_ou_touro || ''),
+    maeBrinco: String(a.mae_brinco || ''),
+    sisbov: String(a.sisbov || ''),
+    pastoOuLote: String(a.pasto_ou_lote || ''),
+    dataUltimaCobertura: String(a.data_ultima_cobertura || ''),
+    dataSecagemPrevista: String(a.data_secagem_prevista || ''),
+    dataPartoPrevisto: String(a.data_parto_previsto || ''),
+    situacao: (['ativo', 'secagem', 'vendido', 'abatido', 'morto', 'transferido'].includes(String(a.situacao))
+      ? a.situacao
+      : 'ativo') as AnimalRebanhoItem['situacao'],
+    dataSituacao: String(a.data_situacao || ''),
+    numeroGtaSaida: String(a.numero_gta_saida || ''),
+    valorAquisicao: Number(a.valor_aquisicao || 0),
+    valorVenda: Number(a.valor_venda || 0),
+    observacoes: String(a.observacoes || ''),
+    createdAt: a.created_at ? new Date(a.created_at).toISOString() : '',
+  }));
+
+  const pesagens: PesagemAnimalItem[] = pesagemRows.map((p) => ({
+    id: String(p.id),
+    animalId: String(p.animal_id || ''),
+    identificacaoAnimal: String(p.identificacao_animal || ''),
+    dataPesagem: String(p.data_pesagem || ''),
+    pesoKg: Number(p.peso_kg || 0),
+    quantidadeCabecas: Math.max(1, Math.trunc(Number(p.quantidade_cabecas || 1))),
+    observacao: String(p.observacao || ''),
+    createdAt: p.created_at ? new Date(p.created_at).toISOString() : '',
+  }));
+
+  const resumoRebanho = calcularResumoRebanho({
+    animais,
+    pesagens,
+    eventosRebanho,
+    dataRef: hojeBrasiliaAgro(),
+  });
+
   return {
     propriedades,
     safras,
@@ -734,10 +853,13 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     contasBancarias,
     eventosRebanho,
     creditosRurais,
+    animais,
+    pesagens,
     configFiscal,
     resumo,
     resumoLeite,
     resumoCredito,
+    resumoRebanho,
   };
 }
 
@@ -1362,6 +1484,26 @@ export async function verificarAlertasAgroDiarios(
       );
     }
 
+    // 5. Agenda de Secagem & Partos Previstos do Rebanho (próximos 7 dias)
+    const secagensHoje7d = dados.resumoRebanho.secagensProximas15d.filter((a) => a.dataSecagemPrevista <= em7d);
+    if (secagensHoje7d.length > 0) {
+      alertas.push(
+        `🐄 *Secagem de Vacas (Pré-parto):* ${secagensHoje7d
+          .slice(0, 3)
+          .map((a) => `${a.nome || a.brinco} (${a.dataSecagemPrevista.split('-').reverse().join('/')})`)
+          .join(', ')}.`
+      );
+    }
+    const partos7d = dados.resumoRebanho.partosProximos30d.filter((a) => a.dataPartoPrevisto <= em7d);
+    if (partos7d.length > 0) {
+      alertas.push(
+        `🍼 *Partos Previstos (próximos 7 dias):* ${partos7d
+          .slice(0, 3)
+          .map((a) => `${a.nome || a.brinco} (${a.dataPartoPrevisto.split('-').reverse().join('/')})`)
+          .join(', ')}.`
+      );
+    }
+
     if (alertas.length === 0) continue;
 
     const msg = [
@@ -1764,10 +1906,499 @@ export async function gerarDossieZipContadorAgro(params: {
     });
   });
 
+  // 6. Inventário do Rebanho (Defesa Sanitária / ITR / Contador)
+  if (dados.animais.length > 0) {
+    const csvRebanho = [
+      ['Brinco', 'Nome', 'Especie', 'Categoria', 'Raca', 'Sexo', 'Cabecas', 'Peso_Kg', 'Arrobas_Est', 'SISBOV', 'Pasto_Lote', 'Situacao', 'Parto_Previsto', 'GTA_Saida'].join(';'),
+      ...dados.animais.map((a) =>
+        [
+          `"${String(a.brinco || '').replace(/"/g, '""')}"`,
+          `"${String(a.nome || '').replace(/"/g, '""')}"`,
+          a.especie,
+          a.categoria,
+          `"${String(a.raca || '').replace(/"/g, '""')}"`,
+          a.sexo,
+          String(a.quantidadeCabecas),
+          String(a.pesoAtualKg).replace('.', ','),
+          String(calcularArrobasGado(a.pesoAtualKg * a.quantidadeCabecas)).replace('.', ','),
+          `"${String(a.sisbov || '').replace(/"/g, '""')}"`,
+          `"${String(a.pastoOuLote || '').replace(/"/g, '""')}"`,
+          a.situacao,
+          a.dataPartoPrevisto || '',
+          a.numeroGtaSaida || '',
+        ].join(';')
+      ),
+    ].join('\r\n');
+    arquivos.push({
+      nome: `06_Inventario_Rebanho_${ano}.csv`,
+      conteudo: Buffer.from('\uFEFF' + csvRebanho, 'utf8'),
+    });
+  }
+
   return {
     buffer: criarZipBuffer(arquivos),
     nomeArquivo: `Dossie_Agro_Contador_${ano}.zip`,
     totalArquivos: arquivos.length,
+  };
+}
+
+export function encontrarAnimalNoRebanho(texto: string, animais: AnimalRebanhoItem[]): AnimalRebanhoItem | null {
+  const t = normalizarTextoAgro(texto);
+  if (!t || animais.length === 0) return null;
+  const ativos = animais.filter((a) => a.situacao === 'ativo' || a.situacao === 'secagem');
+  const pool = ativos.length > 0 ? ativos : animais;
+
+  // 1. Tenta por brinco exato ou citado ("brinco 104", "vaca 104")
+  for (const a of pool) {
+    const b = normalizarTextoAgro(a.brinco);
+    if (b && b.length >= 1 && new RegExp(`\\b${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(t)) {
+      return a;
+    }
+  }
+  // 2. Tenta por nome ("Mimosa", "Estrela")
+  for (const a of pool) {
+    const n = normalizarTextoAgro(a.nome);
+    if (n && n.length >= 3 && t.includes(n)) {
+      return a;
+    }
+  }
+  // 3. Tenta por pasto/lote
+  for (const a of pool) {
+    const p = normalizarTextoAgro(a.pastoOuLote);
+    if (p && p.length >= 3 && t.includes(p)) {
+      return a;
+    }
+  }
+  return null;
+}
+
+export async function cadastrarAnimalRebanho(params: {
+  ownerKey: string;
+  userId?: string | null;
+  phone?: string | null;
+  propriedadeId?: string;
+  safraId?: string;
+  brinco?: string;
+  nome?: string;
+  especie?: string;
+  categoria?: string;
+  raca?: string;
+  sexo?: 'F' | 'M';
+  quantidadeCabecas?: number;
+  dataNascimento?: string;
+  pesoAtualKg?: number;
+  paiOuTouro?: string;
+  maeBrinco?: string;
+  sisbov?: string;
+  pastoOuLote?: string;
+  valorAquisicao?: number;
+  observacoes?: string;
+  registrarCusteioLcdpr?: boolean;
+}) {
+  await ensureFinancasAgroTables();
+  const id = crypto.randomUUID();
+  const cab = Math.max(1, Math.trunc(Number(params.quantidadeCabecas || 1)));
+  const peso = Math.max(0, Number(params.pesoAtualKg || 0));
+  const valAq = Math.max(0, Number(params.valorAquisicao || 0));
+  const hoje = hojeBrasiliaAgro();
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_agro_animais
+      (id, owner_key, user_id, propriedade_id, safra_id, brinco, nome, especie, categoria, raca, sexo, quantidade_cabecas,
+       data_nascimento, peso_atual_kg, pai_ou_touro, mae_brinco, sisbov, pasto_ou_lote, situacao, valor_aquisicao, observacoes, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'ativo',$19,$20,NOW(),NOW())`,
+    id,
+    params.ownerKey,
+    params.userId || '',
+    params.propriedadeId || '',
+    params.safraId || '',
+    String(params.brinco || '').slice(0, 30),
+    String(params.nome || '').slice(0, 80),
+    String(params.especie || 'bovino_leite').slice(0, 30),
+    String(params.categoria || 'vaca_lactacao').slice(0, 30),
+    String(params.raca || '').slice(0, 40),
+    params.sexo === 'M' ? 'M' : 'F',
+    cab,
+    String(params.dataNascimento || '').slice(0, 10),
+    peso,
+    String(params.paiOuTouro || '').slice(0, 60),
+    String(params.maeBrinco || '').slice(0, 40),
+    String(params.sisbov || '').slice(0, 30),
+    String(params.pastoOuLote || '').slice(0, 60),
+    valAq,
+    String(params.observacoes || '').slice(0, 240)
+  );
+
+  if (peso > 0) {
+    await db
+      .$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_pesagens
+          (id, owner_key, user_id, animal_id, identificacao_animal, data_pesagem, peso_kg, quantidade_cabecas, observacao, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pesagem inicial no cadastro', NOW())`,
+        crypto.randomUUID(),
+        params.ownerKey,
+        params.userId || '',
+        id,
+        String(params.nome || params.brinco || 'Animal').slice(0, 80),
+        hoje,
+        peso,
+        cab
+      )
+      .catch(() => {});
+  }
+
+  if (params.registrarCusteioLcdpr && valAq > 0) {
+    await registrarLancamentoAgroELancamentoPf({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.phone,
+      propriedadeId: params.propriedadeId,
+      safraId: params.safraId,
+      tipo: 'despesa',
+      categoria: 'Investimento / Benfeitoria',
+      classificacaoLcdpr: 'investimento_dedutivel',
+      tipoDocFiscal: 'NF-e + GTA',
+      quantidade: cab,
+      unidade: 'cab',
+      valorUnitario: Math.round((valAq / cab) * 100) / 100,
+      valorTotal: valAq,
+      data: hoje,
+      descricao: `Aquisição de rebanho (${cab} cab. ${params.nome || params.brinco || params.categoria || ''})`.slice(0, 140),
+      status: 'pago',
+      dedutivelLcdpr: true,
+      origem: 'cadastro_animal_agro',
+    });
+  }
+
+  return { id };
+}
+
+export async function registrarPesagemAnimal(params: {
+  ownerKey: string;
+  allKeys: string[];
+  userId?: string | null;
+  animalId?: string;
+  identificacao?: string;
+  dataPesagem?: string;
+  pesoKg: number;
+  quantidadeCabecas?: number;
+  observacao?: string;
+}) {
+  await ensureFinancasAgroTables();
+  const keys = params.allKeys.length > 0 ? params.allKeys : [params.ownerKey];
+  const data = params.dataPesagem || hojeBrasiliaAgro();
+  const pesoKg = Math.round(Math.max(0, Number(params.pesoKg || 0)) * 100) / 100;
+
+  let animalId = String(params.animalId || '').trim();
+  let identFinal = String(params.identificacao || '').trim();
+  let cab = Math.max(1, Math.trunc(Number(params.quantidadeCabecas || 1)));
+
+  const animalRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT * FROM financas_pessoais_agro_animais WHERE owner_key = ANY($1)`,
+    keys
+  );
+  const animais: AnimalRebanhoItem[] = animalRows.map((a) => ({
+    id: String(a.id),
+    propriedadeId: String(a.propriedade_id || ''),
+    safraId: String(a.safra_id || ''),
+    brinco: String(a.brinco || ''),
+    nome: String(a.nome || ''),
+    especie: String(a.especie || 'bovino_leite'),
+    categoria: String(a.categoria || 'vaca_lactacao'),
+    raca: String(a.raca || ''),
+    sexo: a.sexo === 'M' ? 'M' : 'F',
+    quantidadeCabecas: Math.max(1, Math.trunc(Number(a.quantidade_cabecas || 1))),
+    dataNascimento: '',
+    pesoAtualKg: Number(a.peso_atual_kg || 0),
+    paiOuTouro: '',
+    maeBrinco: '',
+    sisbov: '',
+    pastoOuLote: String(a.pasto_ou_lote || ''),
+    dataUltimaCobertura: '',
+    dataSecagemPrevista: '',
+    dataPartoPrevisto: '',
+    situacao: (a.situacao || 'ativo') as any,
+    dataSituacao: '',
+    numeroGtaSaida: '',
+    valorAquisicao: 0,
+    valorVenda: 0,
+    observacoes: '',
+  }));
+
+  const alvo =
+    (animalId ? animais.find((a) => a.id === animalId) : null) ||
+    (identFinal ? encontrarAnimalNoRebanho(identFinal, animais) : null);
+
+  if (alvo) {
+    animalId = alvo.id;
+    identFinal = `${alvo.brinco ? `#${alvo.brinco} ` : ''}${alvo.nome}`.trim() || identFinal;
+    cab = alvo.quantidadeCabecas;
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_agro_animais SET peso_atual_kg = $2, updated_at = NOW() WHERE id = $1`,
+      alvo.id,
+      pesoKg
+    );
+  }
+
+  const prevPesagens = animalId
+    ? await db.$queryRawUnsafe<any[]>(
+        `SELECT data_pesagem, peso_kg FROM financas_pessoais_agro_pesagens WHERE animal_id = $1 AND owner_key = ANY($2) ORDER BY data_pesagem ASC`,
+        animalId,
+        keys
+      )
+    : [];
+
+  const id = crypto.randomUUID();
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_agro_pesagens
+      (id, owner_key, user_id, animal_id, identificacao_animal, data_pesagem, peso_kg, quantidade_cabecas, observacao, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())`,
+    id,
+    params.ownerKey,
+    params.userId || '',
+    animalId,
+    identFinal.slice(0, 80) || 'Animal / Lote',
+    data,
+    pesoKg,
+    cab,
+    String(params.observacao || '').slice(0, 200)
+  );
+
+  let gmdKgDia = 0;
+  let ganhoDesdeUltimaKg = 0;
+  if (prevPesagens.length > 0) {
+    const ult = prevPesagens[prevPesagens.length - 1];
+    const dt1 = new Date(`${String(ult.data_pesagem)}T12:00:00Z`).getTime();
+    const dt2 = new Date(`${data}T12:00:00Z`).getTime();
+    const dias = Math.max(1, Math.round((dt2 - dt1) / (24 * 60 * 60 * 1000)));
+    ganhoDesdeUltimaKg = Math.round((pesoKg - Number(ult.peso_kg || 0)) * 100) / 100;
+    gmdKgDia = Math.round((ganhoDesdeUltimaKg / dias) * 1000) / 1000;
+  }
+
+  return {
+    id,
+    animalEncontrado: Boolean(alvo),
+    identificacao: identFinal || 'Animal / Lote',
+    pesoKg,
+    arrobasEst: calcularArrobasGado(pesoKg),
+    gmdKgDia,
+    ganhoDesdeUltimaKg,
+  };
+}
+
+export async function registrarPrenhezAnimal(params: {
+  ownerKey: string;
+  allKeys: string[];
+  userId?: string | null;
+  animalId?: string;
+  identificacao: string;
+  dataCobertura: string;
+  paiOuTouro?: string;
+}) {
+  await ensureFinancasAgroTables();
+  const keys = params.allKeys.length > 0 ? params.allKeys : [params.ownerKey];
+  const prev = calcularPrevisoesGestacaoBovina(params.dataCobertura);
+
+  const animalRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT id, brinco, nome, pasto_ou_lote, propriedade_id, safra_id, situacao, quantidade_cabecas
+     FROM financas_pessoais_agro_animais WHERE owner_key = ANY($1)`,
+    keys
+  );
+  const animais: AnimalRebanhoItem[] = animalRows.map((a) => ({
+    id: String(a.id),
+    propriedadeId: String(a.propriedade_id || ''),
+    safraId: String(a.safra_id || ''),
+    brinco: String(a.brinco || ''),
+    nome: String(a.nome || ''),
+    especie: 'bovino_leite',
+    categoria: 'vaca_lactacao',
+    raca: '',
+    sexo: 'F',
+    quantidadeCabecas: Math.max(1, Number(a.quantidade_cabecas || 1)),
+    dataNascimento: '',
+    pesoAtualKg: 0,
+    paiOuTouro: '',
+    maeBrinco: '',
+    sisbov: '',
+    pastoOuLote: String(a.pasto_ou_lote || ''),
+    dataUltimaCobertura: '',
+    dataSecagemPrevista: '',
+    dataPartoPrevisto: '',
+    situacao: (a.situacao || 'ativo') as any,
+    dataSituacao: '',
+    numeroGtaSaida: '',
+    valorAquisicao: 0,
+    valorVenda: 0,
+    observacoes: '',
+  }));
+
+  const alvo =
+    (params.animalId ? animais.find((a) => a.id === params.animalId) : null) ||
+    encontrarAnimalNoRebanho(params.identificacao, animais);
+
+  if (alvo) {
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_agro_animais
+       SET data_ultima_cobertura = $2,
+           data_secagem_prevista = $3,
+           data_parto_previsto = $4,
+           pai_ou_touro = COALESCE(NULLIF($5, ''), pai_ou_touro),
+           updated_at = NOW()
+       WHERE id = $1`,
+      alvo.id,
+      prev.dataCobertura,
+      prev.dataSecagemIdeal,
+      prev.dataPartoPrevisto,
+      params.paiOuTouro || ''
+    );
+  }
+
+  const identTexto = alvo ? `${alvo.brinco ? `#${alvo.brinco} ` : ''}${alvo.nome}`.trim() : params.identificacao;
+  await registrarEventoRebanho({
+    ownerKey: params.ownerKey,
+    userId: params.userId,
+    propriedadeId: alvo?.propriedadeId || '',
+    safraId: alvo?.safraId || '',
+    identificacaoAnimal: identTexto,
+    tipoEvento: 'parto_previsto',
+    dataEvento: prev.dataCobertura,
+    dataLiberacao: prev.dataPartoPrevisto,
+    observacao: `Secagem ideal: ${prev.dataSecagemIdeal.split('-').reverse().join('/')}${
+      params.paiOuTouro ? ` · Touro: ${params.paiOuTouro}` : ''
+    }`,
+  });
+
+  return {
+    animalEncontrado: Boolean(alvo),
+    identificacao: identTexto,
+    ...prev,
+  };
+}
+
+export async function darBaixaAnimalRebanho(params: {
+  ownerKey: string;
+  allKeys: string[];
+  userId?: string | null;
+  phone?: string | null;
+  animalId?: string;
+  identificacao: string;
+  situacao: 'vendido' | 'abatido' | 'morto' | 'transferido';
+  quantidadeBaixa?: number;
+  valorVenda?: number;
+  numeroGta?: string;
+  observacao?: string;
+}) {
+  await ensureFinancasAgroTables();
+  const keys = params.allKeys.length > 0 ? params.allKeys : [params.ownerKey];
+  const hoje = hojeBrasiliaAgro();
+  const qtdBaixa = Math.max(1, Math.trunc(Number(params.quantidadeBaixa || 1)));
+  const valorVenda = Math.max(0, Number(params.valorVenda || 0));
+
+  const animalRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT * FROM financas_pessoais_agro_animais WHERE owner_key = ANY($1) AND situacao IN ('ativo', 'secagem')`,
+    keys
+  );
+  const animais: AnimalRebanhoItem[] = animalRows.map((a) => ({
+    id: String(a.id),
+    propriedadeId: String(a.propriedade_id || ''),
+    safraId: String(a.safra_id || ''),
+    brinco: String(a.brinco || ''),
+    nome: String(a.nome || ''),
+    especie: String(a.especie || 'bovino_leite'),
+    categoria: String(a.categoria || 'vaca_lactacao'),
+    raca: String(a.raca || ''),
+    sexo: a.sexo === 'M' ? 'M' : 'F',
+    quantidadeCabecas: Math.max(1, Math.trunc(Number(a.quantidade_cabecas || 1))),
+    dataNascimento: '',
+    pesoAtualKg: Number(a.peso_atual_kg || 0),
+    paiOuTouro: '',
+    maeBrinco: '',
+    sisbov: '',
+    pastoOuLote: String(a.pasto_ou_lote || ''),
+    dataUltimaCobertura: '',
+    dataSecagemPrevista: '',
+    dataPartoPrevisto: '',
+    situacao: (a.situacao || 'ativo') as any,
+    dataSituacao: '',
+    numeroGtaSaida: '',
+    valorAquisicao: Number(a.valor_aquisicao || 0),
+    valorVenda: 0,
+    observacoes: '',
+  }));
+
+  const alvo =
+    (params.animalId ? animais.find((a) => a.id === params.animalId) : null) ||
+    encontrarAnimalNoRebanho(params.identificacao, animais) ||
+    animais.find((a) => normalizarTextoAgro(params.identificacao).includes(normalizarTextoAgro(a.categoria.replace(/_/g, ' ')))) ||
+    null;
+
+  let identFinal = params.identificacao;
+  if (alvo) {
+    identFinal = `${alvo.brinco ? `#${alvo.brinco} ` : ''}${alvo.nome}`.trim() || params.identificacao;
+    if (alvo.quantidadeCabecas > qtdBaixa) {
+      const restante = alvo.quantidadeCabecas - qtdBaixa;
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_animais SET quantidade_cabecas = $2, updated_at = NOW() WHERE id = $1`,
+        alvo.id,
+        restante
+      );
+    } else {
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_animais
+         SET situacao = $2, data_situacao = $3, numero_gta_saida = $4, valor_venda = $5, updated_at = NOW()
+         WHERE id = $1`,
+        alvo.id,
+        params.situacao,
+        hoje,
+        params.numeroGta || '',
+        valorVenda
+      );
+    }
+  }
+
+  if (params.numeroGta) {
+    await registrarEventoRebanho({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      propriedadeId: alvo?.propriedadeId || '',
+      safraId: alvo?.safraId || '',
+      identificacaoAnimal: identFinal,
+      tipoEvento: 'gta_movimentacao',
+      numeroGta: params.numeroGta,
+      observacao: `${params.situacao.toUpperCase()} (${qtdBaixa} cab.) ${params.observacao || ''}`.trim(),
+    });
+  }
+
+  if (valorVenda > 0 && (params.situacao === 'vendido' || params.situacao === 'abatido')) {
+    await registrarLancamentoAgroELancamentoPf({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.phone,
+      propriedadeId: alvo?.propriedadeId || '',
+      safraId: alvo?.safraId || '',
+      tipo: 'receita',
+      categoria: 'Venda de Produção Rural',
+      classificacaoLcdpr: 'receita_rural',
+      tipoDocFiscal: params.numeroGta ? 'NF-e + GTA' : 'NFP-e',
+      numeroDoc: params.numeroGta || '',
+      quantidade: qtdBaixa,
+      unidade: 'cab',
+      valorUnitario: Math.round((valorVenda / qtdBaixa) * 100) / 100,
+      valorTotal: valorVenda,
+      data: hoje,
+      descricao: `Venda/Abate rebanho: ${identFinal} (${qtdBaixa} cab.)`.slice(0, 140),
+      status: 'pago',
+      dedutivelLcdpr: true,
+      origem: 'baixa_rebanho_agro',
+    });
+  }
+
+  return {
+    animalEncontrado: Boolean(alvo),
+    identificacao: identFinal,
+    situacao: params.situacao,
+    quantidadeBaixa: qtdBaixa,
+    valorVenda,
   };
 }
 
@@ -2078,6 +2709,186 @@ export async function processarComandoAgroWhatsApp(params: {
         cmd.diasCarencia > 0 ? `• *Carência:* ${cmd.diasCarencia} dia(s) (descartar leite fora do tanque)` : '',
         ev.dataLiberacao ? `• *Liberação prevista:* ${ev.dataLiberacao.split('-').reverse().join('/')}` : '',
         `⏰ Vou monitorar o prazo no seu radar diário automático.`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'resumo_rebanho') {
+    const rr = dados.resumoRebanho;
+    if (rr.totalRegistros === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🐄 *Controle de Rebanho & Animais*`,
+          `Você ainda não tem animais ou lotes cadastrados.`,
+          `Pode começar mandando direto aqui no WhatsApp:`,
+          `• _"Cadastrei vaca Mimosa brinco 104 holandesa 580 kg"_`,
+          `• _"Cadastrar 25 bois nelore engorda peso 380 kg"_`,
+          `• _"Pesei brinco 104 deu 610 kg"_`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🐄 *Inventário Vivo do Rebanho (${rr.totalCabecasAtivas} cabeças ativas)*`,
+        rr.totalVacasLactacao > 0 ? `• *Vacas em lactação:* ${rr.totalVacasLactacao}` : '',
+        rr.totalVacasSecas > 0 ? `• *Vacas secas / pré-parto:* ${rr.totalVacasSecas}` : '',
+        rr.totalNovilhas > 0 ? `• *Novilhas:* ${rr.totalNovilhas}` : '',
+        rr.totalBezerros > 0 ? `• *Bezerros / Crias:* ${rr.totalBezerros}` : '',
+        rr.totalBoisEngorda > 0 ? `• *Bois de engorda:* ${rr.totalBoisEngorda}` : '',
+        rr.totalTouros > 0 ? `• *Touros:* ${rr.totalTouros}` : '',
+        rr.pesoVivoTotalKg > 0
+          ? `• *Peso vivo total:* ${rr.pesoVivoTotalKg.toLocaleString('pt-BR')} kg (~*${rr.totalArrobasEstimadas.toLocaleString('pt-BR')} @*) | Média ${rr.pesoMedioKg} kg/cab.`
+          : '',
+        rr.gmdMedioRebanho > 0 ? `• *GMD médio nas pesagens:* *${rr.gmdMedioRebanho} kg/dia*` : '',
+        rr.valorPatrimonioEstimado > 0
+          ? `• *Valor estimado do rebanho:* ${formatarMoedaAgro(rr.valorPatrimonioEstimado)}`
+          : '',
+        rr.carenciasAtivas > 0
+          ? `💉 *Atenção IN MAPA 77:* ${rr.carenciasAtivas} animal(is) em carência de antibiótico.`
+          : '',
+        rr.secagensProximas15d.length > 0
+          ? `🐄 *Secagens próximas:* ${rr.secagensProximas15d
+              .slice(0, 3)
+              .map((a) => `${a.nome || a.brinco} (${a.dataSecagemPrevista.split('-').reverse().join('/')})`)
+              .join(', ')}`
+          : '',
+        rr.partosProximos30d.length > 0
+          ? `🍼 *Partos nos próximos 30d:* ${rr.partosProximos30d
+              .slice(0, 3)
+              .map((a) => `${a.nome || a.brinco} (${a.dataPartoPrevisto.split('-').reverse().join('/')})`)
+              .join(', ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'cadastro_animal') {
+    const loteAlvo =
+      dados.safras.find((s) => ehAtividadeLeite(s.culturaOuAtividade)) || dados.safras[0] || null;
+    await cadastrarAnimalRebanho({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.cleanPhone,
+      propriedadeId: loteAlvo?.propriedadeId || dados.propriedades[0]?.id || '',
+      safraId: loteAlvo?.id || '',
+      brinco: cmd.brinco,
+      nome: cmd.nome,
+      especie: cmd.especie,
+      categoria: cmd.categoria,
+      raca: cmd.raca,
+      sexo: cmd.sexo,
+      quantidadeCabecas: cmd.quantidadeCabecas,
+      dataNascimento: cmd.ehNascimento ? hojeBrasiliaAgro() : '',
+      pesoAtualKg: cmd.pesoKg,
+      maeBrinco: cmd.maeBrinco,
+      pastoOuLote: cmd.pastoOuLote,
+      valorAquisicao: cmd.valorAquisicao,
+      observacoes: cmd.texto,
+      registrarCusteioLcdpr: !cmd.ehNascimento && cmd.valorAquisicao > 0,
+    });
+    const ar = cmd.pesoKg > 0 ? calcularArrobasGado(cmd.pesoKg) : 0;
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        cmd.ehNascimento ? `🍼 *Nascimento registrado no Rebanho!*` : `🐄 *Animal / Lote cadastrado no Rebanho!*`,
+        `• *Identificação:* ${cmd.brinco ? `#${cmd.brinco} · ` : ''}${cmd.nome}`,
+        `• *Categoria:* ${cmd.categoria.replace(/_/g, ' ')} (${cmd.sexo}) · *Qtde:* ${cmd.quantidadeCabecas} cab.${
+          cmd.raca ? ` · ${cmd.raca}` : ''
+        }`,
+        cmd.maeBrinco ? `• *Mãe:* ${cmd.maeBrinco}` : '',
+        cmd.pesoKg > 0 ? `• *Peso:* ${cmd.pesoKg} kg (~${ar} @)` : '',
+        cmd.valorAquisicao > 0 ? `• *Valor registrado:* ${formatarMoedaAgro(cmd.valorAquisicao)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'pesagem_animal') {
+    const pRes = await registrarPesagemAnimal({
+      ownerKey: params.ownerKey,
+      allKeys: params.allKeys,
+      userId: params.userId,
+      identificacao: cmd.identificacao,
+      pesoKg: cmd.pesoKg,
+      observacao: cmd.texto,
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `⚖️ *Pesagem registrada!*`,
+        `• *Animal/Lote:* ${pRes.identificacao}`,
+        `• *Peso atual:* *${pRes.pesoKg} kg* (~${pRes.arrobasEst} @ carcaça est.)`,
+        pRes.ganhoDesdeUltimaKg !== 0
+          ? `• *Evolução:* ${pRes.ganhoDesdeUltimaKg > 0 ? '+' : ''}${pRes.ganhoDesdeUltimaKg} kg · *GMD: ${pRes.gmdKgDia} kg/dia*`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'prenhez_animal') {
+    const gRes = await registrarPrenhezAnimal({
+      ownerKey: params.ownerKey,
+      allKeys: params.allKeys,
+      userId: params.userId,
+      identificacao: cmd.identificacao,
+      dataCobertura: cmd.dataCobertura,
+      paiOuTouro: cmd.paiOuTouro,
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🤰 *Prenhez / Inseminação registrada no Rebanho!*`,
+        `• *Matriz:* ${gRes.identificacao}`,
+        `• *Data base:* ${gRes.dataCobertura.split('-').reverse().join('/')}`,
+        `• *Secagem ideal (-60d):* *${gRes.dataSecagemIdeal.split('-').reverse().join('/')}*`,
+        `• *Parto previsto (+283d):* *${gRes.dataPartoPrevisto.split('-').reverse().join('/')}*`,
+        `⏰ Vou te lembrar automaticamente perto da secagem e do parto.`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'baixa_animal') {
+    const bRes = await darBaixaAnimalRebanho({
+      ownerKey: params.ownerKey,
+      allKeys: params.allKeys,
+      userId: params.userId,
+      phone: params.cleanPhone,
+      identificacao: cmd.identificacao,
+      situacao: cmd.situacao,
+      quantidadeBaixa: cmd.quantidadeBaixa,
+      valorVenda: cmd.valorVenda,
+      numeroGta: cmd.numeroGta,
+      observacao: cmd.texto,
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `📋 *Baixa no Rebanho registrada!*`,
+        `• *Animal/Lote:* ${bRes.identificacao} (${bRes.quantidadeBaixa} cab.)`,
+        `• *Motivo/Situação:* ${bRes.situacao.toUpperCase()}`,
+        cmd.numeroGta ? `• *GTA nº:* ${cmd.numeroGta} (Lei 12.097/2010)` : '',
+        bRes.valorVenda > 0
+          ? `• *Receita lançada no LCDPR:* ${formatarMoedaAgro(bRes.valorVenda)}`
+          : '',
+        (bRes.situacao === 'vendido' || bRes.situacao === 'abatido') && !cmd.numeroGta
+          ? `⚠️ *Lei 12.097/2010:* lembre de vincular o nº da *GTA* e NF-e.`
+          : '',
       ]
         .filter(Boolean)
         .join('\n')

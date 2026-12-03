@@ -9,9 +9,12 @@ import {
 } from '../../../../lib/financas-pessoais';
 import {
   ETAPAS_PADRAO_PECUARIA_LEITE,
+  cadastrarAnimalRebanho,
+  calcularArrobasGado,
   carregarDadosAgro,
   consultarClimaPulverizacaoFazenda,
   criarEtapasPadraoParaSafra,
+  darBaixaAnimalRebanho,
   ehAtividadeLeite,
   ensureFinancasAgroTables,
   gerarArquivoLcdprTxt,
@@ -24,6 +27,8 @@ import {
   registrarEventoRebanho,
   registrarLancamentoAgroELancamentoPf,
   registrarPassoPlantio,
+  registrarPesagemAnimal,
+  registrarPrenhezAnimal,
   registrarProducaoLeite,
 } from '../../../../lib/financas-pessoais-agro';
 
@@ -59,6 +64,40 @@ export async function GET(request: Request) {
       const uf = String(url.searchParams.get('uf') || prop?.uf || 'PR').trim();
       const clima = await consultarClimaPulverizacaoFazenda({ municipio, uf });
       return NextResponse.json({ ok: true, clima });
+    }
+
+    if (acao === 'exportar_rebanho_csv') {
+      const dados = await carregarDadosAgro(allKeys, anoFiscal);
+      const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+      const linhas = [
+        ['Brinco', 'Nome', 'Especie', 'Categoria', 'Raca', 'Sexo', 'Cabecas', 'Peso_Kg', 'Arrobas_Est', 'SISBOV', 'Pasto_Lote', 'Situacao', 'Parto_Previsto', 'Secagem_Prevista', 'GTA_Saida'].join(';'),
+        ...dados.animais.map((a) =>
+          [
+            cleanCsv(a.brinco),
+            cleanCsv(a.nome),
+            a.especie,
+            a.categoria,
+            cleanCsv(a.raca),
+            a.sexo,
+            String(a.quantidadeCabecas),
+            String(a.pesoAtualKg).replace('.', ','),
+            String(calcularArrobasGado(a.pesoAtualKg * a.quantidadeCabecas)).replace('.', ','),
+            cleanCsv(a.sisbov),
+            cleanCsv(a.pastoOuLote),
+            a.situacao,
+            a.dataPartoPrevisto || '',
+            a.dataSecagemPrevista || '',
+            a.numeroGtaSaida || '',
+          ].join(';')
+        ),
+      ];
+      return new NextResponse('\uFEFF' + linhas.join('\r\n'), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="Inventario_Rebanho_${anoFiscal}.csv"`,
+        },
+      });
     }
 
     if (acao === 'exportar_dossie_zip') {
@@ -670,6 +709,93 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...res });
     }
 
+    if (acao === 'cadastrar_animal') {
+      const nome = String(body?.nome || '').trim().slice(0, 80);
+      const brinco = String(body?.brinco || '').trim().slice(0, 30);
+      if (!nome && !brinco) {
+        return NextResponse.json({ error: 'Informe nome ou número do brinco/lote.' }, { status: 400 });
+      }
+      const res = await cadastrarAnimalRebanho({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        phone,
+        propriedadeId: String(body?.propriedadeId || '').trim(),
+        safraId: String(body?.safraId || '').trim(),
+        brinco,
+        nome: nome || `Brinco ${brinco}`,
+        especie: String(body?.especie || 'bovino_leite').trim(),
+        categoria: String(body?.categoria || 'vaca_lactacao').trim(),
+        raca: String(body?.raca || '').trim(),
+        sexo: body?.sexo === 'M' ? 'M' : 'F',
+        quantidadeCabecas: Math.max(1, Math.trunc(Number(body?.quantidadeCabecas || 1))),
+        dataNascimento: String(body?.dataNascimento || '').slice(0, 10),
+        pesoAtualKg: Math.max(0, Number(body?.pesoAtualKg || 0)),
+        paiOuTouro: String(body?.paiOuTouro || '').trim(),
+        maeBrinco: String(body?.maeBrinco || '').trim(),
+        sisbov: String(body?.sisbov || '').trim(),
+        pastoOuLote: String(body?.pastoOuLote || '').trim(),
+        valorAquisicao: Math.max(0, Number(body?.valorAquisicao || 0)),
+        observacoes: String(body?.observacoes || '').trim(),
+        registrarCusteioLcdpr: Boolean(body?.registrarCusteioLcdpr),
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
+    if (acao === 'registrar_pesagem') {
+      const pesoKg = Math.max(0, Number(body?.pesoKg || 0));
+      if (pesoKg <= 0) {
+        return NextResponse.json({ error: 'Informe o peso em kg maior que zero.' }, { status: 400 });
+      }
+      const res = await registrarPesagemAnimal({
+        ownerKey: primaryKey,
+        allKeys,
+        userId: auth.session.userId,
+        animalId: String(body?.animalId || '').trim(),
+        identificacao: String(body?.identificacao || '').trim(),
+        dataPesagem: String(body?.dataPesagem || '').slice(0, 10) || undefined,
+        pesoKg,
+        quantidadeCabecas: Math.max(1, Math.trunc(Number(body?.quantidadeCabecas || 1))),
+        observacao: String(body?.observacao || '').trim(),
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
+    if (acao === 'registrar_prenhez') {
+      const identificacao = String(body?.identificacao || '').trim();
+      if (!identificacao && !body?.animalId) {
+        return NextResponse.json({ error: 'Selecione a vaca/matriz ou informe o brinco.' }, { status: 400 });
+      }
+      const res = await registrarPrenhezAnimal({
+        ownerKey: primaryKey,
+        allKeys,
+        userId: auth.session.userId,
+        animalId: String(body?.animalId || '').trim() || undefined,
+        identificacao,
+        dataCobertura: String(body?.dataCobertura || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        paiOuTouro: String(body?.paiOuTouro || '').trim(),
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
+    if (acao === 'dar_baixa_animal') {
+      const res = await darBaixaAnimalRebanho({
+        ownerKey: primaryKey,
+        allKeys,
+        userId: auth.session.userId,
+        phone,
+        animalId: String(body?.animalId || '').trim() || undefined,
+        identificacao: String(body?.identificacao || 'Rebanho').trim(),
+        situacao: ['vendido', 'abatido', 'morto', 'transferido'].includes(String(body?.situacao))
+          ? (String(body.situacao) as any)
+          : 'vendido',
+        quantidadeBaixa: Math.max(1, Math.trunc(Number(body?.quantidadeBaixa || 1))),
+        valorVenda: Math.max(0, Number(body?.valorVenda || 0)),
+        numeroGta: String(body?.numeroGta || '').trim(),
+        observacao: String(body?.observacao || '').trim(),
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais/agro:', error);
@@ -780,6 +906,22 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (tipo === 'editar_situacao_animal') {
+      const novaSit = ['ativo', 'secagem', 'vendido', 'abatido', 'morto', 'transferido'].includes(String(body?.situacao))
+        ? String(body.situacao)
+        : 'ativo';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_animais
+         SET situacao = $1, data_situacao = $2, updated_at = NOW()
+         WHERE id = $3 AND owner_key = ANY($4)`,
+        novaSit,
+        new Date().toISOString().slice(0, 10),
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Tipo de atualização inválido.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais/agro:', error);
@@ -811,6 +953,8 @@ export async function DELETE(request: Request) {
       conta: 'financas_pessoais_agro_contas',
       evento_rebanho: 'financas_pessoais_agro_rebanho_eventos',
       credito: 'financas_pessoais_agro_credito',
+      animal: 'financas_pessoais_agro_animais',
+      pesagem: 'financas_pessoais_agro_pesagens',
     };
     const tabela = tabelasPermitidas[tipo];
     if (!tabela || !id) {
