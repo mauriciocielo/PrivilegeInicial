@@ -115,6 +115,7 @@ import {
 } from './financas-pessoais-logistica';
 import {
   interpretarComandoAgroTexto,
+  pareceAnexoOuComandoAgro,
   processarComandoAgroWhatsApp,
 } from './financas-pessoais-agro';
 import {
@@ -3337,8 +3338,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (tratadoLog) return true;
   }
 
-  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, cotações ao vivo, estoque e barter)
-  if (interpretarComandoAgroTexto(limpo)) {
+  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, XML NF-e, extrato leite, clima e crédito rural)
+  if (
+    pareceAnexoOuComandoAgro({ texto: limpo, mediaUrl: params.mediaUrl, fileName: params.fileName }) ||
+    interpretarComandoAgroTexto(limpo)
+  ) {
     const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
     const userIds = usuariosMatch.map((u) => u.id);
     const allKeysAgro = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));

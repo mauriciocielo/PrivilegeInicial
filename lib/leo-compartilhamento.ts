@@ -431,10 +431,11 @@ export async function tratarMensagemMembroEquipe(p: {
   sendJid: string;
   texto: string;
   mediaUrl?: string | null;
+  fileName?: string | null;
   enviar: (msg: string) => Promise<void>;
 }): Promise<boolean> {
   const texto = String(p.texto || '').trim();
-  if (!texto) return false;
+  if (!texto && !p.mediaUrl) return false;
   const lista = await compartilhamentosAtivosDoTelefone(p.cleanPhone).catch(() => []);
   const comoMembro = lista.filter((c) => c.escopo !== 'casal' && mesmoTelefone(c.membroPhone, p.cleanPhone));
   if (!comoMembro.length) return false;
@@ -443,14 +444,15 @@ export async function tratarMensagemMembroEquipe(p: {
   for (const c of comoMembro) {
     const allKeys = [c.donoOwnerKey, ...(c.donoUserId ? [`user:${c.donoUserId}`] : [])];
     if (c.escopo === 'obras') {
+      if (!texto) continue;
       const { interpretarComandoObrasTexto, processarComandoObrasWhatsApp } = await import('./financas-pessoais-obras');
       if (!interpretarComandoObrasTexto(texto)) continue;
       if (await processarComandoObrasWhatsApp({ ownerKey: c.donoOwnerKey, allKeys, userId: c.donoUserId, cleanPhone: p.cleanPhone, sendJid: p.sendJid, texto, formaPagamento: 'PIX', contaOuCartao: '', enviarMensagem })) return true;
     }
     if (c.escopo === 'agro') {
-      const { interpretarComandoAgroTexto, processarComandoAgroWhatsApp } = await import('./financas-pessoais-agro');
-      if (!interpretarComandoAgroTexto(texto)) continue;
-      if (await processarComandoAgroWhatsApp({ ownerKey: c.donoOwnerKey, allKeys, chatId: p.chatId, userId: c.donoUserId, cleanPhone: p.cleanPhone, sendJid: p.sendJid, texto, formaPagamento: 'PIX', mediaUrl: p.mediaUrl || null, fileName: null, enviarMensagem })) return true;
+      const { pareceAnexoOuComandoAgro, processarComandoAgroWhatsApp } = await import('./financas-pessoais-agro');
+      if (!pareceAnexoOuComandoAgro({ texto, mediaUrl: p.mediaUrl, fileName: p.fileName })) continue;
+      if (await processarComandoAgroWhatsApp({ ownerKey: c.donoOwnerKey, allKeys, chatId: p.chatId, userId: c.donoUserId, cleanPhone: p.cleanPhone, sendJid: p.sendJid, texto, formaPagamento: 'PIX', mediaUrl: p.mediaUrl || null, fileName: p.fileName || null, enviarMensagem })) return true;
     }
     if (c.escopo === 'logistica') {
       const { interpretarComandoLogisticaTexto, processarComandoLogisticaWhatsApp } = await import('./financas-pessoais-logistica');

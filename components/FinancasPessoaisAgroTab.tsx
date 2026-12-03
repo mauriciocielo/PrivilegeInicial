@@ -8,6 +8,7 @@ import {
   Camera,
   CheckCircle2,
   Clock,
+  CloudRain,
   Download,
   FileText,
   Handshake,
@@ -35,6 +36,7 @@ import {
   type BarterAgroItem,
   type ConfigFiscalAgroItem,
   type ContaBancariaRuralItem,
+  type CreditoRuralItem,
   type DiarioCampoItem,
   type EstoqueAgroItem,
   type EtapaPlantioItem,
@@ -123,8 +125,20 @@ export default function FinancasPessoaisAgroTab() {
   const [producaoLeite, setProducaoLeite] = useState<ProducaoLeiteItem[]>([]);
   const [contasBancarias, setContasBancarias] = useState<ContaBancariaRuralItem[]>([]);
   const [eventosRebanho, setEventosRebanho] = useState<EventoRebanhoItem[]>([]);
+  const [creditosRurais, setCreditosRurais] = useState<CreditoRuralItem[]>([]);
+  const [resumoCredito, setResumoCredito] = useState<any>(null);
+  const [climaPulverizacao, setClimaPulverizacao] = useState<any>(null);
+  const [carregandoClima, setCarregandoClima] = useState(false);
   const [resumo, setResumo] = useState<ResumoAgroPayload | null>(null);
   const [resumoLeite, setResumoLeite] = useState<any>(null);
+
+  // Crédito Rural / Plano Safra
+  const [credBanco, setCredBanco] = useState('');
+  const [credLinha, setCredLinha] = useState('PRONAF Custeio');
+  const [credFinalidade, setCredFinalidade] = useState<'custeio' | 'investimento' | 'comercializacao'>('custeio');
+  const [credValor, setCredValor] = useState('');
+  const [credJuros, setCredJuros] = useState('6');
+  const [credVenc, setCredVenc] = useState('');
 
   // Perfil Declarante / IRPF Rural / Contas 0050 / Eventos Rebanho
   const [cpfDeclarante, setCpfDeclarante] = useState('');
@@ -229,6 +243,8 @@ export default function FinancasPessoaisAgroTab() {
         setProducaoLeite(j.producaoLeite || []);
         setContasBancarias(j.contasBancarias || []);
         setEventosRebanho(j.eventosRebanho || []);
+        setCreditosRurais(j.creditosRurais || []);
+        setResumoCredito(j.resumoCredito || null);
         if (j.configFiscal) {
           setCpfDeclarante(String(j.configFiscal.cpfDeclarante || ''));
           setNomeDeclarante(String(j.configFiscal.nomeDeclarante || ''));
@@ -403,6 +419,23 @@ export default function FinancasPessoaisAgroTab() {
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <a
+            href={`/api/financas-pessoais/agro?acao=exportar_dossie_zip&ano=${encodeURIComponent(anoFiscal)}`}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 10,
+              background: '#600000',
+              color: '#fff',
+              textDecoration: 'none',
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Download size={14} /> Dossiê .ZIP Contador ({anoFiscal})
+          </a>
+          <a
             href={`/api/financas-pessoais/agro?acao=exportar_lcdpr_txt&ano=${encodeURIComponent(anoFiscal)}`}
             style={{
               padding: '8px 14px',
@@ -443,6 +476,72 @@ export default function FinancasPessoaisAgroTab() {
 
       {subAba === 'plantio' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Janela Climática & Pulverização (NR-31) */}
+          <div
+            style={{
+              background: '#fff',
+              border: '1px solid #bfdbfe',
+              borderRadius: 12,
+              padding: 14,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
+            }}
+          >
+            <div style={{ fontSize: 13 }}>
+              <div style={{ fontWeight: 700, color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <CloudRain size={15} /> Janela Climática & Pulverização (NR-31)
+                {climaPulverizacao?.municipio ? ` — ${climaPulverizacao.municipio}` : ''}
+              </div>
+              {climaPulverizacao ? (
+                <div style={{ marginTop: 4, color: '#1b1b18' }}>
+                  <span>{climaPulverizacao.recomendacao}</span>
+                  {(climaPulverizacao.temperaturaC > 0 || climaPulverizacao.ventoKmh > 0) && (
+                    <span style={{ display: 'block', fontSize: 12, color: '#57534e', marginTop: 2 }}>
+                      Temp: {climaPulverizacao.temperaturaC}°C · UR: {climaPulverizacao.umidadePct}% · Vento: {climaPulverizacao.ventoKmh} km/h · Prob. Chuva (6h): {climaPulverizacao.probChuvaPct}% ({climaPulverizacao.fonte})
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 2 }}>
+                  Consulte vento, umidade e risco de chuva antes de aplicar defensivos na lavoura (ou pergunte no WhatsApp: &ldquo;Posso pulverizar hoje?&rdquo;).
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={carregandoClima}
+              onClick={async () => {
+                setCarregandoClima(true);
+                try {
+                  const p = propriedades[0];
+                  const r = await fetch(
+                    `/api/financas-pessoais/agro?acao=clima_pulverizacao&municipio=${encodeURIComponent(p?.municipio || 'Francisco Beltrao')}&uf=${encodeURIComponent(p?.uf || 'PR')}`
+                  );
+                  const j = await r.json().catch(() => null);
+                  if (r.ok && j?.ok) setClimaPulverizacao(j.clima);
+                  else toast.error('Não foi possível consultar a janela climática.');
+                } finally {
+                  setCarregandoClima(false);
+                }
+              }}
+              style={{
+                padding: '8px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: '#1d4ed8',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 12.5,
+                cursor: 'pointer',
+              }}
+            >
+              {carregandoClima ? 'Consultando...' : '🌦️ Checar Janela de Pulverização'}
+            </button>
+          </div>
+
           <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
               <div>
@@ -747,7 +846,55 @@ export default function FinancasPessoaisAgroTab() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
             <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Registrar Ordenha, Entrega ou Qualidade</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 700 }}>Registrar Ordenha, Entrega ou Qualidade</h3>
+                <label
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    color: '#1e40af',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <Upload size={13} /> Ler Extrato Laticínio (Foto)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const dataUrl = await new Promise<string>((resolve, reject) => {
+                          const reader = new FileReader();
+                          reader.onload = () => resolve(String(reader.result || ''));
+                          reader.onerror = () => reject(new Error('Falha ao ler imagem.'));
+                          reader.readAsDataURL(file);
+                        });
+                        const res = await postAcao({
+                          acao: 'ler_extrato_laticinio_imagem',
+                          mediaUrl: dataUrl,
+                          fileName: file.name,
+                        });
+                        toast.success(
+                          `Extrato de ${res?.extrato?.litrosTotais || 0} L (${res?.extrato?.laticinio || 'Laticínio'}) lançado no Leite e LCDPR!`
+                        );
+                      } catch (err: any) {
+                        toast.error(err?.message || 'Erro ao ler extrato do laticínio.');
+                      } finally {
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </label>
+              </div>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -1602,6 +1749,101 @@ export default function FinancasPessoaisAgroTab() {
               {barterList.length === 0 && <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum contrato de barter ativo.</div>}
             </div>
           </div>
+
+          {/* Crédito Rural & Plano Safra (PRONAF / PRONAMP) */}
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16, gridColumn: '1 / -1' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Landmark size={16} /> Crédito Rural, Custeio Bancário & Plano Safra (PRONAF / PRONAMP)
+              </h3>
+              {resumoCredito && (
+                <div style={{ fontSize: 12.5, color: '#374151', fontWeight: 700 }}>
+                  Saldo Devedor Est.: {formatarMoedaAgro(resumoCredito.saldoDevedorEstimado || 0)} · Juros Anual Est.: {formatarMoedaAgro(resumoCredito.jurosAnualEstimado || 0)}
+                </div>
+              )}
+            </div>
+            <div style={{ fontSize: 12, color: '#57534e', marginBottom: 10 }}>
+              ⚖️ <strong>Lei nº 8.023/1990:</strong> o dinheiro captado no financiamento não é receita nem despesa no LCDPR; lançam-se as NFs dos insumos/máquinas comprados e os juros pagos na quitação.
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const val = Number(credValor.replace(',', '.'));
+                if (!credBanco.trim() || val <= 0) return toast.error('Informe banco e valor contratado.');
+                try {
+                  await postAcao({
+                    acao: 'criar_credito_rural',
+                    banco: credBanco,
+                    linhaCredito: credLinha,
+                    finalidade: credFinalidade,
+                    valorPrincipal: val,
+                    taxaJurosAa: Number(credJuros.replace(',', '.')) || 0,
+                    dataVencimento: credVenc,
+                    safraId: safras[0]?.id || '',
+                  });
+                  toast.success('Cédula de crédito rural registrada!');
+                  setCredBanco('');
+                  setCredValor('');
+                  setCredVenc('');
+                } catch (err: any) {
+                  toast.error(err?.message || 'Erro ao registrar crédito rural.');
+                }
+              }}
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8, marginBottom: 12 }}
+            >
+              <input value={credBanco} onChange={(e) => setCredBanco(e.target.value)} placeholder="Banco / Coop (ex.: Sicoob, BB)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={credLinha} onChange={(e) => setCredLinha(e.target.value)} placeholder="Linha (ex.: PRONAF Custeio)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <select value={credFinalidade} onChange={(e) => setCredFinalidade(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <option value="custeio">Custeio</option>
+                <option value="investimento">Investimento / Máquina</option>
+                <option value="comercializacao">Comercialização</option>
+              </select>
+              <input value={credValor} onChange={(e) => setCredValor(e.target.value)} placeholder="Valor Principal R$*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={credJuros} onChange={(e) => setCredJuros(e.target.value)} placeholder="Juros % a.a." style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={credVenc} onChange={(e) => setCredVenc(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <button type="submit" disabled={salvando} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                + Registrar Cédula Rural
+              </button>
+            </form>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
+              {creditosRurais.map((cr) => (
+                <div key={cr.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', background: cr.status === 'quitado' ? '#f0fdf4' : '#faf9f5', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ fontSize: 12.5 }}>
+                    <div style={{ fontWeight: 700 }}>{cr.linhaCredito} · {cr.banco}</div>
+                    <div style={{ color: '#57534e', fontSize: 11.5 }}>
+                      {formatarMoedaAgro(cr.valorPrincipal)} · {cr.taxaJurosAa}% a.a. ({cr.finalidade}){cr.dataVencimento ? ` · Venc. ${cr.dataVencimento.split('-').reverse().join('/')}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch('/api/financas-pessoais/agro', {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            tipo: 'alternar_status_credito',
+                            id: cr.id,
+                            status: cr.status === 'quitado' ? 'ativo' : 'quitado',
+                          }),
+                        });
+                        await carregar();
+                      }}
+                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {cr.status === 'quitado' ? 'Quitado' : 'Quitar'}
+                    </button>
+                    <button type="button" onClick={() => excluir('credito', cr.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {creditosRurais.length === 0 && (
+                <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhuma cédula de crédito rural lançada ainda.</div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1652,9 +1894,10 @@ export default function FinancasPessoaisAgroTab() {
               <li><strong>Cotação ao vivo + Margem:</strong> <code>Cotação da soja hoje</code> ou <code>Simula 50 ha 65 sc a R$ 130 com custo 4500/ha</code></li>
               <li><strong>Estoque & Colheita:</strong> <code>Colhi 1200 sacas de soja no armazém</code> ou <code>Como tá meu estoque agro?</code></li>
               <li><strong>Barter / Troca:</strong> <code>Contrato barter 500 sacas de soja por adubo na cooperativa</code></li>
-              <li><strong>Prévia & Arquivo LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code> ou exporte o <code>.TXT</code> oficial (PVA Receita)</li>
-              <li><strong>NF-e / XML Automático:</strong> mande o arquivo <code>.xml</code> da NF-e no WhatsApp ou importe direto na aba LCDPR</li>
+              <li><strong>Prévia & Arquivo LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code> ou exporte <code>.TXT</code> PVA e Dossiê <code>.ZIP</code> do contador</li>
+              <li><strong>NF-e / XML & Extrato Laticínio:</strong> mande o arquivo <code>.xml</code> (com ou sem legenda) ou foto com legenda <code>Extrato do laticínio</code></li>
               <li><strong>Carência de Leite & GTA:</strong> <code>Vaca Mimosa em antibiótico 5 dias de carência</code> ou <code>Emiti GTA 44521 venda de 20 bois</code></li>
+              <li><strong>Janela de Pulverização & Crédito Rural:</strong> <code>Posso pulverizar hoje?</code> ou <code>Custeio Pronaf Banco do Brasil 120.000 juros 6%</code></li>
               <li><strong>Arrendamento x Parceria:</strong> <code>Mover arrendamento para carnê-leão</code> ou cadastre parceria com <code>%</code> na fazenda</li>
               <li><strong>⚖️ Dúvidas na Lei do Agro:</strong> <code>Qual o limite do LCDPR?</code>, <code>Como funciona o Funrural?</code>, <code>Arrendamento entra no LCDPR?</code></li>
             </ul>

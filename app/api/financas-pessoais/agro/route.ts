@@ -10,12 +10,17 @@ import {
 import {
   ETAPAS_PADRAO_PECUARIA_LEITE,
   carregarDadosAgro,
+  consultarClimaPulverizacaoFazenda,
   criarEtapasPadraoParaSafra,
+  ehAtividadeLeite,
   ensureFinancasAgroTables,
   gerarArquivoLcdprTxt,
+  gerarDossieZipContadorAgro,
   inferirCategoriaELcdprAgro,
+  lerExtratoLaticinioPorImagem,
   moverArrendamentoParaCarneLeao,
   parseXmlNfeAgro,
+  registrarCreditoRural,
   registrarEventoRebanho,
   registrarLancamentoAgroELancamentoPf,
   registrarPassoPlantio,
@@ -45,6 +50,26 @@ export async function GET(request: Request) {
       );
       if (!rows[0]?.foto_data) return NextResponse.json({ error: 'Foto não encontrada.' }, { status: 404 });
       return NextResponse.json({ ok: true, fotoData: rows[0].foto_data, fotoNome: rows[0].foto_nome || 'campo.jpg' });
+    }
+
+    if (acao === 'clima_pulverizacao') {
+      const dados = await carregarDadosAgro(allKeys, anoFiscal);
+      const prop = dados.propriedades[0];
+      const municipio = String(url.searchParams.get('municipio') || prop?.municipio || 'Francisco Beltrao').trim();
+      const uf = String(url.searchParams.get('uf') || prop?.uf || 'PR').trim();
+      const clima = await consultarClimaPulverizacaoFazenda({ municipio, uf });
+      return NextResponse.json({ ok: true, clima });
+    }
+
+    if (acao === 'exportar_dossie_zip') {
+      const dossie = await gerarDossieZipContadorAgro({ allKeys, anoFiscal });
+      return new NextResponse(new Uint8Array(dossie.buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${dossie.nomeArquivo}"`,
+        },
+      });
     }
 
     if (acao === 'exportar_lcdpr_txt') {
@@ -559,6 +584,92 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...res });
     }
 
+    if (acao === 'ler_extrato_laticinio_imagem') {
+      const mediaUrl = String(body?.mediaUrl || '').trim();
+      if (!mediaUrl.startsWith('data:image/')) {
+        return NextResponse.json({ error: 'Envie uma imagem válida (JPG/PNG) do extrato do laticínio.' }, { status: 400 });
+      }
+      const extrato = await lerExtratoLaticinioPorImagem(mediaUrl);
+      if (!extrato || !extrato.ehExtratoLaticinio || extrato.litrosTotais <= 0) {
+        return NextResponse.json(
+          { error: 'Não foi possível identificar volume/dados do leite nesta imagem.' },
+          { status: 422 }
+        );
+      }
+      const dados = await carregarDadosAgro(allKeys);
+      const loteLeite =
+        dados.safras.find((s) => ehAtividadeLeite(s.culturaOuAtividade)) || dados.safras[0] || null;
+      await registrarProducaoLeite({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        phone,
+        propriedadeId: String(body?.propriedadeId || loteLeite?.propriedadeId || dados.propriedades[0]?.id || ''),
+        safraId: String(body?.safraId || loteLeite?.id || ''),
+        safraNome: loteLeite?.nome || 'Produção de Leite',
+        data: extrato.dataEntrega,
+        tipoRegistro: 'entrega',
+        litros: extrato.litrosTotais,
+        precoLitro: extrato.precoMedioLitro,
+        valorVenda:
+          extrato.valorBruto || Math.round(extrato.litrosTotais * extrato.precoMedioLitro * 100) / 100,
+        laticinio: extrato.laticinio || 'Laticínio',
+        ccs: extrato.ccs,
+        cbt: extrato.cbt,
+        gorduraPct: extrato.gorduraPct,
+        proteinaPct: extrato.proteinaPct,
+        observacao: `Extrato Laticínio OCR${extrato.funruralRetido > 0 ? ` · Funrural R$ ${extrato.funruralRetido.toFixed(2)}` : ''}`,
+        comprovanteData: mediaUrl,
+        comprovanteNome: String(body?.fileName || 'Extrato_Laticinio.jpg'),
+        origem: 'painel_extrato_leite',
+      });
+      if (extrato.ccs > 0 || extrato.cbt > 0) {
+        await registrarProducaoLeite({
+          ownerKey: primaryKey,
+          userId: auth.session.userId,
+          phone,
+          propriedadeId: String(body?.propriedadeId || loteLeite?.propriedadeId || dados.propriedades[0]?.id || ''),
+          safraId: String(body?.safraId || loteLeite?.id || ''),
+          data: extrato.dataEntrega,
+          tipoRegistro: 'qualidade',
+          ccs: extrato.ccs,
+          cbt: extrato.cbt,
+          gorduraPct: extrato.gorduraPct,
+          proteinaPct: extrato.proteinaPct,
+          observacao: `Análise do extrato (${extrato.laticinio || 'Laticínio'})`,
+          origem: 'painel_extrato_leite',
+        });
+      }
+      return NextResponse.json({ ok: true, extrato });
+    }
+
+    if (acao === 'criar_credito_rural') {
+      const banco = String(body?.banco || '').trim().slice(0, 60);
+      const linhaCredito = String(body?.linhaCredito || 'Custeio Rural').trim().slice(0, 60);
+      const valorPrincipal = Math.max(0, Number(body?.valorPrincipal || 0));
+      if (!banco || valorPrincipal <= 0) {
+        return NextResponse.json({ error: 'Informe banco/cooperativa e valor contratado.' }, { status: 400 });
+      }
+      const res = await registrarCreditoRural({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        phone,
+        propriedadeId: String(body?.propriedadeId || '').trim(),
+        safraId: String(body?.safraId || '').trim(),
+        banco,
+        linhaCredito,
+        numeroCedula: String(body?.numeroCedula || '').trim(),
+        finalidade: ['custeio', 'investimento', 'comercializacao'].includes(String(body?.finalidade))
+          ? (String(body.finalidade) as any)
+          : 'custeio',
+        valorPrincipal,
+        taxaJurosAa: Math.max(0, Number(body?.taxaJurosAa || 0)),
+        parcelasTotal: Math.max(1, Math.trunc(Number(body?.parcelasTotal || 1))),
+        dataLiberacao: String(body?.dataLiberacao || '').slice(0, 10) || undefined,
+        dataVencimento: String(body?.dataVencimento || '').slice(0, 10) || undefined,
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais/agro:', error);
@@ -653,6 +764,22 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (tipo === 'alternar_status_credito') {
+      const novoStatus = body?.status === 'quitado' ? 'quitado' : 'ativo';
+      const parcelasPagas = Number(body?.parcelasPagas ?? 0);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_credito
+         SET status = $1,
+             parcelas_pagas = CASE WHEN $1 = 'quitado' THEN parcelas_total ELSE GREATEST(0, $2) END
+         WHERE id = $3 AND owner_key = ANY($4)`,
+        novoStatus,
+        parcelasPagas,
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Tipo de atualização inválido.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais/agro:', error);
@@ -683,6 +810,7 @@ export async function DELETE(request: Request) {
       leite: 'financas_pessoais_agro_leite',
       conta: 'financas_pessoais_agro_contas',
       evento_rebanho: 'financas_pessoais_agro_rebanho_eventos',
+      credito: 'financas_pessoais_agro_credito',
     };
     const tabela = tabelasPermitidas[tipo];
     if (!tabela || !id) {

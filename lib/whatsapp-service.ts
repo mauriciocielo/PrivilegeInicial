@@ -2377,6 +2377,7 @@ export async function processIncomingMessage(params: {
           sendJid: sendTarget,
           texto: cleanText,
           mediaUrl: params.mediaUrl || null,
+          fileName: params.fileName || null,
           enviar: async (msg) => {
             await dispatchBotReply({ chatId: params.chatId, text: msg, config, isIncomingAudio, ownerId });
           },

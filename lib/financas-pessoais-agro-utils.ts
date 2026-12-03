@@ -122,6 +122,40 @@ export interface ConfigFiscalAgroItem {
   regimeFunruralPadrao: 'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune';
 }
 
+export interface CreditoRuralItem {
+  id: string;
+  propriedadeId: string;
+  safraId: string;
+  banco: string;
+  linhaCredito: string;
+  numeroCedula: string;
+  finalidade: 'custeio' | 'investimento' | 'comercializacao';
+  valorPrincipal: number;
+  taxaJurosAa: number;
+  parcelasTotal: number;
+  parcelasPagas: number;
+  dataLiberacao: string;
+  dataVencimento: string;
+  status: 'ativo' | 'quitado';
+  createdAt?: string;
+}
+
+export interface ExtratoLaticinioDados {
+  ehExtratoLaticinio: boolean;
+  laticinio: string;
+  dataEntrega: string;
+  litrosTotais: number;
+  precoMedioLitro: number;
+  valorBruto: number;
+  funruralRetido: number;
+  descontos: number;
+  valorLiquido: number;
+  ccs: number;
+  cbt: number;
+  gorduraPct: number;
+  proteinaPct: number;
+}
+
 export interface SafraAgroItem {
   id: string;
   propriedadeId: string;
@@ -1375,6 +1409,18 @@ export type IntencaoAgroWhatsApp =
       numeroGta: string;
       texto: string;
     }
+  | { kind: 'clima_agro'; focoPulverizacao: boolean; texto: string }
+  | {
+      kind: 'credito_rural';
+      operacao: 'consulta' | 'registrar';
+      finalidade: CreditoRuralItem['finalidade'];
+      linhaCredito: string;
+      banco: string;
+      valorPrincipal: number;
+      taxaJurosAa: number;
+      dataVencimento: string;
+      texto: string;
+    }
   | { kind: 'cotacao_agro'; commodity: string; simulacao?: { hectares: number; prod: number; preco: number; custoHa: number }; texto: string }
   | { kind: 'barter_contrato'; sacas: number; commodity: string; contraparte: string; produtoRecebido: string; texto: string }
   | { kind: 'estoque_agro'; operacao: 'entrada' | 'saida' | 'consulta'; nomeItem: string; quantidade: number; unidade: string; texto: string }
@@ -1400,6 +1446,140 @@ function extrairQuantidadeEUnidadeAgro(texto: string): { quantidade: number; uni
     quantidade: parseValorAgro(m[1]),
     unidade: m[2].toLowerCase(),
   };
+}
+
+export function calcularResumoCreditoRural(creditos: CreditoRuralItem[]) {
+  const ativos = creditos.filter((c) => c.status !== 'quitado');
+  let totalTomadoAtivo = 0;
+  let saldoDevedorEstimado = 0;
+  let jurosAnualEstimado = 0;
+
+  for (const c of ativos) {
+    const princ = Math.max(0, Number(c.valorPrincipal || 0));
+    const totalP = Math.max(1, Number(c.parcelasTotal || 1));
+    const pagas = Math.min(totalP, Math.max(0, Number(c.parcelasPagas || 0)));
+    const saldoItem = Math.round(princ * ((totalP - pagas) / totalP) * 100) / 100;
+    const jurosItem = Math.round(saldoItem * (Math.max(0, Number(c.taxaJurosAa || 0)) / 100) * 100) / 100;
+    totalTomadoAtivo += princ;
+    saldoDevedorEstimado += saldoItem;
+    jurosAnualEstimado += jurosItem;
+  }
+
+  return {
+    totalContratosAtivos: ativos.length,
+    totalTomadoAtivo: Math.round(totalTomadoAtivo * 100) / 100,
+    saldoDevedorEstimado: Math.round(saldoDevedorEstimado * 100) / 100,
+    jurosAnualEstimado: Math.round(jurosAnualEstimado * 100) / 100,
+    notaLegalLcdpr:
+      'Lei nº 8.023/1990: tomada de empréstimo/custeio rural não entra como despesa nem receita no LCDPR; entram as notas dos insumos/máquinas pagos e os juros efetivamente quitados.',
+  };
+}
+
+export function avaliarJanelaPulverizacao(dados: {
+  temperaturaC: number;
+  umidadePct: number;
+  ventoKmh: number;
+  probChuvaPct: number;
+  chuvaMm?: number;
+  municipio?: string;
+}) {
+  const temp = Number(dados.temperaturaC || 0);
+  const umid = Number(dados.umidadePct || 0);
+  const vento = Number(dados.ventoKmh || 0);
+  const probChuva = Number(dados.probChuvaPct || 0);
+  const chuvaMm = Number(dados.chuvaMm || 0);
+
+  const motivos: string[] = [];
+  if (chuvaMm > 0.3 || probChuva >= 55) {
+    motivos.push(`risco de chuva (${probChuva}%${chuvaMm > 0 ? `, ${chuvaMm} mm` : ''}) pode lavar o defensivo`);
+  }
+  if (vento > 15) {
+    motivos.push(`vento forte (${vento} km/h > 15 km/h) gera risco de deriva (NR-31)`);
+  } else if (vento > 10) {
+    motivos.push(`vento moderado (${vento} km/h — usar ponta anti-deriva)`);
+  }
+  if (umid > 0 && umid < 50) {
+    motivos.push(`umidade baixa (${umid}% < 50%) acelera evaporação das gotas`);
+  }
+  if (temp > 30) {
+    motivos.push(`temperatura alta (${temp} °C > 30 °C) reduz absorção foliar`);
+  }
+
+  const severidade: 'favoravel' | 'atencao' | 'desfavoravel' =
+    chuvaMm > 0.3 || probChuva >= 55 || vento > 15 || (umid > 0 && umid < 45)
+      ? 'desfavoravel'
+      : vento > 10 || (umid > 0 && umid < 55) || temp > 30 || probChuva >= 35
+      ? 'atencao'
+      : 'favoravel';
+
+  const recomendacao =
+    severidade === 'desfavoravel'
+      ? `🚫 Janela DESFAVORÁVEL para pulverização${dados.municipio ? ` em ${dados.municipio}` : ''}: ${motivos.join('; ')}.`
+      : severidade === 'atencao'
+      ? `⚠️ Janela com ATENÇÃO${dados.municipio ? ` em ${dados.municipio}` : ''}: ${motivos.join('; ')}.`
+      : `✅ Janela FAVORÁVEL para pulverização${dados.municipio ? ` em ${dados.municipio}` : ''} (${temp}°C · UR ${umid}% · Vento ${vento} km/h).`;
+
+  return { severidade, motivos, recomendacao };
+}
+
+export function parseExtratoLaticinioJson(rawText: string): ExtratoLaticinioDados | null {
+  const s = String(rawText || '').trim();
+  if (!s) return null;
+  const cleaned = s.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const mObj = cleaned.match(/\{[\s\S]*\}/);
+  if (!mObj) return null;
+  try {
+    const j = JSON.parse(mObj[0]);
+    const ehExtratoLaticinio = Boolean(
+      j.ehExtratoLaticinio || j.litrosTotais > 0 || (j.laticinio && j.valorBruto > 0)
+    );
+    return {
+      ehExtratoLaticinio,
+      laticinio: String(j.laticinio || '').trim().slice(0, 80),
+      dataEntrega: /^\d{4}-\d{2}-\d{2}$/.test(String(j.dataEntrega || ''))
+        ? String(j.dataEntrega)
+        : new Date().toISOString().slice(0, 10),
+      litrosTotais: Math.round(Math.max(0, Number(j.litrosTotais || 0)) * 100) / 100,
+      precoMedioLitro: Math.round(Math.max(0, Number(j.precoMedioLitro || 0)) * 1000) / 1000,
+      valorBruto: Math.round(Math.max(0, Number(j.valorBruto || 0)) * 100) / 100,
+      funruralRetido: Math.round(Math.max(0, Number(j.funruralRetido || 0)) * 100) / 100,
+      descontos: Math.round(Math.max(0, Number(j.descontos || 0)) * 100) / 100,
+      valorLiquido: Math.round(Math.max(0, Number(j.valorLiquido || 0)) * 100) / 100,
+      ccs: Math.max(0, Math.trunc(Number(j.ccs || 0))),
+      cbt: Math.max(0, Math.trunc(Number(j.cbt || 0))),
+      gorduraPct: Math.round(Math.max(0, Number(j.gorduraPct || 0)) * 100) / 100,
+      proteinaPct: Math.round(Math.max(0, Number(j.proteinaPct || 0)) * 100) / 100,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function pareceAnexoOuComandoAgro(params: {
+  texto?: string | null;
+  mediaUrl?: string | null;
+  fileName?: string | null;
+}): boolean {
+  const texto = String(params.texto || '').trim();
+  const fileName = String(params.fileName || '').trim();
+  if (texto && interpretarComandoAgroTexto(texto)) return true;
+
+  const mediaUrl = String(params.mediaUrl || '');
+  if (!mediaUrl) return false;
+
+  // XML NF-e/NFP-e sem legenda ou com nome .xml
+  if (/^data:[^;]*(?:xml|text)[^;]*;base64,/i.test(mediaUrl) || /\.xml$/i.test(fileName)) {
+    return true;
+  }
+
+  // Imagem de extrato/romaneio de laticínio ou nota do produtor rural
+  if (mediaUrl.startsWith('data:image/')) {
+    const comb = normalizarTextoAgro(`${texto} ${fileName}`);
+    if (/\b(laticinio|extrato.*leite|romaneio.*leite|nota.*produtor|nfp-?e|ccs|cbt)\b/.test(comb)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp {
@@ -1476,6 +1656,69 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
       ? 'auditoria'
       : 'lcdpr';
     return { kind: 'duvida_lei_agro', tema, texto: limpo };
+  }
+
+  // 0.4 Janela climática & pulverização na fazenda ("Posso pulverizar hoje?", "Janela de pulverização", "Vai chover na fazenda?")
+  if (
+    (/\bpulveriz\w*|janela\s+(?:de\s+)?(?:pulveriz\w*|aplicac\w*)|deriva\b/.test(tNormLei) &&
+      !/\b(apliquei|pulverizei|gastei|paguei|comprei)\b/.test(tNormLei)) ||
+    (/\b(clima|tempo|chuva|vai chover|vento)\b/.test(tNormLei) &&
+      /\b(fazenda|sitio|lavoura|soja|milho|plantio|defensivo|campo)\b/.test(tNormLei) &&
+      !/\b(gastei|paguei|comprei|vendi)\b/.test(tNormLei))
+  ) {
+    return {
+      kind: 'clima_agro',
+      focoPulverizacao: /\b(pulveriz\w*|deriva|defensiv\w*|herbicida|fungicida|inseticida)\b/.test(tNormLei),
+      texto: limpo,
+    };
+  }
+
+  // 0.5 Crédito Rural / Plano Safra / PRONAF / PRONAMP / Cédula Rural
+  if (
+    /\b(pronaf|pronamp|custeio bancario|credito rural|plano safra|cedula rural|financiei.*(?:trator|colheitadeira|plantadeira|maquina)|financiamento rural)\b/.test(
+      tNormLei
+    )
+  ) {
+    const consulta =
+      /\b(como (?:ta|esta|anda)|resumo|saldo|ver|quais|tenho|meu credito)\b/.test(tNormLei) &&
+      !/\b(\d{3,}|mil)\b/.test(tNormLei);
+    const valBruto = extrairNumeroValor(
+      limpo
+        .replace(/\b\d+(?:[.,]\d+)?\s*%/g, ' ')
+        .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ')
+    );
+    const mJuros = limpo.match(/\b(\d+(?:[.,]\d+)?)\s*%\s*(?:a\.?a\.?|ao\s+ano|de\s+juros)?/i);
+    const mVenc = limpo.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+    const dataVencimento = mVenc ? `${mVenc[3]}-${mVenc[2]}-${mVenc[1]}` : '';
+    const mBanco = limpo.match(
+      /\b(banco do brasil|bb|sicoob|sicredi|cresol|bradesco|itau|ita[uú]|santander|caixa|rabobank)\b/i
+    );
+    const linha = /\bpronaf\b/i.test(limpo)
+      ? 'PRONAF'
+      : /\bpronamp\b/i.test(limpo)
+      ? 'PRONAMP'
+      : /\bmoderfrota|maquina|trator|colheitadeira\b/i.test(tNormLei)
+      ? 'Moderfrota / Investimento'
+      : 'Custeio Rural';
+    const finalidade: CreditoRuralItem['finalidade'] = /\b(trator|colheitadeira|plantadeira|maquina|investimento)\b/.test(
+      tNormLei
+    )
+      ? 'investimento'
+      : /\bcomercializacao\b/.test(tNormLei)
+      ? 'comercializacao'
+      : 'custeio';
+
+    return {
+      kind: 'credito_rural',
+      operacao: consulta || valBruto <= 0 ? 'consulta' : 'registrar',
+      finalidade,
+      linhaCredito: linha,
+      banco: mBanco ? mBanco[1].toUpperCase() : 'Banco / Cooperativa',
+      valorPrincipal: Math.round(Math.max(0, valBruto) * 100) / 100,
+      taxaJurosAa: mJuros ? parseValorAgro(mJuros[1]) : 0,
+      dataVencimento,
+      texto: limpo,
+    };
   }
 
   // 1. Simulação rápida de margem ou cotação ao vivo de commodities agro

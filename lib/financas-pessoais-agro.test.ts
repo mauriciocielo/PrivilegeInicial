@@ -5,10 +5,12 @@ import {
   TETO_OBRIGATORIEDADE_LCDPR,
   auditarConformidadeLcdpr,
   avaliarConformidadeCampoPorTexto,
+  avaliarJanelaPulverizacao,
   avaliarQualidadeLeite,
   calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
+  calcularResumoCreditoRural,
   calcularResumoLeite,
   encontrarSafraPorTexto,
   etapasPadraoPorAtividade,
@@ -17,6 +19,8 @@ import {
   inferirCategoriaELcdprAgro,
   inferirEtapaPlantioPorTexto,
   interpretarComandoAgroTexto,
+  pareceAnexoOuComandoAgro,
+  parseExtratoLaticinioJson,
   parseXmlNfeAgro,
   simularMargemSafra,
 } from './financas-pessoais-agro-utils';
@@ -839,5 +843,122 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
 
     const mover = interpretarComandoAgroTexto('Mover arrendamento para carnê-leão');
     expect(mover?.kind).toBe('mover_arrendamento_carne_leao');
+  });
+
+  it('libera XML sem legenda e foto de extrato do laticínio na porta do WhatsApp e parseia extrato JSON', () => {
+    expect(
+      pareceAnexoOuComandoAgro({
+        texto: '',
+        mediaUrl: 'data:text/xml;base64,PG5mZT48L25mZT4=',
+        fileName: 'nfp_agro.xml',
+      })
+    ).toBe(true);
+
+    expect(
+      pareceAnexoOuComandoAgro({
+        texto: 'Extrato do laticínio Latco março',
+        mediaUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+        fileName: null,
+      })
+    ).toBe(true);
+
+    expect(
+      pareceAnexoOuComandoAgro({
+        texto: 'Comprovante almoço',
+        mediaUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+        fileName: null,
+      })
+    ).toBe(false);
+
+    const ext = parseExtratoLaticinioJson(
+      '```json\n{"ehExtratoLaticinio":true,"laticinio":"Latco","dataEntrega":"2026-04-30","litrosTotais":12400,"precoMedioLitro":2.65,"valorBruto":32860,"funruralRetido":492.9,"descontos":180,"valorLiquido":32187.1,"ccs":210000,"cbt":35000,"gorduraPct":3.7,"proteinaPct":3.3}\n```'
+    );
+    expect(ext).not.toBeNull();
+    expect(ext?.ehExtratoLaticinio).toBe(true);
+    expect(ext?.litrosTotais).toBe(12400);
+    expect(ext?.funruralRetido).toBe(492.9);
+    expect(ext?.ccs).toBe(210000);
+  });
+
+  it('avalia janela de pulverização (NR-31), crédito rural Plano Safra e comandos de clima/crédito no WhatsApp', () => {
+    const ok = avaliarJanelaPulverizacao({
+      temperaturaC: 23,
+      umidadePct: 68,
+      ventoKmh: 7,
+      probChuvaPct: 10,
+      municipio: 'Francisco Beltrão/PR',
+    });
+    expect(ok.severidade).toBe('favoravel');
+
+    const ruim = avaliarJanelaPulverizacao({
+      temperaturaC: 33,
+      umidadePct: 40,
+      ventoKmh: 19,
+      probChuvaPct: 70,
+      chuvaMm: 1.5,
+    });
+    expect(ruim.severidade).toBe('desfavoravel');
+    expect(ruim.motivos.length).toBeGreaterThanOrEqual(3);
+
+    const rc = calcularResumoCreditoRural([
+      {
+        id: 'cr1',
+        propriedadeId: 'p1',
+        safraId: 's1',
+        banco: 'Banco do Brasil',
+        linhaCredito: 'PRONAF Custeio',
+        numeroCedula: '001',
+        finalidade: 'custeio',
+        valorPrincipal: 100000,
+        taxaJurosAa: 6,
+        parcelasTotal: 4,
+        parcelasPagas: 1,
+        dataLiberacao: '2026-01-10',
+        dataVencimento: '2026-10-15',
+        status: 'ativo',
+      },
+      {
+        id: 'cr2',
+        propriedadeId: 'p1',
+        safraId: 's1',
+        banco: 'Sicoob',
+        linhaCredito: 'PRONAMP',
+        numeroCedula: '002',
+        finalidade: 'investimento',
+        valorPrincipal: 50000,
+        taxaJurosAa: 8,
+        parcelasTotal: 2,
+        parcelasPagas: 2,
+        dataLiberacao: '2025-01-10',
+        dataVencimento: '2025-12-15',
+        status: 'quitado',
+      },
+    ]);
+    expect(rc.totalContratosAtivos).toBe(1);
+    expect(rc.saldoDevedorEstimado).toBe(75000);
+    expect(rc.jurosAnualEstimado).toBe(4500);
+    expect(rc.notaLegalLcdpr).toContain('8.023/1990');
+
+    const climaCmd = interpretarComandoAgroTexto('Posso pulverizar hoje na lavoura?');
+    expect(climaCmd?.kind).toBe('clima_agro');
+    if (climaCmd?.kind === 'clima_agro') {
+      expect(climaCmd.focoPulverizacao).toBe(true);
+    }
+
+    const credReg = interpretarComandoAgroTexto('Custeio Pronaf Banco do Brasil 120.000 juros 6% vence 15/10/2027');
+    expect(credReg?.kind).toBe('credito_rural');
+    if (credReg?.kind === 'credito_rural') {
+      expect(credReg.operacao).toBe('registrar');
+      expect(credReg.linhaCredito).toBe('PRONAF');
+      expect(credReg.valorPrincipal).toBe(120000);
+      expect(credReg.taxaJurosAa).toBe(6);
+      expect(credReg.dataVencimento).toBe('2027-10-15');
+    }
+
+    const credCons = interpretarComandoAgroTexto('Como está meu crédito rural?');
+    expect(credCons?.kind).toBe('credito_rural');
+    if (credCons?.kind === 'credito_rural') {
+      expect(credCons.operacao).toBe('consulta');
+    }
   });
 });

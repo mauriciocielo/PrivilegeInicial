@@ -5,15 +5,20 @@
 import crypto from 'crypto';
 import db from './prisma';
 import { generateText } from './ai-provider';
+import { criarZipBuffer, type ArquivoZip } from './nfse/zip';
+import { lerImagemComVision } from './whatsapp-premium-plus';
+import { climaDeHoje } from './leo-premium-dia';
 import {
   ETAPAS_PADRAO_PLANTIO,
   REGRAS_LEI_AGRO,
   TETO_OBRIGATORIEDADE_LCDPR,
   avaliarConformidadeCampoPorTexto,
+  avaliarJanelaPulverizacao,
   avaliarQualidadeLeite,
   calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
+  calcularResumoCreditoRural,
   calcularResumoLeite,
   ehAtividadeLeite,
   encontrarSafraPorTexto,
@@ -24,15 +29,18 @@ import {
   inferirCategoriaELcdprAgro,
   interpretarComandoAgroTexto,
   normalizarTextoAgro,
+  parseExtratoLaticinioJson,
   parseXmlNfeAgro,
   simularMargemSafra,
   type BarterAgroItem,
   type ConfigFiscalAgroItem,
   type ContaBancariaRuralItem,
+  type CreditoRuralItem,
   type DiarioCampoItem,
   type EstoqueAgroItem,
   type EtapaPlantioItem,
   type EventoRebanhoItem,
+  type ExtratoLaticinioDados,
   type LancamentoAgroItem,
   type ProducaoLeiteItem,
   type PropriedadeAgroItem,
@@ -323,6 +331,31 @@ export async function ensureFinancasAgroTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_agro_alertas_day ON financas_pessoais_agro_alertas_log(owner_key, data_envio)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_credito (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      propriedade_id TEXT NOT NULL DEFAULT '',
+      safra_id TEXT NOT NULL DEFAULT '',
+      banco TEXT NOT NULL DEFAULT '',
+      linha_credito TEXT NOT NULL DEFAULT 'Custeio Rural',
+      numero_cedula TEXT NOT NULL DEFAULT '',
+      finalidade TEXT NOT NULL DEFAULT 'custeio',
+      valor_principal DOUBLE PRECISION NOT NULL DEFAULT 0,
+      taxa_juros_aa DOUBLE PRECISION NOT NULL DEFAULT 0,
+      parcelas_total INTEGER NOT NULL DEFAULT 1,
+      parcelas_pagas INTEGER NOT NULL DEFAULT 0,
+      data_liberacao TEXT NOT NULL DEFAULT '',
+      data_vencimento TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'ativo',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_cred_owner ON financas_pessoais_agro_credito(owner_key, status, data_vencimento ASC)`
+  );
+
   tabelasAgroGarantidas = true;
 }
 
@@ -379,7 +412,20 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
   await ensureFinancasAgroTables();
   const keys = allKeys.length > 0 ? allKeys : ['__none__'];
 
-  const [propRows, safraRows, lancRows, estRows, barterRows, etapaRows, diarioRows, leiteRows, contaRows, rebanhoRows, configRows] = await Promise.all([
+  const [
+    propRows,
+    safraRows,
+    lancRows,
+    estRows,
+    barterRows,
+    etapaRows,
+    diarioRows,
+    leiteRows,
+    contaRows,
+    rebanhoRows,
+    configRows,
+    creditoRows,
+  ] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_propriedades WHERE owner_key = ANY($1) ORDER BY nome ASC`,
       keys
@@ -435,6 +481,10 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     ),
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_config WHERE owner_key = ANY($1) ORDER BY updated_at DESC LIMIT 1`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_credito WHERE owner_key = ANY($1) ORDER BY status ASC, data_vencimento ASC, created_at DESC LIMIT 100`,
       keys
     ),
   ]);
@@ -650,6 +700,28 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     safras,
   });
 
+  const creditosRurais: CreditoRuralItem[] = creditoRows.map((c) => ({
+    id: String(c.id),
+    propriedadeId: String(c.propriedade_id || ''),
+    safraId: String(c.safra_id || ''),
+    banco: String(c.banco || ''),
+    linhaCredito: String(c.linha_credito || 'Custeio Rural'),
+    numeroCedula: String(c.numero_cedula || ''),
+    finalidade: (['custeio', 'investimento', 'comercializacao'].includes(String(c.finalidade))
+      ? c.finalidade
+      : 'custeio') as CreditoRuralItem['finalidade'],
+    valorPrincipal: Number(c.valor_principal || 0),
+    taxaJurosAa: Number(c.taxa_juros_aa || 0),
+    parcelasTotal: Number(c.parcelas_total || 1),
+    parcelasPagas: Number(c.parcelas_pagas || 0),
+    dataLiberacao: String(c.data_liberacao || ''),
+    dataVencimento: String(c.data_vencimento || ''),
+    status: c.status === 'quitado' ? 'quitado' : 'ativo',
+    createdAt: c.created_at ? new Date(c.created_at).toISOString() : '',
+  }));
+
+  const resumoCredito = calcularResumoCreditoRural(creditosRurais);
+
   return {
     propriedades,
     safras,
@@ -661,9 +733,11 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     producaoLeite,
     contasBancarias,
     eventosRebanho,
+    creditosRurais,
     configFiscal,
     resumo,
     resumoLeite,
+    resumoCredito,
   };
 }
 
@@ -1340,6 +1414,363 @@ async function buscarUltimaMidiaChat(chatId?: string): Promise<{ mediaUrl: strin
   return null;
 }
 
+export async function registrarCreditoRural(params: {
+  ownerKey: string;
+  userId?: string | null;
+  phone?: string | null;
+  propriedadeId?: string;
+  safraId?: string;
+  banco: string;
+  linhaCredito: string;
+  numeroCedula?: string;
+  finalidade?: CreditoRuralItem['finalidade'];
+  valorPrincipal: number;
+  taxaJurosAa?: number;
+  parcelasTotal?: number;
+  dataLiberacao?: string;
+  dataVencimento?: string;
+}) {
+  await ensureFinancasAgroTables();
+  const id = crypto.randomUUID();
+  const principal = Math.round(Math.max(0, Number(params.valorPrincipal || 0)) * 100) / 100;
+  const taxa = Math.max(0, Number(params.taxaJurosAa || 0));
+  const parcelas = Math.max(1, Math.trunc(Number(params.parcelasTotal || 1)));
+  const dataLib = params.dataLiberacao || hojeBrasiliaAgro();
+  const dataVenc = params.dataVencimento || '';
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_agro_credito
+      (id, owner_key, user_id, propriedade_id, safra_id, banco, linha_credito, numero_cedula, finalidade, valor_principal, taxa_juros_aa, parcelas_total, parcelas_pagas, data_liberacao, data_vencimento, status, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, $13, $14, 'ativo', NOW())`,
+    id,
+    params.ownerKey,
+    params.userId || '',
+    params.propriedadeId || '',
+    params.safraId || '',
+    String(params.banco || 'Banco Rural').slice(0, 60),
+    String(params.linhaCredito || 'Custeio Rural').slice(0, 60),
+    String(params.numeroCedula || '').slice(0, 40),
+    params.finalidade || 'custeio',
+    principal,
+    taxa,
+    parcelas,
+    dataLib,
+    dataVenc
+  );
+
+  // Se houver vencimento definido, cria lembrete no Contas a Pagar PF (escopo pj) sem contaminar a dedutibilidade do LCDPR antes da quitação
+  if (dataVenc && principal > 0) {
+    await db
+      .$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+          (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, escopo, created_at)
+         VALUES ($1, $2, $3, $4, 'despesa', $5, 'Crédito Rural', 'Débito/Boleto', $6, $7, 'pendente', FALSE, 'agro_credito', 'pj', NOW())`,
+        crypto.randomUUID(),
+        params.ownerKey,
+        params.userId || null,
+        params.phone || '',
+        principal,
+        `[Plano Safra] ${params.linhaCredito} - ${params.banco}`.slice(0, 140),
+        dataVenc
+      )
+      .catch(() => {});
+  }
+
+  return { id };
+}
+
+export async function lerExtratoLaticinioPorImagem(mediaUrl: string): Promise<ExtratoLaticinioDados | null> {
+  if (!mediaUrl || !mediaUrl.startsWith('data:image/')) return null;
+  const instrucao = [
+    'Você é um especialista contábil de pecuária leiteira brasileira.',
+    'Analise a imagem enviada e extraia os dados do extrato/romaneio/nota de entrega do laticínio ou cooperativa em JSON válido estrito (sem markdown):',
+    '{',
+    '  "ehExtratoLaticinio": boolean,',
+    '  "laticinio": string,',
+    '  "dataEntrega": "YYYY-MM-DD",',
+    '  "litrosTotais": number,',
+    '  "precoMedioLitro": number,',
+    '  "valorBruto": number,',
+    '  "funruralRetido": number,',
+    '  "descontos": number,',
+    '  "valorLiquido": number,',
+    '  "ccs": number,',
+    '  "cbt": number,',
+    '  "gorduraPct": number,',
+    '  "proteinaPct": number',
+    '}',
+    'Se não for extrato/romaneio/nota de leite, retorne {"ehExtratoLaticinio":false}. Números devem usar ponto decimal.',
+  ].join('\n');
+
+  const raw = await lerImagemComVision({ mediaUrl, instrucao, maxTokens: 700, timeoutMs: 25000 }).catch(() => null);
+  if (!raw) return null;
+  return parseExtratoLaticinioJson(raw);
+}
+
+export async function consultarClimaPulverizacaoFazenda(params: {
+  municipio?: string;
+  uf?: string;
+}): Promise<{
+  municipio: string;
+  temperaturaC: number;
+  umidadePct: number;
+  ventoKmh: number;
+  probChuvaPct: number;
+  chuvaMm: number;
+  severidade: 'favoravel' | 'atencao' | 'desfavoravel';
+  motivos: string[];
+  recomendacao: string;
+  fonte: string;
+  fallbackTexto?: string;
+}> {
+  const cidade = String(params.municipio || 'Francisco Beltrao').trim();
+  const uf = String(params.uf || 'PR').trim();
+  const busca = `${cidade}, ${uf}, Brazil`;
+
+  try {
+    const geoRes = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cidade)}&count=5&language=pt&format=json`,
+      { signal: AbortSignal.timeout(7000) }
+    );
+    if (geoRes.ok) {
+      const geoJson: any = await geoRes.json().catch(() => null);
+      const results: any[] = Array.isArray(geoJson?.results) ? geoJson.results : [];
+      const br = results.find((r) => String(r.country_code || '').toUpperCase() === 'BR') || results[0];
+      if (br?.latitude && br?.longitude) {
+        const fcRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${br.latitude}&longitude=${br.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation&hourly=precipitation_probability&forecast_days=1&timezone=America%2FSao_Paulo`,
+          { signal: AbortSignal.timeout(7000) }
+        );
+        if (fcRes.ok) {
+          const fc: any = await fcRes.json().catch(() => null);
+          const cur = fc?.current || {};
+          const probs: number[] = Array.isArray(fc?.hourly?.precipitation_probability)
+            ? fc.hourly.precipitation_probability.slice(0, 6).map((x: any) => Number(x || 0))
+            : [0];
+          const probMax = probs.length > 0 ? Math.max(...probs) : 0;
+          const temperaturaC = Math.round(Number(cur.temperature_2m || 0) * 10) / 10;
+          const umidadePct = Math.round(Number(cur.relative_humidity_2m || 0));
+          const ventoKmh = Math.round(Number(cur.wind_speed_10m || 0) * 10) / 10;
+          const chuvaMm = Math.round(Number(cur.precipitation || 0) * 10) / 10;
+          const av = avaliarJanelaPulverizacao({
+            temperaturaC,
+            umidadePct,
+            ventoKmh,
+            probChuvaPct: probMax,
+            chuvaMm,
+            municipio: `${br.name || cidade}/${uf}`,
+          });
+          return {
+            municipio: `${br.name || cidade}/${uf}`,
+            temperaturaC,
+            umidadePct,
+            ventoKmh,
+            probChuvaPct: probMax,
+            chuvaMm,
+            ...av,
+            fonte: 'Open-Meteo (Tempo Real)',
+          };
+        }
+      }
+    }
+  } catch {
+    // fallback para busca web/texto do Léo abaixo
+  }
+
+  const hoje = hojeBrasiliaAgro();
+  const txtFallback = await climaDeHoje(busca, hoje).catch(() => '');
+  return {
+    municipio: `${cidade}/${uf}`,
+    temperaturaC: 0,
+    umidadePct: 0,
+    ventoKmh: 0,
+    probChuvaPct: 0,
+    chuvaMm: 0,
+    severidade: 'atencao',
+    motivos: [txtFallback || 'Consulta meteorológica indisponível no momento — confira vento e umidade no local.'],
+    recomendacao: txtFallback
+      ? `🌤️ Previsão em ${cidade}/${uf}: ${txtFallback}. Respeite vento <= 10 km/h e UR >= 55% antes de pulverizar (NR-31).`
+      : `⚠️ Não foi possível obter os sensores horários de ${cidade}/${uf} agora. Confirme vento (< 10 km/h) e UR (> 55%) antes de pulverizar.`,
+    fonte: txtFallback ? 'Previsão Web' : 'Contingência',
+    fallbackTexto: txtFallback,
+  };
+}
+
+function decodificarDataUrlBuffer(dataUrl: string): { buffer: Buffer; ext: string } | null {
+  const m = String(dataUrl || '').match(/^data:([^;]+);base64,(.+)$/i);
+  if (!m) return null;
+  const mime = m[1].toLowerCase();
+  const ext = mime.includes('pdf')
+    ? 'pdf'
+    : mime.includes('png')
+    ? 'png'
+    : mime.includes('xml') || mime.includes('text')
+    ? 'xml'
+    : 'jpg';
+  try {
+    return { buffer: Buffer.from(m[2], 'base64'), ext };
+  } catch {
+    return null;
+  }
+}
+
+export async function gerarDossieZipContadorAgro(params: {
+  allKeys: string[];
+  anoFiscal?: string;
+}): Promise<{ buffer: Buffer; nomeArquivo: string; totalArquivos: number }> {
+  await ensureFinancasAgroTables();
+  const ano = /^\d{4}$/.test(String(params.anoFiscal || '')) ? String(params.anoFiscal) : hojeBrasiliaAgro().slice(0, 4);
+  const keys = params.allKeys.length > 0 ? params.allKeys : ['__none__'];
+  const dados = await carregarDadosAgro(keys, ano);
+
+  const arquivos: ArquivoZip[] = [];
+
+  // 1. LCDPR oficial .TXT (PVA Receita Federal)
+  const lcdprTxt = gerarArquivoLcdprTxt({
+    configFiscal: dados.configFiscal,
+    propriedades: dados.propriedades,
+    contasBancarias: dados.contasBancarias,
+    lancamentos: dados.lancamentos,
+    anoFiscal: ano,
+  });
+  arquivos.push({
+    nome: `01_${lcdprTxt.nomeArquivo}`,
+    conteudo: Buffer.from(lcdprTxt.conteudoTxt, 'utf8'),
+  });
+
+  // 2. Planilha CSV do Livro Caixa Rural
+  const linhasCsv = [
+    [
+      'Data',
+      'Status_Regime_Caixa',
+      'Tipo',
+      'Classificacao_LCDPR',
+      'Categoria',
+      'Documento',
+      'Numero_Doc',
+      'CPF_CNPJ_Contraparte',
+      'Imovel_CIB_IE',
+      'Safra',
+      'Descricao',
+      'Dedutivel_LCDPR',
+      'Funrural_PF_1_5_Estimado',
+      'Valor_BRL',
+    ].join(';'),
+    ...dados.lancamentos
+      .filter((l) => String(l.data || '').startsWith(ano))
+      .map((l) => {
+        const safra = dados.safras.find((s) => s.id === l.safraId)?.nome || 'Geral';
+        const prop = dados.propriedades.find((p) => p.id === l.propriedadeId);
+        const imovelId = [prop?.nirfCib, prop?.inscricaoEstadual].filter(Boolean).join(' / ') || prop?.nome || '';
+        const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+        const funruralEst =
+          l.tipo === 'receita' && l.status !== 'pendente'
+            ? (Number(l.valorTotal || 0) * 0.015).toFixed(2).replace('.', ',')
+            : '0,00';
+        return [
+          l.data,
+          l.status !== 'pendente' ? 'PAGO_ENTRA_LCDPR' : 'PENDENTE_FORA_CAIXA',
+          l.tipo === 'receita' ? 'RECEITA_RURAL' : 'DESPESA_CUSTEIO_INVEST',
+          l.classificacaoLcdpr,
+          cleanCsv(l.categoria),
+          cleanCsv(l.tipoDocFiscal),
+          cleanCsv(l.numeroDoc),
+          cleanCsv(l.cpfCnpjContraparte),
+          cleanCsv(imovelId),
+          cleanCsv(safra),
+          cleanCsv(l.descricao),
+          l.dedutivelLcdpr && l.status !== 'pendente' ? 'SIM' : 'NAO',
+          funruralEst,
+          Number(l.valorTotal || 0).toFixed(2).replace('.', ','),
+        ].join(';');
+      }),
+  ];
+  arquivos.push({
+    nome: `02_Livro_Caixa_${ano}.csv`,
+    conteudo: Buffer.from('\uFEFF' + linhasCsv.join('\r\n'), 'utf8'),
+  });
+
+  // 3. Resumo IRPF Rural & Auditoria Legal
+  const lcd = dados.resumo.lcdpr;
+  const aud = dados.resumo.auditoriaLcdpr;
+  const resumoTxt = [
+    `DOSSIE CONTABIL RURAL / IRPF ATIVIDADE RURAL - ANO CALENDARIO ${ano}`,
+    `Declarante: ${dados.configFiscal.nomeDeclarante || 'Nao informado'} | CPF: ${dados.configFiscal.cpfDeclarante || 'Nao informado'}`,
+    `-------------------------------------------------------------------`,
+    `Receita Bruta Rural (Regime de Caixa - Lei 8.023/90): ${formatarMoedaAgro(lcd.receitaBruta)}`,
+    `Despesas + Investimentos Dedutiveis no Ano: ${formatarMoedaAgro(lcd.despesaDedutivel)}`,
+    `  (Sendo Investimentos deduzidos integralmente no ano: ${formatarMoedaAgro(lcd.investimentosDedutidosNoAno || 0)})`,
+    `Resultado Real Antes Prejuizo: ${formatarMoedaAgro(lcd.resultadoReal)}`,
+    `Prejuizo Acumulado Anterior: ${formatarMoedaAgro(lcd.prejuizoAnterior || 0)}`,
+    `Prejuizo Compensado no Ano: ${formatarMoedaAgro(lcd.prejuizoCompensado || 0)}`,
+    `Resultado Real Tributavel Apos Prejuizo: ${formatarMoedaAgro(lcd.resultadoRealPosPrejuizo ?? lcd.resultadoReal)}`,
+    `Base Presumida (20% sobre Receita Bruta - Art. 5o Lei 8.023/90): ${formatarMoedaAgro(lcd.basePresumida20Pct)}`,
+    `Regime Mais Vantajoso: ${lcd.regimeMaisVantajoso}`,
+    `Prejuizo Acumulado p/ Proximo Ano: ${formatarMoedaAgro(lcd.prejuizoSaldoRestante || 0)}`,
+    `Receitas de Arrendamento Fora do LCDPR (Carne-Leao / Aluguel): ${formatarMoedaAgro(lcd.receitasArrendamentoForaLcdpr || 0)}`,
+    `Credito Rural Ativo (Saldo Devedor Est. - Plano Safra): ${formatarMoedaAgro(dados.resumoCredito.saldoDevedorEstimado)}`,
+    `-------------------------------------------------------------------`,
+    `AUDITORIA IN RFB 1.848/2018: Score ${aud.scoreConformidade}% | ${aud.pctTetoLcdpr}% do teto de R$ 4.800.000,00`,
+    ...(aud.pendencias.length > 0
+      ? aud.pendencias.map((p) => `- [${p.gravidade.toUpperCase()}] ${p.titulo} (${p.lei})`)
+      : ['- Nenhuma pendencia fiscal encontrada.']),
+  ].join('\r\n');
+  arquivos.push({
+    nome: `03_Resumo_IRPF_Rural_${ano}.txt`,
+    conteudo: Buffer.from(resumoTxt, 'utf8'),
+  });
+
+  // 4. Comprovantes e XMLs anexados aos lançamentos do ano
+  const midiaLancs = await db
+    .$queryRawUnsafe<Array<{ id: string; data: string; numero_doc: string; comprovante_data: string; comprovante_nome: string | null }>>(
+      `SELECT id, data, numero_doc, comprovante_data, comprovante_nome
+       FROM financas_pessoais_agro_lancamentos
+       WHERE owner_key = ANY($1) AND data LIKE $2 AND comprovante_data IS NOT NULL
+       ORDER BY data ASC LIMIT 180`,
+      keys,
+      `${ano}%`
+    )
+    .catch(() => []);
+
+  midiaLancs.forEach((m, idx) => {
+    const dec = decodificarDataUrlBuffer(m.comprovante_data);
+    if (!dec) return;
+    const mes = String(m.data || ano).slice(0, 7);
+    const nfSlug = String(m.numero_doc || `doc${idx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '');
+    arquivos.push({
+      nome: `04_Comprovantes_Notas/${mes}/${m.data}_NF_${nfSlug}_${m.id.slice(0, 6)}.${dec.ext}`,
+      conteudo: dec.buffer,
+    });
+  });
+
+  // 5. Fotos do Diário de Campo no ano
+  const midiaDiario = await db
+    .$queryRawUnsafe<Array<{ id: string; data: string; foto_data: string }>>(
+      `SELECT id, data, foto_data
+       FROM financas_pessoais_agro_diario
+       WHERE owner_key = ANY($1) AND data LIKE $2 AND foto_data IS NOT NULL
+       ORDER BY data ASC LIMIT 120`,
+      keys,
+      `${ano}%`
+    )
+    .catch(() => []);
+
+  midiaDiario.forEach((f) => {
+    const dec = decodificarDataUrlBuffer(f.foto_data);
+    if (!dec) return;
+    arquivos.push({
+      nome: `05_Diario_Campo_Fotos/${f.data}_${f.id.slice(0, 6)}.${dec.ext}`,
+      conteudo: dec.buffer,
+    });
+  });
+
+  return {
+    buffer: criarZipBuffer(arquivos),
+    nomeArquivo: `Dossie_Agro_Contador_${ano}.zip`,
+    totalArquivos: arquivos.length,
+  };
+}
+
 export async function processarComandoAgroWhatsApp(params: {
   ownerKey: string;
   allKeys: string[];
@@ -1359,7 +1790,12 @@ export async function processarComandoAgroWhatsApp(params: {
     const nfe = parseXmlNfeAgro(xmlTexto);
     if (nfe && nfe.valido && nfe.valorTotal > 0) {
       const dadosXml = await carregarDadosAgro(params.allKeys);
-      if (dadosXml.propriedades.length > 0 || dadosXml.safras.length > 0 || /\b(agro|lcdpr|fazenda|safra|rural|leite|gado|soja|milho)\b/i.test(texto)) {
+      if (
+        dadosXml.propriedades.length > 0 ||
+        dadosXml.safras.length > 0 ||
+        Boolean(nfe.cpfEmitente) ||
+        /\b(agro|lcdpr|fazenda|safra|rural|leite|gado|soja|milho)\b/i.test(texto)
+      ) {
         const safraAlvo =
           encontrarSafraPorTexto(texto || nfe.itensResumo, dadosXml.safras) ||
           dadosXml.safras.find((s) => s.status === 'ativa') ||
@@ -1412,6 +1848,76 @@ export async function processarComandoAgroWhatsApp(params: {
         );
         return true;
       }
+    }
+  }
+
+  if (
+    params.mediaUrl &&
+    params.mediaUrl.startsWith('data:image/') &&
+    /\b(latic[ií]nio|extrato.*leite|romaneio.*leite|tanque.*leite|fechamento.*leite)\b/i.test(
+      `${texto} ${params.fileName || ''}`
+    )
+  ) {
+    const ext = await lerExtratoLaticinioPorImagem(params.mediaUrl);
+    if (ext && ext.ehExtratoLaticinio && ext.litrosTotais > 0) {
+      const dadosExt = await carregarDadosAgro(params.allKeys);
+      const loteLeite =
+        dadosExt.safras.find((s) => ehAtividadeLeite(s.culturaOuAtividade)) || dadosExt.safras[0] || null;
+      await registrarProducaoLeite({
+        ownerKey: params.ownerKey,
+        userId: params.userId,
+        phone: params.cleanPhone,
+        propriedadeId: loteLeite?.propriedadeId || dadosExt.propriedades[0]?.id || '',
+        safraId: loteLeite?.id || '',
+        safraNome: loteLeite?.nome || 'Produção de Leite',
+        data: ext.dataEntrega,
+        tipoRegistro: 'entrega',
+        litros: ext.litrosTotais,
+        precoLitro: ext.precoMedioLitro,
+        valorVenda: ext.valorBruto || Math.round(ext.litrosTotais * ext.precoMedioLitro * 100) / 100,
+        laticinio: ext.laticinio || 'Laticínio',
+        ccs: ext.ccs,
+        cbt: ext.cbt,
+        gorduraPct: ext.gorduraPct,
+        proteinaPct: ext.proteinaPct,
+        observacao: `Extrato Laticínio lido via OCR${ext.funruralRetido > 0 ? ` · Funrural retido R$ ${ext.funruralRetido.toFixed(2)}` : ''}`,
+        comprovanteData: params.mediaUrl,
+        comprovanteNome: params.fileName || 'Extrato_Laticinio.jpg',
+        origem: 'whatsapp_extrato_leite',
+      });
+      if (ext.ccs > 0 || ext.cbt > 0) {
+        await registrarProducaoLeite({
+          ownerKey: params.ownerKey,
+          userId: params.userId,
+          propriedadeId: loteLeite?.propriedadeId || dadosExt.propriedades[0]?.id || '',
+          safraId: loteLeite?.id || '',
+          data: ext.dataEntrega,
+          tipoRegistro: 'qualidade',
+          ccs: ext.ccs,
+          cbt: ext.cbt,
+          gorduraPct: ext.gorduraPct,
+          proteinaPct: ext.proteinaPct,
+          observacao: `Análise do extrato (${ext.laticinio || 'Laticínio'})`,
+          origem: 'whatsapp_extrato_leite',
+        });
+      }
+      const avQual = ext.ccs > 0 || ext.cbt > 0 ? avaliarQualidadeLeite(ext.ccs, ext.cbt) : null;
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🧾 *Extrato do Laticínio lido e lançado!*`,
+          ext.laticinio ? `• *Laticínio/Coop:* ${ext.laticinio}` : '',
+          `• *Volume entregue:* ${ext.litrosTotais.toLocaleString('pt-BR')} L${ext.precoMedioLitro > 0 ? ` (${formatarMoedaAgro(ext.precoMedioLitro)}/L)` : ''}`,
+          ext.valorBruto > 0 ? `• *Bruto (LCDPR):* ${formatarMoedaAgro(ext.valorBruto)}` : '',
+          ext.funruralRetido > 0 ? `• *Funrural retido na nota:* ${formatarMoedaAgro(ext.funruralRetido)}` : '',
+          ext.valorLiquido > 0 ? `• *Líquido recebido:* ${formatarMoedaAgro(ext.valorLiquido)}` : '',
+          ext.ccs > 0 || ext.cbt > 0 ? `• *Qualidade:* CCS ${ext.ccs.toLocaleString('pt-BR')} | CBT ${ext.cbt.toLocaleString('pt-BR')}` : '',
+          avQual ? `🧪 ${avQual.alerta}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      );
+      return true;
     }
   }
 
@@ -1572,6 +2078,97 @@ export async function processarComandoAgroWhatsApp(params: {
         cmd.diasCarencia > 0 ? `• *Carência:* ${cmd.diasCarencia} dia(s) (descartar leite fora do tanque)` : '',
         ev.dataLiberacao ? `• *Liberação prevista:* ${ev.dataLiberacao.split('-').reverse().join('/')}` : '',
         `⏰ Vou monitorar o prazo no seu radar diário automático.`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'clima_agro') {
+    const prop = dados.propriedades[0];
+    const clima = await consultarClimaPulverizacaoFazenda({
+      municipio: prop?.municipio || 'Francisco Beltrao',
+      uf: prop?.uf || 'PR',
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🌦️ *Janela Climática & Pulverização (NR-31)*`,
+        `• *Região:* ${clima.municipio} _(${clima.fonte})_`,
+        clima.temperaturaC > 0 || clima.ventoKmh > 0
+          ? `• *Condições agora:* ${clima.temperaturaC}°C | UR ${clima.umidadePct}% | Vento ${clima.ventoKmh} km/h | Chuva (6h): ${clima.probChuvaPct}%`
+          : '',
+        clima.recomendacao,
+        !prop?.municipio
+          ? `_Dica: cadastre o município da sua fazenda na aba Propriedades & Safras para previsão exata da região._`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'credito_rural') {
+    if (cmd.operacao === 'consulta') {
+      if (dados.creditosRurais.length === 0) {
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `🏦 *Crédito Rural / Plano Safra (PRONAF & PRONAMP)*`,
+            `Você ainda não tem cédulas de crédito rural cadastradas.`,
+            `Para lançar, mande por exemplo:`,
+            `• _"Custeio Pronaf Banco do Brasil 120.000 juros 6% vence 15/10/2027"_`,
+          ].join('\n')
+        );
+        return true;
+      }
+      const rc = dados.resumoCredito;
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🏦 *Resumo Crédito Rural & Plano Safra*`,
+          `• *Contratos ativos:* ${rc.totalContratosAtivos} | *Saldo devedor est.:* ${formatarMoedaAgro(rc.saldoDevedorEstimado)}`,
+          `• *Juros anuais est.:* ${formatarMoedaAgro(rc.jurosAnualEstimado)}`,
+          ...dados.creditosRurais
+            .filter((c) => c.status !== 'quitado')
+            .slice(0, 5)
+            .map(
+              (c) =>
+                `• *${c.linhaCredito}* (${c.banco}): ${formatarMoedaAgro(c.valorPrincipal)}${
+                  c.taxaJurosAa > 0 ? ` · ${c.taxaJurosAa}% a.a.` : ''
+                }${c.dataVencimento ? ` · vence ${c.dataVencimento.split('-').reverse().join('/')}` : ''}`
+            ),
+          `⚖️ _${rc.notaLegalLcdpr}_`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    const safraAlvo =
+      encontrarSafraPorTexto(cmd.texto, dados.safras) || dados.safras.find((s) => s.status === 'ativa') || null;
+    await registrarCreditoRural({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      phone: params.cleanPhone,
+      propriedadeId: safraAlvo?.propriedadeId || dados.propriedades[0]?.id || '',
+      safraId: safraAlvo?.id || '',
+      banco: cmd.banco,
+      linhaCredito: cmd.linhaCredito,
+      finalidade: cmd.finalidade,
+      valorPrincipal: cmd.valorPrincipal,
+      taxaJurosAa: cmd.taxaJurosAa,
+      dataVencimento: cmd.dataVencimento,
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🏦 *Crédito Rural / Plano Safra registrado!*`,
+        `• *Linha:* ${cmd.linhaCredito} (${cmd.finalidade}) | *Banco:* ${cmd.banco}`,
+        `• *Valor contratado:* ${formatarMoedaAgro(cmd.valorPrincipal)}${cmd.taxaJurosAa > 0 ? ` (${cmd.taxaJurosAa}% a.a.)` : ''}`,
+        cmd.dataVencimento ? `• *Vencimento agendado no Contas a Pagar:* ${cmd.dataVencimento.split('-').reverse().join('/')}` : '',
+        `⚖️ _Lei 8.023/90: a tomada do empréstimo não altera seu resultado do LCDPR; lance normalmente as NFs dos insumos comprados e os juros quando pagos._`,
       ]
         .filter(Boolean)
         .join('\n')
