@@ -9,9 +9,11 @@ import {
 } from '../../../../lib/financas-pessoais';
 import {
   carregarDadosAgro,
+  criarEtapasPadraoParaSafra,
   ensureFinancasAgroTables,
   inferirCategoriaELcdprAgro,
   registrarLancamentoAgroELancamentoPf,
+  registrarPassoPlantio,
 } from '../../../../lib/financas-pessoais-agro';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +28,18 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const acao = String(url.searchParams.get('acao') || '').trim();
     const anoFiscal = String(url.searchParams.get('ano') || new Date().getFullYear()).slice(0, 4);
+
+    if (acao === 'foto_diario') {
+      const id = String(url.searchParams.get('id') || '').trim();
+      if (!id) return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
+      const rows = await db.$queryRawUnsafe<Array<{ foto_data: string | null; foto_nome: string | null }>>(
+        `SELECT foto_data, foto_nome FROM financas_pessoais_agro_diario WHERE id = $1 AND owner_key = ANY($2) LIMIT 1`,
+        id,
+        allKeys
+      );
+      if (!rows[0]?.foto_data) return NextResponse.json({ error: 'Foto não encontrada.' }, { status: 404 });
+      return NextResponse.json({ ok: true, fotoData: rows[0].foto_data, fotoNome: rows[0].foto_nome || 'campo.jpg' });
+    }
 
     if (acao === 'exportar_lcdpr') {
       const dados = await carregarDadosAgro(allKeys, anoFiscal);
@@ -127,7 +141,45 @@ export async function POST(request: Request) {
         String(body?.dataInicio || new Date().toISOString().slice(0, 10)).slice(0, 10),
         String(body?.previsaoColheita || '').slice(0, 10)
       );
+      if (body?.criarEtapasPadrao !== false) {
+        await criarEtapasPadraoParaSafra({ ownerKey: primaryKey, safraId: id });
+      }
       return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'gerar_etapas_plantio') {
+      const safraId = String(body?.safraId || '').trim();
+      if (!safraId) return NextResponse.json({ error: 'Informe a safra.' }, { status: 400 });
+      const criadas = await criarEtapasPadraoParaSafra({ ownerKey: primaryKey, safraId });
+      return NextResponse.json({ ok: true, criadas });
+    }
+
+    if (acao === 'registrar_passo_plantio') {
+      const safraId = String(body?.safraId || '').trim();
+      const descricao = String(body?.descricao || '').trim().slice(0, 260);
+      if (!safraId || !descricao) {
+        return NextResponse.json({ error: 'Informe a safra e o relato/observação do campo.' }, { status: 400 });
+      }
+      const res = await registrarPassoPlantio({
+        ownerKey: primaryKey,
+        allKeys,
+        userId: auth.session.userId,
+        safraId,
+        etapaId: body?.etapaId ? String(body.etapaId) : undefined,
+        etapaSugerida: body?.etapaSugerida ? String(body.etapaSugerida) : undefined,
+        novoStatus: ['pendente', 'em_andamento', 'concluida'].includes(String(body?.novoStatus))
+          ? (String(body.novoStatus) as 'pendente' | 'em_andamento' | 'concluida')
+          : undefined,
+        progressoPct: body?.progressoPct !== undefined && body?.progressoPct !== '' ? Number(body.progressoPct) : undefined,
+        data: String(body?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        descricao,
+        areaAplicadaHa: Number(body?.areaAplicadaHa || 0),
+        produtoOuCultivar: String(body?.produtoOuCultivar || '').trim(),
+        fotoData: typeof body?.fotoData === 'string' ? body.fotoData : null,
+        fotoNome: typeof body?.fotoNome === 'string' ? body.fotoNome : null,
+        origem: 'painel_plantio',
+      });
+      return NextResponse.json({ ok: true, ...res });
     }
 
     if (acao === 'lancar_agro') {
@@ -326,6 +378,36 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (tipo === 'editar_etapa_plantio') {
+      const novoStatus = ['pendente', 'em_andamento', 'concluida'].includes(String(body?.status))
+        ? String(body.status)
+        : 'em_andamento';
+      const pct =
+        novoStatus === 'concluida'
+          ? 100
+          : novoStatus === 'pendente'
+          ? 0
+          : Math.min(100, Math.max(0, Math.round(Number(body?.progressoPct ?? 50))));
+      const hoje = new Date().toISOString().slice(0, 10);
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_etapas
+         SET status = $1,
+             progresso_pct = $2,
+             data_inicio = CASE WHEN $1 <> 'pendente' AND data_inicio = '' THEN $3 ELSE data_inicio END,
+             data_conclusao = CASE WHEN $1 = 'concluida' AND data_conclusao = '' THEN $3 ELSE CASE WHEN $1 <> 'concluida' THEN '' ELSE data_conclusao END END,
+             observacao = COALESCE(NULLIF($4, ''), observacao),
+             updated_at = NOW()
+         WHERE id = $5 AND owner_key = ANY($6)`,
+        novoStatus,
+        pct,
+        hoje,
+        String(body?.observacao || '').slice(0, 200),
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Tipo de atualização inválido.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais/agro:', error);
@@ -351,6 +433,8 @@ export async function DELETE(request: Request) {
       lancamento: 'financas_pessoais_agro_lancamentos',
       estoque: 'financas_pessoais_agro_estoque',
       barter: 'financas_pessoais_agro_barter',
+      etapa: 'financas_pessoais_agro_etapas',
+      diario: 'financas_pessoais_agro_diario',
     };
     const tabela = tabelasPermitidas[tipo];
     if (!tabela || !id) {

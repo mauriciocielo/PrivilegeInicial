@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calcularProgressoPlantioSafra,
   calcularResumoAgro,
   encontrarSafraPorTexto,
   inferirCategoriaELcdprAgro,
+  inferirEtapaPlantioPorTexto,
   interpretarComandoAgroTexto,
   simularMargemSafra,
 } from './financas-pessoais-agro-utils';
@@ -203,5 +205,48 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
     // Não pode capturar gastos pessoais comuns nem construção civil
     expect(interpretarComandoAgroTexto('Gastei 85 no mercado')).toBeNull();
     expect(interpretarComandoAgroTexto('Cota 50 sacos de cimento para obra Jardim')).toBeNull();
+  });
+
+  it('controla etapas do plantio, calcula avanço da safra e interpreta passos no WhatsApp', () => {
+    expect(inferirEtapaPlantioPorTexto('Comecei o plantio da soja hoje')).toBe('Plantio / Semeadura');
+    expect(inferirEtapaPlantioPorTexto('Apliquei fungicida contra ferrugem')).toBe('Manejo de Pragas & Doenças');
+    expect(inferirEtapaPlantioPorTexto('Emergência uniforme no talhão fundo')).toBe('Emergência & Stand Inicial');
+    expect(inferirEtapaPlantioPorTexto('Colhendo milho safrinha')).toBe('Colheita & Entrega');
+
+    const prog = calcularProgressoPlantioSafra([
+      { id: '1', safraId: 's1', nome: 'Preparo', ordem: 1, status: 'concluida', progressoPct: 100, dataInicio: '', dataConclusao: '', observacao: '' },
+      { id: '2', safraId: 's1', nome: 'Plantio / Semeadura', ordem: 2, status: 'em_andamento', progressoPct: 60, dataInicio: '', dataConclusao: '', observacao: '' },
+      { id: '3', safraId: 's1', nome: 'Emergência', ordem: 3, status: 'pendente', progressoPct: 0, dataInicio: '', dataConclusao: '', observacao: '' },
+      { id: '4', safraId: 's1', nome: 'Colheita', ordem: 4, status: 'pendente', progressoPct: 0, dataInicio: '', dataConclusao: '', observacao: '' },
+    ]);
+    expect(prog.etapasConcluidas).toBe(1);
+    expect(prog.progressoGeralPct).toBe(40);
+    expect(prog.etapaAtual).toBe('Plantio / Semeadura');
+    expect(prog.proximaEtapa).toBe('Emergência');
+
+    const ini = interpretarComandoAgroTexto('Comecei o plantio da soja em 35 ha na safra 26/27');
+    expect(ini?.kind).toBe('atualizar_plantio');
+    if (ini?.kind === 'atualizar_plantio') {
+      expect(ini.etapaSugerida).toBe('Plantio / Semeadura');
+      expect(ini.novoStatus).toBe('em_andamento');
+      expect(ini.areaHa).toBe(35);
+    }
+
+    const fim = interpretarComandoAgroTexto('Terminei o plantio 100% da soja');
+    expect(fim?.kind).toBe('atualizar_plantio');
+    if (fim?.kind === 'atualizar_plantio') {
+      expect(fim.novoStatus).toBe('concluida');
+      expect(fim.progressoPct).toBe(100);
+    }
+
+    const fung = interpretarComandoAgroTexto('Apliquei fungicida na soja 60% do talhão');
+    expect(fung?.kind).toBe('atualizar_plantio');
+    if (fung?.kind === 'atualizar_plantio') {
+      expect(fung.etapaSugerida).toBe('Manejo de Pragas & Doenças');
+      expect(fung.progressoPct).toBe(60);
+    }
+
+    const st = interpretarComandoAgroTexto('Como está o plantio da soja?');
+    expect(st?.kind).toBe('status_plantio');
   });
 });

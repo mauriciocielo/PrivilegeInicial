@@ -6,6 +6,8 @@ import crypto from 'crypto';
 import db from './prisma';
 import { generateText } from './ai-provider';
 import {
+  ETAPAS_PADRAO_PLANTIO,
+  calcularProgressoPlantioSafra,
   calcularResumoAgro,
   encontrarSafraPorTexto,
   formatarMoedaAgro,
@@ -14,7 +16,9 @@ import {
   normalizarTextoAgro,
   simularMargemSafra,
   type BarterAgroItem,
+  type DiarioCampoItem,
   type EstoqueAgroItem,
+  type EtapaPlantioItem,
   type LancamentoAgroItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
@@ -146,7 +150,80 @@ export async function ensureFinancasAgroTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_agro_barter_owner ON financas_pessoais_agro_barter(owner_key, created_at DESC)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_etapas (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      safra_id TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      ordem INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pendente',
+      progresso_pct INTEGER NOT NULL DEFAULT 0,
+      data_inicio TEXT NOT NULL DEFAULT '',
+      data_conclusao TEXT NOT NULL DEFAULT '',
+      observacao TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_etapas_safra ON financas_pessoais_agro_etapas(owner_key, safra_id, ordem ASC)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_diario (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      safra_id TEXT NOT NULL,
+      etapa_id TEXT NOT NULL DEFAULT '',
+      etapa_nome TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      descricao TEXT NOT NULL,
+      progresso_pct INTEGER NOT NULL DEFAULT 0,
+      area_aplicada_ha DOUBLE PRECISION NOT NULL DEFAULT 0,
+      produto_ou_cultivar TEXT NOT NULL DEFAULT '',
+      foto_data TEXT,
+      foto_nome TEXT,
+      origem TEXT NOT NULL DEFAULT 'painel',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_diario_safra ON financas_pessoais_agro_diario(owner_key, safra_id, data DESC, created_at DESC)`
+  );
+
   tabelasAgroGarantidas = true;
+}
+
+export async function criarEtapasPadraoParaSafra(params: {
+  ownerKey: string;
+  safraId: string;
+  nomes?: string[];
+}): Promise<number> {
+  await ensureFinancasAgroTables();
+  const existentes = await db.$queryRawUnsafe<Array<{ id: string }>>(
+    `SELECT id FROM financas_pessoais_agro_etapas WHERE safra_id = $1 LIMIT 1`,
+    params.safraId
+  );
+  if (existentes[0]) return 0;
+
+  const lista = params.nomes && params.nomes.length > 0 ? params.nomes : [...ETAPAS_PADRAO_PLANTIO];
+  for (let i = 0; i < lista.length; i++) {
+    const nome = String(lista[i] || '').trim().slice(0, 70);
+    if (!nome) continue;
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_agro_etapas
+        (id, owner_key, safra_id, nome, ordem, status, progresso_pct, data_inicio, data_conclusao, observacao, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, 'pendente', 0, '', '', '', NOW(), NOW())`,
+      crypto.randomUUID(),
+      params.ownerKey,
+      params.safraId,
+      nome,
+      i + 1
+    );
+  }
+  return lista.length;
 }
 
 function hojeBrasiliaAgro(): string {
@@ -157,7 +234,7 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
   await ensureFinancasAgroTables();
   const keys = allKeys.length > 0 ? allKeys : ['__none__'];
 
-  const [propRows, safraRows, lancRows, estRows, barterRows] = await Promise.all([
+  const [propRows, safraRows, lancRows, estRows, barterRows, etapaRows, diarioRows] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_propriedades WHERE owner_key = ANY($1) ORDER BY nome ASC`,
       keys
@@ -183,6 +260,19 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     ),
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_barter WHERE owner_key = ANY($1) ORDER BY created_at DESC`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_etapas WHERE owner_key = ANY($1) ORDER BY ordem ASC`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT id, owner_key, safra_id, etapa_id, etapa_nome, data, descricao, progresso_pct, area_aplicada_ha,
+              produto_ou_cultivar, (foto_data IS NOT NULL) AS tem_foto, foto_nome, origem, created_at
+       FROM financas_pessoais_agro_diario
+       WHERE owner_key = ANY($1)
+       ORDER BY data DESC, created_at DESC
+       LIMIT 300`,
       keys
     ),
   ]);
@@ -270,16 +360,212 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     createdAt: b.created_at ? new Date(b.created_at).toISOString() : '',
   }));
 
+  const etapasPlantio: EtapaPlantioItem[] = etapaRows.map((e) => ({
+    id: String(e.id),
+    safraId: String(e.safra_id || ''),
+    nome: String(e.nome || ''),
+    ordem: Number(e.ordem || 0),
+    status: (['pendente', 'em_andamento', 'concluida'].includes(String(e.status))
+      ? e.status
+      : 'pendente') as EtapaPlantioItem['status'],
+    progressoPct: Number(e.progresso_pct || 0),
+    dataInicio: String(e.data_inicio || ''),
+    dataConclusao: String(e.data_conclusao || ''),
+    observacao: String(e.observacao || ''),
+  }));
+
+  const diarioCampo: DiarioCampoItem[] = diarioRows.map((d) => ({
+    id: String(d.id),
+    safraId: String(d.safra_id || ''),
+    etapaId: String(d.etapa_id || ''),
+    etapaNome: String(d.etapa_nome || ''),
+    data: String(d.data || ''),
+    descricao: String(d.descricao || ''),
+    progressoPct: Number(d.progresso_pct || 0),
+    areaAplicadaHa: Number(d.area_aplicada_ha || 0),
+    produtoOuCultivar: String(d.produto_ou_cultivar || ''),
+    temFoto: Boolean(d.tem_foto),
+    fotoNome: d.foto_nome ? String(d.foto_nome) : null,
+    origem: String(d.origem || 'painel'),
+    createdAt: d.created_at ? new Date(d.created_at).toISOString() : '',
+  }));
+
   const resumo = calcularResumoAgro({
     propriedades,
     safras,
     lancamentos,
     estoques,
     contratosBarter,
+    etapasPlantio,
     anoFiscal,
   });
 
-  return { propriedades, safras, lancamentos, estoques, contratosBarter, resumo };
+  return {
+    propriedades,
+    safras,
+    lancamentos,
+    estoques,
+    contratosBarter,
+    etapasPlantio,
+    diarioCampo,
+    resumo,
+  };
+}
+
+export async function registrarPassoPlantio(params: {
+  ownerKey: string;
+  allKeys: string[];
+  userId?: string | null;
+  safraId: string;
+  etapaId?: string | null;
+  etapaSugerida?: string;
+  novoStatus?: 'pendente' | 'em_andamento' | 'concluida';
+  progressoPct?: number | null;
+  data?: string;
+  descricao: string;
+  areaAplicadaHa?: number;
+  produtoOuCultivar?: string;
+  fotoData?: string | null;
+  fotoNome?: string | null;
+  origem?: string;
+}): Promise<{
+  diarioId: string;
+  etapaAtualizada: EtapaPlantioItem | null;
+  progressoSafra: ReturnType<typeof calcularProgressoPlantioSafra>;
+}> {
+  await ensureFinancasAgroTables();
+  const keys = params.allKeys.length > 0 ? params.allKeys : [params.ownerKey];
+  const hoje = params.data || hojeBrasiliaAgro();
+
+  let etapaRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT * FROM financas_pessoais_agro_etapas WHERE safra_id = $1 AND owner_key = ANY($2) ORDER BY ordem ASC`,
+    params.safraId,
+    keys
+  );
+  if (etapaRows.length === 0) {
+    await criarEtapasPadraoParaSafra({ ownerKey: params.ownerKey, safraId: params.safraId });
+    etapaRows = await db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_etapas WHERE safra_id = $1 AND owner_key = ANY($2) ORDER BY ordem ASC`,
+      params.safraId,
+      keys
+    );
+  }
+
+  let etapaAlvo = params.etapaId ? etapaRows.find((e) => String(e.id) === params.etapaId) : undefined;
+  if (!etapaAlvo && params.etapaSugerida) {
+    const sugNorm = normalizarTextoAgro(params.etapaSugerida);
+    etapaAlvo = etapaRows.find((e) => {
+      const n = normalizarTextoAgro(String(e.nome || ''));
+      return n === sugNorm || n.includes(sugNorm.split(' ')[0]) || sugNorm.includes(n.split(' ')[0]);
+    });
+  }
+  if (!etapaAlvo) {
+    etapaAlvo =
+      etapaRows.find((e) => String(e.status) === 'em_andamento') ||
+      etapaRows.find((e) => String(e.status) === 'pendente') ||
+      etapaRows[0];
+  }
+
+  let etapaAtualizada: EtapaPlantioItem | null = null;
+  if (etapaAlvo) {
+    const statusAtual = String(etapaAlvo.status || 'pendente');
+    const stNovo: 'pendente' | 'em_andamento' | 'concluida' =
+      params.novoStatus ||
+      (params.progressoPct === 100
+        ? 'concluida'
+        : statusAtual === 'concluida'
+        ? 'concluida'
+        : 'em_andamento');
+
+    const pctAtual = Number(etapaAlvo.progresso_pct || 0);
+    const pctNovo =
+      stNovo === 'concluida'
+        ? 100
+        : stNovo === 'pendente'
+        ? 0
+        : params.progressoPct !== null && params.progressoPct !== undefined
+        ? Math.min(100, Math.max(0, Math.round(params.progressoPct)))
+        : Math.max(pctAtual, 25);
+
+    const dataInicio = String(etapaAlvo.data_inicio || '') || (stNovo !== 'pendente' ? hoje : '');
+    const dataConclusao = stNovo === 'concluida' ? String(etapaAlvo.data_conclusao || '') || hoje : '';
+    const obsNova = params.descricao.slice(0, 200);
+
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_agro_etapas
+       SET status = $2, progresso_pct = $3, data_inicio = $4, data_conclusao = $5, observacao = $6, updated_at = NOW()
+       WHERE id = $1`,
+      etapaAlvo.id,
+      stNovo,
+      pctNovo,
+      dataInicio,
+      dataConclusao,
+      obsNova
+    );
+
+    etapaAtualizada = {
+      id: String(etapaAlvo.id),
+      safraId: String(etapaAlvo.safra_id),
+      nome: String(etapaAlvo.nome),
+      ordem: Number(etapaAlvo.ordem || 0),
+      status: stNovo,
+      progressoPct: pctNovo,
+      dataInicio,
+      dataConclusao,
+      observacao: obsNova,
+    };
+  }
+
+  const diarioId = crypto.randomUUID();
+  const fotoValida =
+    params.fotoData && params.fotoData.startsWith('data:') && params.fotoData.length <= 4 * 1024 * 1024
+      ? params.fotoData
+      : null;
+
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_agro_diario
+      (id, owner_key, user_id, safra_id, etapa_id, etapa_nome, data, descricao, progresso_pct, area_aplicada_ha, produto_ou_cultivar, foto_data, foto_nome, origem, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())`,
+    diarioId,
+    params.ownerKey,
+    params.userId || '',
+    params.safraId,
+    etapaAtualizada?.id || '',
+    etapaAtualizada?.nome || params.etapaSugerida || 'Registro de Campo',
+    hoje,
+    params.descricao.slice(0, 260),
+    etapaAtualizada?.progressoPct || params.progressoPct || 0,
+    Math.max(0, Number(params.areaAplicadaHa || 0)),
+    String(params.produtoOuCultivar || '').slice(0, 80),
+    fotoValida,
+    params.fotoNome || null,
+    params.origem || 'painel'
+  );
+
+  const etapasAtualizadasRows = await db.$queryRawUnsafe<any[]>(
+    `SELECT * FROM financas_pessoais_agro_etapas WHERE safra_id = $1 AND owner_key = ANY($2) ORDER BY ordem ASC`,
+    params.safraId,
+    keys
+  );
+  const etapasMapeadas: EtapaPlantioItem[] = etapasAtualizadasRows.map((e) => ({
+    id: String(e.id),
+    safraId: String(e.safra_id),
+    nome: String(e.nome),
+    ordem: Number(e.ordem || 0),
+    status: (['pendente', 'em_andamento', 'concluida'].includes(String(e.status))
+      ? e.status
+      : 'pendente') as EtapaPlantioItem['status'],
+    progressoPct: Number(e.progresso_pct || 0),
+    dataInicio: String(e.data_inicio || ''),
+    dataConclusao: String(e.data_conclusao || ''),
+    observacao: String(e.observacao || ''),
+  }));
+
+  return {
+    diarioId,
+    etapaAtualizada,
+    progressoSafra: calcularProgressoPlantioSafra(etapasMapeadas),
+  };
 }
 
 export async function registrarLancamentoAgroELancamentoPf(params: {
@@ -678,6 +964,165 @@ export async function processarComandoAgroWhatsApp(params: {
     await params.enviarMensagem(
       params.sendJid,
       `📦 *Item adicionado ao Estoque Agro!*\n• *Item:* ${cmd.nomeItem}\n• *Quantidade:* ${novaQtd} ${cmd.unidade || 'sc'}`
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'status_plantio') {
+    if (dados.safras.length === 0) {
+      await params.enviarMensagem(
+        params.sendJid,
+        [
+          `🌱 *Controle do Plantio & Diário de Campo*`,
+          `Você ainda não tem nenhuma safra cadastrada.`,
+          ``,
+          `Pode começar agora mesmo falando aqui no WhatsApp:`,
+          `• _"Comecei o plantio da soja na safra 26/27"_`,
+          `• _"Apliquei herbicida em 30 ha da soja"_`,
+          `• _"Terminei o plantio 100%"_`,
+        ].join('\n')
+      );
+      return true;
+    }
+
+    const ativas = dados.safras.filter((s) => s.status === 'ativa');
+    const safraAlvo = encontrarSafraPorTexto(cmd.texto, dados.safras) || ativas[0] || dados.safras[0];
+    let etapasS = dados.etapasPlantio
+      .filter((e) => e.safraId === safraAlvo.id)
+      .sort((a, b) => a.ordem - b.ordem);
+    if (etapasS.length === 0) {
+      await criarEtapasPadraoParaSafra({ ownerKey: params.ownerKey, safraId: safraAlvo.id });
+      const recarregado = await carregarDadosAgro(params.allKeys);
+      etapasS = recarregado.etapasPlantio
+        .filter((e) => e.safraId === safraAlvo.id)
+        .sort((a, b) => a.ordem - b.ordem);
+    }
+
+    const prog = calcularProgressoPlantioSafra(etapasS);
+    const ultimosDiarios = dados.diarioCampo.filter((d) => d.safraId === safraAlvo.id).slice(0, 3);
+
+    const linhas = [
+      `🚜 *Controle do Plantio: ${safraAlvo.nome}* (${safraAlvo.culturaOuAtividade})`,
+      safraAlvo.talhaoOuLote ? `• *Talhão/Lote:* ${safraAlvo.talhaoOuLote}` : '',
+      `• *Avanço geral:* *${prog.progressoGeralPct}%* (${prog.etapasConcluidas}/${prog.totalEtapas} etapas concluídas)`,
+      ``,
+      ...etapasS.map((e) => {
+        const icon = e.status === 'concluida' ? '✅' : e.status === 'em_andamento' ? '🟡' : '⏳';
+        const extra =
+          e.status === 'em_andamento'
+            ? ` (${e.progressoPct}%)`
+            : e.status === 'concluida' && e.dataConclusao
+            ? ` (${e.dataConclusao.split('-').reverse().join('/')})`
+            : '';
+        return `${icon} ${e.ordem}. ${e.nome}${extra}`;
+      }),
+      ...(ultimosDiarios.length > 0
+        ? [
+            ``,
+            `*Últimos registros no Diário de Campo:*`,
+            ...ultimosDiarios.map(
+              (d) => `• ${d.data.split('-').reverse().join('/')} [${d.etapaNome}]: ${d.descricao.slice(0, 90)}${d.temFoto ? ' 📷' : ''}`
+            ),
+          ]
+        : []),
+      prog.proximaEtapa ? `\n➡️ *Próximo passo sugerido:* ${prog.proximaEtapa}` : '',
+    ].filter(Boolean);
+
+    await params.enviarMensagem(params.sendJid, linhas.join('\n'));
+    return true;
+  }
+
+  if (cmd.kind === 'atualizar_plantio') {
+    let safraAlvo = encontrarSafraPorTexto(cmd.texto, dados.safras);
+    if (!safraAlvo) {
+      const ativas = dados.safras.filter((s) => s.status === 'ativa');
+      if (ativas.length === 1) safraAlvo = ativas[0];
+      else if (dados.safras.length === 1) safraAlvo = dados.safras[0];
+      else if (dados.safras.length === 0) {
+        const novaSafraId = crypto.randomUUID();
+        const mCult = cmd.texto.match(/\b(soja|milho|trigo|feij[aã]o|arroz|algod[aã]o|caf[eé]|pastagem|cana)\b/i);
+        const cultura = mCult ? mCult[1].charAt(0).toUpperCase() + mCult[1].slice(1).toLowerCase() : 'Soja';
+        const nomeAuto = `Safra ${cultura} ${new Date().getFullYear()}`;
+        await db.$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_agro_safras
+            (id, owner_key, user_id, propriedade_id, nome, cultura_ou_atividade, talhao_ou_lote, area_ha, orcamento_custeio, meta_produtividade_sacas_ha, status, data_inicio, previsao_colheita, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, '', $7, 0, 0, 'ativa', $8, '', NOW(), NOW())`,
+          novaSafraId,
+          params.ownerKey,
+          params.userId || '',
+          dados.propriedades[0]?.id || '',
+          nomeAuto,
+          cultura,
+          cmd.areaHa || 0,
+          hojeBrasiliaAgro()
+        );
+        await criarEtapasPadraoParaSafra({ ownerKey: params.ownerKey, safraId: novaSafraId });
+        safraAlvo = {
+          id: novaSafraId,
+          propriedadeId: dados.propriedades[0]?.id || '',
+          nome: nomeAuto,
+          culturaOuAtividade: cultura,
+          talhaoOuLote: '',
+          areaHa: cmd.areaHa || 0,
+          orcamentoCusteio: 0,
+          metaProdutividadeSacasHa: 0,
+          status: 'ativa',
+          dataInicio: hojeBrasiliaAgro(),
+          previsaoColheita: '',
+        };
+      } else {
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `🌱 Você tem ${dados.safras.length} safras cadastradas. Em qual delas devo registrar este passo do plantio?`,
+            ...dados.safras.slice(0, 6).map((s) => `• *${s.nome}* (${s.culturaOuAtividade})`),
+          ].join('\n')
+        );
+        return true;
+      }
+    }
+
+    let fotoData = params.mediaUrl || null;
+    let fotoNome = params.fileName || null;
+    if (!fotoData && params.chatId) {
+      const ult = await buscarUltimaMidiaChat(params.chatId);
+      if (ult) {
+        fotoData = ult.mediaUrl;
+        fotoNome = ult.fileName;
+      }
+    }
+
+    const resPasso = await registrarPassoPlantio({
+      ownerKey: params.ownerKey,
+      allKeys: params.allKeys,
+      userId: params.userId,
+      safraId: safraAlvo.id,
+      etapaSugerida: cmd.etapaSugerida,
+      novoStatus: cmd.novoStatus,
+      progressoPct: cmd.progressoPct,
+      data: hojeBrasiliaAgro(),
+      descricao: cmd.texto,
+      areaAplicadaHa: cmd.areaHa,
+      fotoData,
+      fotoNome,
+      origem: 'whatsapp_plantio',
+    });
+
+    const et = resPasso.etapaAtualizada;
+    const p = resPasso.progressoSafra;
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🚜 *Diário de Campo & Plantio atualizado!*`,
+        `• *Safra:* ${safraAlvo.nome}`,
+        et ? `• *Etapa:* ${et.ordem}. ${et.nome} → ${et.status === 'concluida' ? '✅ Concluída (100%)' : `🟡 Em andamento (${et.progressoPct}%)`}` : '',
+        cmd.areaHa > 0 ? `• *Área informada:* ${cmd.areaHa} ha` : '',
+        `• *Avanço total da safra:* *${p.progressoGeralPct}%* (${p.etapasConcluidas}/${p.totalEtapas} etapas)`,
+        fotoData ? `📷 *Foto do campo salva no Diário da Safra!*` : '',
+        p.proximaEtapa ? `➡️ *Próximo passo:* ${p.proximaEtapa}` : `🎉 *Ciclo completo concluído!*`,
+      ]
+        .filter(Boolean)
+        .join('\n')
     );
     return true;
   }

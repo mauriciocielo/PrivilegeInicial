@@ -5,6 +5,9 @@ import { toast } from 'sonner';
 import {
   BookOpenCheck,
   Calculator,
+  Camera,
+  CheckCircle2,
+  Clock,
   Download,
   FileText,
   Handshake,
@@ -19,16 +22,19 @@ import {
 import {
   CATEGORIAS_CUSTEIO_AGRO,
   CLASSIFICACOES_LCDPR,
+  calcularProgressoPlantioSafra,
   formatarMoedaAgro,
   simularMargemSafra,
   type BarterAgroItem,
+  type DiarioCampoItem,
   type EstoqueAgroItem,
+  type EtapaPlantioItem,
   type LancamentoAgroItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
 } from '../lib/financas-pessoais-agro-utils';
 
-type SubAbaAgro = 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
+type SubAbaAgro = 'plantio' | 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
 
 interface ResumoAgroPayload {
   totalPropriedades: number;
@@ -60,6 +66,11 @@ interface ResumoAgroPayload {
       receitaPorHa: number;
       pctOrcamento: number;
       alertaOrcamento: boolean;
+      progressoGeralPct?: number;
+      etapasConcluidas?: number;
+      totalEtapas?: number;
+      etapaAtual?: string;
+      proximaEtapa?: string;
     }
   >;
   valorTotalEstoque: number;
@@ -69,7 +80,7 @@ interface ResumoAgroPayload {
 }
 
 export default function FinancasPessoaisAgroTab() {
-  const [subAba, setSubAba] = useState<SubAbaAgro>('safras');
+  const [subAba, setSubAba] = useState<SubAbaAgro>('plantio');
   const [anoFiscal, setAnoFiscal] = useState(() => String(new Date().getFullYear()));
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -79,7 +90,19 @@ export default function FinancasPessoaisAgroTab() {
   const [lancamentos, setLancamentos] = useState<Array<LancamentoAgroItem & { temComprovante?: boolean }>>([]);
   const [estoques, setEstoques] = useState<EstoqueAgroItem[]>([]);
   const [barterList, setBarterList] = useState<BarterAgroItem[]>([]);
+  const [etapasPlantio, setEtapasPlantio] = useState<EtapaPlantioItem[]>([]);
+  const [diarioCampo, setDiarioCampo] = useState<DiarioCampoItem[]>([]);
   const [resumo, setResumo] = useState<ResumoAgroPayload | null>(null);
+
+  // Controle do Plantio & Diário de Campo
+  const [safraPlantioSelId, setSafraPlantioSelId] = useState('');
+  const [diarioEtapaId, setDiarioEtapaId] = useState('');
+  const [diarioStatus, setDiarioStatus] = useState<'em_andamento' | 'concluida'>('em_andamento');
+  const [diarioPct, setDiarioPct] = useState('50');
+  const [diarioArea, setDiarioArea] = useState('');
+  const [diarioProduto, setDiarioProduto] = useState('');
+  const [diarioDesc, setDiarioDesc] = useState('');
+  const [fotoModal, setFotoModal] = useState<{ url: string; nome: string } | null>(null);
 
   // Form Propriedade
   const [nomeProp, setNomeProp] = useState('');
@@ -133,6 +156,8 @@ export default function FinancasPessoaisAgroTab() {
         setLancamentos(j.lancamentos || []);
         setEstoques(j.estoques || []);
         setBarterList(j.contratosBarter || []);
+        setEtapasPlantio(j.etapasPlantio || []);
+        setDiarioCampo(j.diarioCampo || []);
         setResumo(j.resumo || null);
       }
     } finally {
@@ -172,6 +197,50 @@ export default function FinancasPessoaisAgroTab() {
       toast.error('Erro ao excluir.');
     }
   };
+
+  const atualizarEtapaQuick = async (
+    etapaId: string,
+    status: 'pendente' | 'em_andamento' | 'concluida',
+    progressoPct: number
+  ) => {
+    setSalvando(true);
+    try {
+      const r = await fetch('/api/financas-pessoais/agro', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo: 'editar_etapa_plantio', id: etapaId, status, progressoPct }),
+      });
+      if (!r.ok) throw new Error('Erro ao atualizar etapa.');
+      toast.success('Etapa atualizada!');
+      await carregar();
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao atualizar etapa.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const abrirFotoDiario = async (diarioId: string) => {
+    try {
+      const r = await fetch(`/api/financas-pessoais/agro?acao=foto_diario&id=${encodeURIComponent(diarioId)}`);
+      const j = await r.json().catch(() => null);
+      if (r.ok && j?.fotoData) {
+        setFotoModal({ url: j.fotoData, nome: j.fotoNome || 'Registro de Campo' });
+      } else {
+        toast.error('Foto indisponível.');
+      }
+    } catch {
+      toast.error('Erro ao carregar foto.');
+    }
+  };
+
+  const safraAtivaPlantio =
+    safras.find((s) => s.id === safraPlantioSelId) || safras.find((s) => s.status === 'ativa') || safras[0] || null;
+  const etapasSafraAtual = safraAtivaPlantio
+    ? etapasPlantio.filter((e) => e.safraId === safraAtivaPlantio.id).sort((a, b) => a.ordem - b.ordem)
+    : [];
+  const diarioSafraAtual = safraAtivaPlantio ? diarioCampo.filter((d) => d.safraId === safraAtivaPlantio.id) : [];
+  const progPlantioAtual = calcularProgressoPlantioSafra(etapasSafraAtual);
 
   const simResultado = simularMargemSafra({
     hectares: Number(simHa.replace(',', '.')) || 0,
@@ -225,6 +294,7 @@ export default function FinancasPessoaisAgroTab() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {([
+            { id: 'plantio', label: `🚜 Controle do Plantio & Campo (${diarioCampo.length})` },
             { id: 'safras', label: `🌱 Propriedades & Safras (${safras.length})` },
             { id: 'lcdpr', label: `📘 Livro Caixa & LCDPR (${lancamentos.length})` },
             { id: 'estoque_barter', label: `📦 Estoque (${estoques.length}) & 🤝 Barter (${barterList.length})` },
@@ -270,6 +340,234 @@ export default function FinancasPessoaisAgroTab() {
       </div>
 
       {carregando && <div style={{ fontSize: 13, color: '#6e6c66' }}>Carregando dados Agro...</div>}
+
+      {subAba === 'plantio' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div>
+                <h3 style={{ fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Sprout size={17} color="#15803d" /> Acompanhamento Passo a Passo do Plantio
+                </h3>
+                <p style={{ fontSize: 12.5, color: '#6e6c66', marginTop: 2 }}>
+                  O produtor pode mandar áudios, textos ou fotos no WhatsApp (ex.: <em>&ldquo;Comecei o plantio 40 ha&rdquo;</em>, <em>&ldquo;Apliquei fungicida&rdquo;</em>, <em>&ldquo;Terminei o plantio 100%&rdquo;</em>) e o sistema atualiza automaticamente cada etapa.
+                </p>
+              </div>
+              {safras.length > 0 && (
+                <select
+                  value={safraAtivaPlantio?.id || ''}
+                  onChange={(e) => {
+                    setSafraPlantioSelId(e.target.value);
+                    setDiarioEtapaId('');
+                  }}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #d5d2ca', fontWeight: 700, fontSize: 13 }}
+                >
+                  {safras.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nome} ({s.culturaOuAtividade})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {!safraAtivaPlantio ? (
+              <div style={{ padding: 16, borderRadius: 10, background: '#f5f4f0', fontSize: 13, color: '#4a4945' }}>
+                Cadastre sua primeira safra na aba <strong>Propriedades & Safras</strong> — ou mande no WhatsApp: <em>&ldquo;Comecei o plantio da soja na safra 26/27&rdquo;</em> que ela é criada automaticamente com as 10 etapas do ciclo!
+              </div>
+            ) : (
+              <>
+                <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+                    <span style={{ fontWeight: 800, fontSize: 14, color: '#166534' }}>
+                      {safraAtivaPlantio.nome} · Avanço Geral: {progPlantioAtual.progressoGeralPct}% ({progPlantioAtual.etapasConcluidas}/{progPlantioAtual.totalEtapas} etapas)
+                    </span>
+                    {progPlantioAtual.proximaEtapa && (
+                      <span style={{ fontSize: 12, fontWeight: 600, color: '#15803d' }}>
+                        Próximo passo: {progPlantioAtual.proximaEtapa}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ height: 10, borderRadius: 6, background: '#dcfce7', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${progPlantioAtual.progressoGeralPct}%`, background: '#15803d', transition: 'width 0.3s ease' }} />
+                  </div>
+                </div>
+
+                {etapasSafraAtual.length === 0 ? (
+                  <button
+                    type="button"
+                    disabled={salvando}
+                    onClick={async () => {
+                      await postAcao({ acao: 'gerar_etapas_plantio', safraId: safraAtivaPlantio.id });
+                      toast.success('Etapas padrão do plantio geradas!');
+                    }}
+                    style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    + Gerar 10 Etapas Padrão do Ciclo de Plantio
+                  </button>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+                    {etapasSafraAtual.map((et) => {
+                      const icon =
+                        et.status === 'concluida' ? (
+                          <CheckCircle2 size={16} color="#15803d" />
+                        ) : et.status === 'em_andamento' ? (
+                          <Clock size={16} color="#d97706" />
+                        ) : (
+                          <Clock size={16} color="#9ca3af" />
+                        );
+                      return (
+                        <div
+                          key={et.id}
+                          style={{
+                            padding: 12,
+                            borderRadius: 10,
+                            border: `1px solid ${et.status === 'concluida' ? '#bbf7d0' : et.status === 'em_andamento' ? '#fde68a' : '#e6e4de'}`,
+                            background: et.status === 'concluida' ? '#f0fdf4' : et.status === 'em_andamento' ? '#fffbeb' : '#fff',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13 }}>
+                              {icon} {et.ordem}. {et.nome}
+                            </div>
+                            <span style={{ fontSize: 11.5, fontWeight: 700, color: et.status === 'concluida' ? '#15803d' : et.status === 'em_andamento' ? '#b45309' : '#6e6c66' }}>
+                              {et.progressoPct}%
+                            </span>
+                          </div>
+                          {et.observacao && (
+                            <div style={{ fontSize: 11.5, color: '#4a4945', lineHeight: 1.4 }}>{et.observacao}</div>
+                          )}
+                          {(et.dataInicio || et.dataConclusao) && (
+                            <div style={{ fontSize: 11, color: '#6e6c66' }}>
+                              {et.dataInicio ? `Início: ${et.dataInicio.split('-').reverse().join('/')}` : ''}
+                              {et.dataConclusao ? ` · Fim: ${et.dataConclusao.split('-').reverse().join('/')}` : ''}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+                            <button
+                              type="button"
+                              disabled={salvando}
+                              onClick={() => atualizarEtapaQuick(et.id, 'em_andamento', 50)}
+                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d97706', background: '#fff', color: '#b45309', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              50% Em andamento
+                            </button>
+                            <button
+                              type="button"
+                              disabled={salvando}
+                              onClick={() => atualizarEtapaQuick(et.id, 'concluida', 100)}
+                              style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#15803d', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              ✓ Concluir 100%
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {safraAtivaPlantio && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Registrar Passo no Diário de Campo</h3>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!diarioDesc.trim()) return toast.error('Descreva o andamento no campo.');
+                    try {
+                      await postAcao({
+                        acao: 'registrar_passo_plantio',
+                        safraId: safraAtivaPlantio.id,
+                        etapaId: diarioEtapaId || undefined,
+                        novoStatus: diarioStatus,
+                        progressoPct: diarioStatus === 'concluida' ? 100 : Number(diarioPct) || 50,
+                        areaAplicadaHa: Number(diarioArea.replace(',', '.')) || 0,
+                        produtoOuCultivar: diarioProduto,
+                        descricao: diarioDesc,
+                      });
+                      toast.success('Diário de campo atualizado!');
+                      setDiarioDesc('');
+                      setDiarioArea('');
+                      setDiarioProduto('');
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Erro ao registrar passo.');
+                    }
+                  }}
+                  style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
+                >
+                  <select value={diarioEtapaId} onChange={(e) => setDiarioEtapaId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                    <option value="">Etapa atual automática</option>
+                    {etapasSafraAtual.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.ordem}. {e.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <select value={diarioStatus} onChange={(e) => setDiarioStatus(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                    <option value="em_andamento">Em andamento</option>
+                    <option value="concluida">Concluída (100%)</option>
+                  </select>
+                  {diarioStatus === 'em_andamento' && (
+                    <input value={diarioPct} onChange={(e) => setDiarioPct(e.target.value)} type="number" min="0" max="100" placeholder="Progresso %" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                  )}
+                  <input value={diarioArea} onChange={(e) => setDiarioArea(e.target.value)} placeholder="Área trabalhada (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                  <input value={diarioProduto} onChange={(e) => setDiarioProduto(e.target.value)} placeholder="Cultivar / Produto aplicado" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                  <textarea value={diarioDesc} onChange={(e) => setDiarioDesc(e.target.value)} rows={2} placeholder="Como está o campo hoje? Ex.: Germinação uniforme no talhão fundo*" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                  <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                    + Salvar no Diário de Campo
+                  </button>
+                </form>
+              </div>
+
+              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Histórico do Campo ({diarioSafraAtual.length})</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 360, overflowY: 'auto' }}>
+                  {diarioSafraAtual.map((d) => (
+                    <div key={d.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>
+                          {d.data.split('-').reverse().join('/')} · {d.etapaNome} ({d.progressoPct}%)
+                        </div>
+                        <div style={{ fontSize: 13, color: '#1b1b18', marginTop: 2 }}>{d.descricao}</div>
+                        <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                          {d.areaAplicadaHa > 0 ? `${d.areaAplicadaHa} ha · ` : ''}
+                          {d.produtoOuCultivar ? `${d.produtoOuCultivar} · ` : ''}
+                          Origem: {d.origem === 'whatsapp_plantio' ? 'WhatsApp' : 'Painel'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                        {d.temFoto && (
+                          <button
+                            type="button"
+                            onClick={() => abrirFotoDiario(d.id)}
+                            title="Ver foto enviada do campo"
+                            style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <Camera size={12} /> Foto
+                          </button>
+                        )}
+                        <button type="button" onClick={() => excluir('diario', d.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {diarioSafraAtual.length === 0 && (
+                    <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum registro no diário de campo desta safra ainda.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {subAba === 'safras' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
@@ -673,6 +971,8 @@ export default function FinancasPessoaisAgroTab() {
               <MessageSquare size={16} /> Comandos Agro & LCDPR pelo WhatsApp
             </h3>
             <ul style={{ fontSize: 13, color: '#1b1b18', lineHeight: 1.85, paddingLeft: 18 }}>
+              <li><strong>Plantio & Diário de Campo:</strong> <code>Comecei o plantio da soja</code>, <code>Apliquei fungicida em 30 ha</code>, <code>Terminei o plantio 100%</code> ou mande uma foto da lavoura com legenda!</li>
+              <li><strong>Andamento do Plantio:</strong> <code>Como está o plantio?</code> ou <code>Em que etapa está a safra soja?</code></li>
               <li><strong>Custeio / Nota Fiscal:</strong> <code>Gastei 18.500 de adubo na safra soja NF 4521</code></li>
               <li><strong>Venda de Produção / Gado:</strong> <code>Vendi 600 sacas de soja a 128 reais na Coasul</code></li>
               <li><strong>Guardar Nota do Produtor (PDF/Foto):</strong> mande a foto da nota com legenda <code>NF 8841 semente soja 9.400</code></li>
@@ -681,6 +981,48 @@ export default function FinancasPessoaisAgroTab() {
               <li><strong>Barter / Troca:</strong> <code>Contrato barter 500 sacas de soja por adubo na cooperativa</code></li>
               <li><strong>Prévia LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code></li>
             </ul>
+          </div>
+        </div>
+      )}
+
+      {fotoModal && (
+        <div
+          onClick={() => setFotoModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              borderRadius: 12,
+              padding: 16,
+              maxWidth: 640,
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: 14 }}>{fotoModal.nome}</strong>
+              <button
+                type="button"
+                onClick={() => setFotoModal(null)}
+                style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', cursor: 'pointer', fontWeight: 700 }}
+              >
+                Fechar
+              </button>
+            </div>
+            <img src={fotoModal.url} alt={fotoModal.nome} style={{ maxHeight: '70vh', width: '100%', objectFit: 'contain', borderRadius: 8 }} />
           </div>
         </div>
       )}

@@ -21,6 +21,19 @@ export const CATEGORIAS_CUSTEIO_AGRO = [
   'Outros',
 ] as const;
 
+export const ETAPAS_PADRAO_PLANTIO = [
+  'Análise & Preparo de Solo',
+  'Dessecação Pré-Plantio',
+  'Plantio / Semeadura',
+  'Emergência & Stand Inicial',
+  'Adubação de Cobertura',
+  'Capina / Herbicida (Pós)',
+  'Manejo de Pragas & Doenças',
+  'Floração & Enchimento de Grãos',
+  'Dessecação Pré-Colheita',
+  'Colheita & Entrega',
+] as const;
+
 export const CLASSIFICACOES_LCDPR = [
   { value: 'custeio_dedutivel', label: 'Despesa de Custeio (Dedutível LCDPR)' },
   { value: 'investimento_dedutivel', label: 'Investimento / Atividade Rural (Dedutível LCDPR)' },
@@ -108,6 +121,34 @@ export interface BarterAgroItem {
   dataVencimento: string;
   status: 'aberto' | 'parcial' | 'quitado' | 'cancelado';
   observacoes: string;
+  createdAt?: string;
+}
+
+export interface EtapaPlantioItem {
+  id: string;
+  safraId: string;
+  nome: string;
+  ordem: number;
+  status: 'pendente' | 'em_andamento' | 'concluida';
+  progressoPct: number;
+  dataInicio: string;
+  dataConclusao: string;
+  observacao: string;
+}
+
+export interface DiarioCampoItem {
+  id: string;
+  safraId: string;
+  etapaId: string;
+  etapaNome: string;
+  data: string;
+  descricao: string;
+  progressoPct: number;
+  areaAplicadaHa: number;
+  produtoOuCultivar: string;
+  temFoto?: boolean;
+  fotoNome?: string | null;
+  origem: string;
   createdAt?: string;
 }
 
@@ -251,12 +292,88 @@ export function simularMargemSafra(params: {
   };
 }
 
+export function calcularProgressoPlantioSafra(etapas: EtapaPlantioItem[]): {
+  progressoGeralPct: number;
+  etapasConcluidas: number;
+  totalEtapas: number;
+  etapaAtual: string;
+  proximaEtapa: string;
+} {
+  if (!etapas || etapas.length === 0) {
+    return {
+      progressoGeralPct: 0,
+      etapasConcluidas: 0,
+      totalEtapas: 0,
+      etapaAtual: '',
+      proximaEtapa: '',
+    };
+  }
+  const ordenadas = [...etapas].sort((a, b) => a.ordem - b.ordem);
+  const concluidas = ordenadas.filter((e) => e.status === 'concluida' || e.progressoPct >= 100);
+  const somaPct = ordenadas.reduce(
+    (acc, e) => acc + (e.status === 'concluida' ? 100 : Math.min(100, Math.max(0, Number(e.progressoPct || 0)))),
+    0
+  );
+  const progressoGeralPct = Math.round(somaPct / ordenadas.length);
+  const emAndamento = ordenadas.find((e) => e.status === 'em_andamento');
+  const pendentes = ordenadas.filter((e) => e.status === 'pendente');
+  const etapaAtual = emAndamento?.nome || concluidas[concluidas.length - 1]?.nome || pendentes[0]?.nome || '';
+  const proximaEtapa = emAndamento
+    ? ordenadas.find((e) => e.ordem > emAndamento.ordem && e.status === 'pendente')?.nome || ''
+    : pendentes[0]?.nome || '';
+
+  return {
+    progressoGeralPct,
+    etapasConcluidas: concluidas.length,
+    totalEtapas: ordenadas.length,
+    etapaAtual,
+    proximaEtapa,
+  };
+}
+
+export function inferirEtapaPlantioPorTexto(texto: string): string {
+  const t = normalizarTextoAgro(texto);
+  if (!t) return '';
+  if (/\b(preparo|calcario|calagem|gessagem|grade|gradagem|subsolag|analise.*solo|terraceamento|correcao de solo)\b/.test(t)) {
+    return 'Análise & Preparo de Solo';
+  }
+  if (/\b(dessecacao.*colheita|dessec.*pre.?colheita|pre.?colheita|maturacao|paraquat|diquat)\b/.test(t)) {
+    return 'Dessecação Pré-Colheita';
+  }
+  if (/\b(dessec|pre.?plantio|limpeza de area|manejo inicial)\b/.test(t)) {
+    return 'Dessecação Pré-Plantio';
+  }
+  if (/\b(emergencia|emergiu|germinacao|germinou|nasceu|nascendo|stand|falha|replantio|brotou|brotacao|estande)\b/.test(t)) {
+    return 'Emergência & Stand Inicial';
+  }
+  if (/\b(cobertura|ureia|nitrogenio|cloreto|adubacao foliar|foliar)\b/.test(t)) {
+    return 'Adubação de Cobertura';
+  }
+  if (/\b(capina|herbicida|inço|daninha|mato|buva|capim|pos.?emergente|pos emergente)\b/.test(t)) {
+    return 'Capina / Herbicida (Pós)';
+  }
+  if (/\b(praga|lagarta|percevejo|ferrugem|fungicida|inseticida|doenca|pulgao|cigarrinha|pulveriz)\b/.test(t)) {
+    return 'Manejo de Pragas & Doenças';
+  }
+  if (/\b(floracao|floresc|vagem|enchimento|canivete|pendoamento|chuva|estiagem|espiga)\b/.test(t)) {
+    return 'Floração & Enchimento de Grãos';
+  }
+  if (/\b(colheit|colhendo|colhemos|colheita|ceifando|ceifa|entrega no silo|descarga no silo)\b/.test(t)) {
+    return 'Colheita & Entrega';
+  }
+  if (/\b(plantio|plantando|plantei|plantamos|semeadura|semeando|semeamos|plantadeira)\b/.test(t)) {
+    return 'Plantio / Semeadura';
+  }
+  return '';
+}
+
 export function calcularResumoAgro(params: {
   propriedades: PropriedadeAgroItem[];
   safras: SafraAgroItem[];
   lancamentos: LancamentoAgroItem[];
   estoques: EstoqueAgroItem[];
   contratosBarter: BarterAgroItem[];
+  etapasPlantio?: EtapaPlantioItem[];
   anoFiscal?: string;
 }) {
   const ano = String(params.anoFiscal || new Date().getFullYear());
@@ -313,6 +430,8 @@ export function calcularResumoAgro(params: {
     const custoPorHa = s.areaHa > 0 ? Math.round((custeio / s.areaHa) * 100) / 100 : 0;
     const receitaPorHa = s.areaHa > 0 ? Math.round((receita / s.areaHa) * 100) / 100 : 0;
     const pctOrcamento = s.orcamentoCusteio > 0 ? Math.round((custeio / s.orcamentoCusteio) * 1000) / 10 : 0;
+    const etapasS = (params.etapasPlantio || []).filter((e) => e.safraId === s.id);
+    const plantioProg = calcularProgressoPlantioSafra(etapasS);
     return {
       ...s,
       custeio,
@@ -322,6 +441,7 @@ export function calcularResumoAgro(params: {
       receitaPorHa,
       pctOrcamento,
       alertaOrcamento: s.orcamentoCusteio > 0 && pctOrcamento >= 85,
+      ...plantioProg,
     };
   });
 
@@ -372,6 +492,8 @@ export type IntencaoAgroWhatsApp =
   | { kind: 'cotacao_agro'; commodity: string; simulacao?: { hectares: number; prod: number; preco: number; custoHa: number }; texto: string }
   | { kind: 'barter_contrato'; sacas: number; commodity: string; contraparte: string; produtoRecebido: string; texto: string }
   | { kind: 'estoque_agro'; operacao: 'entrada' | 'saida' | 'consulta'; nomeItem: string; quantidade: number; unidade: string; texto: string }
+  | { kind: 'status_plantio'; texto: string }
+  | { kind: 'atualizar_plantio'; etapaSugerida: string; novoStatus: 'em_andamento' | 'concluida'; progressoPct: number | null; areaHa: number; texto: string }
   | { kind: 'venda_agro'; valorTotal: number; quantidade: number; unidade: string; valorUnitario: number; numeroDoc: string; texto: string }
   | { kind: 'gasto_agro'; valorTotal: number; quantidade: number; unidade: string; numeroDoc: string; texto: string }
   | { kind: 'resumo_agro'; focoLcdpr: boolean; texto: string }
@@ -452,8 +574,11 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   // Só segue para estoque/venda/gasto/resumo se tiver contexto claro de agro
   if (!termosAgro.test(lower)) return null;
 
-  // 3. Estoque de insumos ou grãos colhidos
-  if (/\b(estoque|armaz[eé]m|silo|colhi|colhemos|entrou\s+no\s+estoque|usei\s+.+\s+do\s+estoque|retirei\s+do\s+estoque)\b/i.test(lower)) {
+  // 3. Estoque de insumos ou grãos colhidos (quando cita estoque/armazém ou sacas/kg/toneladas)
+  if (
+    /\b(estoque|armaz[eé]m|silo|entrou\s+no\s+estoque|usei\s+.+\s+do\s+estoque|retirei\s+do\s+estoque)\b/i.test(lower) ||
+    (/\b(colhi|colhemos)\b/i.test(lower) && /\b\d+(?:[.,]\d+)?\s*(?:sacas?|sacos?|sc|kg|kilos?|toneladas?|ton|t)\b/i.test(lower))
+  ) {
     const qtd = extrairQuantidadeEUnidadeAgro(limpo);
     const consulta = /\b(como\s+(?:t[aá]|est[aá])|quanto\s+tem|saldo|meu\s+estoque|ver\s+estoque)\b/i.test(lower) && qtd.quantidade === 0;
     const operacao: 'entrada' | 'saida' | 'consulta' = consulta
@@ -521,15 +646,60 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
     }
   }
 
+  const tNorm = normalizarTextoAgro(limpo);
+  const temVerboFinanceiro = /\b(gastei|paguei|comprei|vendi|recebi|custeio|nota fiscal|nf-?e?)\b|r\$|reais/.test(tNorm) || /r\$/i.test(lower);
+  const sinalPlantioCampo =
+    /\b(plantio|plantando|plantei|plantamos|semeadura|semeando|semeamos|dessec\w*|preparo d[eo] solo|calcario|calagem|gradagem|emergencia|emergiu|germinacao|nasceu|nascendo|brotou|cobertura|capina|herbicida|fungicida|inseticida|pulveriz\w*|floracao|enchimento|pre colheita|pre-colheita|colhendo|colheita|diario de campo|etapa d[ao] (?:plantio|safra)|passo d[ao] agro)\b/.test(
+      tNorm
+    );
+
+  // 4.5 Consulta de andamento / etapas do plantio ("Como está o plantio?", "Em que etapa está a safra?", "Diário de campo")
+  if (
+    (/\b(como (?:ta|esta|anda)|status|andamento|resumo|progresso|em que (?:etapa|passo|fase)|quais (?:etapas|passos)|diario de campo)\b/.test(
+      tNorm
+    ) &&
+      /\b(plantio|lavoura|talhao|campo|etapas?|passos?|ciclo|colheita|emergencia|safra)\b/.test(tNorm) &&
+      !/\b(lcdpr|livro caixa|gastei|custeio|lucro|orcamento)\b/.test(tNorm)) ||
+    /^(?:plantio|diario de campo|etapas? d[ao] (?:plantio|safra))$/.test(tNorm)
+  ) {
+    return { kind: 'status_plantio', texto: limpo };
+  }
+
+  // 4.6 Atualização de passo / etapa do plantio ("Comecei o plantio da soja", "Terminei o plantio 100%", "Apliquei fungicida em 30 ha")
+  const acaoCampo =
+    /\b(comecei|iniciei|terminei|conclui|finalizei|acabei|plantei|plantando|plantamos|semeando|semeamos|apliquei|passei|pulverizei|emergiu|nasceu|nascendo|germinou|brotou|colhendo|avanca(?:r)?|atualiza(?:r)?)\b/.test(
+      tNorm
+    ) || /\b\d{1,3}\s*%/.test(lower);
+
+  if (sinalPlantioCampo && acaoCampo && !temVerboFinanceiro) {
+    const mPct = limpo.match(/\b(\d{1,3})\s*%/);
+    const concluiu = /\b(terminei|conclui|finalizei|acabei|pront[oa]|finalizada?|encerrada?)\b/.test(tNorm) || /\b100\s*%/.test(lower);
+    const pctNum = mPct ? Math.min(100, Math.max(0, parseInt(mPct[1], 10))) : concluiu ? 100 : null;
+    const novoStatus: 'em_andamento' | 'concluida' = concluiu || pctNum === 100 ? 'concluida' : 'em_andamento';
+    const mArea = limpo.match(/\b(\d+(?:[.,]\d+)?)\s*(?:ha|hectares?)\b/i);
+    const areaHa = mArea ? parseValorAgro(mArea[1]) : 0;
+
+    return {
+      kind: 'atualizar_plantio',
+      etapaSugerida: inferirEtapaPlantioPorTexto(limpo),
+      novoStatus,
+      progressoPct: pctNum,
+      areaHa,
+      texto: limpo,
+    };
+  }
+
   // 5. Gasto / Custeio / Investimento Rural
   if (
     !naoLancar &&
+    (temVerboFinanceiro || !(sinalPlantioCampo && acaoCampo)) &&
     /\b(gastei|paguei|comprei|lan[cç]a(?:r)?|anota(?:r)?|nota\s+fiscal|nf-?e?|custeio|investimento|adubo|semente|defensivo|herbicida|fungicida|ra[cç][aã]o|vacina|diesel|arrendamento|trator)\b/i.test(
       lower
     )
   ) {
     const semQtd = limpo
       .replace(RE_QTD_AGRO_G, ' ')
+      .replace(/\b\d{1,3}\s*%/g, ' ')
       .replace(/\b(?:nf-?e?|nota\s*(?:fiscal|produtor)?)\s*(?:n[°ºo.]?|#)?\s*\d+\b/gi, ' ')
       .replace(/\b20\d{2}\/\d{2}\b|\b\d{2}\/\d{2}\b/g, ' ');
     const valorTotal = Math.round(extrairNumeroValor(semQtd) * 100) / 100;
