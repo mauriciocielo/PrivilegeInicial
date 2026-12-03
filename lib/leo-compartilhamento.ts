@@ -432,14 +432,21 @@ export async function tratarMensagemMembroEquipe(p: {
   texto: string;
   mediaUrl?: string | null;
   fileName?: string | null;
-  enviar: (msg: string) => Promise<void>;
+  enviar: (
+    msg: string,
+    media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
+  ) => Promise<void>;
 }): Promise<boolean> {
   const texto = String(p.texto || '').trim();
   if (!texto && !p.mediaUrl) return false;
   const lista = await compartilhamentosAtivosDoTelefone(p.cleanPhone).catch(() => []);
   const comoMembro = lista.filter((c) => c.escopo !== 'casal' && mesmoTelefone(c.membroPhone, p.cleanPhone));
   if (!comoMembro.length) return false;
-  const enviarMensagem = async (_jid: string, msg: string) => p.enviar(msg);
+  const enviarMensagem = async (
+    _jid: string,
+    msg: string,
+    media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
+  ) => p.enviar(msg, media);
 
   for (const c of comoMembro) {
     const allKeys = [c.donoOwnerKey, ...(c.donoUserId ? [`user:${c.donoUserId}`] : [])];

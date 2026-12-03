@@ -2378,8 +2378,12 @@ export async function processIncomingMessage(params: {
           texto: cleanText,
           mediaUrl: params.mediaUrl || null,
           fileName: params.fileName || null,
-          enviar: async (msg) => {
-            await dispatchBotReply({ chatId: params.chatId, text: msg, config, isIncomingAudio, ownerId });
+          enviar: async (msg, media) => {
+            if (media?.mediaUrl) {
+              await sendBaileysLiveMessage(sendTarget, msg, media, ownerId);
+            } else {
+              await dispatchBotReply({ chatId: params.chatId, text: msg, config, isIncomingAudio, ownerId });
+            }
           },
         }).catch((err) => {
           console.warn('[WhatsApp] Falha na mensagem de membro de equipe:', err);

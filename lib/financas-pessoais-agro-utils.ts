@@ -1460,9 +1460,194 @@ export function calcularResumoAgro(params: {
   };
 }
 
+export function gerarCsvRebanhoAgro(animais: AnimalRebanhoItem[]): string {
+  const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+  const linhas = [
+    [
+      'Brinco',
+      'Nome',
+      'Especie',
+      'Categoria',
+      'Raca',
+      'Sexo',
+      'Cabecas',
+      'Peso_Kg',
+      'Arrobas_Est',
+      'SISBOV',
+      'Pasto_Lote',
+      'Situacao',
+      'Parto_Previsto',
+      'Secagem_Prevista',
+      'GTA_Saida',
+    ].join(';'),
+    ...animais.map((a) =>
+      [
+        cleanCsv(a.brinco),
+        cleanCsv(a.nome),
+        a.especie,
+        a.categoria,
+        cleanCsv(a.raca),
+        a.sexo,
+        String(a.quantidadeCabecas),
+        String(a.pesoAtualKg).replace('.', ','),
+        String(calcularArrobasGado(a.pesoAtualKg * a.quantidadeCabecas)).replace('.', ','),
+        cleanCsv(a.sisbov),
+        cleanCsv(a.pastoOuLote),
+        a.situacao,
+        a.dataPartoPrevisto || '',
+        a.dataSecagemPrevista || '',
+        a.numeroGtaSaida || '',
+      ].join(';')
+    ),
+  ];
+  return '\uFEFF' + linhas.join('\r\n');
+}
+
+export function gerarCsvLcdprAgro(params: {
+  lancamentos: LancamentoAgroItem[];
+  safras: SafraAgroItem[];
+  propriedades: PropriedadeAgroItem[];
+  anoFiscal?: string;
+}): string {
+  const ano = /^\d{4}$/.test(String(params.anoFiscal || ''))
+    ? String(params.anoFiscal)
+    : new Date().toISOString().slice(0, 4);
+  const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+  const linhas = [
+    [
+      'Data',
+      'Status_Regime_Caixa',
+      'Tipo',
+      'Classificacao_LCDPR',
+      'Categoria',
+      'Documento',
+      'Numero_Doc',
+      'CPF_CNPJ_Contraparte',
+      'Imovel_CIB_IE',
+      'Safra',
+      'Descricao',
+      'Dedutivel_LCDPR',
+      'Funrural_PF_1_5_Estimado',
+      'Valor_BRL',
+    ].join(';'),
+    ...params.lancamentos
+      .filter((l) => String(l.data || '').startsWith(ano))
+      .map((l) => {
+        const safra = params.safras.find((s) => s.id === l.safraId)?.nome || 'Geral';
+        const prop = params.propriedades.find((p) => p.id === l.propriedadeId);
+        const imovelId = [prop?.nirfCib, prop?.inscricaoEstadual].filter(Boolean).join(' / ') || prop?.nome || '';
+        const statusCaixa = l.status !== 'pendente' ? 'PAGO_ENTRA_LCDPR' : 'PENDENTE_FORA_CAIXA';
+        const funruralEst =
+          l.tipo === 'receita' && l.status !== 'pendente'
+            ? (Number(l.valorTotal || 0) * 0.015).toFixed(2).replace('.', ',')
+            : '0,00';
+        return [
+          l.data,
+          statusCaixa,
+          l.tipo === 'receita' ? 'RECEITA_RURAL' : 'DESPESA_CUSTEIO_INVEST',
+          l.classificacaoLcdpr,
+          cleanCsv(l.categoria),
+          cleanCsv(l.tipoDocFiscal),
+          cleanCsv(l.numeroDoc),
+          cleanCsv(l.cpfCnpjContraparte),
+          cleanCsv(imovelId),
+          cleanCsv(safra),
+          cleanCsv(l.descricao),
+          l.dedutivelLcdpr && l.status !== 'pendente' ? 'SIM' : 'NAO',
+          funruralEst,
+          Number(l.valorTotal || 0).toFixed(2).replace('.', ','),
+        ].join(';');
+      }),
+  ];
+  return '\uFEFF' + linhas.join('\r\n');
+}
+
 export type IntencaoAgroWhatsApp =
   | { kind: 'duvida_lei_agro'; tema: string; texto: string }
+  | { kind: 'ajuda_agro'; texto: string }
   | { kind: 'mover_arrendamento_carne_leao'; texto: string }
+  | {
+      kind: 'exportar_agro_arquivo';
+      formato: 'dossie_zip' | 'lcdpr_txt' | 'lcdpr_csv' | 'rebanho_csv';
+      anoFiscal: string;
+      texto: string;
+    }
+  | {
+      kind: 'cadastro_propriedade';
+      nome: string;
+      municipio: string;
+      uf: string;
+      areaTotalHa: number;
+      inscricaoEstadual: string;
+      nirfCib: string;
+      tipoContrato: PropriedadeAgroItem['tipoContrato'];
+      participacaoPct: number;
+      regimeFunrural: PropriedadeAgroItem['regimeFunrural'];
+      texto: string;
+    }
+  | {
+      kind: 'cadastro_safra';
+      nome: string;
+      culturaOuAtividade: string;
+      talhaoOuLote: string;
+      areaHa: number;
+      orcamentoCusteio: number;
+      metaProdutividadeSacasHa: number;
+      texto: string;
+    }
+  | {
+      kind: 'config_fiscal_agro';
+      cpfDeclarante: string;
+      nomeDeclarante: string;
+      prejuizoAcumuladoAnterior: number | null;
+      regimeFunruralPadrao: ConfigFiscalAgroItem['regimeFunruralPadrao'] | null;
+      texto: string;
+    }
+  | {
+      kind: 'cadastro_conta_agro';
+      bancoNome: string;
+      bancoCodigo: string;
+      agencia: string;
+      numeroConta: string;
+      tipoConta: 'corrente' | 'poupanca' | 'rural';
+      titularCpfCnpj: string;
+      texto: string;
+    }
+  | {
+      kind: 'editar_animal_rebanho';
+      identificacao: string;
+      novaSituacao?: 'ativo' | 'secagem';
+      sisbov?: string;
+      pastoOuLote?: string;
+      dataNascimento?: string;
+      paiOuTouro?: string;
+      texto: string;
+    }
+  | {
+      kind: 'acao_agro_registro';
+      acao:
+        | 'entrega_barter'
+        | 'quitar_credito'
+        | 'liberar_carencia'
+        | 'completar_fiscal_lancamento'
+        | 'excluir_registro';
+      alvoTexto: string;
+      tabelaAlvo?:
+        | 'lancamento'
+        | 'animal'
+        | 'pesagem'
+        | 'leite'
+        | 'barter'
+        | 'safra'
+        | 'propriedade'
+        | 'credito'
+        | 'conta'
+        | 'evento_rebanho';
+      quantidade?: number;
+      cpfCnpj?: string;
+      numeroDoc?: string;
+      texto: string;
+    }
   | {
       kind: 'cadastro_animal';
       ehNascimento: boolean;
@@ -1475,6 +1660,8 @@ export type IntencaoAgroWhatsApp =
       quantidadeCabecas: number;
       pesoKg: number;
       maeBrinco: string;
+      sisbov: string;
+      dataNascimento: string;
       pastoOuLote: string;
       valorAquisicao: number;
       texto: string;
@@ -1846,6 +2033,175 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   const termosAgro =
     /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|rebanho|gado|bois?|boi\s+gordo|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|inseminad\w*|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|ovino|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor|pronaf|pronamp|plano\s+safra)(?![a-zà-ÿ])/i;
 
+  // 0.0-A Ajuda / Menu completo Agro no WhatsApp
+  if (
+    (/\b(ajuda|comandos|menu|o que (?:voce|vc) faz|o que da pra fazer|como funciona)\b/.test(tNormLei) &&
+      /\b(agro|fazenda|sitio|rebanho|gado|leite|safra|plantio|lcdpr|barter)\b/.test(tNormLei)) ||
+    /^(?:ajuda agro|comandos agro|menu agro)$/.test(tNormLei)
+  ) {
+    return { kind: 'ajuda_agro', texto: limpo };
+  }
+
+  // 0.0-B Exportar / Enviar arquivos (.ZIP Contador, .TXT PVA LCDPR, .CSV LCDPR, .CSV Rebanho) no WhatsApp
+  if (
+    /\b(baixar|exportar|gerar\s+arquivo|manda(?:r)?|envia(?:r)?|me\s+manda|me\s+envia)\b/.test(tNormLei) &&
+    (/\b(dossie|zip|contador|pva|txt|csv|planilha|inventario)\b/.test(tNormLei) ||
+      /\b(baixar|exportar)\b.*\b(rebanho|lcdpr)\b/.test(tNormLei)) &&
+    /\b(agro|lcdpr|contador|rebanho|inventario|livro caixa|fazenda|rural)\b/.test(tNormLei)
+  ) {
+    const mAno = limpo.match(/\b(20\d{2})\b/);
+    const anoFiscal = mAno?.[1] || new Date().toISOString().slice(0, 4);
+    const formato: 'dossie_zip' | 'lcdpr_txt' | 'lcdpr_csv' | 'rebanho_csv' = /\b(rebanho|inventario|animais)\b/.test(tNormLei)
+      ? 'rebanho_csv'
+      : /\b(dossie|zip|contador)\b/.test(tNormLei)
+      ? 'dossie_zip'
+      : /\b(csv|planilha|excel)\b/.test(tNormLei)
+      ? 'lcdpr_csv'
+      : 'lcdpr_txt';
+    return { kind: 'exportar_agro_arquivo', formato, anoFiscal, texto: limpo };
+  }
+
+  // 0.0-C Cadastro de Fazenda / Propriedade Rural pelo WhatsApp
+  const mCadProp = limpo.match(
+    /^(?:quero\s+|pode\s+)?(?:cadastrar?|cadastrei|nov[ao]|criar?|registrar?|adicionar?)\s+(?:a\s+|o\s+|uma\s+|um\s+)?(?:fazenda|propriedade(?:\s+rural)?|s[ií]tio|ch[aá]cara|im[oó]vel\s+rural)\s+(.+)$/i
+  );
+  if (mCadProp && !/\b(como funciona|regra|lei|excluir|apagar)\b/.test(tNormLei)) {
+    const resto = mCadProp[1].trim();
+    const mMun = resto.match(/\bem\s+([A-ZÀ-ÿa-z][A-Za-zÀ-ÿ\s]{2,40}?)(?:\s+[-\/]?\s*\b([A-Za-z]{2})\b|\s+\d|\s+ie\b|\s+cib\b|\s+nirf\b|\s+parceria|\s+arrend|\s*$)/i);
+    const mUfSolta = resto.match(/\b(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/);
+    const mArea = limpo.match(/\b(\d+(?:[.,]\d+)?)\s*(?:ha|hectares?)\b/i);
+    const mIe = limpo.match(/\b(?:ie|inscricao\s*estadual|cad[-\s]*pro)\s*(?:n[°ºo.]?|:)?\s*([A-Za-z0-9./-]{4,25})/i);
+    const mCib = limpo.match(/\b(?:cib|nirf)\s*(?:n[°ºo.]?|:)?\s*([A-Za-z0-9./-]{4,25})/i);
+    const mPart = limpo.match(/\b(\d{1,3})\s*%/);
+    const tipoContrato: PropriedadeAgroItem['tipoContrato'] = /\bparceria\b/.test(tNormLei)
+      ? 'parceria'
+      : /\barrend\w*\b/.test(tNormLei)
+      ? 'arrendamento'
+      : /\bcomodato\b/.test(tNormLei)
+      ? 'comodato'
+      : 'propria';
+    const regimeFunrural: PropriedadeAgroItem['regimeFunrural'] = /\bfolha\b/.test(tNormLei)
+      ? 'folha_pagamento'
+      : /\bexporta\w*|imune\b/.test(tNormLei)
+      ? 'exportacao_imune'
+      : 'pf_comercializacao_1_5';
+    const nomeRaw = resto
+      .split(/\s+(?:em|com|no|na|\d+(?:[.,]\d+)?\s*(?:ha|hectares?)|ie|cib|nirf|parceria|arrend|comodato|funrural)\b/i)[0]
+      .trim()
+      .slice(0, 80);
+    return {
+      kind: 'cadastro_propriedade',
+      nome: nomeRaw || 'Propriedade Rural',
+      municipio: (mMun?.[1] || '').trim().slice(0, 60),
+      uf: (mMun?.[2] || mUfSolta?.[1] || 'PR').toUpperCase().slice(0, 2),
+      areaTotalHa: mArea ? parseValorAgro(mArea[1]) : 0,
+      inscricaoEstadual: (mIe?.[1] || '').trim(),
+      nirfCib: (mCib?.[1] || '').trim(),
+      tipoContrato,
+      participacaoPct: mPart ? Math.min(100, Math.max(1, parseInt(mPart[1], 10))) : 100,
+      regimeFunrural,
+      texto: limpo,
+    };
+  }
+
+  // 0.0-D Cadastro manual de Safra / Talhão / Lote pelo WhatsApp
+  const mCadSafra = limpo.match(
+    /^(?:quero\s+|pode\s+)?(?:cadastrar?|cadastrei|nov[ao]|criar?|abrir?|registrar?)\s+(?:a\s+|o\s+|uma\s+|um\s+)?(safra|safrinha|talh[aã]o|lote\s+(?:de\s+)?(?:leite|gado(?:\s+de\s+leite)?|corte|lavoura))\s+(.+)$/i
+  );
+  if (mCadSafra && !/\b(como funciona|regra|lei|excluir|apagar)\b/.test(tNormLei)) {
+    const resto = mCadSafra[2].trim();
+    const mArea = limpo.match(/\b(\d+(?:[.,]\d+)?)\s*(?:ha|hectares?)\b/i);
+    const mOrc = limpo.match(/\b(?:orcamento|or[cç]amento)\s*(?:de\s*)?(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    const mMeta = limpo.match(/\bmeta\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(?:sc|sacas?)/i);
+    const mTalhao = limpo.match(/\b(talh[aã]o\s*[A-Za-z0-9_-]{1,20})/i);
+    const mCult = limpo.match(/\b(soja|milho|trigo|feij[aã]o|arroz|algod[aã]o|caf[eé]|pastagem|cana|gado\s+de\s+leite|leite|gado(?:\s+de\s+corte)?)/i);
+    const cultura = mCult
+      ? /leite/i.test(mCult[1])
+        ? 'Gado de Leite'
+        : mCult[1].charAt(0).toUpperCase() + mCult[1].slice(1).toLowerCase()
+      : 'Soja';
+    const nomeSafra = resto
+      .split(/\s+(?:\d+(?:[.,]\d+)?\s*(?:ha|hectares?)|or[cç]amento|meta|talh[aã]o|na\s+fazenda|em\s+)\b/i)[0]
+      .trim()
+      .slice(0, 80);
+    return {
+      kind: 'cadastro_safra',
+      nome: nomeSafra || `${cultura} ${new Date().getFullYear()}`,
+      culturaOuAtividade: cultura,
+      talhaoOuLote: (mTalhao?.[1] || '').trim(),
+      areaHa: mArea ? parseValorAgro(mArea[1]) : 0,
+      orcamentoCusteio: mOrc ? parseValorAgro(mOrc[1]) : 0,
+      metaProdutividadeSacasHa: mMeta ? parseValorAgro(mMeta[1]) : 0,
+      texto: limpo,
+    };
+  }
+
+  // 0.0-E Configuração Fiscal do Declarante LCDPR (CPF, nome, prejuízo anterior, Funrural padrão)
+  if (
+    (/\b(configurar|salvar|definir|atualizar|meu)\b/.test(tNormLei) &&
+      /\b(declarante|config(?:uracao)?\s+fiscal|prejuizo\s+(?:acumulado|anterior)\s*(?:rural)?|funrural\s+padrao|regime\s+(?:do\s+)?funrural)\b/.test(tNormLei)) ||
+    /\b(prejuizo\s+acumulado\s+(?:rural|anterior))\b/.test(tNormLei)
+  ) {
+    const mCpf = limpo.match(/\bcpf\s*(?:do\s+declarante\s*)?(?::)?\s*([\d.\-]{11,14})/i);
+    const cpfDeclarante = (mCpf?.[1] || '').replace(/\D/g, '').slice(0, 11);
+    const mNome = limpo.match(/\bdeclarante(?:\s+lcdpr)?\s+([A-ZÀ-ÿ][A-Za-zÀ-ÿ\s]{2,60}?)(?=\s+\bcpf\b|\s+preju[ií]zo|\s+funrural|$)/i);
+    const mPrej = limpo.match(/\bpreju[ií]zo(?:\s+acumulado)?(?:\s+rural)?(?:\s+anterior)?\s*(?:de\s*)?(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    let regimeFunruralPadrao: ConfigFiscalAgroItem['regimeFunruralPadrao'] | null = null;
+    if (/\bfolha\b/.test(tNormLei)) regimeFunruralPadrao = 'folha_pagamento';
+    else if (/\bexporta\w*|imune\b/.test(tNormLei)) regimeFunruralPadrao = 'exportacao_imune';
+    else if (/\b(1[.,]5|comercializa\w*)\b/.test(tNormLei) && /\bfunrural\b/.test(tNormLei)) regimeFunruralPadrao = 'pf_comercializacao_1_5';
+
+    return {
+      kind: 'config_fiscal_agro',
+      cpfDeclarante,
+      nomeDeclarante: (mNome?.[1] || '').trim(),
+      prejuizoAcumuladoAnterior: mPrej ? parseValorAgro(mPrej[1]) : null,
+      regimeFunruralPadrao,
+      texto: limpo,
+    };
+  }
+
+  // 0.0-F Cadastro de Conta Bancária Rural (Registro 0050 LCDPR)
+  if (
+    /\b(cadastrar?|cadastrei|nova?|criar?|adicionar?)\b/.test(tNormLei) &&
+    /\bconta(?:\s+bancaria)?\s+rural\b|\bconta\b.*\bag(?:encia)?\b.*\bconta\b/i.test(tNormLei)
+  ) {
+    const mAg = limpo.match(/\bag(?:encia|[êe]ncia)?\s*(?::|n[°ºo.]?)?\s*([0-9A-Za-z-]{2,12})/i);
+    const mConta = limpo.match(/\bconta(?:\s+n[°ºo.]?)?\s*(?::)?\s*([0-9]{3,12}(?:-[0-9Xx])?)/i);
+    const mBanco = limpo.match(/\b(banco do brasil|bb|sicoob|sicredi|cresol|bradesco|itau|ita[uú]|santander|caixa)\b/i);
+    const mCpfCnpj = limpo.match(/\b(?:cpf|cnpj|titular)\s*(?::)?\s*([\d.\-\/]{11,18})/i);
+    const bancoRaw = mBanco?.[1] || 'Banco Rural';
+    const bNorm = normalizarTextoAgro(bancoRaw);
+    const codMap: Record<string, string> = {
+      'banco do brasil': '001',
+      bb: '001',
+      santander: '033',
+      caixa: '104',
+      cresol: '133',
+      bradesco: '237',
+      itau: '341',
+      sicredi: '748',
+      sicoob: '756',
+    };
+    const tipoConta: 'corrente' | 'poupanca' | 'rural' = /\bcorrente\b/.test(tNormLei)
+      ? 'corrente'
+      : /\bpoupanca\b/.test(tNormLei)
+      ? 'poupanca'
+      : 'rural';
+    if (mConta?.[1]) {
+      return {
+        kind: 'cadastro_conta_agro',
+        bancoNome: bancoRaw.toUpperCase() === 'BB' ? 'Banco do Brasil' : bancoRaw,
+        bancoCodigo: codMap[bNorm] || '001',
+        agencia: mAg?.[1] || '',
+        numeroConta: mConta[1],
+        tipoConta,
+        titularCpfCnpj: (mCpfCnpj?.[1] || '').replace(/\D/g, '').slice(0, 14),
+        texto: limpo,
+      };
+    }
+  }
+
   // 0.0 Resumo / Inventário do Rebanho & Animais
   if (
     (/\b(como (?:ta|esta|anda)|resumo|saldo|inventario|quantas cabecas|quantos animais|ver)\b/.test(tNormLei) &&
@@ -1912,6 +2268,10 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
         ? mNomeVaca[1]
         : '';
 
+    const mSisbov = limpo.match(/\bsisbov\s*(?:n[°ºo.]?|:)?\s*([A-Za-z0-9-]{4,25})/i);
+    const mNasc = limpo.match(/\b(?:nascid[ao]\s*(?:em)?|nasc(?:imento)?)\s*(?::)?\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+    const dataNascIso = mNasc ? `${mNasc[3]}-${mNasc[2]}-${mNasc[1]}` : '';
+
     return {
       kind: 'cadastro_animal',
       ehNascimento,
@@ -1924,6 +2284,8 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
       quantidadeCabecas,
       pesoKg: mPeso ? parseValorAgro(mPeso[1]) : 0,
       maeBrinco: mMae?.[1] || '',
+      sisbov: mSisbov?.[1] || '',
+      dataNascimento: dataNascIso,
       pastoOuLote: mPasto?.[1] || '',
       valorAquisicao: mVal ? parseValorAgro(mVal[1]) : 0,
       texto: limpo,
@@ -1988,6 +2350,147 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
       quantidadeBaixa: mQtd ? Math.max(1, parseInt(mQtd[1], 10)) : 1,
       valorVenda: mVal ? parseValorAgro(mVal[1]) : 0,
       numeroGta: mGta?.[1] || '',
+      texto: limpo,
+    };
+  }
+
+  // 0.0F Editar / Atualizar ficha de Animal no Rebanho (Secar vaca, voltar lactação, SISBOV, pasto/piquete, data nascimento, touro)
+  if (
+    (/\b(secar|secagem\s+d[ao]|voltar\s+.*lactacao|entrou\s+em\s+lactacao|atualizar|editar|mudar|mover|transferir)\b/.test(tNormLei) &&
+      /\b(vaca|novilha|boi|bezerro|bezerra|touro|brinco|lote|animal)\b/.test(tNormLei) &&
+      !/\b(gastei|paguei|comprei|vendi|como funciona|regra|lei|excluir|apagar)\b/.test(tNormLei))
+  ) {
+    const mId = limpo.match(/\b((?:vaca|novilha|boi|bezerro|bezerra|touro|brinco|lote|animal)\s+[A-Za-zÀ-ÿ0-9_-]{1,25})/i);
+    const novaSituacao: 'ativo' | 'secagem' | undefined = /\bsecar\b/.test(tNormLei)
+      ? 'secagem'
+      : /\b(lactacao|voltar\s+.*lactacao|parida)\b/.test(tNormLei)
+      ? 'ativo'
+      : undefined;
+    const mSisbov = limpo.match(/\bsisbov\s*(?:n[°ºo.]?|:|para)?\s*([A-Za-z0-9-]{4,25})/i);
+    const mPasto = limpo.match(/\b(?:para|p\/|pro|pra|no|na)\s+(?:o\s+|a\s+)?((?:pasto|piquete|lote|curral)\s*[A-Za-zÀ-ÿ0-9_-]*)/i);
+    const mNasc = limpo.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+    const mTouro = limpo.match(/\b(?:touro|pai|semen)\s+(?:para\s+)?([A-Za-zÀ-ÿ0-9_-]{2,25})/i);
+
+    if (mId && (novaSituacao || mSisbov || mPasto || mNasc || mTouro)) {
+      return {
+        kind: 'editar_animal_rebanho',
+        identificacao: mId[1].trim(),
+        novaSituacao,
+        sisbov: mSisbov?.[1] || undefined,
+        pastoOuLote: mPasto?.[1]?.trim() || undefined,
+        dataNascimento: mNasc ? `${mNasc[3]}-${mNasc[2]}-${mNasc[1]}` : undefined,
+        paiOuTouro: mTouro?.[1] || undefined,
+        texto: limpo,
+      };
+    }
+  }
+
+  // 0.0G Ações Operacionais Agro (Entrega Barter, Quitar/Pagar Crédito Rural, Liberar Carência, Complementar CPF/NF do Lançamento, Excluir Registro Agro)
+  // 1) Entrega de Barter
+  if (/\b(entreguei|baixar\s+barter|entrega\s+(?:de\s+)?barter)\b/.test(tNormLei) && /\bbarter\b/.test(tNormLei)) {
+    const mQtd = limpo.match(/\b(\d+(?:[.,]\d+)?)\s*(?:sc|sacas?)\b/i);
+    const mAlvo = limpo.match(/\bbarter\s+(?:da|do|de|na|no|com)?\s*([A-Za-zÀ-ÿ0-9\s-]{2,40})/i);
+    return {
+      kind: 'acao_agro_registro',
+      acao: 'entrega_barter',
+      alvoTexto: (mAlvo?.[1] || '').trim(),
+      quantidade: mQtd ? parseValorAgro(mQtd[1]) : 0,
+      texto: limpo,
+    };
+  }
+
+  // 2) Quitar / pagar parcela de Crédito Rural
+  if (
+    /\b(quitar|quitei|paguei\s+.*parcela|baixar\s+(?:o\s+)?(?:pronaf|pronamp|credito))\b/.test(tNormLei) &&
+    /\b(pronaf|pronamp|credito rural|financiamento rural|cedula rural)\b/.test(tNormLei)
+  ) {
+    const mQtd = limpo.match(/\b(\d{1,3})\s*parcelas?\b/i);
+    return {
+      kind: 'acao_agro_registro',
+      acao: 'quitar_credito',
+      alvoTexto: limpo,
+      quantidade: /\b(quitar|quitei)\b/.test(tNormLei) ? 9999 : mQtd ? parseInt(mQtd[1], 10) : 1,
+      texto: limpo,
+    };
+  }
+
+  // 3) Liberar carência / concluir evento do rebanho
+  if (
+    /\b(liberar|liberei|concluir|encerrar|finalizar)\b/.test(tNormLei) &&
+    /\b(carencia|antibiotico|tratamento|mastite)\b/.test(tNormLei)
+  ) {
+    const mId = limpo.match(/\b((?:vaca|novilha|brinco|lote)\s+[A-Za-zÀ-ÿ0-9_-]{1,25})/i);
+    return {
+      kind: 'acao_agro_registro',
+      acao: 'liberar_carencia',
+      alvoTexto: mId?.[1]?.trim() || limpo,
+      texto: limpo,
+    };
+  }
+
+  // 4) Informar / completar CPF/CNPJ ou nº NF no último lançamento agro / LCDPR
+  if (
+    /\b(informar|completar|adicionar|atualizar|colocar)\b/.test(tNormLei) &&
+    /\b(cpf|cnpj|nf|nota|nfp-?e?)\b/.test(tNormLei) &&
+    /\b(lancamento|lcdpr|agro|ultimo)\b/.test(tNormLei)
+  ) {
+    const mDocNum = limpo.match(/\b(?:nf-?e?|nfp-?e?|nota)\s*(?:n[°ºo.]?|#|:)?\s*(\d{2,10})/i);
+    const mCpfCnpj = limpo.match(/\b(?:cpf|cnpj)\s*(?::)?\s*([\d.\-\/]{11,18})/i);
+    if (mDocNum || mCpfCnpj) {
+      return {
+        kind: 'acao_agro_registro',
+        acao: 'completar_fiscal_lancamento',
+        alvoTexto: 'ultimo',
+        cpfCnpj: (mCpfCnpj?.[1] || '').replace(/\D/g, ''),
+        numeroDoc: mDocNum?.[1] || '',
+        texto: limpo,
+      };
+    }
+  }
+
+  // 5) Excluir / apagar registro agro pelo WhatsApp
+  if (
+    /\b(excluir|exclui|exclua|apagar|apague|remover|remova|deletar)\b/.test(tNormLei) &&
+    /\b(agro|lcdpr|animal|vaca|boi|brinco|pesagem|leite|ordenha|barter|safra|fazenda|propriedade|credito|pronaf|pronamp|conta rural|carencia|rebanho)\b/.test(tNormLei)
+  ) {
+    const tabelaAlvo:
+      | 'animal'
+      | 'pesagem'
+      | 'leite'
+      | 'barter'
+      | 'safra'
+      | 'propriedade'
+      | 'credito'
+      | 'conta'
+      | 'evento_rebanho'
+      | 'lancamento' = /\bpesagem\b/.test(tNormLei)
+      ? 'pesagem'
+      : /\b(animal|vaca|boi|brinco|novilha|bezerro|touro)\b/.test(tNormLei)
+      ? 'animal'
+      : /\b(leite|ordenha)\b/.test(tNormLei)
+      ? 'leite'
+      : /\bbarter\b/.test(tNormLei)
+      ? 'barter'
+      : /\b(safra|talhao)\b/.test(tNormLei)
+      ? 'safra'
+      : /\b(fazenda|propriedade|sitio)\b/.test(tNormLei)
+      ? 'propriedade'
+      : /\b(credito|pronaf|pronamp)\b/.test(tNormLei)
+      ? 'credito'
+      : /\bconta\b/.test(tNormLei)
+      ? 'conta'
+      : /\b(carencia|antibiotico|evento)\b/.test(tNormLei)
+      ? 'evento_rebanho'
+      : 'lancamento';
+
+    const mId =
+      limpo.match(/\b((?:brinco|vaca|novilha|boi|barter|safra|fazenda|propriedade|pronaf|pronamp)\s+[A-Za-zÀ-ÿ0-9_-]{1,35})/i) ||
+      limpo.match(/\b(?:animal)\s+(?!brinco\b|vaca\b|boi\b)([A-Za-zÀ-ÿ0-9_-]{1,35})/i);
+    return {
+      kind: 'acao_agro_registro',
+      acao: 'excluir_registro',
+      tabelaAlvo,
+      alvoTexto: mId?.[1]?.trim() || 'ultimo',
       texto: limpo,
     };
   }

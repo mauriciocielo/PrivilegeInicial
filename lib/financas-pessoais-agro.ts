@@ -28,6 +28,8 @@ import {
   etapasPadraoPorAtividade,
   formatarMoedaAgro,
   gerarArquivoLcdprTxt,
+  gerarCsvLcdprAgro,
+  gerarCsvRebanhoAgro,
   inferirBaixaEstoquePorTexto,
   inferirCategoriaELcdprAgro,
   interpretarComandoAgroTexto,
@@ -1781,55 +1783,15 @@ export async function gerarDossieZipContadorAgro(params: {
   });
 
   // 2. Planilha CSV do Livro Caixa Rural
-  const linhasCsv = [
-    [
-      'Data',
-      'Status_Regime_Caixa',
-      'Tipo',
-      'Classificacao_LCDPR',
-      'Categoria',
-      'Documento',
-      'Numero_Doc',
-      'CPF_CNPJ_Contraparte',
-      'Imovel_CIB_IE',
-      'Safra',
-      'Descricao',
-      'Dedutivel_LCDPR',
-      'Funrural_PF_1_5_Estimado',
-      'Valor_BRL',
-    ].join(';'),
-    ...dados.lancamentos
-      .filter((l) => String(l.data || '').startsWith(ano))
-      .map((l) => {
-        const safra = dados.safras.find((s) => s.id === l.safraId)?.nome || 'Geral';
-        const prop = dados.propriedades.find((p) => p.id === l.propriedadeId);
-        const imovelId = [prop?.nirfCib, prop?.inscricaoEstadual].filter(Boolean).join(' / ') || prop?.nome || '';
-        const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
-        const funruralEst =
-          l.tipo === 'receita' && l.status !== 'pendente'
-            ? (Number(l.valorTotal || 0) * 0.015).toFixed(2).replace('.', ',')
-            : '0,00';
-        return [
-          l.data,
-          l.status !== 'pendente' ? 'PAGO_ENTRA_LCDPR' : 'PENDENTE_FORA_CAIXA',
-          l.tipo === 'receita' ? 'RECEITA_RURAL' : 'DESPESA_CUSTEIO_INVEST',
-          l.classificacaoLcdpr,
-          cleanCsv(l.categoria),
-          cleanCsv(l.tipoDocFiscal),
-          cleanCsv(l.numeroDoc),
-          cleanCsv(l.cpfCnpjContraparte),
-          cleanCsv(imovelId),
-          cleanCsv(safra),
-          cleanCsv(l.descricao),
-          l.dedutivelLcdpr && l.status !== 'pendente' ? 'SIM' : 'NAO',
-          funruralEst,
-          Number(l.valorTotal || 0).toFixed(2).replace('.', ','),
-        ].join(';');
-      }),
-  ];
+  const csvLivroCaixa = gerarCsvLcdprAgro({
+    lancamentos: dados.lancamentos,
+    safras: dados.safras,
+    propriedades: dados.propriedades,
+    anoFiscal: ano,
+  });
   arquivos.push({
     nome: `02_Livro_Caixa_${ano}.csv`,
-    conteudo: Buffer.from('\uFEFF' + linhasCsv.join('\r\n'), 'utf8'),
+    conteudo: Buffer.from(csvLivroCaixa, 'utf8'),
   });
 
   // 3. Resumo IRPF Rural & Auditoria Legal
@@ -1908,30 +1870,9 @@ export async function gerarDossieZipContadorAgro(params: {
 
   // 6. Inventário do Rebanho (Defesa Sanitária / ITR / Contador)
   if (dados.animais.length > 0) {
-    const csvRebanho = [
-      ['Brinco', 'Nome', 'Especie', 'Categoria', 'Raca', 'Sexo', 'Cabecas', 'Peso_Kg', 'Arrobas_Est', 'SISBOV', 'Pasto_Lote', 'Situacao', 'Parto_Previsto', 'GTA_Saida'].join(';'),
-      ...dados.animais.map((a) =>
-        [
-          `"${String(a.brinco || '').replace(/"/g, '""')}"`,
-          `"${String(a.nome || '').replace(/"/g, '""')}"`,
-          a.especie,
-          a.categoria,
-          `"${String(a.raca || '').replace(/"/g, '""')}"`,
-          a.sexo,
-          String(a.quantidadeCabecas),
-          String(a.pesoAtualKg).replace('.', ','),
-          String(calcularArrobasGado(a.pesoAtualKg * a.quantidadeCabecas)).replace('.', ','),
-          `"${String(a.sisbov || '').replace(/"/g, '""')}"`,
-          `"${String(a.pastoOuLote || '').replace(/"/g, '""')}"`,
-          a.situacao,
-          a.dataPartoPrevisto || '',
-          a.numeroGtaSaida || '',
-        ].join(';')
-      ),
-    ].join('\r\n');
     arquivos.push({
       nome: `06_Inventario_Rebanho_${ano}.csv`,
-      conteudo: Buffer.from('\uFEFF' + csvRebanho, 'utf8'),
+      conteudo: Buffer.from(gerarCsvRebanhoAgro(dados.animais), 'utf8'),
     });
   }
 
@@ -2413,7 +2354,11 @@ export async function processarComandoAgroWhatsApp(params: {
   formaPagamento?: string;
   mediaUrl?: string | null;
   fileName?: string | null;
-  enviarMensagem: (jid: string, msg: string) => Promise<any>;
+  enviarMensagem: (
+    jid: string,
+    msg: string,
+    media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
+  ) => Promise<any>;
 }): Promise<boolean> {
   const texto = String(params.texto || '').trim();
   const xmlTexto = extrairXmlDeMediaUrl(params.mediaUrl);
@@ -2624,6 +2569,269 @@ export async function processarComandoAgroWhatsApp(params: {
 
   const dados = await carregarDadosAgro(params.allKeys);
 
+  if (cmd.kind === 'ajuda_agro') {
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🌾 *Comandos Agro, Rebanho, Leite & LCDPR (100% pelo Léo)*`,
+        ``,
+        `🏡 *1. Fazendas, Safras, Conta Rural & Declarante:*`,
+        `• _"Cadastrar fazenda São José em Francisco Beltrão PR 45 ha IE 123456 CIB 987654"_`,
+        `• _"Cadastrar safra Soja 2026/27 50 ha orçamento 180.000 meta 65 sc talhão 2"_`,
+        `• _"Cadastrar conta rural Sicredi agência 0710 conta 12345-6"_`,
+        `• _"Configurar declarante LCDPR João da Silva CPF 123.456.789-00"_`,
+        ``,
+        `🐄 *2. Rebanho, Pesagem, Prenhez, Manejo & Baixa:*`,
+        `• _"Cadastrei vaca Mimosa brinco 104 holandesa 580 kg SISBOV BR123456"_`,
+        `• _"Nasceu bezerro macho da vaca Mimosa"_`,
+        `• _"Pesei brinco 104 deu 610 kg"_ (calcula *GMD* e *@*)`,
+        `• _"Prenhez confirmada vaca Mimosa hoje"_ (agenda secagem +223d e parto +283d)`,
+        `• _"Secar vaca Mimosa"_ / _"Voltar vaca Mimosa para lactação"_ / _"Mover brinco 104 para piquete 3"_`,
+        `• _"Vaca Mimosa em antibiótico 5 dias de carência"_ / _"Liberar vaca Mimosa da carência"_`,
+        `• _"Baixa vaca 104 vendida por 4200 GTA 99812"_ / _"Como está meu rebanho?"_`,
+        ``,
+        `🥛 *3. Leite & 🚜 Plantio:*`,
+        `• _"Ordenha hoje 680 litros com 28 vacas"_ / _"Entreguei 850 litros de leite a 2,65 na Latco"_`,
+        `• _"Qualidade do leite CCS 180 mil CBT 25 mil"_ ou mande foto de *Extrato do Laticínio*`,
+        `• _"Comecei o plantio da soja"_, _"Apliquei herbicida em 30 ha"_, _"Como está o plantio?"_`,
+        ``,
+        `💰 *4. Notas XML, Barter, Crédito Rural & Arquivos do Contador:*`,
+        `• Mande arquivo *.xml* de NF-e/NFP-e ou _"Gastei 18.500 de adubo NF 4521"_`,
+        `• _"Entreguei 150 sacas do barter Coamo"_ / _"Quitar pronaf Banco do Brasil"_`,
+        `• _"Informar CPF 12345678900 NF 4580 no último lançamento agro"_`,
+        `• _"Baixar dossiê contador agro"_ / _"Exportar LCDPR txt"_ / _"Exportar inventário rebanho"_`,
+        `• _"Excluir último lançamento agro"_ / _"Excluir animal brinco 104"_`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'exportar_agro_arquivo') {
+    const ano = cmd.anoFiscal || hojeBrasiliaAgro().slice(0, 4);
+    const dadosAno = ano === hojeBrasiliaAgro().slice(0, 4) ? dados : await carregarDadosAgro(params.allKeys, ano);
+
+    if (cmd.formato === 'dossie_zip') {
+      const zip = await gerarDossieZipContadorAgro({ allKeys: params.allKeys, anoFiscal: ano });
+      const b64 = zip.buffer.toString('base64');
+      await params.enviarMensagem(
+        params.sendJid,
+        `📦 Dossiê completo do Contador Agro (${ano}) — ${zip.totalArquivos} arquivo(s) dentro (LCDPR .TXT PVA, Livro Caixa CSV, Resumo IRPF Rural, NFs/Comprovantes, Fotos do Diário e Inventário do Rebanho).`,
+        {
+          mediaType: 'document',
+          mediaUrl: `data:application/zip;base64,${b64}`,
+          fileName: zip.nomeArquivo,
+          mimeType: 'application/zip',
+        }
+      );
+      return true;
+    }
+
+    if (cmd.formato === 'lcdpr_txt') {
+      const txt = gerarArquivoLcdprTxt({
+        configFiscal: dadosAno.configFiscal,
+        propriedades: dadosAno.propriedades,
+        contasBancarias: dadosAno.contasBancarias,
+        lancamentos: dadosAno.lancamentos,
+        anoFiscal: ano,
+      });
+      const b64 = Buffer.from(txt.conteudoTxt, 'utf8').toString('base64');
+      await params.enviarMensagem(
+        params.sendJid,
+        `📘 Arquivo LCDPR ${ano} (.TXT layout oficial PVA Receita Federal — IN RFB nº 1.848/2018).`,
+        {
+          mediaType: 'document',
+          mediaUrl: `data:text/plain;base64,${b64}`,
+          fileName: txt.nomeArquivo,
+          mimeType: 'text/plain',
+        }
+      );
+      return true;
+    }
+
+    if (cmd.formato === 'rebanho_csv') {
+      const csv = gerarCsvRebanhoAgro(dadosAno.animais);
+      const b64 = Buffer.from(csv, 'utf8').toString('base64');
+      await params.enviarMensagem(
+        params.sendJid,
+        `🐄 Planilha Inventário do Rebanho (${dadosAno.resumoRebanho.totalCabecasAtivas} cabeças ativas · ~${dadosAno.resumoRebanho.totalArrobasEstimadas} @).`,
+        {
+          mediaType: 'document',
+          mediaUrl: `data:text/csv;base64,${b64}`,
+          fileName: `Inventario_Rebanho_${ano}.csv`,
+          mimeType: 'text/csv',
+        }
+      );
+      return true;
+    }
+
+    const csvLcdpr = gerarCsvLcdprAgro({
+      lancamentos: dadosAno.lancamentos,
+      safras: dadosAno.safras,
+      propriedades: dadosAno.propriedades,
+      anoFiscal: ano,
+    });
+    const b64 = Buffer.from(csvLcdpr, 'utf8').toString('base64');
+    await params.enviarMensagem(
+      params.sendJid,
+      `📊 Planilha CSV do Livro Caixa Rural / LCDPR (${ano}).`,
+      {
+        mediaType: 'document',
+        mediaUrl: `data:text/csv;base64,${b64}`,
+        fileName: `LCDPR_Agro_${ano}.csv`,
+        mimeType: 'text/csv',
+      }
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'cadastro_propriedade') {
+    const id = crypto.randomUUID();
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_agro_propriedades
+        (id, owner_key, user_id, nome, municipio, uf, area_total_ha, inscricao_estadual, nirf_cib, tipo_exploracao, participacao_pct, tipo_contrato, regime_funrural, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'agricultura_pecuaria', $10, $11, $12, NOW(), NOW())`,
+      id,
+      params.ownerKey,
+      params.userId || '',
+      cmd.nome,
+      cmd.municipio,
+      cmd.uf,
+      cmd.areaTotalHa,
+      cmd.inscricaoEstadual,
+      cmd.nirfCib,
+      cmd.participacaoPct,
+      cmd.tipoContrato || 'propria',
+      cmd.regimeFunrural || 'pf_comercializacao_1_5'
+    );
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🏡 *Propriedade Rural cadastrada!*`,
+        `• *Imóvel:* ${cmd.nome}${cmd.municipio ? ` (${cmd.municipio}/${cmd.uf})` : ''}`,
+        cmd.areaTotalHa > 0 ? `• *Área total:* ${cmd.areaTotalHa} ha` : '',
+        cmd.inscricaoEstadual ? `• *Inscrição Estadual/CAD-PRO:* ${cmd.inscricaoEstadual}` : '',
+        cmd.nirfCib ? `• *CIB/NIRF:* ${cmd.nirfCib}` : '',
+        `• *Contrato:* ${cmd.tipoContrato || 'propria'} (${cmd.participacaoPct}%) · *Funrural:* ${cmd.regimeFunrural}`,
+        `🌦️ A previsão de pulverização (NR-31) e o Registro 0040 do LCDPR já vão usar esta fazenda automaticamente!`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'cadastro_safra') {
+    const id = crypto.randomUUID();
+    const propAlvo = dados.propriedades.find((p) =>
+      normalizarTextoAgro(cmd.texto).includes(normalizarTextoAgro(p.nome))
+    ) || dados.propriedades[0];
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_agro_safras
+        (id, owner_key, user_id, propriedade_id, nome, cultura_ou_atividade, talhao_ou_lote, area_ha, orcamento_custeio, meta_produtividade_sacas_ha, status, data_inicio, previsao_colheita, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ativa', $11, '', NOW(), NOW())`,
+      id,
+      params.ownerKey,
+      params.userId || '',
+      propAlvo?.id || '',
+      cmd.nome,
+      cmd.culturaOuAtividade,
+      cmd.talhaoOuLote,
+      cmd.areaHa,
+      cmd.orcamentoCusteio,
+      cmd.metaProdutividadeSacasHa,
+      hojeBrasiliaAgro()
+    );
+    await criarEtapasPadraoParaSafra({
+      ownerKey: params.ownerKey,
+      safraId: id,
+      culturaOuAtividade: cmd.culturaOuAtividade,
+    });
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🌱 *Safra / Lote cadastrado com etapas automáticas!*`,
+        `• *Nome:* ${cmd.nome} (${cmd.culturaOuAtividade})`,
+        propAlvo ? `• *Propriedade:* ${propAlvo.nome}` : '',
+        cmd.talhaoOuLote ? `• *Talhão/Lote:* ${cmd.talhaoOuLote}` : '',
+        cmd.areaHa > 0 ? `• *Área:* ${cmd.areaHa} ha` : '',
+        cmd.orcamentoCusteio > 0 ? `• *Orçamento de custeio:* ${formatarMoedaAgro(cmd.orcamentoCusteio)}` : '',
+        cmd.metaProdutividadeSacasHa > 0 ? `• *Meta:* ${cmd.metaProdutividadeSacasHa} sc/ha` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'config_fiscal_agro') {
+    const cpfFinal = cmd.cpfDeclarante || dados.configFiscal.cpfDeclarante;
+    const nomeFinal = cmd.nomeDeclarante || dados.configFiscal.nomeDeclarante;
+    const prejFinal =
+      cmd.prejuizoAcumuladoAnterior !== null
+        ? cmd.prejuizoAcumuladoAnterior
+        : dados.configFiscal.prejuizoAcumuladoAnterior;
+    const funFinal = cmd.regimeFunruralPadrao || dados.configFiscal.regimeFunruralPadrao;
+
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_agro_config
+        (owner_key, user_id, cpf_declarante, nome_declarante, prejuizo_acumulado_anterior, regime_funrural_padrao, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())
+       ON CONFLICT (owner_key) DO UPDATE SET
+         cpf_declarante = EXCLUDED.cpf_declarante,
+         nome_declarante = EXCLUDED.nome_declarante,
+         prejuizo_acumulado_anterior = EXCLUDED.prejuizo_acumulado_anterior,
+         regime_funrural_padrao = EXCLUDED.regime_funrural_padrao,
+         updated_at = NOW()`,
+      params.ownerKey,
+      params.userId || '',
+      cpfFinal,
+      nomeFinal,
+      prejFinal,
+      funFinal
+    );
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `📘 *Perfil Fiscal LCDPR atualizado!*`,
+        `• *Declarante:* ${nomeFinal || 'Não informado'}${cpfFinal ? ` (CPF ${cpfFinal})` : ''}`,
+        `• *Prejuízo rural anterior (compensável Lei 8.023/90):* ${formatarMoedaAgro(prejFinal)}`,
+        `• *Funrural padrão:* ${funFinal}`,
+      ].join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'cadastro_conta_agro') {
+    const id = crypto.randomUUID();
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_agro_contas
+        (id, owner_key, user_id, propriedade_id, banco_codigo, banco_nome, agencia, numero_conta, tipo_conta, titular_cpf_cnpj, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
+      id,
+      params.ownerKey,
+      params.userId || '',
+      dados.propriedades[0]?.id || '',
+      cmd.bancoCodigo,
+      cmd.bancoNome,
+      cmd.agencia,
+      cmd.numeroConta,
+      cmd.tipoConta,
+      cmd.titularCpfCnpj || dados.configFiscal.cpfDeclarante
+    );
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🏦 *Conta Bancária Rural cadastrada (Registro 0050 LCDPR)!*`,
+        `• *Banco:* ${cmd.bancoCodigo} · ${cmd.bancoNome}`,
+        cmd.agencia ? `• *Agência:* ${cmd.agencia}` : '',
+        `• *Conta (${cmd.tipoConta}):* ${cmd.numeroConta}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
   if (cmd.kind === 'duvida_lei_agro') {
     const aud = dados.resumo.auditoriaLcdpr;
     const temaMap: Record<string, string> = {
@@ -2788,9 +2996,10 @@ export async function processarComandoAgroWhatsApp(params: {
       raca: cmd.raca,
       sexo: cmd.sexo,
       quantidadeCabecas: cmd.quantidadeCabecas,
-      dataNascimento: cmd.ehNascimento ? hojeBrasiliaAgro() : '',
       pesoAtualKg: cmd.pesoKg,
       maeBrinco: cmd.maeBrinco,
+      sisbov: cmd.sisbov,
+      dataNascimento: cmd.dataNascimento || (cmd.ehNascimento ? hojeBrasiliaAgro() : ''),
       pastoOuLote: cmd.pastoOuLote,
       valorAquisicao: cmd.valorAquisicao,
       observacoes: cmd.texto,
@@ -2805,6 +3014,7 @@ export async function processarComandoAgroWhatsApp(params: {
         `• *Categoria:* ${cmd.categoria.replace(/_/g, ' ')} (${cmd.sexo}) · *Qtde:* ${cmd.quantidadeCabecas} cab.${
           cmd.raca ? ` · ${cmd.raca}` : ''
         }`,
+        cmd.sisbov ? `• *SISBOV:* ${cmd.sisbov}` : '',
         cmd.maeBrinco ? `• *Mãe:* ${cmd.maeBrinco}` : '',
         cmd.pesoKg > 0 ? `• *Peso:* ${cmd.pesoKg} kg (~${ar} @)` : '',
         cmd.valorAquisicao > 0 ? `• *Valor registrado:* ${formatarMoedaAgro(cmd.valorAquisicao)}` : '',
@@ -2892,6 +3102,240 @@ export async function processarComandoAgroWhatsApp(params: {
       ]
         .filter(Boolean)
         .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'editar_animal_rebanho') {
+    const alvo = encontrarAnimalNoRebanho(cmd.identificacao, dados.animais);
+    if (!alvo) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `🐄 Não encontrei nenhum animal ou lote com identificação *"${cmd.identificacao}"* no rebanho.`
+      );
+      return true;
+    }
+    const novaSit = cmd.novaSituacao || alvo.situacao;
+    const novoSisbov = cmd.sisbov ?? alvo.sisbov;
+    const novoPasto = cmd.pastoOuLote ?? alvo.pastoOuLote;
+    const novaNasc = cmd.dataNascimento ?? alvo.dataNascimento;
+    const novoTouro = cmd.paiOuTouro ?? alvo.paiOuTouro;
+    const novaCat =
+      cmd.novaSituacao === 'secagem'
+        ? 'vaca_seca'
+        : cmd.novaSituacao === 'ativo' && alvo.categoria === 'vaca_seca'
+        ? 'vaca_lactacao'
+        : alvo.categoria;
+
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_agro_animais
+       SET situacao = $2, categoria = $3, sisbov = $4, pasto_ou_lote = $5, data_nascimento = $6, pai_ou_touro = $7, data_situacao = $8, updated_at = NOW()
+       WHERE id = $1`,
+      alvo.id,
+      novaSit,
+      novaCat,
+      novoSisbov,
+      novoPasto,
+      novaNasc,
+      novoTouro,
+      hojeBrasiliaAgro()
+    );
+
+    if (cmd.novaSituacao === 'secagem') {
+      await registrarEventoRebanho({
+        ownerKey: params.ownerKey,
+        userId: params.userId,
+        propriedadeId: alvo.propriedadeId,
+        safraId: alvo.safraId,
+        identificacaoAnimal: `${alvo.brinco ? `#${alvo.brinco} ` : ''}${alvo.nome}`.trim(),
+        tipoEvento: 'secagem',
+        observacao: cmd.texto,
+      });
+    }
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🐄 *Ficha do animal atualizada!*`,
+        `• *Animal:* ${alvo.brinco ? `#${alvo.brinco} ` : ''}${alvo.nome}`,
+        `• *Situação:* ${novaSit.toUpperCase()} (${novaCat.replace(/_/g, ' ')})`,
+        novoSisbov ? `• *SISBOV:* ${novoSisbov}` : '',
+        novoPasto ? `• *Pasto/Piquete:* ${novoPasto}` : '',
+        novaNasc ? `• *Nascimento:* ${novaNasc.split('-').reverse().join('/')}` : '',
+        novoTouro ? `• *Pai/Touro:* ${novoTouro}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'acao_agro_registro') {
+    const alvoNorm = normalizarTextoAgro(cmd.alvoTexto);
+
+    if (cmd.acao === 'entrega_barter') {
+      const abertos = dados.contratosBarter.filter((b) => b.status !== 'quitado' && b.status !== 'cancelado');
+      const contrato =
+        abertos.find((b) => alvoNorm && normalizarTextoAgro(`${b.contraparte} ${b.produtoRecebido}`).includes(alvoNorm)) ||
+        abertos[0];
+      if (!contrato) {
+        await params.enviarMensagem(params.sendJid, `🤝 Não encontrei contrato de Barter em aberto para dar baixa.`);
+        return true;
+      }
+      const addSc = cmd.quantidade && cmd.quantidade > 0 ? cmd.quantidade : Math.max(0, contrato.sacasComprometidas - contrato.sacasEntregues);
+      const novoTotal = Math.round((contrato.sacasEntregues + addSc) * 100) / 100;
+      const novoStatus = novoTotal >= contrato.sacasComprometidas ? 'quitado' : 'parcial';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_barter SET sacas_entregues = $2, status = $3 WHERE id = $1`,
+        contrato.id,
+        novoTotal,
+        novoStatus
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `🤝 *Entrega de Barter registrada!* ${contrato.contraparte}: +${addSc} sc → *${novoTotal}/${contrato.sacasComprometidas} sc* (${novoStatus.toUpperCase()}).`
+      );
+      return true;
+    }
+
+    if (cmd.acao === 'quitar_credito') {
+      const ativos = dados.creditosRurais.filter((c) => c.status !== 'quitado');
+      const cred =
+        ativos.find((c) => normalizarTextoAgro(`${c.linhaCredito} ${c.banco}`).split(' ').some((w) => w.length > 2 && alvoNorm.includes(w))) ||
+        ativos[0];
+      if (!cred) {
+        await params.enviarMensagem(params.sendJid, `🏦 Não há contratos de Crédito Rural ativos para atualizar.`);
+        return true;
+      }
+      const parcelasAdd = cmd.quantidade || 1;
+      const novasPagas = Math.min(cred.parcelasTotal, cred.parcelasPagas + parcelasAdd);
+      const quitado = novasPagas >= cred.parcelasTotal;
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_credito SET parcelas_pagas = $2, status = $3 WHERE id = $1`,
+        cred.id,
+        novasPagas,
+        quitado ? 'quitado' : 'ativo'
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `🏦 *Crédito Rural atualizado!* *${cred.linhaCredito}* (${cred.banco}): ${novasPagas}/${cred.parcelasTotal} parcelas pagas · Status: *${
+          quitado ? 'QUITADO ✅' : 'ATIVO'
+        }*.`
+      );
+      return true;
+    }
+
+    if (cmd.acao === 'liberar_carencia') {
+      const ativos = dados.eventosRebanho.filter((e) => e.status === 'ativo' && e.tipoEvento === 'antibiotico_carencia');
+      const ev =
+        ativos.find((e) => normalizarTextoAgro(e.identificacaoAnimal).includes(alvoNorm) || alvoNorm.includes(normalizarTextoAgro(e.identificacaoAnimal))) ||
+        ativos[0];
+      if (!ev) {
+        await params.enviarMensagem(params.sendJid, `💉 Não encontrei nenhuma carência de antibiótico ativa no momento.`);
+        return true;
+      }
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_rebanho_eventos SET status = 'concluido' WHERE id = $1`,
+        ev.id
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `✅ *Carência liberada!* *${ev.identificacaoAnimal}* marcada como liberada (leite liberado conforme IN MAPA nº 77/2018).`
+      );
+      return true;
+    }
+
+    if (cmd.acao === 'completar_fiscal_lancamento') {
+      const ult = dados.lancamentos[0];
+      if (!ult) {
+        await params.enviarMensagem(params.sendJid, `📘 Ainda não há lançamentos agro para complementar.`);
+        return true;
+      }
+      const novoCpfCnpj = cmd.cpfCnpj || ult.cpfCnpjContraparte;
+      const novoDoc = cmd.numeroDoc || ult.numeroDoc;
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_lancamentos SET cpf_cnpj_contraparte = $2, numero_doc = $3 WHERE id = $1`,
+        ult.id,
+        novoCpfCnpj,
+        novoDoc
+      );
+      await params.enviarMensagem(
+        params.sendJid,
+        `📘 *Dados fiscais LCDPR completados no último lançamento!*\n• *Descrição:* ${ult.descricao}\n• *NF/Doc:* ${
+          novoDoc || '—'
+        } | *CPF/CNPJ:* ${novoCpfCnpj || '—'}`
+      );
+      return true;
+    }
+
+    // excluir_registro
+    const tabelaMap: Record<string, string> = {
+      lancamento: 'financas_pessoais_agro_lancamentos',
+      animal: 'financas_pessoais_agro_animais',
+      pesagem: 'financas_pessoais_agro_pesagens',
+      leite: 'financas_pessoais_agro_leite',
+      barter: 'financas_pessoais_agro_barter',
+      safra: 'financas_pessoais_agro_safras',
+      propriedade: 'financas_pessoais_agro_propriedades',
+      credito: 'financas_pessoais_agro_credito',
+      conta: 'financas_pessoais_agro_contas',
+      evento_rebanho: 'financas_pessoais_agro_rebanho_eventos',
+    };
+    const tipoTab = cmd.tabelaAlvo || 'lancamento';
+    let idExcluir = '';
+    let descExcluir = '';
+
+    if (tipoTab === 'animal') {
+      const matchAn =
+        (alvoNorm && alvoNorm !== 'ultimo' ? encontrarAnimalNoRebanho(cmd.alvoTexto, dados.animais) : null) ||
+        dados.animais[0];
+      idExcluir = matchAn?.id || '';
+      descExcluir = matchAn ? `${matchAn.brinco ? `#${matchAn.brinco} ` : ''}${matchAn.nome}` : '';
+    } else if (tipoTab === 'pesagem') {
+      idExcluir = dados.pesagens[0]?.id || '';
+      descExcluir = dados.pesagens[0] ? `${dados.pesagens[0].identificacaoAnimal} (${dados.pesagens[0].pesoKg} kg)` : '';
+    } else if (tipoTab === 'leite') {
+      idExcluir = dados.producaoLeite[0]?.id || '';
+      descExcluir = dados.producaoLeite[0] ? `${dados.producaoLeite[0].data} (${dados.producaoLeite[0].litros} L)` : '';
+    } else if (tipoTab === 'barter') {
+      const m = dados.contratosBarter.find((b) => alvoNorm !== 'ultimo' && normalizarTextoAgro(b.contraparte).includes(alvoNorm)) || dados.contratosBarter[0];
+      idExcluir = m?.id || '';
+      descExcluir = m ? `Barter ${m.contraparte}` : '';
+    } else if (tipoTab === 'safra') {
+      const m = (alvoNorm !== 'ultimo' ? encontrarSafraPorTexto(cmd.alvoTexto, dados.safras) : null) || dados.safras[0];
+      idExcluir = m?.id || '';
+      descExcluir = m?.nome || '';
+    } else if (tipoTab === 'propriedade') {
+      const m = dados.propriedades.find((p) => alvoNorm !== 'ultimo' && normalizarTextoAgro(p.nome).includes(alvoNorm)) || dados.propriedades[0];
+      idExcluir = m?.id || '';
+      descExcluir = m?.nome || '';
+    } else if (tipoTab === 'credito') {
+      idExcluir = dados.creditosRurais[0]?.id || '';
+      descExcluir = dados.creditosRurais[0] ? `${dados.creditosRurais[0].linhaCredito} (${dados.creditosRurais[0].banco})` : '';
+    } else if (tipoTab === 'conta') {
+      idExcluir = dados.contasBancarias[0]?.id || '';
+      descExcluir = dados.contasBancarias[0] ? `${dados.contasBancarias[0].bancoNome} ${dados.contasBancarias[0].numeroConta}` : '';
+    } else if (tipoTab === 'evento_rebanho') {
+      idExcluir = dados.eventosRebanho[0]?.id || '';
+      descExcluir = dados.eventosRebanho[0]?.identificacaoAnimal || '';
+    } else {
+      idExcluir = dados.lancamentos[0]?.id || '';
+      descExcluir = dados.lancamentos[0] ? `${dados.lancamentos[0].descricao} (${formatarMoedaAgro(dados.lancamentos[0].valorTotal)})` : '';
+    }
+
+    if (!idExcluir) {
+      await params.enviarMensagem(params.sendJid, `🗑️ Não encontrei nenhum registro de *${tipoTab}* para excluir.`);
+      return true;
+    }
+
+    await db.$executeRawUnsafe(
+      `DELETE FROM ${tabelaMap[tipoTab]} WHERE id = $1 AND owner_key = ANY($2)`,
+      idExcluir,
+      params.allKeys
+    );
+    await params.enviarMensagem(
+      params.sendJid,
+      `🗑️ *Registro excluído com sucesso!* (${tipoTab}: ${descExcluir})`
     );
     return true;
   }

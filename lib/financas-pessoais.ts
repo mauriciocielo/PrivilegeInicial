@@ -555,6 +555,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // 0.01 PERGUNTA "O QUE VOCÊ FAZ?" / "COMO FUNCIONA?" / "QUAIS COMANDOS?"
   // Garante resposta completa, encantadora e 100% determinística (nunca cai em "vou chamar a equipe")!
   const pedeOqVoceFaz =
+    !/\b(agro|fazenda|sitio|rebanho|gado|leite|safra|plantio|lcdpr|barter)\b/i.test(lower) &&
     /\b((o\s+que|tudo\s+(o\s+)?que)\s+(voc[eê]|vc)\s+(faz|sabe\s+fazer|consegue\s+fazer|pode\s+fazer)|me\s+(fala|conta|mostra|explica)\s+(tudo\s+)?(o\s+que|como)\s+(voc[eê]|vc)\s+(faz|funciona)|como\s+(voc[eê]|vc)\s+funciona|quais\s+(s[aã]o\s+)?(as\s+)?(suas\s+)?fun[cç][oõ]es|quais\s+comandos|o\s+que\s+(eu\s+)?posso\s+(te\s+)?pedir|menu\s+de\s+(ajuda|comandos|fun[cç][oõ]es))\b/i.test(
       lower
     );

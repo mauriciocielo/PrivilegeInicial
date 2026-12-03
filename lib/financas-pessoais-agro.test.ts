@@ -18,6 +18,8 @@ import {
   encontrarSafraPorTexto,
   etapasPadraoPorAtividade,
   gerarArquivoLcdprTxt,
+  gerarCsvLcdprAgro,
+  gerarCsvRebanhoAgro,
   inferirBaixaEstoquePorTexto,
   inferirCategoriaELcdprAgro,
   inferirEtapaPlantioPorTexto,
@@ -1200,5 +1202,142 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
 
     const res = interpretarComandoAgroTexto('Como está meu rebanho?');
     expect(res?.kind).toBe('resumo_rebanho');
+  });
+
+  it('interpreta comandos completos de automação 100% pelo Léo (fazenda, safra, declarante, conta rural, edição, exportação e exclusão)', () => {
+    const ajuda = interpretarComandoAgroTexto('Quais comandos do agro?');
+    expect(ajuda?.kind).toBe('ajuda_agro');
+
+    const prop = interpretarComandoAgroTexto(
+      'Cadastrar fazenda São José em Francisco Beltrão PR 45 ha IE 12345678 CIB 98765432 parceria 60%'
+    );
+    expect(prop?.kind).toBe('cadastro_propriedade');
+    if (prop?.kind === 'cadastro_propriedade') {
+      expect(prop.nome).toBe('São José');
+      expect(prop.municipio).toBe('Francisco Beltrão');
+      expect(prop.uf).toBe('PR');
+      expect(prop.areaTotalHa).toBe(45);
+      expect(prop.inscricaoEstadual).toBe('12345678');
+      expect(prop.nirfCib).toBe('98765432');
+      expect(prop.tipoContrato).toBe('parceria');
+      expect(prop.participacaoPct).toBe(60);
+    }
+
+    const safra = interpretarComandoAgroTexto(
+      'Cadastrar safra Soja 2026/27 50 ha orçamento 180.000 meta 65 sc talhão 2'
+    );
+    expect(safra?.kind).toBe('cadastro_safra');
+    if (safra?.kind === 'cadastro_safra') {
+      expect(safra.nome).toBe('Soja 2026/27');
+      expect(safra.culturaOuAtividade).toBe('Soja');
+      expect(safra.areaHa).toBe(50);
+      expect(safra.orcamentoCusteio).toBe(180000);
+      expect(safra.metaProdutividadeSacasHa).toBe(65);
+      expect(safra.talhaoOuLote).toBe('talhão 2');
+    }
+
+    const cfg = interpretarComandoAgroTexto(
+      'Configurar declarante LCDPR João da Silva CPF 123.456.789-00 prejuízo acumulado 25.000'
+    );
+    expect(cfg?.kind).toBe('config_fiscal_agro');
+    if (cfg?.kind === 'config_fiscal_agro') {
+      expect(cfg.nomeDeclarante).toBe('João da Silva');
+      expect(cfg.cpfDeclarante).toBe('12345678900');
+      expect(cfg.prejuizoAcumuladoAnterior).toBe(25000);
+    }
+
+    const cta = interpretarComandoAgroTexto('Cadastrar conta rural Sicredi agência 0710 conta 12345-6');
+    expect(cta?.kind).toBe('cadastro_conta_agro');
+    if (cta?.kind === 'cadastro_conta_agro') {
+      expect(cta.bancoCodigo).toBe('748');
+      expect(cta.agencia).toBe('0710');
+      expect(cta.numeroConta).toBe('12345-6');
+      expect(cta.tipoConta).toBe('rural');
+    }
+
+    const cadSisbov = interpretarComandoAgroTexto(
+      'Cadastrei vaca Mimosa brinco 104 holandesa 580 kg SISBOV BR123456 nascida em 10/03/2023'
+    );
+    expect(cadSisbov?.kind).toBe('cadastro_animal');
+    if (cadSisbov?.kind === 'cadastro_animal') {
+      expect(cadSisbov.sisbov).toBe('BR123456');
+      expect(cadSisbov.dataNascimento).toBe('2023-03-10');
+    }
+
+    const secar = interpretarComandoAgroTexto('Secar vaca Mimosa');
+    expect(secar?.kind).toBe('editar_animal_rebanho');
+    if (secar?.kind === 'editar_animal_rebanho') {
+      expect(secar.identificacao).toBe('vaca Mimosa');
+      expect(secar.novaSituacao).toBe('secagem');
+    }
+
+    const mover = interpretarComandoAgroTexto('Mover brinco 104 para piquete 3 SISBOV BR99999');
+    expect(mover?.kind).toBe('editar_animal_rebanho');
+    if (mover?.kind === 'editar_animal_rebanho') {
+      expect(mover.identificacao).toBe('brinco 104');
+      expect(mover.pastoOuLote).toBe('piquete 3');
+      expect(mover.sisbov).toBe('BR99999');
+    }
+
+    const expZip = interpretarComandoAgroTexto('Baixar dossiê contador agro 2026');
+    expect(expZip?.kind).toBe('exportar_agro_arquivo');
+    if (expZip?.kind === 'exportar_agro_arquivo') {
+      expect(expZip.formato).toBe('dossie_zip');
+      expect(expZip.anoFiscal).toBe('2026');
+    }
+
+    const expReb = interpretarComandoAgroTexto('Exportar inventário rebanho');
+    expect(expReb?.kind).toBe('exportar_agro_arquivo');
+    if (expReb?.kind === 'exportar_agro_arquivo') {
+      expect(expReb.formato).toBe('rebanho_csv');
+    }
+
+    const expTxt = interpretarComandoAgroTexto('Exportar LCDPR txt');
+    expect(expTxt?.kind).toBe('exportar_agro_arquivo');
+    if (expTxt?.kind === 'exportar_agro_arquivo') {
+      expect(expTxt.formato).toBe('lcdpr_txt');
+    }
+
+    const barterEnt = interpretarComandoAgroTexto('Entreguei 150 sacas do barter Coamo');
+    expect(barterEnt?.kind).toBe('acao_agro_registro');
+    if (barterEnt?.kind === 'acao_agro_registro') {
+      expect(barterEnt.acao).toBe('entrega_barter');
+      expect(barterEnt.quantidade).toBe(150);
+    }
+
+    const credQuit = interpretarComandoAgroTexto('Quitar pronaf Banco do Brasil');
+    expect(credQuit?.kind).toBe('acao_agro_registro');
+    if (credQuit?.kind === 'acao_agro_registro') {
+      expect(credQuit.acao).toBe('quitar_credito');
+    }
+
+    const libCar = interpretarComandoAgroTexto('Liberar vaca Mimosa da carência');
+    expect(libCar?.kind).toBe('acao_agro_registro');
+    if (libCar?.kind === 'acao_agro_registro') {
+      expect(libCar.acao).toBe('liberar_carencia');
+      expect(libCar.alvoTexto).toBe('vaca Mimosa');
+    }
+
+    const compFiscal = interpretarComandoAgroTexto('Informar CPF 123.456.789-00 NF 4580 no último lançamento agro');
+    expect(compFiscal?.kind).toBe('acao_agro_registro');
+    if (compFiscal?.kind === 'acao_agro_registro') {
+      expect(compFiscal.acao).toBe('completar_fiscal_lancamento');
+      expect(compFiscal.cpfCnpj).toBe('12345678900');
+      expect(compFiscal.numeroDoc).toBe('4580');
+    }
+
+    const exclAn = interpretarComandoAgroTexto('Excluir animal brinco 104');
+    expect(exclAn?.kind).toBe('acao_agro_registro');
+    if (exclAn?.kind === 'acao_agro_registro') {
+      expect(exclAn.acao).toBe('excluir_registro');
+      expect(exclAn.tabelaAlvo).toBe('animal');
+      expect(exclAn.alvoTexto).toBe('brinco 104');
+    }
+
+    // Garante que CSVs compartilhados geram conteúdo válido com cabeçalho
+    const csvReb = gerarCsvRebanhoAgro([]);
+    expect(csvReb).toContain('Brinco;Nome;Especie');
+    const csvLcdpr = gerarCsvLcdprAgro({ lancamentos: [], safras: [], propriedades: [], anoFiscal: '2026' });
+    expect(csvLcdpr).toContain('Data;Status_Regime_Caixa');
   });
 });
