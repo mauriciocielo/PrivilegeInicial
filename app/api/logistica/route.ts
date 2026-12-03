@@ -230,6 +230,13 @@ export async function POST(request: Request) {
     }
 
     if (acao === 'importar_local') {
+      // Segurança: cada item pode trazer um empresaId próprio. Só aceita empresa que o usuário pode
+      // acessar; sem isso, um usuário gravaria veículos e gastos na frota de outra empresa.
+      const empresaDoItem = (item: any): string | null => {
+        const e = String(item?.empresaId || '').trim();
+        if (!e || e === empresaId) return empresaId || '';
+        return verificarAcessoEmpresa(auth.session, e) ? e : null;
+      };
       const veiculosLocal = Array.isArray(body?.veiculos) ? body.veiculos : [];
       const motoristasLocal = Array.isArray(body?.motoristas) ? body.motoristas : [];
       const gastosLocal = Array.isArray(body?.gastos) ? body.gastos : [];
@@ -240,6 +247,7 @@ export async function POST(request: Request) {
       for (const v of veiculosLocal.slice(0, 100)) {
         const id = String(v?.id || '').trim();
         if (!id || !v?.placa) continue;
+        if (empresaDoItem(v) === null) continue;
         await db.$executeRawUnsafe(
           `INSERT INTO logistica_veiculos
             (id, owner_key, empresa_id, user_id, placa, modelo, marca, ano, capacidade_tanque, km_atual, apelido, status, created_at, updated_at)
@@ -247,7 +255,7 @@ export async function POST(request: Request) {
            ON CONFLICT (id) DO NOTHING`,
           id,
           primaryKey,
-          String(v?.empresaId || empresaId || ''),
+          empresaDoItem(v) as string,
           auth.session.userId,
           formatarPlacaExibicao(String(v.placa)),
           String(v?.modelo || '').slice(0, 70),
@@ -262,6 +270,7 @@ export async function POST(request: Request) {
       for (const m of motoristasLocal.slice(0, 100)) {
         const id = String(m?.id || '').trim();
         if (!id || !m?.nome) continue;
+        if (empresaDoItem(m) === null) continue;
         await db.$executeRawUnsafe(
           `INSERT INTO logistica_motoristas
             (id, owner_key, empresa_id, user_id, nome, cnh, vencimento_cnh, telefone, status, created_at, updated_at)
@@ -269,7 +278,7 @@ export async function POST(request: Request) {
            ON CONFLICT (id) DO NOTHING`,
           id,
           primaryKey,
-          String(m?.empresaId || empresaId || ''),
+          empresaDoItem(m) as string,
           auth.session.userId,
           String(m.nome).slice(0, 90),
           String(m?.cnh || '').slice(0, 25),
@@ -282,6 +291,7 @@ export async function POST(request: Request) {
       for (const g of gastosLocal.slice(0, 300)) {
         const id = String(g?.id || '').trim();
         if (!id || !g?.veiculoId) continue;
+        if (empresaDoItem(g) === null) continue;
         await db.$executeRawUnsafe(
           `INSERT INTO logistica_gastos
             (id, owner_key, empresa_id, veiculo_id, motorista_id, lancamento_id, data, categoria, km_atual, litros, valor_total, descricao, origem, created_at)
@@ -289,7 +299,7 @@ export async function POST(request: Request) {
            ON CONFLICT (id) DO NOTHING`,
           id,
           primaryKey,
-          String(g?.empresaId || empresaId || ''),
+          empresaDoItem(g) as string,
           String(g.veiculoId),
           String(g?.motoristaId || ''),
           String(g?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
@@ -305,6 +315,7 @@ export async function POST(request: Request) {
       for (const r of receitasLocal.slice(0, 300)) {
         const id = String(r?.id || '').trim();
         if (!id || !r?.veiculoId) continue;
+        if (empresaDoItem(r) === null) continue;
         await db.$executeRawUnsafe(
           `INSERT INTO logistica_receitas
             (id, owner_key, empresa_id, veiculo_id, motorista_id, lancamento_id, data, valor, origem_rota, destino_rota, descricao, origem, created_at)
@@ -312,7 +323,7 @@ export async function POST(request: Request) {
            ON CONFLICT (id) DO NOTHING`,
           id,
           primaryKey,
-          String(r?.empresaId || empresaId || ''),
+          empresaDoItem(r) as string,
           String(r.veiculoId),
           String(r?.motoristaId || ''),
           String(r?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
@@ -325,6 +336,7 @@ export async function POST(request: Request) {
       for (const o of orcamentosLocal.slice(0, 100)) {
         const id = String(o?.id || '').trim();
         if (!id || !o?.veiculoId) continue;
+        if (empresaDoItem(o) === null) continue;
         await db.$executeRawUnsafe(
           `INSERT INTO logistica_orcamentos
             (id, owner_key, empresa_id, veiculo_id, mes, limite_gasto, created_at, updated_at)
@@ -332,7 +344,7 @@ export async function POST(request: Request) {
            ON CONFLICT (id) DO NOTHING`,
           id,
           primaryKey,
-          String(o?.empresaId || empresaId || ''),
+          empresaDoItem(o) as string,
           String(o.veiculoId),
           String(o?.mes || new Date().toISOString().slice(0, 7)).slice(0, 7),
           Math.max(0, Number(o?.limiteGasto || 0))

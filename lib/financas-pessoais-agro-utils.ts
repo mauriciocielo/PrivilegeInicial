@@ -2,6 +2,9 @@
 // FUNÇÕES PURAS DO CONTROLE FINANCEIRO AGRO & LCDPR (BROWSER + SERVER)
 // ============================================================
 
+import { extrairNumeroValor, parseNumeroFlexivel } from './valor-br';
+import { mensagemNaoEhLancamento } from './leo-intencao';
+
 export const CATEGORIAS_CUSTEIO_AGRO = [
   'Sementes & Mudas',
   'Adubos & Fertilizantes',
@@ -123,15 +126,15 @@ export function formatarMoedaAgro(valor: number): string {
 }
 
 export function parseValorAgro(raw: string): number {
-  const s = String(raw || '').trim();
-  if (!s) return 0;
-  const cleaned =
-    s.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(s)
-      ? s.replace(/\./g, '').replace(',', '.')
-      : s;
-  const v = parseFloat(cleaned);
+  const v = parseNumeroFlexivel(String(raw || ''));
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
 }
+
+// Número com milhar ("3.500 sacas", "2.000") ou decimal ("12,5 kg"): o antigo \d+ lia "3.500" como 500
+const NUM_AGRO = '\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
+const UNIDADES_AGRO = 'sacas?|sacos?|sc|kg|kilos?|toneladas?|ton|t|litros?|l|lt|arrobas?|cabecas?|cabe[cç]as?|bois?|vacas?|bezerros?|doses?|ha|hectares?';
+const RE_QTD_AGRO = new RegExp(`(?<![\\d.,])(${NUM_AGRO})\\s*(${UNIDADES_AGRO})(?![a-zà-ÿ])`, 'i');
+const RE_QTD_AGRO_G = new RegExp(`(?<![\\d.,])(?:${NUM_AGRO})\\s*(?:${UNIDADES_AGRO})(?![a-zà-ÿ])`, 'gi');
 
 export function inferirCategoriaELcdprAgro(
   texto: string,
@@ -380,9 +383,7 @@ function extrairDocFiscalNoTexto(texto: string): string {
 }
 
 function extrairQuantidadeEUnidadeAgro(texto: string): { quantidade: number; unidade: string } {
-  const m = texto.match(
-    /\b(\d+(?:[.,]\d{1,2})?)\s*(sacas?|sacos?|sc|kg|kilos?|toneladas?|ton|t|litros?|l|lt|arrobas?|cabecas?|cabe[cç]as?|bois?|vacas?|bezerros?|doses?|ha|hectares?)\b/i
-  );
+  const m = texto.match(RE_QTD_AGRO);
   if (!m) return { quantidade: 0, unidade: '' };
   return {
     quantidade: parseValorAgro(m[1]),
@@ -399,7 +400,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   if (/\b(obra\s+[a-z]|cimento|pedreiro|reboco|alvenaria)\b/i.test(lower)) return null;
 
   const termosAgro =
-    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vaca|leite|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)\b/i;
+    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vaca|leite|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
 
   // 1. Simulação rápida de margem ou cotação ao vivo de commodities agro
   const mSim = limpo.match(
@@ -421,10 +422,11 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   }
 
   if (
-    /\b(cota[cç][aã]o|pre[cç]o|quanto\s+(?:t[aá]|est[aá]|vale))\b/i.test(lower) &&
-    /\b(soja|milho|trigo|boi(?:\s+gordo)?|arroba|leite|caf[eé]|feij[aã]o|d[oó]lar\s+agro|fertilizante|ureia)\b/i.test(lower)
+    // (?![a-zà-ÿ]) e não \b no fim: no JavaScript o \b não vê "á"/"é" como letra ("está", "café" nunca casavam)
+    /\b(cota[cç][aã]o|pre[cç]o|quanto\s+(?:t[aá]|est[aá]|vale))(?![a-zà-ÿ])/i.test(lower) &&
+    /\b(soja|milho|trigo|boi(?:\s+gordo)?|arroba|leite|caf[eé]|feij[aã]o|d[oó]lar\s+agro|fertilizante|ureia)(?![a-zà-ÿ])/i.test(lower)
   ) {
-    const mCom = lower.match(/\b(soja|milho|trigo|boi\s+gordo|boi|arroba|leite|caf[eé]|feij[aã]o|d[oó]lar|ureia)\b/i);
+    const mCom = lower.match(/\b(soja|milho|trigo|boi\s+gordo|boi|arroba|leite|caf[eé]|feij[aã]o|d[oó]lar|ureia)(?![a-zà-ÿ])/i);
     return {
       kind: 'cotacao_agro',
       commodity: mCom?.[1] || 'soja',
@@ -435,7 +437,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   // 2. Contrato de Barter / Troca por grãos
   if (/\b(barter|troca\s+(?:de\s+)?(?:soja|milho|sacas?)|contrato\s+(?:de\s+)?troca)\b/i.test(lower)) {
     const qtd = extrairQuantidadeEUnidadeAgro(limpo);
-    const mCom = lower.match(/\b(soja|milho|trigo|caf[eé]|algod[aã]o)\b/i);
+    const mCom = lower.match(/\b(soja|milho|trigo|caf[eé]|algod[aã]o)(?![a-zà-ÿ])/i);
     const mCoop = limpo.match(/\b(?:n[ao]|com|pela)\s+([A-ZÀ-ÿa-z0-9\s]{3,40}?)(?:\s+(?:safra|para|por)|$)/i);
     return {
       kind: 'barter_contrato',
@@ -461,7 +463,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
       : 'entrada';
     const itemLimpo = limpo
       .replace(/^(?:l[eé]o[,:\s]*)?(?:entrou|colhi|colhemos|usei|apliquei|tirei|retirei|lancar|lan[cç]ar)\s+/i, '')
-      .replace(/\b\d+(?:[.,]\d{1,2})?\s*(?:sacas?|sacos?|sc|kg|toneladas?|ton|litros?|l|lt)\s*(?:de\s+)?/i, '')
+      .replace(new RegExp(`${RE_QTD_AGRO.source}\\s*(?:de\\s+)?`, 'i'), '')
       .replace(/\b(?:no|na|do|da)\s+(?:estoque|armaz[eé]m|silo)\b/gi, '')
       .trim()
       .slice(0, 80);
@@ -479,8 +481,11 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   const numeroDoc = extrairDocFiscalNoTexto(limpo);
   const { quantidade, unidade } = extrairQuantidadeEUnidadeAgro(limpo);
 
+  // Pergunta ("quanto rende 600 sacas?") e negação ("não vendi 600 sacas") não viram lançamento
+  const naoLancar = mensagemNaoEhLancamento(limpo);
+
   // 4. Venda / Receita Rural ("Vendi 600 sacas de soja a 128 reais na Coasul" / "Recebi 42000 de venda de leite")
-  if (/\b(vendi|venda|entreguei|recebi|faturei|liquidei)\b/i.test(lower)) {
+  if (!naoLancar && /\b(vendi|venda|entreguei|recebi|faturei|liquidei)\b/i.test(lower)) {
     // Detecta "600 sacas a 128" -> calcula total automaticamente!
     const mPorUnid = limpo.match(/(?:\ba|\bpor|\bcada)\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
     if (quantidade > 0 && mPorUnid && !/\btotal\b/i.test(lower)) {
@@ -499,11 +504,10 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
     }
 
     const limpoSemQtd = limpo
-      .replace(/\b\d+(?:[.,]\d{1,2})?\s*(?:sacas?|sacos?|sc|kg|toneladas?|ton|litros?|l|lt|arrobas?|cabecas?|cabe[cç]as?|bois?|vacas?|ha|hectares?)\b/gi, ' ')
+      .replace(RE_QTD_AGRO_G, ' ')
       .replace(/\b(?:nf-?e?|nota)\s*(?:n[°ºo.]?|#)?\s*\d+\b/gi, ' ')
       .replace(/\b20\d{2}\/\d{2}\b|\b\d{2}\/\d{2}\b/g, ' ');
-    const mVal = limpoSemQtd.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
-    const total = mVal ? parseValorAgro(mVal[1]) : 0;
+    const total = Math.round(extrairNumeroValor(limpoSemQtd) * 100) / 100;
     if (total > 0) {
       return {
         kind: 'venda_agro',
@@ -519,16 +523,16 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
 
   // 5. Gasto / Custeio / Investimento Rural
   if (
+    !naoLancar &&
     /\b(gastei|paguei|comprei|lan[cç]a(?:r)?|anota(?:r)?|nota\s+fiscal|nf-?e?|custeio|investimento|adubo|semente|defensivo|herbicida|fungicida|ra[cç][aã]o|vacina|diesel|arrendamento|trator)\b/i.test(
       lower
     )
   ) {
     const semQtd = limpo
-      .replace(/\b\d+(?:[.,]\d{1,2})?\s*(?:sacas?|sacos?|sc|kg|toneladas?|ton|litros?|l|lt|arrobas?|cabecas?|cabe[cç]as?|ha|hectares?)\b/gi, ' ')
+      .replace(RE_QTD_AGRO_G, ' ')
       .replace(/\b(?:nf-?e?|nota\s*(?:fiscal|produtor)?)\s*(?:n[°ºo.]?|#)?\s*\d+\b/gi, ' ')
       .replace(/\b20\d{2}\/\d{2}\b|\b\d{2}\/\d{2}\b/g, ' ');
-    const mVal = semQtd.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
-    const valorTotal = mVal ? parseValorAgro(mVal[1]) : 0;
+    const valorTotal = Math.round(extrairNumeroValor(semQtd) * 100) / 100;
     if (valorTotal > 0) {
       return {
         kind: 'gasto_agro',

@@ -2,6 +2,9 @@
 // FUNÇÕES PURAS DE LOGÍSTICA & FROTA (BROWSER + SERVER)
 // ============================================================
 
+import { extrairNumeroValor, parseNumeroFlexivel } from './valor-br';
+import { mensagemNaoEhLancamento } from './leo-intencao';
+
 export const CATEGORIAS_GASTO_LOGISTICA = [
   'Combustível',
   'Manutenção',
@@ -135,13 +138,7 @@ export function formatarMoedaLogistica(valor: number): string {
 }
 
 export function parseNumeroMonetarioLogistica(raw: string): number {
-  const s = String(raw || '').trim();
-  if (!s) return 0;
-  const normalized =
-    s.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(s)
-      ? s.replace(/\./g, '').replace(',', '.')
-      : s;
-  const val = parseFloat(normalized);
+  const val = parseNumeroFlexivel(String(raw || ''));
   return Number.isFinite(val) ? Math.round(val * 100) / 100 : 0;
 }
 
@@ -376,19 +373,20 @@ export function inferirCategoriaLogisticaTexto(texto: string): CategoriaGastoLog
 }
 
 function extrairValorMonetarioLogistica(texto: string): number {
-  const mRs = texto.match(/r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
-  if (mRs) return parseNumeroMonetarioLogistica(mRs[1]);
+  // Com "R$" escrito, esse é o valor ("R$ 1.120 km 248500": 1.120, não o km)
+  const mRs = texto.match(/r\$\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(\s*mil\b)?/i);
+  if (mRs) return Math.round(parseNumeroFlexivel(mRs[1]) * (mRs[2] ? 1000 : 1) * 100) / 100;
 
-  // Remove litros, km, placas e anos para não confundir "180L" ou "km 248500" com R$
+  // Remove litros, km, placas e anos para não confundir "180L" ou "km 248500" com R$;
+  // o resto vai para o leitor único ("1.000,50", "2 mil")
   const limpo = texto
     .replace(/\b[A-Z]{3}[-\s]?[0-9][A-Z0-9][0-9]{2}\b/gi, ' ')
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros?)\b/gi, ' ')
-    .replace(/\b(?:km|odometro|hodometro)\s*[:.]?\s*\d{1,3}(?:\.\d{3})*\b/gi, ' ')
+    .replace(/\b(?:km|od[oô]metro|hod[oô]metro)\s*[:.]?\s*(?:\d{1,3}(?:\.\d{3})+|\d{1,7})(?![\d.,])/gi, ' ')
     .replace(/\b\d{1,3}(?:\.\d{3})*\s*km\b/gi, ' ')
-    .replace(/\b(?:19|20)\d{2}\b/g, ' ');
+    .replace(/(?<![\d.,])(?:19|20)\d{2}(?![\d.,])/g, ' ');
 
-  const mNum = limpo.match(/\b(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\b/);
-  return mNum ? parseNumeroMonetarioLogistica(mNum[1]) : 0;
+  return Math.round(extrairNumeroValor(limpo) * 100) / 100;
 }
 
 function extrairLitrosLogistica(texto: string): number {
@@ -493,11 +491,17 @@ export function interpretarComandoLogisticaTexto(texto: string): IntencaoLogisti
     };
   }
 
+  // Pergunta ("quanto custa um pneu de 1.200?") e negação ("não paguei o pedágio de 85") não são lançamento
+  if (mensagemNaoEhLancamento(limpo)) return null;
+
   // 4. Receita de frete / viagem
   if (/\bfrete\b/i.test(lower)) {
     const valor = extrairValorMonetarioLogistica(limpo);
     if (valor > 0) {
-      const mRota = limpo.match(/\bfrete\s+([a-zA-ZÀ-ÿ0-9\s]{2,25}?)\s*(?:->|→|pra|para|a|ate|até|x)\s*([a-zA-ZÀ-ÿ0-9\s]{2,25}?)(?:\s+(?:placa|r\$|\d)|$)/i);
+      // Separador de rota inteiro ("para", "x", "->"): antes o "a" de "Chapecó" cortava a cidade
+      const mRota = limpo.match(
+        /\bfrete\s+(?:de\s+(?:r\$\s*)?[\d.,]+\s+)?([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9\s]{1,24}?)(?:\s*(?:->|→)\s*|\s+(?:pra|para|a|at[eé]|x)\s+)([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9\s]{1,24}?)(?=\s+(?:placa|r\$|\d)|\s*$)/i
+      );
       return {
         kind: 'frete_receita',
         valor,

@@ -2,6 +2,9 @@
 // FUNÇÕES PURAS DO CONTROLE DE OBRAS & COTAÇÕES (BROWSER + SERVER)
 // ============================================================
 
+import { extrairNumeroValor } from './valor-br';
+import { mensagemNaoEhLancamento } from './leo-intencao';
+
 export const CATEGORIAS_FORNECEDOR_OBRA = [
   'Material Básico',
   'Cimento / Areia / Brita',
@@ -437,17 +440,15 @@ export function interpretarComandoObrasTexto(texto: string): IntencaoObraWhatsAp
   if (
     citaObra &&
     temSinalGasto &&
+    // Pergunta ("quanto custa...?") e negação ("não paguei 500 ainda") não viram gasto
+    !mensagemNaoEhLancamento(limpo) &&
     !/\b(d[ií]vida|empr[eé]stimo|financiamento|transfer[ií]|meu\s+saldo|or[cç]amento\s+previsto|cadastra(?:r)?\s+obra|nova\s+obra)\b/i.test(
       lower
     )
   ) {
-    const mVal = limpo.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
-    if (mVal) {
-      const rawV = mVal[1];
-      const val =
-        rawV.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(rawV)
-          ? parseFloat(rawV.replace(/\./g, '').replace(',', '.'))
-          : parseFloat(rawV);
+    // Leitor único: "1.000,50", "2 mil", "10 metros de fio por 320" (320, não 10)
+    const val = extrairNumeroValor(limpo);
+    {
       if (Number.isFinite(val) && val > 0) {
         return {
           kind: 'gasto_obra',
