@@ -129,10 +129,9 @@ export default function AIInsights({ empresaId, mesSelecionado }: { empresaId: s
           return (
             <div
               key={idx}
-              className="glass-card ai-insight-card"
+              className="card"
               style={{
-                padding: '18px',
-                borderLeft: `3px solid ${accentColor}`,
+                padding: '18px 20px',
                 display: 'flex', gap: 14, alignItems: 'flex-start',
               }}
             >

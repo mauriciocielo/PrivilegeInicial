@@ -3149,18 +3149,78 @@ textarea:focus-visible {
 .app-layout .page-header {
   background: transparent !important;
   border-bottom: 1px solid #e6e2d9 !important;
-  padding: 20px 28px !important;
+  padding: 24px 32px !important;
 }
 
 .app-layout .page-title {
-  font-size: 23px !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.028em;
+  font-size: 25px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
 }
 
+.app-layout .page-subtitle {
+  font-size: 14px !important;
+  color: var(--text-muted) !important;
+}
+
 .app-layout .page-body {
-  padding: 22px 28px 40px !important;
+  padding: 26px 32px 48px !important;
+}
+
+/* Badges minimalistas sem ruído cromático nas tabelas internas */
+.app-layout .badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid #e2dfd7;
+  background: #faf9f6;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+}
+
+.app-layout .badge-green {
+  background: #f5fbf7;
+  border-color: #cbe3d3;
+  color: #166534;
+}
+
+.app-layout .badge-red {
+  background: #fdf6f6;
+  border-color: #ecc9c9;
+  color: #991b1b;
+}
+
+.app-layout .badge-yellow,
+.app-layout .badge-amber,
+.app-layout .badge-gold {
+  background: #fbf8f1;
+  border-color: #e4d7b7;
+  color: #846522;
+}
+
+.app-layout .badge-blue,
+.app-layout .badge-purple,
+.app-layout .badge-teal,
+.app-layout .badge-gray {
+  background: #f6f5f2;
+  border-color: #dedad1;
+  color: #4a4945;
+}
+
+/* Formulários mais arejados */
+.app-layout .form-control,
+.app-layout .form-input {
+  background: #fcfbf9;
+  border-color: #dfdcd4;
+  min-height: 38px;
+}
+
+.app-layout .form-control:hover:not(:focus),
+.app-layout .form-input:hover:not(:focus) {
+  border-color: #c5bfb2;
+  background: #ffffff;
 }
 
 /* Cartões e KPIs com profundidade sutil e toque dourado/vinho no hover */

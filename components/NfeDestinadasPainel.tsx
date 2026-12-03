@@ -1861,11 +1861,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                           onChange={e => setSelecionadas(e.target.checked ? new Set(notasFiltradas.map(n => n.id)) : new Set())}
                         />
                       </th>
-                      <th>Número</th>
-                      <th>Emissão</th>
+                      <th>Documento</th>
                       <th>Contraparte</th>
-                      <th>Operação</th>
-                      <th>Manifestação SEFAZ</th>
+                      <th>Operação & Manifesto</th>
                       <th>Situação</th>
                       <th style={{ textAlign: 'right' }}>Valor Total</th>
                       <th style={{ textAlign: 'right' }}>Ações</th>
@@ -1874,19 +1872,19 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   <tbody>
                     {carregandoNotas ? (
                       <tr>
-                        <td colSpan={9} style={{ padding: '48px 24px', textAlign: 'center', color: '#525252' }}>
-                          <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#600000' }} />
+                        <td colSpan={7} style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
+                          <RefreshCw size={22} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--accent, #600000)' }} />
                           Carregando documentos fiscais da SEFAZ...
                         </td>
                       </tr>
                     ) : notasFiltradas.length === 0 ? (
                       <tr>
-                        <td colSpan={9}>
+                        <td colSpan={7}>
                           <div style={{ padding: '56px 24px', textAlign: 'center' }}>
-                            <h3 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', marginBottom: 6 }}>
+                            <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--text-primary, #141413)', marginBottom: 6 }}>
                               Nenhuma nota fiscal encontrada neste filtro
                             </h3>
-                            <p style={{ fontSize: 15.5, color: '#525252', margin: 0 }}>
+                            <p style={{ fontSize: 14.5, color: 'var(--text-muted, #6e6c66)', margin: 0 }}>
                               Clique em &quot;Consultar SEFAZ Agora&quot; no topo ou ajuste o filtro de data e busca.
                             </p>
                           </div>
@@ -1895,6 +1893,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     ) : (
                       notasFiltradas.map(n => {
                         const ehEmitida = n.papel === 'emitida';
+                        const ehCte = n.chaveAcesso?.slice(20, 22) === '57';
                         const contraparteNome = ehEmitida ? (n.destinatarioNome || 'Destinatário não informado') : n.emitenteNome;
                         const contraparteDoc = ehEmitida ? n.destinatarioCnpj : n.emitenteCnpj;
                         const manif = labelManifestacao(n.situacaoManifestacao);
@@ -1909,42 +1908,38 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                 onChange={() => alternarSelecao(n.id)}
                               />
                             </td>
-                            <td style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 15, color: '#171717' }}>
-                              {n.numero || '—'} {n.serie ? `(Série ${n.serie})` : ''}
-                              {n.chaveAcesso?.slice(20, 22) === '57' && (
-                                <span style={{ marginLeft: 6, fontSize: 12.5, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>
-                                  CT-e
-                                </span>
-                              )}
-                            </td>
-                            <td style={{ fontSize: 14.5, whiteSpace: 'nowrap', color: '#525252' }}>
-                              {formatData(n.dataEmissao)}
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)', fontVariantNumeric: 'tabular-nums' }}>
+                                {n.numero || '—'} {n.serie ? <span style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>S.{n.serie}</span> : null}
+                                {ehCte && (
+                                  <span className="badge badge-gold" style={{ marginLeft: 6, fontSize: 11, padding: '1px 6px' }}>
+                                    CT-e
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>{formatData(n.dataEmissao)}</div>
                             </td>
                             <td>
-                              <div style={{ fontWeight: 600, color: '#171717', fontSize: 15 }}>{contraparteNome}</div>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 14.5 }}>{contraparteNome}</div>
                               {contraparteDoc && (
-                                <div style={{ fontSize: 13.5, fontFamily: 'monospace', color: '#6b7280' }}>
+                                <div style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted, #6e6c66)' }}>
                                   {formatCnpj(contraparteDoc)}
                                 </div>
                               )}
                             </td>
                             <td>
-                              {n.chaveAcesso?.slice(20, 22) === '57' ? (
-                                <span className="badge badge-amber" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <Truck size={11} /> Frete (CT-e)
-                                </span>
-                              ) : ehEmitida ? (
-                                <span className="badge badge-purple" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <ArrowUpRight size={11} /> Emitida (Venda)
-                                </span>
-                              ) : (
-                                <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <ArrowDownLeft size={11} /> Recebida (Compra)
-                                </span>
-                              )}
-                            </td>
-                            <td>
-                              <span className={`badge ${manif.classe}`}>{manif.rotulo}</span>
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary, #141413)' }}>
+                                {ehCte ? (
+                                  <><Truck size={13} color="#a88948" /> Frete (CT-e)</>
+                                ) : ehEmitida ? (
+                                  <><ArrowUpRight size={13} color="#600000" /> Emitida (Venda)</>
+                                ) : (
+                                  <><ArrowDownLeft size={13} color="#15803d" /> Recebida (Compra)</>
+                                )}
+                              </div>
+                              <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                                {manif.rotulo}
+                              </div>
                             </td>
                             <td>
                               {n.situacao === 'autorizada' ? (
@@ -1955,7 +1950,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                 <span className="badge badge-yellow">{n.situacao}</span>
                               )}
                             </td>
-                            <td style={{ textAlign: 'right', fontWeight: 700, fontSize: 15, color: '#171717' }}>
+                            <td style={{ textAlign: 'right', fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
                               {fmt.currency(n.valorNf)}
                             </td>
                             <td style={{ textAlign: 'right' }}>
@@ -1965,7 +1960,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                     type="button"
                                     onClick={() => manifestarNota(n.chaveAcesso, '210210')}
                                     className="btn btn-secondary btn-sm"
-                                    style={{ background: '#fdfdfd', border: '1px solid #d4d4d8', fontSize: 13.5, padding: '3px 8px', color: '#1d4ed8' }}
+                                    style={{ fontSize: 13, padding: '4px 10px', color: 'var(--accent, #600000)', fontWeight: 600 }}
                                     title="Dar Ciência da Operação para liberar XML completo"
                                   >
                                     Ciência

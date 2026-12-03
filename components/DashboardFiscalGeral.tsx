@@ -327,19 +327,19 @@ export default function DashboardFiscalGeral() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 7,
-              background: 'rgba(124,58,237,0.18)',
-              color: '#e9d5ff',
-              border: '1px solid rgba(167,139,250,0.4)',
-              padding: '12px 18px',
-              borderRadius: 12,
-              fontSize: 14.5,
+              background: 'rgba(255,255,255,0.08)',
+              color: '#dfd0ad',
+              border: '1px solid rgba(223,208,173,0.3)',
+              padding: '11px 16px',
+              borderRadius: 10,
+              fontSize: 14,
               fontWeight: 600,
               cursor: 'pointer',
             }}
             title="Abrir o assistente de IA com o contexto fiscal da carteira"
           >
             <Sparkles size={14} />
-            Analista IA
+            Analista Fiscal
           </button>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
@@ -681,12 +681,12 @@ export default function DashboardFiscalGeral() {
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                  <ShieldCheck size={20} color="#0284c7" />
-                  <span style={{ fontSize: 16, fontWeight: 700, color: '#111827' }}>
+                  <ShieldCheck size={19} color="#600000" />
+                  <span style={{ fontSize: 16, fontWeight: 700, color: '#141413' }}>
                     {isCliente ? 'Situação Fiscal & CNDs' : 'Varredura de CNDs'}
                   </span>
                 </div>
-                <p style={{ fontSize: 14.5, color: '#4b5563', margin: '0 0 16px 0', lineHeight: 1.5 }}>
+                <p style={{ fontSize: 14.5, color: '#4a4945', margin: '0 0 16px 0', lineHeight: 1.5 }}>
                   {isCliente
                     ? 'Acompanhe e emita certidões negativas de débitos e situação cadastral federal e estadual na Receita Federal.'
                     : 'Atualiza certidões negativas de débitos e situação cadastral federal e estadual na Receita Federal.'}
@@ -698,19 +698,11 @@ export default function DashboardFiscalGeral() {
                   setAbaAtiva('cnd');
                   toast.info('Abrindo painel de CNDs para consulta...');
                 }}
+                className="btn btn-primary"
                 style={{
-                  background: '#0284c7',
-                  color: '#ffffff',
-                  border: 'none',
-                  padding: '12px 18px',
-                  borderRadius: 10,
-                  fontSize: 14.5,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
+                  width: '100%',
                   justifyContent: 'center',
-                  gap: 8,
+                  borderRadius: 10,
                 }}
               >
                 <ShieldCheck size={14} />

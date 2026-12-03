@@ -266,19 +266,19 @@ export function ScoreESugestoesIaBar({
         </div>
       </div>
 
-      {/* IA Ativa em Tempo Real */}
+      {/* Leitura Ativa em Tempo Real */}
       <div
+        className="card"
         style={{
-          background: 'linear-gradient(135deg, #fffdf9 0%, #fef2f2 100%)',
-          border: '1px solid rgba(96, 0, 0, 0.16)',
-          borderRadius: 16,
-          padding: '16px 18px',
+          padding: '18px 20px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
-          <Sparkles size={16} color="#600000" />
-          <span style={{ fontSize: 13.5, fontWeight: 800, color: '#600000' }}>
-            IA Ativa em Tempo Real — Sugestões para Agora
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <span className="saas-icon-box burgundy">
+            <Sparkles size={15} />
+          </span>
+          <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+            Leitura Financeira do Momento
           </span>
         </div>
 

@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useMemo, useState } from 'react';
 import { Building2, CheckCircle2, Landmark, MessageSquare, Sparkles, TrendingUp, X } from 'lucide-react';
@@ -146,14 +146,10 @@ export default function OportunidadePrivilegeCard({
 
   return (
     <div
+      className="card"
       style={{
         marginBottom: 20,
-        background: '#ffffff',
-        border: '1px solid var(--border, #e6e4de)',
-        borderLeft: `5px solid ${abaAtiva === 'capital_giro' ? '#b45309' : '#600000'}`,
-        borderRadius: 16,
         padding: '18px 20px',
-        boxShadow: '0 6px 20px -10px rgba(15, 23, 42, 0.1)',
       }}
     >
       {/* Topo com seletor sutil entre Capital de Giro e Consórcio */}
@@ -165,18 +161,19 @@ export default function OportunidadePrivilegeCard({
               alignItems: 'center',
               gap: 5,
               fontSize: 11.5,
-              fontWeight: 800,
+              fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
               padding: '3px 10px',
               borderRadius: 99,
-              background: abaAtiva === 'capital_giro' ? '#fef3c7' : 'rgba(96, 0, 0, 0.08)',
-              color: abaAtiva === 'capital_giro' ? '#92400e' : '#600000',
+              background: '#fbf8f1',
+              border: '1px solid #e4d7b7',
+              color: '#846522',
             }}
           >
-            <Sparkles size={13} /> Recomendação Privilege · Baseada nos seus números
+            <Sparkles size={12} /> Recomendação Privilege
           </span>
-          <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>{motivoGatilho}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 500 }}>{motivoGatilho}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -186,18 +183,10 @@ export default function OportunidadePrivilegeCard({
               setAbaAtiva('capital_giro');
               setEnviadoOk(null);
             }}
-            style={{
-              padding: '5px 11px',
-              borderRadius: 8,
-              border: '1px solid var(--border, #e6e4de)',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              background: abaAtiva === 'capital_giro' ? '#b45309' : 'var(--bg-card2, #f3f2ee)',
-              color: abaAtiva === 'capital_giro' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            }}
+            className={abaAtiva === 'capital_giro' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+            style={{ borderRadius: 8 }}
           >
-            💼 Capital de Giro
+            Capital de Giro
           </button>
           <button
             type="button"
@@ -205,18 +194,10 @@ export default function OportunidadePrivilegeCard({
               setAbaAtiva('consorcio');
               setEnviadoOk(null);
             }}
-            style={{
-              padding: '5px 11px',
-              borderRadius: 8,
-              border: '1px solid var(--border, #e6e4de)',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              background: abaAtiva === 'consorcio' ? '#600000' : 'var(--bg-card2, #f3f2ee)',
-              color: abaAtiva === 'consorcio' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            }}
+            className={abaAtiva === 'consorcio' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+            style={{ borderRadius: 8 }}
           >
-            🏛️ Consórcio Patrimonial
+            Consórcio Patrimonial
           </button>
           <button
             type="button"
@@ -232,21 +213,21 @@ export default function OportunidadePrivilegeCard({
       {abaAtiva === 'capital_giro' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Landmark size={18} color="#b45309" />
+            <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 700, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="saas-icon-box gold"><Landmark size={16} /></span>
               {origem === 'pj_bpo'
                 ? 'Fôlego de Caixa com Capital de Giro Estruturado'
                 : 'Alívio no Caixa e Troca de Dívidas Caras'}
             </h3>
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.55 }}>
               {origem === 'pj_bpo'
-                ? 'A Privilege já estruturou mais de R$ 10 milhões em crédito e linhas de fomento com taxas bem abaixo do banco de varejo. Simule capital de giro com carência e prazo sob medida para o seu fluxo.'
-                : 'Evite pagar juros altos de cartão ou cheque especial. Nossa mesa de crédito busca linhas com juros reduzidos e prazo confortável para organizar sua vida financeira.'}
+                ? 'A Privilege já estruturou mais de R$ 10 milhões em crédito e linhas de fomento com taxas abaixo do banco de varejo. Simule capital de giro com carência sob medida.'
+                : 'Evite pagar juros altos de cartão ou cheque especial. Nossa mesa de crédito busca linhas com juros reduzidos e prazo confortável.'}
             </p>
           </div>
 
-          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#92400e', marginBottom: 8 }}>
+          <div style={{ background: 'var(--bg-base, #f6f5f2)', border: '1px solid var(--border, #e2dfd7)', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary, #141413)', marginBottom: 8 }}>
               Qual valor de fôlego você gostaria de simular?
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -258,11 +239,11 @@ export default function OportunidadePrivilegeCard({
                   style={{
                     padding: '5px 10px',
                     borderRadius: 8,
-                    border: `1.5px solid ${valorGiro === v ? '#b45309' : '#fcd34d'}`,
-                    background: valorGiro === v ? '#b45309' : '#fff',
-                    color: valorGiro === v ? '#fff' : '#92400e',
+                    border: `1.5px solid ${valorGiro === v ? 'var(--accent, #600000)' : 'var(--border-dark, #d3d0c8)'}`,
+                    background: valorGiro === v ? 'var(--accent, #600000)' : '#fff',
+                    color: valorGiro === v ? '#fff' : 'var(--text-primary, #141413)',
                     fontSize: 12,
-                    fontWeight: 700,
+                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
@@ -280,18 +261,8 @@ export default function OportunidadePrivilegeCard({
                   href={enviadoOk.whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{
-                    background: '#16a34a',
-                    color: '#fff',
-                    textDecoration: 'none',
-                    padding: '7px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                  }}
+                  className="btn btn-success btn-sm"
+                  style={{ textDecoration: 'none' }}
                 >
                   <MessageSquare size={14} /> Abrir no WhatsApp
                 </a>
@@ -301,21 +272,8 @@ export default function OportunidadePrivilegeCard({
                 type="button"
                 disabled={enviando}
                 onClick={handleSolicitar}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  border: 'none',
-                  background: '#b45309',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: 13.5,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                }}
+                className="btn btn-primary"
+                style={{ width: '100%', justifyContent: 'center', borderRadius: 10 }}
               >
                 <MessageSquare size={15} />
                 {enviando ? 'Enviando para o especialista...' : `Simular ${fmtBRL(valorGiro)} com a Privilege`}

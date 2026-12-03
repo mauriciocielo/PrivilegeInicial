@@ -49,7 +49,7 @@ export default function NfseInsights({
   onAbrirConfig,
   onAbrirCopilot,
 }: NfseInsightsProps) {
-  const [expandido, setExpandido] = useState(true);
+  const [expandido, setExpandido] = useState(false);
   const [analiseIaGerada, setAnaliseIaGerada] = useState<string | null>(null);
   const [gerandoIa, setGerandoIa] = useState(false);
 
@@ -269,17 +269,13 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
 
   return (
     <div
+      className="card"
       style={{
-        background: '#ffffff',
-        border: '1px solid #e5e7eb',
-        borderRadius: 20,
-        padding: '22px 24px',
-        marginBottom: 24,
-        boxShadow: '0 4px 12px -2px rgba(0,0,0,0.03)',
-        transition: 'all 0.2s ease',
+        padding: expandido ? '18px 22px' : '12px 18px',
+        marginBottom: 18,
       }}
     >
-      {/* Cabeçalho do Bloco de Insights */}
+      {/* Cabeçalho do Bloco de Auditoria */}
       <div
         style={{
           display: 'flex',
@@ -287,146 +283,79 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 12,
-          paddingBottom: expandido ? 18 : 0,
-          borderBottom: expandido ? '1px solid #f3f4f6' : 'none',
+          paddingBottom: expandido ? 14 : 0,
+          borderBottom: expandido ? '1px solid var(--border-light, #efede8)' : 'none',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 12,
-              background: 'linear-gradient(135deg, #600000 0%, #8b0000 100%)',
-              color: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 10px rgba(96,0,0,0.25)',
-            }}
-          >
-            <Sparkles size={18} />
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="saas-icon-box gold">
+            <Sparkles size={15} />
+          </span>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  background: '#fef2f2',
-                  color: '#991b1b',
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  padding: '2px 8px',
-                  borderRadius: 99,
-                  letterSpacing: '0.04em',
-                }}
-              >
-                Inteligência Fiscal IA
-              </span>
-              <span style={{ fontSize: 13, color: '#6b7280' }}>
-                {insightsDeterministas.length} diagnóstico(s) identificado(s)
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+                Auditoria & Leitura das Notas de Serviço
+              </strong>
+              <span className="badge badge-gray">
+                {insightsDeterministas.length} diagnóstico(s)
               </span>
             </div>
-            <h2
-              style={{
-                fontSize: 22,
-                fontWeight: 700,
-                letterSpacing: '-0.02em',
-                color: '#111827',
-                margin: '2px 0 0',
-                lineHeight: 1.1,
-              }}
-            >
-              Auditoria & Insights de Notas de Serviço
-            </h2>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={gerarAnaliseComIa}
+            onClick={() => { if (!expandido) setExpandido(true); gerarAnaliseComIa(); }}
             disabled={gerandoIa}
-            style={{
-              background: 'linear-gradient(135deg, #111827 0%, #1f2937 100%)',
-              color: '#ffffff',
-              border: 'none',
-              padding: '8px 16px',
-              borderRadius: 10,
-              fontSize: 14,
-              fontWeight: 600,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              cursor: gerandoIa ? 'wait' : 'pointer',
-              boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-            }}
+            className="btn btn-secondary btn-sm"
+            style={{ borderRadius: 9 }}
           >
             <BrainCircuit size={14} className={gerandoIa ? 'animate-spin' : ''} />
-            {gerandoIa ? 'Auditando com IA...' : (analiseIaGerada ? 'Atualizar Parecer IA' : 'Parecer Completo com IA')}
+            {gerandoIa ? 'Auditando...' : (analiseIaGerada ? 'Atualizar Parecer' : 'Gerar Parecer Fiscal')}
           </button>
 
           {onAbrirCopilot && (
             <button
               type="button"
               onClick={onAbrirCopilot}
-              style={{
-                background: '#f3f4f6',
-                color: '#374151',
-                border: '1px solid #e5e7eb',
-                padding: '8px 14px',
-                borderRadius: 10,
-                fontSize: 14,
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                cursor: 'pointer',
-              }}
+              className="btn btn-secondary btn-sm"
+              style={{ borderRadius: 9 }}
             >
-              <Lightbulb size={14} color="#600000" />
-              Perguntar ao Copiloto
+              <Lightbulb size={14} color="#a88948" />
+              Consultar Copiloto
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setExpandido(!expandido)}
-            style={{
-              background: 'transparent',
-              border: '1px solid #e5e7eb',
-              color: '#6b7280',
-              padding: '8px 10px',
-              borderRadius: 10,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-            }}
-            title={expandido ? 'Minimizar Insights' : 'Expandir Insights'}
+            className="btn btn-secondary btn-sm"
+            style={{ borderRadius: 9, padding: '6px 10px' }}
+            title={expandido ? 'Recolher diagnósticos' : 'Ver diagnósticos'}
           >
-            {expandido ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            {expandido ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
         </div>
       </div>
 
       {/* Conteúdo Expansível */}
       {expandido && (
-        <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Grid de Cards de Insights Fiscais */}
+        <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-              gap: 14,
+              gap: 12,
             }}
           >
             {insightsDeterministas.map(item => {
               const Icone = item.icone;
               const cores = {
-                positivo: { borda: '#86efac', bg: '#f0fdf4', texto: '#166534', acento: '#16a34a' },
-                alerta: { borda: '#fde047', bg: '#fefce8', texto: '#854d0e', acento: '#ca8a04' },
-                perigo: { borda: '#fca5a5', bg: '#fef2f2', texto: '#991b1b', acento: '#dc2626' },
-                estrategico: { borda: '#bae6fd', bg: '#f0f9ff', texto: '#075985', acento: '#0284c7' },
+                positivo: { borda: '#cbe3d3', bg: '#f5fbf7', texto: '#166534', acento: '#15803d' },
+                alerta: { borda: '#e4d7b7', bg: '#fbf8f1', texto: '#846522', acento: '#a88948' },
+                perigo: { borda: '#ecc9c9', bg: '#fdf6f6', texto: '#991b1b', acento: '#b91c1c' },
+                estrategico: { borda: '#dedad1', bg: '#f6f5f2', texto: '#4a4945', acento: '#600000' },
               }[item.tipo];
 
               return (
@@ -434,14 +363,12 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
                   key={item.id}
                   style={{
                     background: '#ffffff',
-                    border: '1px solid #e5e7eb',
-                    borderLeft: `4px solid ${cores.acento}`,
-                    borderRadius: 14,
-                    padding: '16px 18px',
+                    border: '1px solid #e2dfd7',
+                    borderRadius: 12,
+                    padding: '15px 16px',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.01)',
                   }}
                 >
                   <div>
@@ -513,23 +440,19 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
             })}
           </div>
 
-          {/* Bloco de Parecer Profundo Gerado pela IA (Gemini) */}
+          {/* Bloco de Parecer Profundo Gerado pela IA */}
           {analiseIaGerada && (
             <div
+              className="saas-obsidian-card"
               style={{
-                background: 'linear-gradient(135deg, #1e1b4b 0%, #1e293b 100%)',
-                color: '#ffffff',
-                borderRadius: 16,
                 padding: '20px 24px',
-                border: '1px solid rgba(255,255,255,0.1)',
-                boxShadow: '0 8px 20px rgba(0,0,0,0.12)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <BrainCircuit size={18} color="#a5b4fc" />
-                  <span style={{ fontSize: 14.5, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#c7d2fe' }}>
-                    Parecer do Auditor Fiscal IA (Gemini 2.5 Flash)
+                  <BrainCircuit size={17} color="#dfd0ad" />
+                  <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#dfd0ad' }}>
+                    Parecer do Auditor Fiscal
                   </span>
                 </div>
                 <button
@@ -538,19 +461,19 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    color: '#94a3b8',
+                    color: '#b5b2a8',
                     cursor: 'pointer',
-                    fontSize: 14,
+                    fontSize: 13.5,
                   }}
                 >
-                  ✕ Fechar
+                  Fechar
                 </button>
               </div>
               <div
                 style={{
-                  fontSize: 14.5,
-                  lineHeight: 1.6,
-                  color: '#e2e8f0',
+                  fontSize: 14,
+                  lineHeight: 1.65,
+                  color: '#f3f2ee',
                   whiteSpace: 'pre-line',
                 }}
               >

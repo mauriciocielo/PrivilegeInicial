@@ -2798,10 +2798,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     />
                   </th>
                   <th>Número</th>
-                  <th>Emissão</th>
+                  <th>Emissão / Comp.</th>
                   <th>{papelFiltro === 'tomadas' ? 'Prestador (Fornecedor)' : 'Tomador (Cliente)'}</th>
                   <th>Serviço</th>
-                  <th>Competência</th>
                   <th>Situação</th>
                   <th style={{ textAlign: 'right' }}>Valor Líquido</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
@@ -2810,17 +2809,17 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={9}>
+                    <td colSpan={8}>
                       <div style={{ padding: '56px 24px', textAlign: 'center' }}>
-                        <h3 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', marginBottom: 6 }}>
+                        <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--text-primary, #141413)', marginBottom: 6 }}>
                           {papelFiltro === 'tomadas'
                             ? 'Nenhum serviço tomado encontrado neste período'
                             : 'Nenhuma nota fiscal emitida encontrada neste período'}
                         </h3>
-                        <p style={{ fontSize: 15.5, color: '#525252', margin: 0 }}>
+                        <p style={{ fontSize: 14.5, color: 'var(--text-muted, #6e6c66)', margin: 0 }}>
                           {papelFiltro === 'tomadas'
-                            ? 'Clique em "Buscar Emitidas / Tomadas" no topo para sincronizar os serviços tomados no ADN Nacional.'
-                            : 'Crie uma nota manual, busque notas no portal nacional ou ajuste o filtro de período.'}
+                            ? 'Clique em "Buscar no ADN" no topo para sincronizar os serviços tomados.'
+                            : 'Crie uma nota manual, busque notas no ADN ou ajuste o filtro de período.'}
                         </p>
                       </div>
                     </td>
@@ -2830,6 +2829,11 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     const tomada = ehNotaTomada(n, cnpjEmpresaAtual);
                     const nomeContraparte = tomada ? (n.prestadorRazaoSocial || 'Prestador') : n.tomadorRazaoSocial;
                     const docContraparte = tomada ? n.prestadorCnpj : n.tomadorCnpjCpf;
+                    const enviadas: string[] = [];
+                    if (!tomada && n.status === 'emitida' && entregasMap[n.id]) {
+                      if (entregasMap[n.id].emailEnviadoEm) enviadas.push('E-mail');
+                      if (entregasMap[n.id].whatsappEnviadoEm) enviadas.push('WhatsApp');
+                    }
                     return (
                       <tr key={n.id} style={{ opacity: n.status === 'cancelada' || ehSimulada(n) ? 0.6 : 1 }}>
                         <td>
@@ -2841,39 +2845,26 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             onChange={() => alternarSelecao(n.id)}
                           />
                         </td>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 15, color: '#171717' }}>
-                          {n.status === 'rascunho' ? <span style={{ color: '#9ca3af' }}>—</span> : n.numero}
+                        <td style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)', fontVariantNumeric: 'tabular-nums' }}>
+                          {n.status === 'rascunho' ? <span style={{ color: 'var(--text-muted, #9ca3af)' }}>—</span> : n.numero}
                         </td>
-                        <td style={{ fontSize: 14.5, whiteSpace: 'nowrap', color: '#525252' }}>{fmt.date(n.dataEmissao)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <div style={{ fontSize: 14, color: 'var(--text-primary, #141413)', fontWeight: 500 }}>{fmt.date(n.dataEmissao)}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>Comp. {competenciaBr(n.dataCompetencia)}</div>
+                        </td>
                         <td>
-                          <div style={{ fontWeight: 600, color: '#171717', fontSize: 15 }}>{nomeContraparte}</div>
-                          <div style={{ fontSize: 13.5, color: '#525252', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatarCpfCnpj(docContraparte)}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 14.5 }}>{nomeContraparte}</div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatarCpfCnpj(docContraparte)}</div>
                         </td>
-                        <td style={{ fontSize: 14, color: '#525252', maxWidth: 240 }}>
-                          <div style={{ fontWeight: 600, color: '#171717' }}>{n.codigoServico}</div>
-                          <div style={{ fontSize: 13.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.discriminacao}</div>
+                        <td style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', maxWidth: 250 }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)' }}>{n.codigoServico}</div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.discriminacao}</div>
                         </td>
-                        <td style={{ fontSize: 14.5, color: '#525252' }}>{competenciaBr(n.dataCompetencia)}</td>
                         <td>
                           {statusBadge(n)}
-                          {!tomada && n.status === 'emitida' && entregasMap[n.id] && (
-                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
-                              {entregasMap[n.id].emailEnviadoEm && (
-                                <span
-                                  title={`E-mail enviado em ${new Date(entregasMap[n.id].emailEnviadoEm!).toLocaleString('pt-BR')}`}
-                                  style={{ fontSize: 11.5, fontWeight: 600, padding: '1px 6px', borderRadius: 99, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}
-                                >
-                                  ✓ E-mail
-                                </span>
-                              )}
-                              {entregasMap[n.id].whatsappEnviadoEm && (
-                                <span
-                                  title={`WhatsApp enviado para ${entregasMap[n.id].whatsappDestino || 'cliente'} em ${new Date(entregasMap[n.id].whatsappEnviadoEm!).toLocaleString('pt-BR')}`}
-                                  style={{ fontSize: 11.5, fontWeight: 600, padding: '1px 6px', borderRadius: 99, background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}
-                                >
-                                  ✓ WhatsApp
-                                </span>
-                              )}
+                          {enviadas.length > 0 && (
+                            <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginTop: 4 }}>
+                              Enviada: {enviadas.join(' · ')}
                             </div>
                           )}
                           {n.chaveAcesso && n.ambiente === 'homologacao' && (

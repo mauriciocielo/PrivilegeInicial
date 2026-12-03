@@ -11,17 +11,17 @@ interface DailyAiBriefingProps {
 }
 
 const TOM_STYLE: Record<PrioridadeBriefing['tom'], { bg: string; border: string; color: string }> = {
-  critico: { bg: '#fef2f2', border: '#fecaca', color: '#b91c1c' },
-  atencao: { bg: '#fffbeb', border: '#fde68a', color: '#b45309' },
-  positivo: { bg: '#f0fdf4', border: '#bbf7d0', color: '#15803d' },
-  info: { bg: '#eff6ff', border: '#bfdbfe', color: '#1d4ed8' },
+  critico: { bg: '#fdf6f6', border: '#ecc9c9', color: '#991b1b' },
+  atencao: { bg: '#fbf8f1', border: '#e4d7b7', color: '#846522' },
+  positivo: { bg: '#f5fbf7', border: '#cbe3d3', color: '#166534' },
+  info: { bg: '#f6f5f2', border: '#dedad1', color: '#4a4945' },
 };
 
 export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps) {
   const router = useRouter();
   const [data, setData] = useState<BriefingDiaPayload | null>(null);
   const [loading, setLoading] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   const hojeKey = typeof window !== 'undefined' ? new Date().toISOString().slice(0, 10) : '';
   const uid = typeof window !== 'undefined' ? store.getCurrentUser()?.id || 'u' : 'u';
@@ -60,7 +60,8 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      setCollapsed(localStorage.getItem(collapseKey) === '1');
+      const pref = localStorage.getItem(collapseKey);
+      setCollapsed(pref !== '0');
     }
     carregar(false);
   }, [carregar, collapseKey]);
@@ -85,18 +86,19 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
             display: 'inline-flex',
             alignItems: 'center',
             gap: 8,
-            padding: '8px 14px',
+            padding: '7px 14px',
             borderRadius: 99,
-            border: '1px solid rgba(96, 0, 0, 0.2)',
-            background: 'var(--bg-card, #ffffff)',
-            color: '#600000',
-            fontSize: 14,
+            border: '1px solid #e2dfd7',
+            background: '#ffffff',
+            color: '#4a4945',
+            fontSize: 13.5,
             fontWeight: 600,
             cursor: 'pointer',
+            boxShadow: '0 1px 2px rgba(20,20,19,0.03)',
           }}
         >
-          <Sparkles size={14} />
-          <span>Ver Briefing do Dia ({data.prioridades.length} insight{data.prioridades.length > 1 ? 's' : ''})</span>
+          <Sparkles size={13} style={{ color: '#a88948' }} />
+          <span>Resumo Executivo do Dia ({data.prioridades.length} leitura{data.prioridades.length > 1 ? 's' : ''})</span>
           <ChevronDown size={14} />
         </button>
       </div>
@@ -105,51 +107,49 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
 
   return (
     <div
+      className="card"
       style={{
         marginBottom: 20,
-        borderRadius: 18,
-        border: '1px solid rgba(96, 0, 0, 0.16)',
-        background: 'linear-gradient(135deg, var(--bg-card, #ffffff) 0%, rgba(96, 0, 0, 0.03) 100%)',
-        padding: '16px 18px',
-        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.03)',
+        padding: '18px 20px',
       }}
     >
       {/* Cabeçalho */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span
             style={{
               width: 28,
               height: 28,
               borderRadius: 8,
-              background: '#600000',
-              color: '#ffffff',
+              background: '#141413',
+              color: '#dfd0ad',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
             }}
           >
-            <Sparkles size={15} />
+            <Sparkles size={14} />
           </span>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 15.5, color: 'var(--text-primary, #171717)' }}>
+              <strong style={{ fontSize: 15, color: 'var(--text-primary, #141413)' }}>
                 {data?.saudacao || 'Briefing do Dia'}
               </strong>
               <span
                 style={{
-                  fontSize: 13,
+                  fontSize: 11.5,
                   fontWeight: 700,
                   padding: '2px 8px',
                   borderRadius: 99,
-                  background: 'rgba(96, 0, 0, 0.08)',
-                  color: '#600000',
+                  background: '#fbf8f1',
+                  border: '1px solid #e4d7b7',
+                  color: '#846522',
                   textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
+                  letterSpacing: '0.05em',
                 }}
               >
-                {data?.fonte === 'ia' ? 'Privilege IA • Hoje' : 'Resumo do Dia'}
+                {data?.fonte === 'ia' ? 'Resumo Executivo' : 'Resumo do Dia'}
               </span>
             </div>
           </div>

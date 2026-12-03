@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { store } from '../lib/store';
 import { fmt } from '../lib/reports';
 import { askClaude } from '../lib/claude-client';
-import { AlertTriangle, BarChart3, FolderOpen, Gem, Lightbulb, Rocket, Search, ClipboardList, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, BarChart3, FolderOpen, Gem, Lightbulb, Rocket, Search, ClipboardList, TrendingUp, Wallet, Sparkles, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
 
 // A IA devolve um emoji como ícone; na tela ele vira um ícone de traço do sistema.
 const ICONES: Record<string, LucideIcon> = {
@@ -30,6 +30,7 @@ interface TipItem {
 export default function GeminiTips({ empresaId, dataIni, dataFim, status = 'realizado', portadorId = '', contextKey = '' }: GeminiTipsProps) {
   const [tips, setTips] = useState<TipItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [expandido, setExpandido] = useState(false);
 
   const generateTips = useCallback(async () => {
     setLoading(true);
@@ -193,51 +194,78 @@ Responda em Português do Brasil com postura de Conselheiro Financeiro de BPO de
   }, [generateTips]);
 
   return (
-    <div style={{ marginBottom: 28 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-        <div style={{
-          width: 32, height: 32,
-          borderRadius: 8,
-          background: 'rgba(96,0,0,0.1)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          color: 'var(--accent)',
-          fontSize: 16, fontWeight: 700
-        }}>🧠</div>
-        <div>
-          <h2 style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent)', letterSpacing: 0.5 }}>Insights da IA</h2>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Análise automática da saúde financeira com inteligência artificial</p>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 24, justifyContent: 'center' }}>
-          <div className="animate-pulse" style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent)' }}></div>
-          <span style={{ fontSize: 14.5, color: 'var(--text-secondary)', fontWeight: 500 }}>Privilege AI está analisando seus relatórios financeiros...</span>
-        </div>
-      ) : (
-        <div className="grid-3">
-          {tips.map((item, index) => (
-            <div key={index} className="card" style={{
-              background: 'linear-gradient(135deg, #ffffff 0%, rgba(96,0,0,0.015) 100%)',
-              border: '1px solid rgba(96,0,0,0.06)',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.02)',
-              position: 'relative',
-              overflow: 'hidden',
-              transition: 'transform 0.2s, box-shadow 0.2s',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              padding: 20
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {(() => { const Icone = iconeDe(item.icon); return <Icone size={18} color="var(--accent)" aria-hidden />; })()}
-                <h4 style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--accent)' }}>{item.title}</h4>
-              </div>
-              <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.5, fontWeight: 500 }}>{item.text}</p>
+    <div style={{ marginBottom: 20 }}>
+      <div
+        className="card"
+        style={{
+          padding: expandido ? '16px 20px' : '10px 16px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="saas-icon-box burgundy">
+              <Sparkles size={15} />
+            </span>
+            <div>
+              <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+                Análise Gerencial do Período
+              </span>
+              {!expandido && (
+                <span style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', marginLeft: 8 }}>
+                  {loading ? 'Atualizando leitura...' : `${tips.length} ponto(s) de atenção disponíveis`}
+                </span>
+              )}
             </div>
-          ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setExpandido(prev => !prev)}
+            className="btn btn-secondary btn-sm"
+            style={{ borderRadius: 9 }}
+          >
+            {expandido ? (
+              <>Recolher <ChevronUp size={14} /></>
+            ) : (
+              <>Ver Análise <ChevronDown size={14} /></>
+            )}
+          </button>
         </div>
-      )}
+
+        {expandido && (
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border-light)' }}>
+            {loading ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 0', justifyContent: 'center' }}>
+                <div className="animate-pulse" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)' }} />
+                <span style={{ fontSize: 13.5, color: 'var(--text-secondary)', fontWeight: 500 }}>Gerando leitura dos relatórios financeiros...</span>
+              </div>
+            ) : (
+              <div className="grid-3">
+                {tips.map((item, index) => (
+                  <div
+                    key={index}
+                    style={{
+                      background: 'var(--bg-base, #f6f5f2)',
+                      border: '1px solid var(--border, #e2dfd7)',
+                      borderRadius: 12,
+                      padding: 16,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {(() => { const Icone = iconeDe(item.icon); return <Icone size={16} color="var(--accent)" aria-hidden />; })()}
+                      <h4 style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)', margin: 0 }}>{item.title}</h4>
+                    </div>
+                    <p style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.5, margin: 0 }}>{item.text}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

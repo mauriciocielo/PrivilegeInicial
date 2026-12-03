@@ -1792,17 +1792,17 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => abrirModalNovo('conta_pagar')}
-                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700, borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb' }}
+                      style={{ borderRadius: 9, fontWeight: 600 }}
                     >
                       + Conta neste mês
                     </button>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => abrirModalNovo('conta_proximo_mes')}
-                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700 }}
+                      style={{ borderRadius: 9, fontWeight: 600 }}
                     >
                       + Conta no próximo mês
                     </button>
@@ -1810,8 +1810,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                 </div>
 
                 {todasPendentes.length === 0 ? (
-                  <div style={{ padding: '12px 14px', borderRadius: 10, background: '#fffbeb', fontSize: 13, color: '#78350f' }}>
-                    Nenhuma conta a pagar agendada para <strong>{mes}</strong>{proximoMesLabel ? <> ou <strong>{proximoMesLabel}</strong></> : ''}. Clique em <strong>+ Conta neste mês</strong> ou <strong>+ Conta no próximo mês</strong> (ou mande no WhatsApp: <em>&quot;Conta de luz 220 vence dia 15 do mês que vem&quot;</em>).
+                  <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--bg-base, #f6f5f2)', border: '1px solid var(--border-light, #efede8)', fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>
+                    Nenhuma conta a pagar agendada para <strong>{mes}</strong>{proximoMesLabel ? <> ou <strong>{proximoMesLabel}</strong></> : ''}. Clique em <strong>+ Conta neste mês</strong> ou <strong>+ Conta no próximo mês</strong>.
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1826,56 +1826,46 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             alignItems: 'center',
                             flexWrap: 'wrap',
                             gap: 10,
-                            padding: '10px 12px',
-                            borderRadius: 10,
-                            border: `1px solid ${vencida ? '#fecaca' : '#fde68a'}`,
-                            background: vencida ? '#fef2f2' : '#fffdf7',
+                            padding: '11px 14px',
+                            borderRadius: 11,
+                            border: `1px solid ${vencida ? '#ecc9c9' : 'var(--border, #e2dfd7)'}`,
+                            background: vencida ? '#fdf6f6' : '#ffffff',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 800,
-                                padding: '2px 8px',
-                                borderRadius: 99,
-                                background: vencida ? '#fee2e2' : c._grupo === 'proximo' ? '#e0e7ff' : '#fef3c7',
-                                color: vencida ? '#b91c1c' : c._grupo === 'proximo' ? '#3730a3' : '#92400e',
-                              }}
-                            >
+                            <span className={`badge ${vencida ? 'badge-red' : c._grupo === 'proximo' ? 'badge-gray' : 'badge-gold'}`}>
                               {vencida ? 'Vencida' : c._grupo === 'proximo' ? 'Próximo mês' : 'Este mês'} · {c.data}
                             </span>
-                            <strong style={{ fontSize: 13.5, color: 'var(--text-primary, #141413)' }}>{c.descricao}</strong>
-                            <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
+                            <strong style={{ fontSize: 14, color: 'var(--text-primary, #141413)' }}>{c.descricao}</strong>
+                            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
                               {c.categoria} · {c.formaPagamento}{c.contaOuCartao ? ` (${c.contaOuCartao})` : ''}
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong style={{ fontSize: 14, color: '#b91c1c' }}>{fmt.currency(c.valor)}</strong>
+                            <strong style={{ fontSize: 14.5, color: 'var(--red, #b91c1c)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(c.valor)}</strong>
                             <button
                               type="button"
-                              className="btn btn-secondary"
+                              className="btn btn-secondary btn-sm"
                               title="Editar conta / escolher conta bancária"
                               onClick={() => abrirModalEditar(c)}
-                              style={{ padding: '4px 8px', fontSize: 12, color: '#1d4ed8' }}
+                              style={{ padding: '4px 8px' }}
                             >
                               <Pencil size={12} />
                             </button>
                             <button
                               type="button"
-                              className="btn btn-secondary"
+                              className="btn btn-secondary btn-sm"
                               title="Excluir esta conta"
                               aria-label={`Excluir ${c.descricao}`}
                               onClick={() => handleExcluir(c)}
-                              style={{ padding: '4px 8px', fontSize: 12, color: '#b91c1c' }}
+                              style={{ padding: '4px 8px', color: 'var(--red, #b91c1c)' }}
                             >
                               <Trash2 size={12} />
                             </button>
                             <button
                               type="button"
-                              className="btn"
+                              className="btn btn-success btn-sm"
                               onClick={() => handleAlternarStatus(c)}
-                              style={{ padding: '4px 10px', fontSize: 12, fontWeight: 700, borderRadius: 8, background: '#15803d', color: '#fff', border: 'none', cursor: 'pointer' }}
                             >
                               Marcar pago
                             </button>
