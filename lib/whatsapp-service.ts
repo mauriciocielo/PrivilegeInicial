@@ -2243,33 +2243,40 @@ export async function processIncomingMessage(params: {
         `${params.text || ''} ${params.fileName || ''} ${cleanText}`
       ));
 
-  // Emissor de NFS-e via WhatsApp (funciona com TEXTO ou ÁUDIO transcrito, no privado ou em grupo vinculado à empresa!)
-  if (cleanText && cleanText !== '🎤 Mensagem de áudio') {
+  // Emissor de NFS-e e módulos do Léo (funciona com TEXTO, ÁUDIO transcrito ou anexo como XML NF-e/imagem sem legenda!)
+  const temTextoUtil = Boolean(cleanText && cleanText !== '🎤 Mensagem de áudio');
+  if (temTextoUtil || params.mediaUrl) {
     try {
       const { processarComandoNfseWhatsApp } = await import('./nfse/whatsapp-emissor-bot');
       const sendTarget = params.remoteJid || params.phone;
-      const tratadoNfse = ehArquivoDeFatura ? false : await processarComandoNfseWhatsApp({
-        rawJid: params.remoteJid || params.chatId,
-        sendJid: sendTarget,
-        cleanPhone: params.phone,
-        isGroup: ehGrupo,
-        text: cleanText,
-        ownerId,
-        enviarMensagem: (jid, msg, media) => sendBaileysLiveMessage(jid, msg, media, ownerId),
-      });
+      const tratadoNfse =
+        ehArquivoDeFatura || !temTextoUtil
+          ? false
+          : await processarComandoNfseWhatsApp({
+              rawJid: params.remoteJid || params.chatId,
+              sendJid: sendTarget,
+              cleanPhone: params.phone,
+              isGroup: ehGrupo,
+              text: cleanText,
+              ownerId,
+              enviarMensagem: (jid, msg, media) => sendBaileysLiveMessage(jid, msg, media, ownerId),
+            });
       if (tratadoNfse) {
         return { source: 'ai' };
       }
 
       // Autoatendimento Premium Plus: envio instantâneo do PDF da última NFS-e emitida
-      const tratadoAuto = ehArquivoDeFatura ? false : await processarAutoatendimentoClienteWhatsApp({
-        rawJid: params.remoteJid || params.chatId,
-        sendJid: sendTarget,
-        cleanPhone: params.phone,
-        isGroup: ehGrupo,
-        text: cleanText,
-        enviarMensagem: (jid, msg, media) => sendBaileysLiveMessage(jid, msg, media, ownerId),
-      });
+      const tratadoAuto =
+        ehArquivoDeFatura || !temTextoUtil
+          ? false
+          : await processarAutoatendimentoClienteWhatsApp({
+              rawJid: params.remoteJid || params.chatId,
+              sendJid: sendTarget,
+              cleanPhone: params.phone,
+              isGroup: ehGrupo,
+              text: cleanText,
+              enviarMensagem: (jid, msg, media) => sendBaileysLiveMessage(jid, msg, media, ownerId),
+            });
       if (tratadoAuto) {
         return { source: 'ai' };
       }

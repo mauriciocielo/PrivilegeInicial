@@ -116,6 +116,7 @@ import {
 import {
   interpretarComandoAgroTexto,
   pareceAnexoOuComandoAgro,
+  pareceMensagemAgroLivre,
   processarComandoAgroWhatsApp,
 } from './financas-pessoais-agro';
 import {
@@ -546,9 +547,34 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   ) => Promise<any>;
 }): Promise<boolean> {
   const limpo = params.text.replace(/^\[[^\]]+\]:\s*/, '').trim();
-  if (!limpo) return false;
   const ownerKey = normalizarOwnerKeyTelefone(params.cleanPhone);
   if (!ownerKey) return false;
+  if (!limpo && !params.mediaUrl) return false;
+
+  // XML NF-e/NFP-e ou anexo Agro enviado sem legenda vai direto para o módulo Agro
+  if (!limpo && params.mediaUrl && pareceAnexoOuComandoAgro({ texto: '', mediaUrl: params.mediaUrl, fileName: params.fileName })) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysAgro = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    const { chavesDoModulo } = await import('./leo-compartilhamento');
+    const escopoAgro = await chavesDoModulo(params.cleanPhone, 'agro', { ownerKey, allKeys: allKeysAgro, userId: userIds[0] || null });
+    const tratadoAgroSemTexto = await processarComandoAgroWhatsApp({
+      ownerKey: escopoAgro.ownerKey,
+      allKeys: escopoAgro.allKeys,
+      chatId: params.chatId,
+      userId: escopoAgro.userId,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: '',
+      formaPagamento: 'PIX',
+      mediaUrl: params.mediaUrl || null,
+      fileName: params.fileName || null,
+      apenasOperacional: escopoAgro.papel === 'operacional',
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoAgroSemTexto) return true;
+  }
+  if (!limpo) return false;
 
   const lower = limpo.toLowerCase();
 
@@ -3339,10 +3365,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (tratadoLog) return true;
   }
 
-  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, XML NF-e, extrato leite, clima e crédito rural)
+  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, XML NF-e, extrato leite, GTA/balança OCR, fallback IA e crédito rural)
   if (
     pareceAnexoOuComandoAgro({ texto: limpo, mediaUrl: params.mediaUrl, fileName: params.fileName }) ||
-    interpretarComandoAgroTexto(limpo)
+    interpretarComandoAgroTexto(limpo) ||
+    pareceMensagemAgroLivre(limpo)
   ) {
     const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
     const userIds = usuariosMatch.map((u) => u.id);
@@ -3360,6 +3387,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       formaPagamento: inferirFormaPagamento(limpo),
       mediaUrl: params.mediaUrl || null,
       fileName: params.fileName || null,
+      apenasOperacional: escopoAgro.papel === 'operacional',
       enviarMensagem: params.enviarMensagem,
     });
     if (tratadoAgro) return true;

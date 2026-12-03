@@ -120,6 +120,31 @@ export interface ConfigFiscalAgroItem {
   nomeDeclarante: string;
   prejuizoAcumuladoAnterior: number;
   regimeFunruralPadrao: 'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune';
+  emailContador?: string;
+  whatsappContador?: string;
+  envioMensalAutomatico?: boolean;
+}
+
+export interface DocumentoCampoDados {
+  tipoDocumento: 'gta' | 'romaneio_frigorifico' | 'ticket_balanca' | 'outro';
+  numeroDoc: string;
+  numeroGta: string;
+  contraparte: string;
+  cpfCnpjContraparte: string;
+  dataDocumento: string;
+  especie: string;
+  categoria: string;
+  identificacaoAnimal: string;
+  quantidadeCabecas: number;
+  pesoVivoTotalKg: number;
+  pesoCarcacaKg: number;
+  arrobasTotais: number;
+  produtoGrao: string;
+  pesoLiquidoKg: number;
+  umidadePct: number;
+  sacasLiquidas: number;
+  valorTotal: number;
+  observacao: string;
 }
 
 export interface CreditoRuralItem {
@@ -1144,6 +1169,7 @@ export interface PendenciaLegalAgro {
 export function auditarConformidadeLcdpr(params: {
   propriedades: PropriedadeAgroItem[];
   lancamentos: Array<LancamentoAgroItem & { temComprovante?: boolean }>;
+  animais?: AnimalRebanhoItem[];
   anoFiscal?: string;
 }) {
   const ano = String(params.anoFiscal || new Date().getFullYear());
@@ -1238,6 +1264,19 @@ export function auditarConformidadeLcdpr(params: {
     });
   }
 
+  const baixasSemGta = (params.animais || []).filter(
+    (a) => (a.situacao === 'vendido' || a.situacao === 'abatido') && !String(a.numeroGtaSaida || '').trim()
+  ).length;
+  if (baixasSemGta > 0) {
+    pendencias.push({
+      gravidade: 'media',
+      lei: 'Lei nº 12.097/2010 (Rastreabilidade & GTA)',
+      titulo: `${baixasSemGta} saída(s) de rebanho (venda/abate) sem nº de GTA vinculado`,
+      quantidade: baixasSemGta,
+      orientacao: 'Informe o número da Guia de Trânsito Animal (GTA) para regularidade sanitária e cruzamento com a NF-e.',
+    });
+  }
+
   let desconto = 0;
   for (const p of pendencias) {
     if (p.gravidade === 'alta') desconto += 25;
@@ -1299,6 +1338,7 @@ export function calcularResumoAgro(params: {
   estoques: EstoqueAgroItem[];
   contratosBarter: BarterAgroItem[];
   etapasPlantio?: EtapaPlantioItem[];
+  animais?: AnimalRebanhoItem[];
   prejuizoAcumuladoAnterior?: number;
   anoFiscal?: string;
 }) {
@@ -1421,6 +1461,7 @@ export function calcularResumoAgro(params: {
   const auditoriaLcdpr = auditarConformidadeLcdpr({
     propriedades: params.propriedades,
     lancamentos: params.lancamentos,
+    animais: params.animais,
     anoFiscal: ano,
   });
 
@@ -1601,6 +1642,9 @@ export type IntencaoAgroWhatsApp =
       nomeDeclarante: string;
       prejuizoAcumuladoAnterior: number | null;
       regimeFunruralPadrao: ConfigFiscalAgroItem['regimeFunruralPadrao'] | null;
+      emailContador?: string;
+      whatsappContador?: string;
+      envioMensalAutomatico?: boolean | null;
       texto: string;
     }
   | {
@@ -1843,6 +1887,224 @@ export function parseExtratoLaticinioJson(rawText: string): ExtratoLaticinioDado
   }
 }
 
+export function parseDocumentoAgroPorImagemJson(rawText: string): DocumentoCampoDados | null {
+  const s = String(rawText || '').trim();
+  if (!s) return null;
+  const cleaned = s.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const mObj = cleaned.match(/\{[\s\S]*\}/);
+  if (!mObj) return null;
+  try {
+    const j = JSON.parse(mObj[0]);
+    const tipoRaw = String(j.tipoDocumento || '').toLowerCase();
+    const tipoDocumento: DocumentoCampoDados['tipoDocumento'] =
+      tipoRaw === 'gta' || tipoRaw === 'romaneio_frigorifico' || tipoRaw === 'ticket_balanca'
+        ? tipoRaw
+        : j.numeroGta
+        ? 'gta'
+        : j.arrobasTotais > 0 || j.pesoCarcacaKg > 0
+        ? 'romaneio_frigorifico'
+        : j.pesoLiquidoKg > 0 || j.sacasLiquidas > 0
+        ? 'ticket_balanca'
+        : 'outro';
+
+    if (tipoDocumento === 'outro' && !j.numeroGta && !(j.pesoLiquidoKg > 0) && !(j.arrobasTotais > 0)) {
+      return null;
+    }
+
+    const pesoLiquidoKg = Math.round(Math.max(0, Number(j.pesoLiquidoKg || 0)) * 100) / 100;
+    const pesoCarcacaKg = Math.round(Math.max(0, Number(j.pesoCarcacaKg || 0)) * 100) / 100;
+    const arrobasCalc =
+      Number(j.arrobasTotais || 0) > 0
+        ? Math.round(Number(j.arrobasTotais) * 100) / 100
+        : pesoCarcacaKg > 0
+        ? Math.round((pesoCarcacaKg / 15) * 100) / 100
+        : 0;
+    const sacasCalc =
+      Number(j.sacasLiquidas || 0) > 0
+        ? Math.round(Number(j.sacasLiquidas) * 100) / 100
+        : pesoLiquidoKg > 0
+        ? Math.round((pesoLiquidoKg / 60) * 100) / 100
+        : 0;
+
+    return {
+      tipoDocumento,
+      numeroDoc: String(j.numeroDoc || j.numeroGta || '').trim().slice(0, 40),
+      numeroGta: String(j.numeroGta || '').trim().slice(0, 30),
+      contraparte: String(j.contraparte || j.frigorifico || j.armazem || '').trim().slice(0, 80),
+      cpfCnpjContraparte: String(j.cpfCnpjContraparte || '').replace(/\D/g, '').slice(0, 14),
+      dataDocumento: /^\d{4}-\d{2}-\d{2}$/.test(String(j.dataDocumento || ''))
+        ? String(j.dataDocumento)
+        : new Date().toISOString().slice(0, 10),
+      especie: String(j.especie || 'bovino_corte').trim().slice(0, 30),
+      categoria: String(j.categoria || 'boi_engorda').trim().slice(0, 30),
+      identificacaoAnimal: String(j.identificacaoAnimal || j.lote || 'Rebanho').trim().slice(0, 60),
+      quantidadeCabecas: Math.max(0, Math.trunc(Number(j.quantidadeCabecas || 0))),
+      pesoVivoTotalKg: Math.round(Math.max(0, Number(j.pesoVivoTotalKg || 0)) * 100) / 100,
+      pesoCarcacaKg,
+      arrobasTotais: arrobasCalc,
+      produtoGrao: String(j.produtoGrao || 'Soja').trim().slice(0, 60),
+      pesoLiquidoKg,
+      umidadePct: Math.round(Math.max(0, Number(j.umidadePct || 0)) * 100) / 100,
+      sacasLiquidas: sacasCalc,
+      valorTotal: Math.round(Math.max(0, Number(j.valorTotal || 0)) * 100) / 100,
+      observacao: String(j.observacao || '').trim().slice(0, 200),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function pareceMensagemAgroLivre(texto: string): boolean {
+  const limpo = String(texto || '').trim();
+  if (limpo.length < 8) return false;
+  if (/\b(obra\s+[a-z]|cimento|pedreiro|reboco|alvenaria|nfs-e|emitir nota)\b/i.test(limpo)) return false;
+  const t = normalizarTextoAgro(limpo);
+  return /\b(agro|fazenda|sitio|chacara|lavoura|safra|safrinha|talhao|hectare|soja|milho|trigo|feijao|algodao|arroz|cafe|pastagem|pasto|piquete|curral|rebanho|gado|bois?|boi|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|prenha|insemin\w*|leite|ordenha|laticinio|ccs|cbt|mastite|iatf|aftosa|brucelose|suino|ovino|cooperativa|armazem|silo|adubo|semente|defensivo|herbicida|fungicida|racao|sal mineral|silagem|trator|colheitadeira|lcdpr|funrural|arrendamento|parceria rural|gta|barter|pronaf|pronamp)\b/.test(
+    t
+  );
+}
+
+export function parseIntencaoAgroIaJson(rawText: string, textoOriginal: string): IntencaoAgroWhatsApp {
+  const s = String(rawText || '').trim();
+  if (!s) return null;
+  const cleaned = s.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const mObj = cleaned.match(/\{[\s\S]*\}/);
+  if (!mObj) return null;
+  try {
+    const j = JSON.parse(mObj[0]);
+    const kind = String(j.kind || '').trim();
+    if (!kind || kind === 'nenhum' || kind === 'null') return null;
+
+    if (kind === 'cadastro_animal') {
+      return {
+        kind: 'cadastro_animal',
+        ehNascimento: Boolean(j.ehNascimento),
+        brinco: String(j.brinco || '').trim(),
+        nome: String(j.nome || 'Animal').trim(),
+        especie: String(j.especie || 'bovino_leite').trim(),
+        categoria: String(j.categoria || 'vaca_lactacao').trim(),
+        raca: String(j.raca || '').trim(),
+        sexo: j.sexo === 'M' ? 'M' : 'F',
+        quantidadeCabecas: Math.max(1, Math.trunc(Number(j.quantidadeCabecas || 1))),
+        pesoKg: Math.max(0, Number(j.pesoKg || 0)),
+        maeBrinco: String(j.maeBrinco || '').trim(),
+        sisbov: String(j.sisbov || '').trim(),
+        dataNascimento: /^\d{4}-\d{2}-\d{2}$/.test(String(j.dataNascimento || '')) ? String(j.dataNascimento) : '',
+        pastoOuLote: String(j.pastoOuLote || '').trim(),
+        valorAquisicao: Math.max(0, Number(j.valorAquisicao || 0)),
+        texto: textoOriginal,
+      };
+    }
+
+    if (kind === 'pesagem_animal' && Number(j.pesoKg || 0) > 0) {
+      return {
+        kind: 'pesagem_animal',
+        identificacao: String(j.identificacao || 'Rebanho').trim(),
+        pesoKg: Math.round(Number(j.pesoKg) * 100) / 100,
+        texto: textoOriginal,
+      };
+    }
+
+    if (kind === 'prenhez_animal') {
+      return {
+        kind: 'prenhez_animal',
+        identificacao: String(j.identificacao || 'Vaca / Matriz').trim(),
+        dataCobertura: /^\d{4}-\d{2}-\d{2}$/.test(String(j.dataCobertura || ''))
+          ? String(j.dataCobertura)
+          : new Date().toISOString().slice(0, 10),
+        paiOuTouro: String(j.paiOuTouro || '').trim(),
+        texto: textoOriginal,
+      };
+    }
+
+    if (kind === 'baixa_animal') {
+      const sit = ['vendido', 'abatido', 'morto', 'transferido'].includes(String(j.situacao))
+        ? (String(j.situacao) as 'vendido' | 'abatido' | 'morto' | 'transferido')
+        : 'vendido';
+      return {
+        kind: 'baixa_animal',
+        identificacao: String(j.identificacao || 'Rebanho').trim(),
+        situacao: sit,
+        quantidadeBaixa: Math.max(1, Math.trunc(Number(j.quantidadeBaixa || 1))),
+        valorVenda: Math.max(0, Number(j.valorVenda || 0)),
+        numeroGta: String(j.numeroGta || '').trim(),
+        texto: textoOriginal,
+      };
+    }
+
+    if (kind === 'editar_animal_rebanho') {
+      return {
+        kind: 'editar_animal_rebanho',
+        identificacao: String(j.identificacao || '').trim(),
+        novaSituacao: j.novaSituacao === 'secagem' || j.novaSituacao === 'ativo' ? j.novaSituacao : undefined,
+        sisbov: j.sisbov ? String(j.sisbov).trim() : undefined,
+        pastoOuLote: j.pastoOuLote ? String(j.pastoOuLote).trim() : undefined,
+        dataNascimento: /^\d{4}-\d{2}-\d{2}$/.test(String(j.dataNascimento || '')) ? String(j.dataNascimento) : undefined,
+        paiOuTouro: j.paiOuTouro ? String(j.paiOuTouro).trim() : undefined,
+        texto: textoOriginal,
+      };
+    }
+
+    if (kind === 'ordenha_leite' && Number(j.litros || 0) > 0) {
+      const litros = Math.round(Number(j.litros) * 100) / 100;
+      const precoLitro = Math.max(0, Number(j.precoLitro || 0));
+      const valorVenda = Math.max(0, Number(j.valorVenda || 0)) || (precoLitro > 0 ? Math.round(litros * precoLitro * 100) / 100 : 0);
+      return {
+        kind: 'ordenha_leite',
+        litros,
+        vacasLactacao: Math.max(0, Math.trunc(Number(j.vacasLactacao || 0))),
+        periodo: ['dia', 'manha', 'tarde'].includes(String(j.periodo)) ? (String(j.periodo) as 'dia' | 'manha' | 'tarde') : 'dia',
+        precoLitro,
+        valorVenda,
+        laticinio: String(j.laticinio || '').trim(),
+        ehEntrega: Boolean(j.ehEntrega || precoLitro > 0 || valorVenda > 0 || j.laticinio),
+        texto: textoOriginal,
+      };
+    }
+
+    if (kind === 'atualizar_plantio') {
+      return {
+        kind: 'atualizar_plantio',
+        etapaSugerida: String(j.etapaSugerida || inferirEtapaPlantioPorTexto(textoOriginal)).trim(),
+        novoStatus: j.novoStatus === 'concluida' ? 'concluida' : 'em_andamento',
+        progressoPct: j.progressoPct !== undefined && j.progressoPct !== null ? Math.min(100, Math.max(0, Number(j.progressoPct))) : null,
+        areaHa: Math.max(0, Number(j.areaHa || 0)),
+        texto: textoOriginal,
+      };
+    }
+
+    if ((kind === 'gasto_agro' || kind === 'venda_agro') && Number(j.valorTotal || 0) > 0) {
+      const valorTotal = Math.round(Number(j.valorTotal) * 100) / 100;
+      const quantidade = Math.max(0, Number(j.quantidade || 0));
+      const unidade = String(j.unidade || 'un').trim();
+      const numeroDoc = String(j.numeroDoc || '').trim();
+      if (kind === 'venda_agro') {
+        return {
+          kind: 'venda_agro',
+          valorTotal,
+          quantidade,
+          unidade,
+          valorUnitario: quantidade > 0 ? Math.round((valorTotal / quantidade) * 100) / 100 : 0,
+          numeroDoc,
+          texto: textoOriginal,
+        };
+      }
+      return {
+        kind: 'gasto_agro',
+        valorTotal,
+        quantidade,
+        unidade,
+        numeroDoc,
+        texto: textoOriginal,
+      };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function calcularPrevisoesGestacaoBovina(dataCoberturaIso: string): {
   dataCobertura: string;
   dataSecagemIdeal: string;
@@ -2011,10 +2273,14 @@ export function pareceAnexoOuComandoAgro(params: {
     return true;
   }
 
-  // Imagem de extrato/romaneio de laticínio ou nota do produtor rural
+  // Imagem de extrato/romaneio de laticínio, GTA, romaneio frigorífico, ticket de balança ou nota do produtor rural
   if (mediaUrl.startsWith('data:image/')) {
     const comb = normalizarTextoAgro(`${texto} ${fileName}`);
-    if (/\b(laticinio|extrato.*leite|romaneio.*leite|nota.*produtor|nfp-?e|ccs|cbt)\b/.test(comb)) {
+    if (
+      /\b(laticinio|extrato.*leite|romaneio|nota.*produtor|nfp-?e|ccs|cbt|gta|guia.*transito|frigorifico|abate|balanca|ticket.*pesagem|umidade|impureza)\b/.test(
+        comb
+      )
+    ) {
       return true;
     }
   }
@@ -2136,20 +2402,30 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
     };
   }
 
-  // 0.0-E Configuração Fiscal do Declarante LCDPR (CPF, nome, prejuízo anterior, Funrural padrão)
+  // 0.0-E Configuração Fiscal do Declarante LCDPR (CPF, nome, prejuízo anterior, Funrural padrão, contador automático)
   if (
-    (/\b(configurar|salvar|definir|atualizar|meu)\b/.test(tNormLei) &&
-      /\b(declarante|config(?:uracao)?\s+fiscal|prejuizo\s+(?:acumulado|anterior)\s*(?:rural)?|funrural\s+padrao|regime\s+(?:do\s+)?funrural)\b/.test(tNormLei)) ||
+    (/\b(configurar|salvar|definir|atualizar|meu|ativar|desativar)\b/.test(tNormLei) &&
+      /\b(declarante|config(?:uracao)?\s+fiscal|prejuizo\s+(?:acumulado|anterior)\s*(?:rural)?|funrural\s+padrao|regime\s+(?:do\s+)?funrural|contador|envio\s+(?:mensal|automatico))\b/.test(
+        tNormLei
+      )) ||
     /\b(prejuizo\s+acumulado\s+(?:rural|anterior))\b/.test(tNormLei)
   ) {
     const mCpf = limpo.match(/\bcpf\s*(?:do\s+declarante\s*)?(?::)?\s*([\d.\-]{11,14})/i);
     const cpfDeclarante = (mCpf?.[1] || '').replace(/\D/g, '').slice(0, 11);
-    const mNome = limpo.match(/\bdeclarante(?:\s+lcdpr)?\s+([A-ZÀ-ÿ][A-Za-zÀ-ÿ\s]{2,60}?)(?=\s+\bcpf\b|\s+preju[ií]zo|\s+funrural|$)/i);
+    const mNome = limpo.match(/\bdeclarante(?:\s+lcdpr)?\s+([A-ZÀ-ÿ][A-Za-zÀ-ÿ\s]{2,60}?)(?=\s+\bcpf\b|\s+preju[ií]zo|\s+funrural|\s+contador|\s+email|$)/i);
     const mPrej = limpo.match(/\bpreju[ií]zo(?:\s+acumulado)?(?:\s+rural)?(?:\s+anterior)?\s*(?:de\s*)?(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    const mEmail = limpo.match(/\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/);
+    const mWhats = limpo.match(/\b(?:whatsapp|zap|celular|fone)\s*(?:(?:d[eo]\s+)?contador\s*)?(?::)?\s*((?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-.\s]?\d{4})/i);
     let regimeFunruralPadrao: ConfigFiscalAgroItem['regimeFunruralPadrao'] | null = null;
     if (/\bfolha\b/.test(tNormLei)) regimeFunruralPadrao = 'folha_pagamento';
     else if (/\bexporta\w*|imune\b/.test(tNormLei)) regimeFunruralPadrao = 'exportacao_imune';
     else if (/\b(1[.,]5|comercializa\w*)\b/.test(tNormLei) && /\bfunrural\b/.test(tNormLei)) regimeFunruralPadrao = 'pf_comercializacao_1_5';
+
+    const envioMensalAutomatico: boolean | null = /\b(desativar|parar|desligar)\b/.test(tNormLei)
+      ? false
+      : /\b(envio\s+(?:mensal|automatico)|automatico\s+mensal|ativar|todo\s+mes)\b/.test(tNormLei) || Boolean(mEmail)
+      ? true
+      : null;
 
     return {
       kind: 'config_fiscal_agro',
@@ -2157,6 +2433,9 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
       nomeDeclarante: (mNome?.[1] || '').trim(),
       prejuizoAcumuladoAnterior: mPrej ? parseValorAgro(mPrej[1]) : null,
       regimeFunruralPadrao,
+      emailContador: mEmail?.[1]?.trim() || '',
+      whatsappContador: mWhats ? mWhats[1].replace(/\D/g, '') : '',
+      envioMensalAutomatico,
       texto: limpo,
     };
   }

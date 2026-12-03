@@ -34,7 +34,10 @@ import {
   inferirCategoriaELcdprAgro,
   interpretarComandoAgroTexto,
   normalizarTextoAgro,
+  pareceMensagemAgroLivre,
+  parseDocumentoAgroPorImagemJson,
   parseExtratoLaticinioJson,
+  parseIntencaoAgroIaJson,
   parseXmlNfeAgro,
   simularMargemSafra,
   type AnimalRebanhoItem,
@@ -320,9 +323,21 @@ export async function ensureFinancasAgroTables() {
       nome_declarante TEXT NOT NULL DEFAULT '',
       prejuizo_acumulado_anterior DOUBLE PRECISION NOT NULL DEFAULT 0,
       regime_funrural_padrao TEXT NOT NULL DEFAULT 'pf_comercializacao_1_5',
+      email_contador TEXT NOT NULL DEFAULT '',
+      whatsapp_contador TEXT NOT NULL DEFAULT '',
+      envio_mensal_automatico BOOLEAN NOT NULL DEFAULT FALSE,
       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
     )
   `);
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_config ADD COLUMN IF NOT EXISTS email_contador TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_config ADD COLUMN IF NOT EXISTS whatsapp_contador TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_config ADD COLUMN IF NOT EXISTS envio_mensal_automatico BOOLEAN NOT NULL DEFAULT FALSE`
+  );
 
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_agro_alertas_log (
@@ -753,18 +768,10 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     )
       ? cfgRow.regime_funrural_padrao
       : 'pf_comercializacao_1_5') as ConfigFiscalAgroItem['regimeFunruralPadrao'],
+    emailContador: String(cfgRow?.email_contador || ''),
+    whatsappContador: String(cfgRow?.whatsapp_contador || ''),
+    envioMensalAutomatico: Boolean(cfgRow?.envio_mensal_automatico),
   };
-
-  const resumo = calcularResumoAgro({
-    propriedades,
-    safras,
-    lancamentos,
-    estoques,
-    contratosBarter,
-    etapasPlantio,
-    prejuizoAcumuladoAnterior: configFiscal.prejuizoAcumuladoAnterior,
-    anoFiscal,
-  });
 
   const resumoLeite = calcularResumoLeite({
     registros: producaoLeite,
@@ -835,6 +842,18 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     observacao: String(p.observacao || ''),
     createdAt: p.created_at ? new Date(p.created_at).toISOString() : '',
   }));
+
+  const resumo = calcularResumoAgro({
+    propriedades,
+    safras,
+    lancamentos,
+    estoques,
+    contratosBarter,
+    etapasPlantio,
+    animais,
+    prejuizoAcumuladoAnterior: configFiscal.prejuizoAcumuladoAnterior,
+    anoFiscal,
+  });
 
   const resumoRebanho = calcularResumoRebanho({
     animais,
@@ -1374,10 +1393,17 @@ export function extrairXmlDeMediaUrl(mediaUrl?: string | null): string | null {
 }
 
 export async function verificarAlertasAgroDiarios(
-  enviarMensagem: (telefone: string, texto: string) => Promise<boolean>
-): Promise<{ verificados: number; enviados: number }> {
+  enviarMensagem: (telefone: string, texto: string) => Promise<boolean>,
+  enviarDocumento?: (
+    telefone: string,
+    legenda: string,
+    media: { mediaType: 'document'; mediaUrl: string; fileName: string; mimeType: string }
+  ) => Promise<boolean>
+): Promise<{ verificados: number; enviados: number; dossiesMensaisEnviados: number }> {
   await ensureFinancasAgroTables();
   const hoje = hojeBrasiliaAgro();
+  const diaMes = parseInt(hoje.slice(8, 10), 10);
+  const mesAtual = hoje.slice(0, 7);
   const em48hDt = new Date(`${hoje}T12:00:00Z`);
   em48hDt.setUTCDate(em48hDt.getUTCDate() + 2);
   const em48h = em48hDt.toISOString().slice(0, 10);
@@ -1391,11 +1417,13 @@ export async function verificarAlertasAgroDiarios(
        UNION SELECT owner_key FROM financas_pessoais_agro_leite
        UNION SELECT owner_key FROM financas_pessoais_agro_lancamentos
        UNION SELECT owner_key FROM financas_pessoais_agro_rebanho_eventos
+       UNION SELECT owner_key FROM financas_pessoais_agro_animais
      ) t`
   );
 
   let verificados = 0;
   let enviados = 0;
+  let dossiesMensaisEnviados = 0;
 
   for (const row of ownerRows) {
     const ownerKey = String(row.owner_key || '');
@@ -1506,33 +1534,100 @@ export async function verificarAlertasAgroDiarios(
       );
     }
 
-    if (alertas.length === 0) continue;
+    if (alertas.length > 0) {
+      const msg = [
+        `🌾 *Radar Diário do Agro (${hoje.split('-').reverse().join('/')})*`,
+        ``,
+        ...alertas,
+        ``,
+        `_Responda "Como está meu LCDPR?" ou "Resumo do leite" para ver o detalhamento._`,
+      ].join('\n');
 
-    const msg = [
-      `🌾 *Radar Diário do Agro (${hoje.split('-').reverse().join('/')})*`,
-      ``,
-      ...alertas,
-      ``,
-      `_Responda "Como está meu LCDPR?" ou "Resumo do leite" para ver o detalhamento._`,
-    ].join('\n');
+      const ok = await enviarMensagem(phoneDestino, msg).catch(() => false);
+      if (ok) {
+        enviados++;
+        await db
+          .$executeRawUnsafe(
+            `INSERT INTO financas_pessoais_agro_alertas_log (id, owner_key, categoria, data_envio, resumo, created_at)
+             VALUES ($1, $2, 'diario', $3, $4, NOW())`,
+            crypto.randomUUID(),
+            ownerKey,
+            hoje,
+            alertas.join(' | ').slice(0, 250)
+          )
+          .catch(() => {});
+      }
+    }
 
-    const ok = await enviarMensagem(phoneDestino, msg).catch(() => false);
-    if (ok) {
-      enviados++;
-      await db
-        .$executeRawUnsafe(
-          `INSERT INTO financas_pessoais_agro_alertas_log (id, owner_key, categoria, data_envio, resumo, created_at)
-           VALUES ($1, $2, 'diario', $3, $4, NOW())`,
-          crypto.randomUUID(),
-          ownerKey,
-          hoje,
-          alertas.join(' | ').slice(0, 250)
-        )
-        .catch(() => {});
+    // 6. Envio mensal automático do Dossiê .ZIP ao Contador (dias 1 a 5 de cada mês)
+    if (diaMes >= 1 && diaMes <= 5 && dados.configFiscal.envioMensalAutomatico) {
+      const jaEnviouMensal = await db.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_agro_alertas_log WHERE owner_key = $1 AND categoria = 'dossie_mensal' AND data_envio = $2 LIMIT 1`,
+        ownerKey,
+        mesAtual
+      );
+      if (!jaEnviouMensal[0]) {
+        const dtRef = new Date(`${hoje}T12:00:00Z`);
+        dtRef.setUTCDate(0); // último dia do mês anterior (trata janeiro -> dezembro do ano anterior!)
+        const anoDossie = dtRef.toISOString().slice(0, 4);
+        const mesDossie = dtRef.toISOString().slice(0, 7);
+        const zip = await gerarDossieZipContadorAgro({ allKeys: [ownerKey], anoFiscal: anoDossie }).catch(() => null);
+        if (zip) {
+          let enviadoContador = false;
+          const destWhats = dados.configFiscal.whatsappContador || phoneDestino;
+          if (enviarDocumento && destWhats) {
+            const okDoc = await enviarDocumento(
+              destWhats,
+              `📦 Fechamento Mensal Agro (${mesDossie}) — Dossiê .ZIP automático para o contador (${zip.totalArquivos} arquivos).`,
+              {
+                mediaType: 'document',
+                mediaUrl: `data:application/zip;base64,${zip.buffer.toString('base64')}`,
+                fileName: zip.nomeArquivo,
+                mimeType: 'application/zip',
+              }
+            ).catch(() => false);
+            if (okDoc) enviadoContador = true;
+          }
+          if (dados.configFiscal.emailContador && process.env.SMTP_HOST && process.env.SMTP_USER) {
+            try {
+              const nodemailer = (await import('nodemailer')).default;
+              const transporter = nodemailer.createTransport({
+                host: process.env.SMTP_HOST,
+                port: Number(process.env.SMTP_PORT || 587),
+                secure: Number(process.env.SMTP_PORT || 587) === 465,
+                auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || '' },
+              });
+              await transporter.sendMail({
+                from: `Privilege Agro <${process.env.SMTP_USER}>`,
+                to: dados.configFiscal.emailContador,
+                subject: `Dossiê Agro / LCDPR (${mesDossie}) — ${dados.configFiscal.nomeDeclarante || 'Produtor Rural'}`,
+                text: `Segue em anexo o Dossiê Contábil Rural automático (${anoDossie}, referência fechamento ${mesDossie}) com LCDPR .TXT PVA, Livro Caixa CSV, Resumo IRPF Rural, comprovantes e Inventário do Rebanho.`,
+                attachments: [{ filename: zip.nomeArquivo, content: zip.buffer }],
+              });
+              enviadoContador = true;
+            } catch {
+              // ignora falha SMTP pontual
+            }
+          }
+          if (enviadoContador) {
+            dossiesMensaisEnviados++;
+            await db
+              .$executeRawUnsafe(
+                `INSERT INTO financas_pessoais_agro_alertas_log (id, owner_key, categoria, data_envio, resumo, created_at)
+                 VALUES ($1, $2, 'dossie_mensal', $3, $4, NOW())`,
+                crypto.randomUUID(),
+                ownerKey,
+                mesAtual,
+                `Dossie ${anoDossie} (${mesDossie}) -> ${dados.configFiscal.emailContador || destWhats}`.slice(0, 250)
+              )
+              .catch(() => {});
+          }
+        }
+      }
     }
   }
 
-  return { verificados, enviados };
+  return { verificados, enviados, dossiesMensaisEnviados };
 }
 
 async function buscarUltimaMidiaChat(chatId?: string): Promise<{ mediaUrl: string; fileName: string } | null> {
@@ -1649,6 +1744,68 @@ export async function lerExtratoLaticinioPorImagem(mediaUrl: string): Promise<Ex
   const raw = await lerImagemComVision({ mediaUrl, instrucao, maxTokens: 700, timeoutMs: 25000 }).catch(() => null);
   if (!raw) return null;
   return parseExtratoLaticinioJson(raw);
+}
+
+export async function lerDocumentoCampoPorImagem(mediaUrl: string) {
+  if (!mediaUrl || !mediaUrl.startsWith('data:image/')) return null;
+  const instrucao = [
+    'Você é um especialista contábil e sanitário do agronegócio brasileiro.',
+    'Analise a imagem enviada (GTA Guia de Trânsito Animal, romaneio de abate/frigorífico, ou ticket de balança de grãos/soja/milho).',
+    'Responda em JSON válido estrito (sem markdown):',
+    '{',
+    '  "tipoDocumento": "gta" | "romaneio_frigorifico" | "ticket_balanca" | "outro",',
+    '  "numeroDoc": string,',
+    '  "numeroGta": string,',
+    '  "contraparte": string,',
+    '  "cpfCnpjContraparte": string,',
+    '  "dataDocumento": "YYYY-MM-DD",',
+    '  "especie": "bovino_corte" | "bovino_leite" | "suino" | "ovino",',
+    '  "categoria": "boi_engorda" | "vaca_lactacao" | "novilha" | "bezerro",',
+    '  "identificacaoAnimal": string,',
+    '  "quantidadeCabecas": number,',
+    '  "pesoVivoTotalKg": number,',
+    '  "pesoCarcacaKg": number,',
+    '  "arrobasTotais": number,',
+    '  "produtoGrao": string,',
+    '  "pesoLiquidoKg": number,',
+    '  "umidadePct": number,',
+    '  "sacasLiquidas": number,',
+    '  "valorTotal": number,',
+    '  "observacao": string',
+    '}',
+    'Números devem usar ponto decimal. Se não reconhecer nenhum desses documentos, retorne {"tipoDocumento":"outro"}.',
+  ].join('\n');
+
+  const raw = await lerImagemComVision({ mediaUrl, instrucao, maxTokens: 750, timeoutMs: 25000 }).catch(() => null);
+  if (!raw) return null;
+  return parseDocumentoAgroPorImagemJson(raw);
+}
+
+export async function interpretarComandoAgroComIA(texto: string) {
+  const prompt = [
+    `Converta a mensagem livre do produtor rural para JSON estrito (sem markdown), escolhendo o "kind" exato que melhor representa a intenção:`,
+    `Kinds permitidos:`,
+    `- {"kind":"cadastro_animal","ehNascimento":boolean,"brinco":string,"nome":string,"especie":"bovino_leite"|"bovino_corte"|"suino"|"ovino","categoria":"vaca_lactacao"|"vaca_seca"|"novilha"|"bezerro"|"boi_engorda"|"touro"|"matriz","raca":string,"sexo":"F"|"M","quantidadeCabecas":number,"pesoKg":number,"maeBrinco":string,"sisbov":string,"dataNascimento":"YYYY-MM-DD","pastoOuLote":string,"valorAquisicao":number}`,
+    `- {"kind":"pesagem_animal","identificacao":string,"pesoKg":number}`,
+    `- {"kind":"prenhez_animal","identificacao":string,"dataCobertura":"YYYY-MM-DD","paiOuTouro":string}`,
+    `- {"kind":"baixa_animal","identificacao":string,"situacao":"vendido"|"abatido"|"morto"|"transferido","quantidadeBaixa":number,"valorVenda":number,"numeroGta":string}`,
+    `- {"kind":"editar_animal_rebanho","identificacao":string,"novaSituacao":"ativo"|"secagem"|null,"sisbov":string,"pastoOuLote":string}`,
+    `- {"kind":"ordenha_leite","litros":number,"vacasLactacao":number,"periodo":"dia"|"manha"|"tarde","precoLitro":number,"valorVenda":number,"laticinio":string,"ehEntrega":boolean}`,
+    `- {"kind":"atualizar_plantio","etapaSugerida":string,"novoStatus":"em_andamento"|"concluida","progressoPct":number|null,"areaHa":number}`,
+    `- {"kind":"gasto_agro"|"venda_agro","valorTotal":number,"quantidade":number,"unidade":string,"numeroDoc":string}`,
+    `- {"kind":"nenhum"} se não for comando agro acionável.`,
+    `Hoje é ${hojeBrasiliaAgro()}. Mensagem do produtor: "${texto}"`,
+  ].join('\n');
+
+  const resp = await generateText({
+    system: 'Você é um parser JSON determinístico do módulo Agro brasileiro. Responda APENAS um objeto JSON válido.',
+    prompt,
+    maxTokens: 420,
+    timeoutMs: 14000,
+  }).catch(() => ({ text: null as string | null }));
+
+  if (!resp?.text) return null;
+  return parseIntencaoAgroIaJson(resp.text, texto);
 }
 
 export async function consultarClimaPulverizacaoFazenda(params: {
@@ -2354,6 +2511,7 @@ export async function processarComandoAgroWhatsApp(params: {
   formaPagamento?: string;
   mediaUrl?: string | null;
   fileName?: string | null;
+  apenasOperacional?: boolean;
   enviarMensagem: (
     jid: string,
     msg: string,
@@ -2366,10 +2524,13 @@ export async function processarComandoAgroWhatsApp(params: {
     const nfe = parseXmlNfeAgro(xmlTexto);
     if (nfe && nfe.valido && nfe.valorTotal > 0) {
       const dadosXml = await carregarDadosAgro(params.allKeys);
+      const inf = inferirCategoriaELcdprAgro(`${nfe.itensResumo} ${nfe.nomeEmitente}`, nfe.tipoSugerido);
       if (
         dadosXml.propriedades.length > 0 ||
         dadosXml.safras.length > 0 ||
         Boolean(nfe.cpfEmitente) ||
+        inf.categoria !== 'Outros' ||
+        pareceMensagemAgroLivre(`${nfe.itensResumo} ${nfe.nomeEmitente}`) ||
         /\b(agro|lcdpr|fazenda|safra|rural|leite|gado|soja|milho)\b/i.test(texto)
       ) {
         const safraAlvo =
@@ -2378,7 +2539,6 @@ export async function processarComandoAgroWhatsApp(params: {
           dadosXml.safras[0] ||
           null;
         const propAlvo = dadosXml.propriedades.find((p) => p.id === safraAlvo?.propriedadeId) || dadosXml.propriedades[0];
-        const inf = inferirCategoriaELcdprAgro(`${nfe.itensResumo} ${nfe.nomeEmitente}`, nfe.tipoSugerido);
         await registrarLancamentoAgroELancamentoPf({
           ownerKey: params.ownerKey,
           userId: params.userId,
@@ -2497,12 +2657,125 @@ export async function processarComandoAgroWhatsApp(params: {
     }
   }
 
+  // OCR de Documentos de Campo por Foto (GTA Animal, Romaneio Frigorífico ou Ticket de Balança/Grãos)
+  if (
+    params.mediaUrl &&
+    params.mediaUrl.startsWith('data:image/') &&
+    /\b(gta|guia.*transito|romaneio|frigorifico|abate|balanca|ticket.*pesagem|umidade|impureza)\b/i.test(
+      normalizarTextoAgro(`${texto} ${params.fileName || ''}`)
+    )
+  ) {
+    const docCampo = await lerDocumentoCampoPorImagem(params.mediaUrl);
+    if (docCampo && docCampo.tipoDocumento !== 'outro') {
+      await ensureFinancasAgroTables();
+      if (docCampo.tipoDocumento === 'gta' || docCampo.tipoDocumento === 'romaneio_frigorifico') {
+        const qtd = Math.max(1, docCampo.quantidadeCabecas || 1);
+        const resBaixa = await darBaixaAnimalRebanho({
+          ownerKey: params.ownerKey,
+          allKeys: params.allKeys,
+          userId: params.userId,
+          phone: params.cleanPhone,
+          identificacao: docCampo.identificacaoAnimal || docCampo.contraparte || 'Rebanho',
+          situacao: docCampo.tipoDocumento === 'romaneio_frigorifico' ? 'abatido' : 'vendido',
+          quantidadeBaixa: qtd,
+          valorVenda: docCampo.valorTotal,
+          numeroGta: docCampo.numeroGta || docCampo.numeroDoc,
+          observacao: `OCR ${docCampo.tipoDocumento}: ${docCampo.contraparte || ''} ${docCampo.arrobasTotais ? `${docCampo.arrobasTotais} @` : ''}`.trim(),
+        });
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            docCampo.tipoDocumento === 'romaneio_frigorifico'
+              ? `🥩 *Romaneio de Frigorífico lido e lançado!*`
+              : `🐄 *GTA (Guia de Trânsito Animal) lida e registrada!*`,
+            `• *Lote/Animal:* ${resBaixa.identificacao} (${resBaixa.quantidadeBaixa} cab.)`,
+            docCampo.numeroGta ? `• *Nº GTA:* ${docCampo.numeroGta} (Lei 12.097/2010)` : '',
+            docCampo.contraparte ? `• *Destino/Frigorífico:* ${docCampo.contraparte}` : '',
+            docCampo.arrobasTotais > 0
+              ? `• *Carcaça:* ${docCampo.pesoCarcacaKg} kg (~*${docCampo.arrobasTotais} @*)`
+              : docCampo.pesoVivoTotalKg > 0
+              ? `• *Peso vivo total:* ${docCampo.pesoVivoTotalKg} kg`
+              : '',
+            docCampo.valorTotal > 0 ? `• *Receita lançada no LCDPR:* ${formatarMoedaAgro(docCampo.valorTotal)}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        );
+        return true;
+      }
+
+      if (docCampo.tipoDocumento === 'ticket_balanca' && (docCampo.sacasLiquidas > 0 || docCampo.pesoLiquidoKg > 0)) {
+        const sacasAdd = docCampo.sacasLiquidas > 0 ? docCampo.sacasLiquidas : Math.round((docCampo.pesoLiquidoKg / 60) * 100) / 100;
+        const itemNome = docCampo.produtoGrao || 'Soja em Grãos';
+        const rowsEst = await db
+          .$queryRawUnsafe<Array<{ id: string; quantidade_atual: number; unidade: string }>>(
+            `SELECT id, quantidade_atual, unidade FROM financas_pessoais_agro_estoque WHERE owner_key = ANY($1) AND LOWER(nome_item) LIKE $2 LIMIT 1`,
+            params.allKeys,
+            `%${itemNome.toLowerCase().slice(0, 12)}%`
+          )
+          .catch(() => []);
+        if (rowsEst[0]) {
+          const novoSaldo = Math.round((Number(rowsEst[0].quantidade_atual || 0) + sacasAdd) * 100) / 100;
+          await db.$executeRawUnsafe(
+            `UPDATE financas_pessoais_agro_estoque SET quantidade_atual = $2, updated_at = NOW() WHERE id = $1`,
+            rowsEst[0].id,
+            novoSaldo
+          );
+        } else {
+          await db.$executeRawUnsafe(
+            `INSERT INTO financas_pessoais_agro_estoque
+              (id, owner_key, user_id, propriedade_id, nome_item, grupo, unidade, quantidade_atual, custo_medio_unitario, estoque_minimo, updated_at, created_at)
+             VALUES ($1, $2, $3, '', $4, 'grao', 'sc', $5, 0, 0, NOW(), NOW())`,
+            crypto.randomUUID(),
+            params.ownerKey,
+            params.userId || '',
+            itemNome,
+            sacasAdd
+          );
+        }
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `⚖️ *Ticket de Balança / Romaneio de Colheita lido!*`,
+            `• *Produto:* ${itemNome}${docCampo.contraparte ? ` (${docCampo.contraparte})` : ''}`,
+            docCampo.pesoLiquidoKg > 0 ? `• *Peso líquido:* ${docCampo.pesoLiquidoKg.toLocaleString('pt-BR')} kg` : '',
+            docCampo.umidadePct > 0 ? `• *Umidade:* ${docCampo.umidadePct}%` : '',
+            `• *Entrada automática no Estoque:* +${sacasAdd} sc`,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        );
+        return true;
+      }
+    }
+  }
+
   if (!texto) return false;
 
-  const cmd = interpretarComandoAgroTexto(texto);
+  const cmd =
+    interpretarComandoAgroTexto(texto) ||
+    (pareceMensagemAgroLivre(texto) ? await interpretarComandoAgroComIA(texto) : null);
   if (!cmd) return false;
 
   await ensureFinancasAgroTables();
+
+  // Trava de permissão para perfil operacional (peão/capataz): não exporta arquivos nem acessa financeiro/LCDPR/exclusões
+  const restritoOperacional =
+    params.apenasOperacional &&
+    (cmd.kind === 'exportar_agro_arquivo' ||
+      cmd.kind === 'config_fiscal_agro' ||
+      cmd.kind === 'cadastro_conta_agro' ||
+      cmd.kind === 'credito_rural' ||
+      cmd.kind === 'mover_arrendamento_carne_leao' ||
+      cmd.kind === 'resumo_agro' ||
+      (cmd.kind === 'acao_agro_registro' && cmd.acao !== 'liberar_carencia'));
+  if (restritoOperacional) {
+    await params.enviarMensagem(
+      params.sendJid,
+      `🔒 *Acesso operacional:* seu perfil na fazenda permite lançar manejo de campo, plantio, leite, pesagem, nascimentos e carências. Consultas financeiras do LCDPR, exportações para o contador e exclusões ficam restritas ao gestor/proprietário.`
+    );
+    return true;
+  }
 
   if (cmd.kind === 'cotacao_agro') {
     if (cmd.simulacao) {
@@ -2771,32 +3044,49 @@ export async function processarComandoAgroWhatsApp(params: {
         ? cmd.prejuizoAcumuladoAnterior
         : dados.configFiscal.prejuizoAcumuladoAnterior;
     const funFinal = cmd.regimeFunruralPadrao || dados.configFiscal.regimeFunruralPadrao;
+    const emailFinal = cmd.emailContador || dados.configFiscal.emailContador || '';
+    const whatsFinal = cmd.whatsappContador || dados.configFiscal.whatsappContador || '';
+    const envioAutoFinal =
+      cmd.envioMensalAutomatico !== undefined && cmd.envioMensalAutomatico !== null
+        ? cmd.envioMensalAutomatico
+        : Boolean(dados.configFiscal.envioMensalAutomatico);
 
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_agro_config
-        (owner_key, user_id, cpf_declarante, nome_declarante, prejuizo_acumulado_anterior, regime_funrural_padrao, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())
+        (owner_key, user_id, cpf_declarante, nome_declarante, prejuizo_acumulado_anterior, regime_funrural_padrao, email_contador, whatsapp_contador, envio_mensal_automatico, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
        ON CONFLICT (owner_key) DO UPDATE SET
          cpf_declarante = EXCLUDED.cpf_declarante,
          nome_declarante = EXCLUDED.nome_declarante,
          prejuizo_acumulado_anterior = EXCLUDED.prejuizo_acumulado_anterior,
          regime_funrural_padrao = EXCLUDED.regime_funrural_padrao,
+         email_contador = EXCLUDED.email_contador,
+         whatsapp_contador = EXCLUDED.whatsapp_contador,
+         envio_mensal_automatico = EXCLUDED.envio_mensal_automatico,
          updated_at = NOW()`,
       params.ownerKey,
       params.userId || '',
       cpfFinal,
       nomeFinal,
       prejFinal,
-      funFinal
+      funFinal,
+      emailFinal,
+      whatsFinal,
+      envioAutoFinal
     );
     await params.enviarMensagem(
       params.sendJid,
       [
-        `📘 *Perfil Fiscal LCDPR atualizado!*`,
+        `📘 *Perfil Fiscal & Contador LCDPR atualizado!*`,
         `• *Declarante:* ${nomeFinal || 'Não informado'}${cpfFinal ? ` (CPF ${cpfFinal})` : ''}`,
         `• *Prejuízo rural anterior (compensável Lei 8.023/90):* ${formatarMoedaAgro(prejFinal)}`,
         `• *Funrural padrão:* ${funFinal}`,
-      ].join('\n')
+        emailFinal ? `• *E-mail do contador:* ${emailFinal}` : '',
+        whatsFinal ? `• *WhatsApp do contador:* ${whatsFinal}` : '',
+        `• *Envio mensal automático do .ZIP:* ${envioAutoFinal ? 'ATIVADO ✅ (dias 1 a 5)' : 'Desativado'}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
     );
     return true;
   }
@@ -3744,6 +4034,14 @@ export async function processarComandoAgroWhatsApp(params: {
       }
     }
 
+    const vacasRebanhoAuto =
+      cmd.vacasLactacao > 0
+        ? cmd.vacasLactacao
+        : !cmd.ehEntrega && dados.resumoRebanho.totalVacasLactacao > 0
+        ? dados.resumoRebanho.totalVacasLactacao
+        : 0;
+    const veioDoRebanho = cmd.vacasLactacao === 0 && vacasRebanhoAuto > 0;
+
     const res = await registrarProducaoLeite({
       ownerKey: params.ownerKey,
       userId: params.userId,
@@ -3755,7 +4053,7 @@ export async function processarComandoAgroWhatsApp(params: {
       periodo: cmd.periodo,
       tipoRegistro: cmd.ehEntrega ? 'entrega' : 'ordenha',
       litros: cmd.litros,
-      vacasLactacao: cmd.vacasLactacao,
+      vacasLactacao: vacasRebanhoAuto,
       precoLitro: cmd.precoLitro,
       valorVenda: cmd.valorVenda,
       laticinio: cmd.laticinio,
@@ -3766,18 +4064,24 @@ export async function processarComandoAgroWhatsApp(params: {
     });
 
     const mediaVaca =
-      cmd.vacasLactacao > 0 ? Math.round((cmd.litros / cmd.vacasLactacao) * 10) / 10 : 0;
+      vacasRebanhoAuto > 0 ? Math.round((cmd.litros / vacasRebanhoAuto) * 10) / 10 : 0;
     const rl = dados.resumoLeite;
     const totalMesAtualizado =
       !cmd.ehEntrega ? Math.round((rl.litrosOrdenhaMes + cmd.litros) * 10) / 10 : rl.litrosOrdenhaMes;
     const funruralLeite = res.valorVenda > 0 ? calcularFunruralEstimado({ valorBruto: res.valorVenda }) : null;
+    const hojeStrLeite = hojeBrasiliaAgro();
+    const carenciasAtivasLeite = dados.eventosRebanho.filter(
+      (ev) => ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' && (!ev.dataLiberacao || ev.dataLiberacao >= hojeStrLeite)
+    );
 
     await params.enviarMensagem(
       params.sendJid,
       [
         cmd.ehEntrega ? `🚛 *Entrega de Leite registrada!*` : `🥛 *Ordenha registrada!*`,
         `• *Volume:* ${cmd.litros.toLocaleString('pt-BR')} litros`,
-        cmd.vacasLactacao > 0 ? `• *Vacas em lactação:* ${cmd.vacasLactacao} (*${mediaVaca} L/vaca*)` : '',
+        vacasRebanhoAuto > 0
+          ? `• *Vacas em lactação:* ${vacasRebanhoAuto}${veioDoRebanho ? ' _(do rebanho)_' : ''} (*${mediaVaca} L/vaca*)`
+          : '',
         cmd.laticinio ? `• *Laticínio/Coop:* ${cmd.laticinio}` : '',
         res.valorVenda > 0
           ? `• *Faturamento bruto:* ${formatarMoedaAgro(res.valorVenda)} (${formatarMoedaAgro(cmd.precoLitro)}/L) — lançado no *LCDPR*!`
@@ -3789,6 +4093,11 @@ export async function processarComandoAgroWhatsApp(params: {
           ? `• *Acumulado do mês:* ${totalMesAtualizado.toLocaleString('pt-BR')} L`
           : '',
         rl.custoPorLitro > 0 ? `📊 *Custo atual no mês:* ${formatarMoedaAgro(rl.custoPorLitro)}/L` : '',
+        carenciasAtivasLeite.length > 0
+          ? `💉 *ATENÇÃO IN MAPA 77 — DESCARTE O LEITE DE:* ${carenciasAtivasLeite
+              .map((c) => `${c.identificacaoAnimal}${c.dataLiberacao ? ` (até ${c.dataLiberacao.split('-').reverse().join('/')})` : ''}`)
+              .join(', ')} (não misturar no tanque!).`
+          : '',
       ]
         .filter(Boolean)
         .join('\n')

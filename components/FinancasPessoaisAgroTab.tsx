@@ -182,6 +182,9 @@ export default function FinancasPessoaisAgroTab() {
   const [prejuizoAnterior, setPrejuizoAnterior] = useState('0');
   const [regimeFunruralPadrao, setRegimeFunruralPadrao] =
     useState<ConfigFiscalAgroItem['regimeFunruralPadrao']>('pf_comercializacao_1_5');
+  const [emailContador, setEmailContador] = useState('');
+  const [whatsappContador, setWhatsappContador] = useState('');
+  const [envioMensalAutomatico, setEnvioMensalAutomatico] = useState(false);
   const [bancoNomeConta, setBancoNomeConta] = useState('');
   const [agenciaConta, setAgenciaConta] = useState('');
   const [numContaRural, setNumContaRural] = useState('');
@@ -291,6 +294,9 @@ export default function FinancasPessoaisAgroTab() {
           if (j.configFiscal.regimeFunruralPadrao) {
             setRegimeFunruralPadrao(j.configFiscal.regimeFunruralPadrao);
           }
+          setEmailContador(String(j.configFiscal.emailContador || ''));
+          setWhatsappContador(String(j.configFiscal.whatsappContador || ''));
+          setEnvioMensalAutomatico(Boolean(j.configFiscal.envioMensalAutomatico));
         }
         setResumo(j.resumo || null);
         setResumoLeite(j.resumoLeite || null);
@@ -1780,6 +1786,12 @@ export default function FinancasPessoaisAgroTab() {
                 <option value="folha_pagamento">Funrural Padrão: Folha (0,2%)</option>
                 <option value="exportacao_imune">Exportação Direta (0%)</option>
               </select>
+              <input value={emailContador} onChange={(e) => setEmailContador(e.target.value)} placeholder="E-mail do Contador (dossiê auto)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
+              <input value={whatsappContador} onChange={(e) => setWhatsappContador(e.target.value)} placeholder="WhatsApp Contador (DDD+núm)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#3e3d38' }}>
+                <input type="checkbox" checked={envioMensalAutomatico} onChange={(e) => setEnvioMensalAutomatico(e.target.checked)} />
+                Enviar .ZIP todo mês (dias 1–5)
+              </label>
               <button
                 type="button"
                 disabled={salvando}
@@ -1791,8 +1803,11 @@ export default function FinancasPessoaisAgroTab() {
                       nomeDeclarante,
                       prejuizoAcumuladoAnterior: Number(String(prejuizoAnterior).replace(',', '.')) || 0,
                       regimeFunruralPadrao,
+                      emailContador: emailContador.trim(),
+                      whatsappContador: whatsappContador.trim(),
+                      envioMensalAutomatico,
                     });
-                    toast.success('Configuração fiscal & IRPF salva!');
+                    toast.success('Configuração fiscal & envio ao contador salvos!');
                   } catch (err: any) {
                     toast.error(err?.message || 'Erro ao salvar configuração.');
                   }

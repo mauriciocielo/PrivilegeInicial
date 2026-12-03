@@ -23,6 +23,18 @@ describe('Compartilhamento: comandos no WhatsApp', () => {
       kind: 'convidar', escopo: 'obras', telefone: '5546999997777', nome: 'João',
     });
     expect(interpretarComandoCompartilhar('compartilhar fazenda com 46 99999-6666 Pedro')).toMatchObject({ kind: 'convidar', escopo: 'agro', nome: 'Pedro' });
+    expect(interpretarComandoCompartilhar('compartilhar fazenda com 46 99999-6666 Pedro como peão')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agro',
+      nome: 'Pedro',
+      papel: 'operacional',
+    });
+    expect(interpretarComandoCompartilhar('compartilhar fazenda com 46 99999-6666 Ana como gestor')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agro',
+      nome: 'Ana',
+      papel: 'gestor',
+    });
     expect(interpretarComandoCompartilhar('compartilhar frota com 46 99999-5555 Carla')).toMatchObject({ kind: 'convidar', escopo: 'logistica', nome: 'Carla' });
     expect(interpretarComandoCompartilhar('compartilhar as obras com 4699995555')).toMatchObject({ kind: 'convidar', escopo: 'obras' });
   });

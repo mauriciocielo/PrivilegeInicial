@@ -15,6 +15,7 @@ import crypto from 'crypto';
 import db from './prisma';
 
 export type EscopoCompartilhamento = 'casal' | 'obras' | 'agro' | 'logistica';
+export type PapelCompartilhamento = 'gestor' | 'operacional';
 
 export const NOME_ESCOPO: Record<EscopoCompartilhamento, string> = {
   casal: 'finanças e agenda do casal',
@@ -43,9 +44,11 @@ export async function ensureCompartilhamentoTable() {
       convidado_em TIMESTAMP NOT NULL DEFAULT NOW(),
       respondido_em TIMESTAMP,
       encerrado_em TIMESTAMP,
-      encerrado_por TEXT
+      encerrado_por TEXT,
+      papel TEXT NOT NULL DEFAULT 'gestor'
     )
   `);
+  await db.$executeRawUnsafe(`ALTER TABLE leo_compartilhamentos ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'gestor'`).catch(() => {});
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_leo_comp_dono ON leo_compartilhamentos(dono_owner_key, escopo, status)`);
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_leo_comp_membro ON leo_compartilhamentos(membro_owner_key, escopo, status)`);
   tabelaOk = true;
@@ -78,7 +81,7 @@ const chaveDoTelefone = (tel: string) => `phone:${digitos(tel).slice(-8)}`;
 // Comandos (funções puras, testadas)
 // ------------------------------------------------------------
 export type ComandoCompartilhar =
-  | { kind: 'convidar'; escopo: EscopoCompartilhamento; telefone: string; nome: string }
+  | { kind: 'convidar'; escopo: EscopoCompartilhamento; telefone: string; nome: string; papel?: PapelCompartilhamento }
   | { kind: 'remover'; escopo: EscopoCompartilhamento | null; telefone: string }
   | { kind: 'sair'; escopo: EscopoCompartilhamento | null }
   | { kind: 'listar' }
@@ -103,7 +106,7 @@ function nomeNoTexto(texto: string, telefone: string): string {
   const resto = (m ? texto.slice((m.index ?? 0) + m[0].length) : '').trim();
   const n = resto
     .replace(/^[,;:\-–(]+/, '')
-    .replace(/\b(na|da|do|à|a|pra|para)\s+(equipe|obra|fazenda|frota).*$/i, '')
+    .replace(/\b(?:como\s+(?:pe[aã]o|capataz|vaqueiro|campeiro|operador|operacional|funcion[aá]rio|gestor|gerente)|(?:na|da|do|[àa]|pra|para)\s+(?:equipe|obra|fazenda|frota)).*$/i, '')
     .replace(/[)().,;:]+$/g, '')
     .trim();
   return telefone && n && /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s'.-]{1,40}$/.test(n) ? n : '';
@@ -131,7 +134,18 @@ export function interpretarComandoCompartilhar(texto: string): ComandoCompartilh
   }
   if (/^(compartilh\w*|adicion\w*|incluir|inclui|convid\w*|coloca\w*|cadastra\w*)\b/.test(t) && /\b(compartilh\w*|equipe|c[oô]njuge|casal|esposa|esposo|marido|mulher)\b/.test(t)) {
     const escopo = escopoNoTexto(t) || 'casal';
-    return { kind: 'convidar', escopo, telefone, nome: nomeNoTexto(bruto, telefone) };
+    const papelExplicit: PapelCompartilhamento | undefined = /\b(pe[aã]o|capataz|vaqueiro|campeiro|operador|operacional|funcion[aá]rio)\b/.test(t)
+      ? 'operacional'
+      : /\b(gestor|gerente|administrador)\b/.test(t)
+      ? 'gestor'
+      : undefined;
+    return {
+      kind: 'convidar',
+      escopo,
+      telefone,
+      nome: nomeNoTexto(bruto, telefone),
+      ...(papelExplicit ? { papel: papelExplicit } : {}),
+    };
   }
   return null;
 }
@@ -150,6 +164,7 @@ export interface Compartilhamento {
   membroOwnerKey: string;
   membroNome: string;
   status: string;
+  papel: PapelCompartilhamento;
 }
 
 const mapear = (r: any): Compartilhamento => ({
@@ -163,6 +178,7 @@ const mapear = (r: any): Compartilhamento => ({
   membroOwnerKey: String(r.membro_owner_key),
   membroNome: String(r.membro_nome || ''),
   status: String(r.status),
+  papel: r.papel === 'operacional' ? 'operacional' : 'gestor',
 });
 
 /** Compartilhamentos ativos em que o telefone participa (como dono ou membro), com checagem de DDD. */
@@ -214,11 +230,17 @@ export async function telefoneDoParceiro(cleanPhone: string): Promise<{ telefone
 export async function espacoDoMembro(
   cleanPhone: string,
   escopo: Exclude<EscopoCompartilhamento, 'casal'>
-): Promise<{ ownerKey: string; userId: string | null; donoNome: string; donoPhone: string } | null> {
+): Promise<{ ownerKey: string; userId: string | null; donoNome: string; donoPhone: string; papel: PapelCompartilhamento } | null> {
   const lista = await compartilhamentosAtivosDoTelefone(cleanPhone, escopo).catch(() => []);
   const comoMembro = lista.find((c) => mesmoTelefone(c.membroPhone, cleanPhone));
   if (!comoMembro) return null;
-  return { ownerKey: comoMembro.donoOwnerKey, userId: comoMembro.donoUserId, donoNome: comoMembro.donoNome, donoPhone: comoMembro.donoPhone };
+  return {
+    ownerKey: comoMembro.donoOwnerKey,
+    userId: comoMembro.donoUserId,
+    donoNome: comoMembro.donoNome,
+    donoPhone: comoMembro.donoPhone,
+    papel: comoMembro.papel,
+  };
 }
 
 async function dadosDoDono(cleanPhone: string): Promise<{ nome: string; userId: string | null; assinante: boolean }> {
@@ -267,9 +289,11 @@ export async function convidar(p: {
   membroPhone: string;
   membroNome: string;
   escopo: EscopoCompartilhamento;
+  papel?: PapelCompartilhamento;
   enviar?: (telefone: string, texto: string) => Promise<boolean>;
 }): Promise<string> {
   await ensureCompartilhamentoTable();
+  const papelFinal: PapelCompartilhamento = p.papel || 'gestor';
   const membro = normalizarTelefoneConvite(p.membroPhone);
   if (!membro) return `Não entendi o número. Mande com DDD, por exemplo: _compartilhar agenda com 46 99999-8888 Ana_.`;
   if (mesmoTelefone(membro, p.donoPhone)) return `Esse é o seu próprio número. 🙂 Mande o número da outra pessoa.`;
@@ -303,11 +327,16 @@ export async function convidar(p: {
   );
   if (ja.some((x) => x.status === 'ativo')) return `✅ Esse número já participa do seu ${NOME_ESCOPO[p.escopo]}.`;
   if (ja[0]) {
-    await db.$executeRawUnsafe(`UPDATE leo_compartilhamentos SET convidado_em = NOW(), membro_nome = COALESCE(NULLIF($2, ''), membro_nome) WHERE id = $1`, ja[0].id, p.membroNome);
+    await db.$executeRawUnsafe(
+      `UPDATE leo_compartilhamentos SET convidado_em = NOW(), membro_nome = COALESCE(NULLIF($2, ''), membro_nome), papel = $3 WHERE id = $1`,
+      ja[0].id,
+      p.membroNome,
+      papelFinal
+    );
   } else {
     await db.$executeRawUnsafe(
-      `INSERT INTO leo_compartilhamentos (id, escopo, dono_owner_key, dono_phone, dono_nome, dono_user_id, membro_phone, membro_owner_key, membro_nome, status, convidado_em)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pendente', NOW())`,
+      `INSERT INTO leo_compartilhamentos (id, escopo, dono_owner_key, dono_phone, dono_nome, dono_user_id, membro_phone, membro_owner_key, membro_nome, status, papel, convidado_em)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pendente', $10, NOW())`,
       crypto.randomUUID(),
       p.escopo,
       donoChave,
@@ -316,7 +345,8 @@ export async function convidar(p: {
       dono.userId,
       membro,
       membroChave,
-      p.membroNome
+      p.membroNome,
+      papelFinal
     );
   }
   const enviou = await (p.enviar || enviarWhatsApp)(membro, mensagemConvite({ donoNome: dono.nome, escopo: p.escopo }));
@@ -414,11 +444,11 @@ export async function chavesDoModulo(
   cleanPhone: string,
   escopo: Exclude<EscopoCompartilhamento, 'casal'>,
   proprias: { ownerKey: string; allKeys: string[]; userId: string | null }
-): Promise<{ ownerKey: string; allKeys: string[]; userId: string | null; membroDe: string | null }> {
+): Promise<{ ownerKey: string; allKeys: string[]; userId: string | null; membroDe: string | null; papel: PapelCompartilhamento }> {
   const espaco = await espacoDoMembro(cleanPhone, escopo).catch(() => null);
-  if (!espaco) return { ...proprias, membroDe: null };
+  if (!espaco) return { ...proprias, membroDe: null, papel: 'gestor' };
   const allKeys = [espaco.ownerKey, ...(espaco.userId ? [`user:${espaco.userId}`] : [])];
-  return { ownerKey: espaco.ownerKey, allKeys, userId: espaco.userId, membroDe: espaco.donoNome };
+  return { ownerKey: espaco.ownerKey, allKeys, userId: espaco.userId, membroDe: espaco.donoNome, papel: espaco.papel };
 }
 
 /**
@@ -457,9 +487,26 @@ export async function tratarMensagemMembroEquipe(p: {
       if (await processarComandoObrasWhatsApp({ ownerKey: c.donoOwnerKey, allKeys, userId: c.donoUserId, cleanPhone: p.cleanPhone, sendJid: p.sendJid, texto, formaPagamento: 'PIX', contaOuCartao: '', enviarMensagem })) return true;
     }
     if (c.escopo === 'agro') {
-      const { pareceAnexoOuComandoAgro, processarComandoAgroWhatsApp } = await import('./financas-pessoais-agro');
-      if (!pareceAnexoOuComandoAgro({ texto, mediaUrl: p.mediaUrl, fileName: p.fileName })) continue;
-      if (await processarComandoAgroWhatsApp({ ownerKey: c.donoOwnerKey, allKeys, chatId: p.chatId, userId: c.donoUserId, cleanPhone: p.cleanPhone, sendJid: p.sendJid, texto, formaPagamento: 'PIX', mediaUrl: p.mediaUrl || null, fileName: p.fileName || null, enviarMensagem })) return true;
+      const { pareceAnexoOuComandoAgro, pareceMensagemAgroLivre, processarComandoAgroWhatsApp } = await import('./financas-pessoais-agro');
+      if (!pareceAnexoOuComandoAgro({ texto, mediaUrl: p.mediaUrl, fileName: p.fileName }) && !pareceMensagemAgroLivre(texto)) continue;
+      if (
+        await processarComandoAgroWhatsApp({
+          ownerKey: c.donoOwnerKey,
+          allKeys,
+          chatId: p.chatId,
+          userId: c.donoUserId,
+          cleanPhone: p.cleanPhone,
+          sendJid: p.sendJid,
+          texto,
+          formaPagamento: 'PIX',
+          mediaUrl: p.mediaUrl || null,
+          fileName: p.fileName || null,
+          apenasOperacional: c.papel === 'operacional',
+          enviarMensagem,
+        })
+      ) {
+        return true;
+      }
     }
     if (c.escopo === 'logistica') {
       const { interpretarComandoLogisticaTexto, processarComandoLogisticaWhatsApp } = await import('./financas-pessoais-logistica');
@@ -493,6 +540,12 @@ export async function tratarComandoCompartilhar(cleanPhone: string, texto: strin
     case 'remover':
       return encerrar({ quemPhone: cleanPhone, outroPhone: cmd.telefone, escopo: cmd.escopo });
     case 'convidar':
-      return convidar({ donoPhone: cleanPhone, membroPhone: cmd.telefone, membroNome: cmd.nome, escopo: cmd.escopo });
+      return convidar({
+        donoPhone: cleanPhone,
+        membroPhone: cmd.telefone,
+        membroNome: cmd.nome,
+        escopo: cmd.escopo,
+        papel: cmd.papel,
+      });
   }
 }

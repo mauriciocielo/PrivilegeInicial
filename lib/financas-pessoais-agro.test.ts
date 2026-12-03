@@ -25,7 +25,10 @@ import {
   inferirEtapaPlantioPorTexto,
   interpretarComandoAgroTexto,
   pareceAnexoOuComandoAgro,
+  pareceMensagemAgroLivre,
+  parseDocumentoAgroPorImagemJson,
   parseExtratoLaticinioJson,
+  parseIntencaoAgroIaJson,
   parseXmlNfeAgro,
   simularMargemSafra,
 } from './financas-pessoais-agro-utils';
@@ -1339,5 +1342,108 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
     expect(csvReb).toContain('Brinco;Nome;Especie');
     const csvLcdpr = gerarCsvLcdprAgro({ lancamentos: [], safras: [], propriedades: [], anoFiscal: '2026' });
     expect(csvLcdpr).toContain('Data;Status_Regime_Caixa');
+  });
+
+  it('valida fallback IA livre, OCR de GTA/frigorífico/balança, auditoria GTA e config automática do contador', () => {
+    expect(pareceMensagemAgroLivre('Comprei dez novilhas girolando do seu Pedro por 45 mil')).toBe(true);
+    expect(pareceMensagemAgroLivre('Oi, tudo bem?')).toBe(false);
+
+    // .xml sem texto e foto de GTA/balança devem ser reconhecidos como anexos Agro
+    expect(
+      pareceAnexoOuComandoAgro({
+        texto: '',
+        mediaUrl: 'data:application/xml;base64,PG5mZT48L25mZT4=',
+        fileName: 'nfe123.xml',
+      })
+    ).toBe(true);
+    expect(
+      pareceAnexoOuComandoAgro({
+        texto: 'GTA saída frigorífico 18 bois',
+        mediaUrl: 'data:image/jpeg;base64,/9j/',
+        fileName: 'gta.jpg',
+      })
+    ).toBe(true);
+
+    const iaParsed = parseIntencaoAgroIaJson(
+      '```json\n{"kind":"cadastro_animal","ehNascimento":false,"brinco":"305","nome":"Famosa","especie":"bovino_leite","categoria":"novilha","raca":"Girolando","sexo":"F","quantidadeCabecas":1,"pesoKg":320,"pastoOuLote":"Pasto Frente","valorAquisicao":4500}\n```',
+      'Comprei uma novilha Famosa girolando 320 kg brinco 305 por 4500'
+    );
+    expect(iaParsed?.kind).toBe('cadastro_animal');
+    if (iaParsed?.kind === 'cadastro_animal') {
+      expect(iaParsed.brinco).toBe('305');
+      expect(iaParsed.valorAquisicao).toBe(4500);
+      expect(iaParsed.pastoOuLote).toBe('Pasto Frente');
+    }
+
+    const rom = parseDocumentoAgroPorImagemJson(
+      JSON.stringify({
+        tipoDocumento: 'romaneio_frigorifico',
+        numeroGta: '554321',
+        contraparte: 'Frigorífico Sul',
+        quantidadeCabecas: 15,
+        pesoCarcacaKg: 4500,
+        valorTotal: 87000,
+      })
+    );
+    expect(rom?.tipoDocumento).toBe('romaneio_frigorifico');
+    expect(rom?.arrobasTotais).toBe(300);
+    expect(rom?.numeroGta).toBe('554321');
+
+    const bal = parseDocumentoAgroPorImagemJson(
+      JSON.stringify({
+        tipoDocumento: 'ticket_balanca',
+        produtoGrao: 'Soja',
+        pesoLiquidoKg: 36000,
+        umidadePct: 13.5,
+      })
+    );
+    expect(bal?.tipoDocumento).toBe('ticket_balanca');
+    expect(bal?.sacasLiquidas).toBe(600);
+
+    const aud = auditarConformidadeLcdpr({
+      propriedades: [],
+      lancamentos: [],
+      animais: [
+        {
+          id: 'a1',
+          propriedadeId: 'p1',
+          safraId: '',
+          brinco: '10',
+          nome: 'Boi 10',
+          especie: 'bovino_corte',
+          categoria: 'boi_engorda',
+          raca: 'Nelore',
+          sexo: 'M',
+          quantidadeCabecas: 1,
+          dataNascimento: '',
+          pesoAtualKg: 510,
+          paiOuTouro: '',
+          maeBrinco: '',
+          sisbov: '',
+          pastoOuLote: '',
+          dataUltimaCobertura: '',
+          dataSecagemPrevista: '',
+          dataPartoPrevisto: '',
+          situacao: 'vendido',
+          dataSituacao: '2026-06-01',
+          numeroGtaSaida: '',
+          valorAquisicao: 0,
+          valorVenda: 5200,
+          observacoes: '',
+        },
+      ],
+      anoFiscal: '2026',
+    });
+    expect(aud.pendencias.some((p) => p.lei.includes('12.097/2010'))).toBe(true);
+
+    const cfgCont = interpretarComandoAgroTexto(
+      'Configurar contador fiscal@escritorio.com.br WhatsApp contador 46 99911-2233 envio automático mensal'
+    );
+    expect(cfgCont?.kind).toBe('config_fiscal_agro');
+    if (cfgCont?.kind === 'config_fiscal_agro') {
+      expect(cfgCont.emailContador).toBe('fiscal@escritorio.com.br');
+      expect(cfgCont.whatsappContador).toBe('46999112233');
+      expect(cfgCont.envioMensalAutomatico).toBe(true);
+    }
   });
 });

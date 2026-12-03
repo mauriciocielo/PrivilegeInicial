@@ -511,22 +511,31 @@ export async function POST(request: Request) {
       )
         ? String(body.regimeFunruralPadrao)
         : 'pf_comercializacao_1_5';
+      const emailContador = String(body?.emailContador || '').trim().slice(0, 100);
+      const whatsappContador = String(body?.whatsappContador || '').replace(/\D/g, '').slice(0, 20);
+      const envioMensalAutomatico = Boolean(body?.envioMensalAutomatico);
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_agro_config
-          (owner_key, user_id, cpf_declarante, nome_declarante, prejuizo_acumulado_anterior, regime_funrural_padrao, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())
+          (owner_key, user_id, cpf_declarante, nome_declarante, prejuizo_acumulado_anterior, regime_funrural_padrao, email_contador, whatsapp_contador, envio_mensal_automatico, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
          ON CONFLICT (owner_key) DO UPDATE SET
            cpf_declarante = EXCLUDED.cpf_declarante,
            nome_declarante = EXCLUDED.nome_declarante,
            prejuizo_acumulado_anterior = EXCLUDED.prejuizo_acumulado_anterior,
            regime_funrural_padrao = EXCLUDED.regime_funrural_padrao,
+           email_contador = EXCLUDED.email_contador,
+           whatsapp_contador = EXCLUDED.whatsapp_contador,
+           envio_mensal_automatico = EXCLUDED.envio_mensal_automatico,
            updated_at = NOW()`,
         primaryKey,
         auth.session.userId,
         cpfDeclarante,
         nomeDeclarante,
         prejuizoAcumuladoAnterior,
-        regimeFunruralPadrao
+        regimeFunruralPadrao,
+        emailContador,
+        whatsappContador,
+        envioMensalAutomatico
       );
       return NextResponse.json({ ok: true });
     }
