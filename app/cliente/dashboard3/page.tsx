@@ -169,49 +169,46 @@ export default function ClienteDashboard3FinancasPfPage() {
       </div>
 
       {/* 4 KPIs Executivos */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: 14,
-          marginBottom: 20,
-        }}
-      >
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#15803d' }}>
-            <ArrowUpCircle size={15} /> Entrou ({mes})
+      <div className="saas-bento-kpi-grid">
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Entrou ({mes})</span>
+            <ArrowUpCircle size={16} style={{ color: 'var(--green)' }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 6 }}>
+          <div className="saas-bento-kpi-val" style={{ color: 'var(--green)' }}>
             {fmt.currency(resumo.entrou)}
           </div>
         </div>
 
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#b91c1c' }}>
-            <ArrowDownCircle size={15} /> Saiu ({mes})
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Saiu ({mes})</span>
+            <ArrowDownCircle size={16} style={{ color: 'var(--red)' }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 6 }}>
+          <div className="saas-bento-kpi-val" style={{ color: 'var(--red)' }}>
             {fmt.currency(resumo.saiu)}
           </div>
         </div>
 
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--accent, #600000)' }}>
-            <Wallet size={15} /> Saldo do Mês
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Saldo do Mês</span>
+            <Wallet size={16} style={{ color: 'var(--accent)' }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, color: resumo.saldo >= 0 ? '#15803d' : '#b91c1c', marginTop: 6 }}>
+          <div className="saas-bento-kpi-val" style={{ color: resumo.saldo >= 0 ? 'var(--green)' : 'var(--red)' }}>
             {fmt.currency(resumo.saldo)}
           </div>
         </div>
 
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 14, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--gold, #a88948)' }}>
-            <PiggyBank size={15} /> Patrimônio Líquido
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Patrimônio Líquido</span>
+            <PiggyBank size={16} style={{ color: 'var(--gold)' }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 6 }}>
+          <div className="saas-bento-kpi-val">
             {fmt.currency(patrimonioLiquido)}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Pasta IRPF ({mes.slice(0, 4)}): <strong>{fmt.currency(resumo.totalDedutivelAno)}</strong>
           </div>
         </div>

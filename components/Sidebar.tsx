@@ -14,7 +14,8 @@ import {
   NotebookPen, FolderInput, Scale, Target, Wallet, Users, CreditCard, Banknote,
   ReceiptText, Landmark, ClipboardList, Building2, ListTree, Tag, FileText, Mail,
   ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText, HardHat, Sprout,
-  UserCog, UserSearch, ChevronsLeft, ChevronsRight, Search, Globe, Clock, ChevronDown,
+  UserCog, UserSearch, ChevronsLeft, ChevronsRight, Search, Globe, Clock, ChevronDown, ChevronRight,
+  PanelLeftClose, PanelLeftOpen,
   Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, MessageSquare, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, Palette, type LucideIcon,
 } from 'lucide-react';
 
@@ -294,9 +295,6 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   const [searchEmpresa, setSearchEmpresa] = useState('');
   const [recentEmpresas, setRecentEmpresas] = useState<string[]>([]);
 
-  // Dropdown atualmente fixado aberto por clique no menu superior
-  const [openDropdownSection, setOpenDropdownSection] = useState<string | null>(null);
-
   const sidebarNavRef = useRef<HTMLElement | null>(null);
   const companyDropdownRef = useRef<HTMLDivElement | null>(null);
   const profilePopoverRef = useRef<HTMLDivElement | null>(null);
@@ -305,9 +303,6 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node;
-      if (sidebarNavRef.current && !sidebarNavRef.current.contains(target)) {
-        setOpenDropdownSection(null);
-      }
       if (companyDropdownRef.current && !companyDropdownRef.current.contains(target)) {
         setShowCompanyDropdown(false);
       }
@@ -324,7 +319,6 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     };
   }, []);
 
-  // Ao mudar de rota, fecha dropdowns abertos
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
@@ -340,45 +334,11 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   }, []);
 
   useEffect(() => {
-    setOpenDropdownSection(null);
     setShowCompanyDropdown(false);
     setShowProfilePopover(false);
     setShowCommandPalette(false);
     setMobileDrawerOpen(false);
   }, [pathname]);
-
-  // Só um submenu aberto por vez, e nada fica salvo: um submenu que continua aberto
-  // cobre a página e bloqueia os cliques nela.
-  const timerFecharMenu = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancelarFechamentoMenu = () => {
-    if (timerFecharMenu.current) clearTimeout(timerFecharMenu.current);
-    timerFecharMenu.current = null;
-  };
-  useEffect(() => cancelarFechamentoMenu, []);
-
-  const handleSectionClick = (sectionName: string) => {
-    cancelarFechamentoMenu();
-    setOpenDropdownSection(prev => (prev === sectionName ? null : sectionName));
-    setShowCompanyDropdown(false);
-    setShowProfilePopover(false);
-  };
-
-  // Abrir ao passar o mouse só faz sentido com mouse e na barra horizontal; no toque vale o clique.
-  const menuAbrePorHover = (e: React.PointerEvent) =>
-    e.pointerType === 'mouse' && window.matchMedia('(min-width: 769px)').matches;
-
-  const handleSectionEnter = (e: React.PointerEvent, sectionName: string) => {
-    if (!menuAbrePorHover(e)) return;
-    cancelarFechamentoMenu();
-    setOpenDropdownSection(sectionName);
-  };
-
-  // A pequena espera deixa o mouse atravessar o espaço entre o rótulo e o submenu.
-  const handleSectionLeave = (e: React.PointerEvent) => {
-    if (!menuAbrePorHover(e)) return;
-    cancelarFechamentoMenu();
-    timerFecharMenu.current = setTimeout(() => setOpenDropdownSection(null), 180);
-  };
 
   useEffect(() => {
     const savedRecents = localStorage.getItem('cf_recent_empresas');
@@ -753,267 +713,422 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     )
   );
 
+  const activeNavEntry = (() => {
+    for (const sec of nav) {
+      const exact = sec.items.find(it => it.href === pathname);
+      if (exact) return { section: sec.section, label: exact.label };
+      const prefix = sec.items.find(
+        it => pathname && pathname.startsWith(it.href) && it.href !== '/consultor' && it.href !== '/cliente'
+      );
+      if (prefix) return { section: sec.section, label: prefix.label };
+    }
+    return {
+      section: nav[0]?.section || 'Privilege',
+      label: isConsultorOrAdmin ? 'Painel Consultor' : 'Painel do Cliente',
+    };
+  })();
+
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (activeNavEntry.section) {
+      setOpenSections(prev => (prev[activeNavEntry.section] ? prev : { ...prev, [activeNavEntry.section]: true }));
+    }
+  }, [activeNavEntry.section]);
+
+  const toggleSectionAccordion = (sectionName: string) => {
+    setOpenSections(prev => {
+      const currentlyOpen = prev[sectionName] ?? (sectionName === activeNavEntry.section || sectionName === nav[0]?.section);
+      return { ...prev, [sectionName]: !currentlyOpen };
+    });
+  };
+
+  const navigateHome = () => {
+    const allowedLogo = user?.allowedRoutes || [];
+    const ehSomentePf =
+      role === 'cliente' &&
+      allowedLogo.length > 0 &&
+      allowedLogo.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
+    router.push(
+      ehContadorTerceiro
+        ? '/consultor/nfse'
+        : somenteWhatsApp
+        ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
+        : ehSomentePf
+        ? '/cliente/dashboard3'
+        : role === 'administrador'
+        ? '/consultor/dashboard'
+        : role === 'cliente'
+        ? '/cliente/dashboard2'
+        : (!somenteFiscal && (user?.allowedRoutes || []).includes('/consultor/dashboard'))
+        ? '/consultor/dashboard'
+        : '/consultor/dashboard2'
+    );
+  };
+
+  const renderBrand = (compact = false) => {
+    if (compact) {
+      return (
+        <span
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 9,
+            background: branding?.corPrimaria || 'var(--accent)',
+            color: '#ffffff',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 800,
+            fontSize: 14,
+            letterSpacing: '-0.02em',
+          }}
+        >
+          {(branding?.nome || 'P').charAt(0).toUpperCase()}
+        </span>
+      );
+    }
+    if (branding?.logoData) {
+      return (
+        <img
+          src={branding.logoData}
+          alt={branding.nome || 'Logo do Escritório'}
+          style={{ height: 34, maxWidth: 158, objectFit: 'contain' }}
+        />
+      );
+    }
+    if (branding?.customizado && branding?.nome) {
+      return (
+        <span
+          style={{
+            fontWeight: 800,
+            fontSize: 15,
+            color: branding.corPrimaria || 'var(--accent)',
+            letterSpacing: '-0.02em',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            maxWidth: 170,
+          }}
+        >
+          {branding.nome}
+        </span>
+      );
+    }
+    return <BrandLogo size={36} />;
+  };
+
   return (
     <>
-    <header className="sidebar">
-      <button
-        type="button"
-        className="mobile-hamburger-btn"
-        aria-label="Abrir menu"
-        onClick={() => setMobileDrawerOpen(true)}
-      >
-        <Menu size={20} />
-      </button>
-
-      <div 
-        className="sidebar-logo" 
-        style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          cursor: 'pointer',
-          padding: '0 16px 0 0',
-          flexShrink: 0,
-        }}
-        onClick={() => {
-          const allowedLogo = user?.allowedRoutes || [];
-          const ehSomentePf =
-            role === 'cliente' &&
-            allowedLogo.length > 0 &&
-            allowedLogo.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
-          router.push(
-            ehContadorTerceiro
-              ? '/consultor/nfse'
-              : somenteWhatsApp
-              ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
-              : ehSomentePf
-              ? '/cliente/dashboard3'
-              : role === 'administrador'
-              ? '/consultor/dashboard'
-              : role === 'cliente'
-              ? '/cliente/dashboard2'
-              : (!somenteFiscal && (user?.allowedRoutes || []).includes('/consultor/dashboard'))
-              ? '/consultor/dashboard'
-              : '/consultor/dashboard2'
-          );
-        }}
-      >
-        {branding?.logoData ? (
-          <img
-            src={branding.logoData}
-            alt={branding.nome || 'Logo do Escritório'}
-            style={{ height: 40, maxWidth: 165, objectFit: 'contain' }}
-          />
-        ) : branding?.customizado && branding?.nome ? (
-          <span style={{ fontWeight: 800, fontSize: 16, color: branding.corPrimaria || 'var(--accent)', letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
-            {branding.nome}
-          </span>
-        ) : (
-          <BrandLogo size={42} />
+    {/* SIDEBAR VERTICAL LATERAL (Desktop >= 1025px) */}
+    <aside className="saas-sidebar" aria-label="Menu principal">
+      <div className="saas-sidebar-header">
+        {!isSidebarCompact && (
+          <div
+            onClick={navigateHome}
+            style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', minWidth: 0 }}
+          >
+            {renderBrand(false)}
+          </div>
         )}
+        <button
+          type="button"
+          onClick={toggleCompact}
+          className="saas-collapse-btn"
+          title={isSidebarCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+          aria-label={isSidebarCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+        >
+          {isSidebarCompact ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+        </button>
       </div>
 
-      {!isFiscalUser && !isFiscalRoute && selectableEmpresas.length > 0 && (
-        <div ref={companyDropdownRef} className="topbar-empresa" style={{ position: 'relative', flexShrink: 0 }}>
-          <div
-            onClick={() => {
-              if (selectableEmpresas.length > 1 || isConsultorOrAdmin) {
-                setShowCompanyDropdown(o => !o);
-              }
-            }}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 7, cursor: (selectableEmpresas.length > 1 || isConsultorOrAdmin) ? 'pointer' : 'default',
-              padding: '6px 12px', borderRadius: 99, background: '#ffffff',
-              border: '1px solid #e5e5e5', maxWidth: 195,
-              transition: 'border-color 0.2s',
-            }}
-            title={selectableEmpresas.length > 1 ? "Trocar de empresa" : "Empresa ativa"}
-          >
-            <Building2 size={13} style={{ flexShrink: 0, color: '#600000' }} />
-            <span style={{ fontSize: 14, fontWeight: 500, color: '#171717', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {activeEmpresa?.nomeFantasia || activeEmpresa?.razaoSocial || 'Selecionar empresa'}
-            </span>
-            {(selectableEmpresas.length > 1 || isConsultorOrAdmin) && (
-              <ChevronDown size={13} style={{ flexShrink: 0, color: '#737373', transform: showCompanyDropdown ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
-            )}
-          </div>
+      <div className="saas-sidebar-tools">
+        <button
+          type="button"
+          onClick={() => setShowCommandPalette(true)}
+          title="Busca rápida de telas e empresas (Ctrl+K)"
+          className="saas-search-trigger"
+          style={isSidebarCompact ? { justifyContent: 'center', padding: '8px' } : undefined}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Search size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+            {!isSidebarCompact && <span>Buscar...</span>}
+          </span>
+          {!isSidebarCompact && <kbd className="saas-search-kbd">Ctrl K</kbd>}
+        </button>
+      </div>
 
-          {showCompanyDropdown && (
-            <div
-              className="dropdown-anim-up"
-              style={{
-                position: 'absolute', top: '100%', left: 0, marginTop: 8, width: 290, maxHeight: 420,
-                overflowY: 'auto', background: '#ffffff', border: '1px solid #e5e5e5',
-                borderRadius: 16, boxShadow: '0 16px 36px rgba(0,0,0,0.08)', zIndex: 1001, padding: 12,
-              }}
-            >
-              <div style={{ position: 'relative', marginBottom: 10 }}>
-                <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                <input
-                  autoFocus
-                  placeholder="Buscar empresa..."
-                  value={searchEmpresa}
-                  onChange={e => setSearchEmpresa(e.target.value)}
+      <nav ref={sidebarNavRef} className="saas-nav-scroll">
+        {nav.map((section, idx) => {
+          const isSectionOpen = openSections[section.section] ?? (section.section === activeNavEntry.section || idx === 0);
+          if (isSidebarCompact) {
+            return (
+              <div key={section.section}>
+                {idx > 0 && <div style={{ height: 1, background: 'var(--border-light)', margin: '8px 6px' }} />}
+                <div className="saas-nav-list">
+                  {section.items.map(item => {
+                    const isActive = pathname === item.href;
+                    return (
+                      <a
+                        key={item.href}
+                        href={item.href}
+                        title={`${section.section}: ${item.label}`}
+                        className={`saas-nav-link ${isActive ? 'active' : ''}`}
+                        onClick={e => {
+                          e.preventDefault();
+                          router.push(item.href);
+                        }}
+                      >
+                        <item.icon size={17} strokeWidth={isActive ? 2.1 : 1.8} />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div key={section.section} className="saas-nav-group">
+              <button
+                type="button"
+                className="saas-nav-group-btn"
+                aria-expanded={isSectionOpen}
+                onClick={() => toggleSectionAccordion(section.section)}
+              >
+                <span>{section.section}</span>
+                <ChevronDown
+                  size={13}
                   style={{
-                    width: '100%', padding: '8px 10px 8px 30px', fontSize: 14, borderRadius: 10,
-                    border: '1px solid #e5e5e5', outline: 'none', color: '#171717',
+                    opacity: 0.65,
+                    transition: 'transform 0.18s ease',
+                    transform: isSectionOpen ? 'rotate(180deg)' : 'rotate(-90deg)',
                   }}
                 />
-              </div>
+              </button>
 
-              {!searchEmpresa && recentEmpresas.length > 0 && (
-                <div style={{ marginBottom: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, color: '#737373', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4, padding: '0 4px' }}>
-                    <Clock size={11} /> Recentes
-                  </div>
-                  {recentEmpresas.map(id => {
-                    const e = selectableEmpresas.find(x => x.id === id);
-                    if (!e) return null;
+              {isSectionOpen && (
+                <div className="saas-nav-list">
+                  {section.items.map(item => {
+                    const isActive = pathname === item.href;
                     return (
-                      <div key={id} onClick={() => handleEmpresaChange(id)} className="nav-item" style={{ borderRadius: 8, padding: '7px 10px', color: '#171717', fontSize: 14, fontWeight: e.id === selectedEmpresa ? 600 : 400, background: e.id === selectedEmpresa ? '#f4f4f5' : 'transparent' }}>
-                        {e.nomeFantasia || e.razaoSocial}
-                      </div>
+                      <a
+                        key={item.href}
+                        href={item.href}
+                        className={`saas-nav-link ${isActive ? 'active' : ''}`}
+                        title={item.label}
+                        onClick={e => {
+                          e.preventDefault();
+                          router.push(item.href);
+                        }}
+                      >
+                        <item.icon size={16} strokeWidth={isActive ? 2.1 : 1.8} style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.label}
+                        </span>
+                      </a>
                     );
                   })}
                 </div>
               )}
-
-              {!searchEmpresa && gruposEconomicos.length > 0 && isConsultorOrAdmin && (
-                <div style={{ marginBottom: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, color: '#737373', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4, padding: '0 4px' }}>
-                    <Globe size={11} /> Grupos econômicos
-                  </div>
-                  {gruposEconomicos.map(g => {
-                    const id = `grupo:${g}`;
-                    return (
-                      <div key={id} onClick={() => handleEmpresaChange(id)} className="nav-item" style={{ borderRadius: 8, padding: '7px 10px', color: '#171717', fontSize: 14, fontWeight: id === selectedEmpresa ? 600 : 400, background: id === selectedEmpresa ? '#f4f4f5' : 'transparent' }}>
-                        Grupo {g}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#737373', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4, padding: '0 4px' }}>
-                  {isConsultorOrAdmin ? `Todas as empresas (${selectableEmpresas.length})` : `Empresas autorizadas (${selectableEmpresas.length})`}
-                </div>
-                {selectableEmpresas
-                  .filter(e => !searchEmpresa || `${e.nomeFantasia} ${e.razaoSocial}`.toLowerCase().includes(searchEmpresa.toLowerCase()))
-                  .map(e => (
-                    <div key={e.id} onClick={() => handleEmpresaChange(e.id)} className="nav-item" style={{ borderRadius: 8, padding: '7px 10px', color: '#171717', fontSize: 14, fontWeight: e.id === selectedEmpresa ? 600 : 400, background: e.id === selectedEmpresa ? '#f4f4f5' : 'transparent' }}>
-                      {e.nomeFantasia || e.razaoSocial}
-                    </div>
-                  ))}
-                {searchEmpresa && selectableEmpresas.filter(e => `${e.nomeFantasia} ${e.razaoSocial}`.toLowerCase().includes(searchEmpresa.toLowerCase())).length === 0 && (
-                  <div style={{ fontSize: 14, color: '#737373', padding: '8px 4px' }}>Nenhuma empresa encontrada.</div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      <nav ref={sidebarNavRef} className="sidebar-nav">
-        {nav.map(section => {
-          const containsActive = section.items.some(item => item.href === pathname);
-          const isClickedOpen = openDropdownSection === section.section;
-          const isExpanded = isClickedOpen;
-          return (
-            <div
-              key={section.section}
-              className={isClickedOpen ? 'expanded open' : ''}
-              onPointerEnter={e => handleSectionEnter(e, section.section)}
-              onPointerLeave={handleSectionLeave}
-            >
-              <div
-                className="nav-section"
-                role="button"
-                tabIndex={0}
-                aria-expanded={isClickedOpen}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleSectionClick(section.section);
-                }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSectionClick(section.section); }
-                  if (e.key === 'Escape') setOpenDropdownSection(null);
-                }}
-              >
-                <span
-                  className="nav-section-label"
-                  style={{
-                    color: (containsActive || isClickedOpen) ? '#000000' : undefined,
-                    fontWeight: (containsActive || isClickedOpen) ? 600 : undefined,
-                    background: (containsActive || isClickedOpen) ? '#f4f4f5' : undefined,
-                  }}
-                >
-                  {section.section}
-                  <ChevronDown
-                    size={13}
-                    style={{
-                      opacity: 0.5,
-                      transition: 'transform .2s',
-                      transform: isExpanded ? 'rotate(180deg)' : 'none',
-                    }}
-                  />
-                </span>
-              </div>
-
-              <div className="dropdown-menu-wrapper">
-                {section.items.map(item => {
-                  const isActive = pathname === item.href;
-                  return (
-                    <a
-                      key={item.href}
-                      href={item.href}
-                      className={`nav-item ${isActive ? 'active' : ''}`}
-                      onClick={e => {
-                        e.preventDefault();
-                        setOpenDropdownSection(null);
-                        router.push(item.href);
-                      }}
-                    >
-                      <span className="nav-icon">
-                        <item.icon size={15} strokeWidth={1.9} />
-                      </span>
-                      {item.label}
-                    </a>
-                  );
-                })}
-              </div>
             </div>
           );
         })}
       </nav>
 
-      <div className="sidebar-footer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 0, flexShrink: 0 }}>
-        {/* Botão de Busca Global (Ctrl+K) */}
+      <div className="saas-sidebar-footer">
+        {branding?.podeEditar && (
+          <button
+            type="button"
+            onClick={() => setShowBrandingModal(true)}
+            title="Alterar logo e cores do seu escritório e do painel dos seus clientes"
+            className="saas-nav-link"
+            style={{
+              width: '100%',
+              border: '1px solid rgba(96, 0, 0, 0.22)',
+              background: 'var(--accent-glow)',
+              color: 'var(--accent)',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <Palette size={15} style={{ flexShrink: 0 }} />
+            {!isSidebarCompact && <span>Personalizar Painel</span>}
+          </button>
+        )}
+
+        {role !== 'cliente' && !ehContadorTerceiro && (
+          <button
+            type="button"
+            onClick={() => router.push('/consultor/whatsapp')}
+            title="Abrir WhatsApp & Bot IA"
+            className={`saas-nav-link ${pathname?.includes('/whatsapp') ? 'active' : ''}`}
+            style={{
+              width: '100%',
+              border: '1px solid rgba(21, 128, 61, 0.25)',
+              background: pathname?.includes('/whatsapp') ? '#15803d' : 'var(--green-bg)',
+              color: pathname?.includes('/whatsapp') ? '#ffffff' : 'var(--green)',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <MessageSquare size={15} style={{ flexShrink: 0 }} />
+            {!isSidebarCompact && <span>WhatsApp & Bot IA</span>}
+          </button>
+        )}
+      </div>
+    </aside>
+
+    {/* TOP UTILITY BAR (Desktop + Mobile) */}
+    <header className="saas-topbar">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
         <button
           type="button"
-          onClick={() => setShowCommandPalette(true)}
-          title="Busca rápida de telas e empresas (Ctrl+K)"
-          className="cmd-trigger-btn topbar-busca"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '5px 10px',
-            borderRadius: 99,
-            background: '#ffffff',
-            color: '#525252',
-            border: '1px solid #e5e5e5',
-            fontSize: 14,
-            fontWeight: 500,
-            cursor: 'pointer',
-            flexShrink: 0,
-            transition: 'border-color 0.15s, color 0.15s',
-          }}
+          className="mobile-hamburger-btn"
+          aria-label="Abrir menu"
+          onClick={() => setMobileDrawerOpen(true)}
         >
-          <Search size={13} style={{ color: '#600000' }} />
-          {!isSidebarCompact && <span className="topbar-rotulo">Buscar</span>}
+          <Menu size={20} />
         </button>
 
-        {/* Central de Notificações & Status 24h */}
+        <div
+          className="saas-mobile-brand"
+          onClick={navigateHome}
+          style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', flexShrink: 0 }}
+        >
+          {renderBrand(false)}
+        </div>
+
+        <div className="saas-breadcrumb">
+          <span className="saas-breadcrumb-section">{activeNavEntry.section}</span>
+          <ChevronRight size={14} style={{ opacity: 0.45, flexShrink: 0 }} />
+          <span className="saas-breadcrumb-current">{activeNavEntry.label}</span>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        {!isFiscalUser && !isFiscalRoute && selectableEmpresas.length > 0 && (
+          <div ref={companyDropdownRef} className="topbar-empresa" style={{ position: 'relative', flexShrink: 0 }}>
+            <div
+              onClick={() => {
+                if (selectableEmpresas.length > 1 || isConsultorOrAdmin) {
+                  setShowCompanyDropdown(o => !o);
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                cursor: (selectableEmpresas.length > 1 || isConsultorOrAdmin) ? 'pointer' : 'default',
+                padding: '6px 12px',
+                borderRadius: 99,
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                maxWidth: 230,
+                transition: 'border-color 0.2s',
+              }}
+              title={selectableEmpresas.length > 1 ? 'Trocar de empresa' : 'Empresa ativa'}
+            >
+              <Building2 size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} />
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {activeEmpresa?.nomeFantasia || activeEmpresa?.razaoSocial || 'Selecionar empresa'}
+              </span>
+              {(selectableEmpresas.length > 1 || isConsultorOrAdmin) && (
+                <ChevronDown size={13} style={{ flexShrink: 0, color: 'var(--text-muted)', transform: showCompanyDropdown ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
+              )}
+            </div>
+
+            {showCompanyDropdown && (
+              <div
+                className="dropdown-anim-up"
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  right: 0,
+                  marginTop: 8,
+                  width: 300,
+                  maxWidth: 'calc(100vw - 24px)',
+                  maxHeight: 420,
+                  overflowY: 'auto',
+                  background: '#ffffff',
+                  border: '1px solid var(--border)',
+                  borderRadius: 14,
+                  boxShadow: '0 16px 36px rgba(0,0,0,0.08)',
+                  zIndex: 1001,
+                  padding: 12,
+                }}
+              >
+                <div style={{ position: 'relative', marginBottom: 10 }}>
+                  <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    autoFocus
+                    placeholder="Buscar empresa..."
+                    value={searchEmpresa}
+                    onChange={e => setSearchEmpresa(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px 8px 30px',
+                      fontSize: 13.5,
+                      borderRadius: 10,
+                      border: '1px solid var(--border)',
+                      outline: 'none',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+
+                {!searchEmpresa && recentEmpresas.length > 0 && (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4, padding: '0 4px' }}>
+                      <Clock size={11} /> Recentes
+                    </div>
+                    {recentEmpresas.map(id => {
+                      const e = selectableEmpresas.find(x => x.id === id);
+                      if (!e) return null;
+                      return (
+                        <div key={id} onClick={() => handleEmpresaChange(id)} className="nav-item" style={{ borderRadius: 8, padding: '7px 10px', color: 'var(--text-primary)', fontSize: 13.5, fontWeight: e.id === selectedEmpresa ? 600 : 400, background: e.id === selectedEmpresa ? 'var(--bg-hover)' : 'transparent', cursor: 'pointer' }}>
+                          {e.nomeFantasia || e.razaoSocial}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {!searchEmpresa && gruposEconomicos.length > 0 && isConsultorOrAdmin && (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4, padding: '0 4px' }}>
+                      <Globe size={11} /> Grupos econômicos
+                    </div>
+                    {gruposEconomicos.map(g => {
+                      const id = `grupo:${g}`;
+                      return (
+                        <div key={id} onClick={() => handleEmpresaChange(id)} className="nav-item" style={{ borderRadius: 8, padding: '7px 10px', color: 'var(--text-primary)', fontSize: 13.5, fontWeight: id === selectedEmpresa ? 600 : 400, background: id === selectedEmpresa ? 'var(--bg-hover)' : 'transparent', cursor: 'pointer' }}>
+                          Grupo {g}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4, padding: '0 4px' }}>
+                    {isConsultorOrAdmin ? `Todas as empresas (${selectableEmpresas.length})` : `Empresas autorizadas (${selectableEmpresas.length})`}
+                  </div>
+                  {selectableEmpresas
+                    .filter(e => !searchEmpresa || `${e.nomeFantasia} ${e.razaoSocial}`.toLowerCase().includes(searchEmpresa.toLowerCase()))
+                    .map(e => (
+                      <div key={e.id} onClick={() => handleEmpresaChange(e.id)} className="nav-item" style={{ borderRadius: 8, padding: '7px 10px', color: 'var(--text-primary)', fontSize: 13.5, fontWeight: e.id === selectedEmpresa ? 600 : 400, background: e.id === selectedEmpresa ? 'var(--bg-hover)' : 'transparent', cursor: 'pointer' }}>
+                        {e.nomeFantasia || e.razaoSocial}
+                      </div>
+                    ))}
+                  {searchEmpresa && selectableEmpresas.filter(e => `${e.nomeFantasia} ${e.razaoSocial}`.toLowerCase().includes(searchEmpresa.toLowerCase())).length === 0 && (
+                    <div style={{ fontSize: 13.5, color: 'var(--text-muted)', padding: '8px 4px' }}>Nenhuma empresa encontrada.</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <NotificationCenter
           empresaId={selectedEmpresa}
           role={role}
@@ -1021,7 +1136,6 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
           onNavigate={href => router.push(href)}
         />
 
-        {/* Indicador discreto de sincronização na nuvem */}
         {syncStatus !== 'idle' && (
           <div
             title={syncStatus === 'synced' ? 'Nuvem atualizada' : syncStatus === 'syncing' ? 'Salvando na nuvem...' : 'Erro ao sincronizar'}
@@ -1033,8 +1147,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
               borderRadius: 99,
               background: syncStatus === 'synced' ? 'transparent' : syncStatus === 'syncing' ? '#fffbeb' : '#fef2f2',
               color: syncStatus === 'synced' ? '#16a34a' : syncStatus === 'syncing' ? '#d97706' : '#dc2626',
-              fontSize: 13,
-              fontWeight: 500,
+              fontSize: 12.5,
+              fontWeight: 600,
             }}
           >
             <span
@@ -1050,109 +1164,57 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
           </div>
         )}
 
-        {branding?.podeEditar && (
-          <button
-            type="button"
-            onClick={() => setShowBrandingModal(true)}
-            title="Alterar logo e cores do seu escritório e do painel dos seus clientes"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '5px 11px',
-              borderRadius: 99,
-              background: 'var(--accent-glow)',
-              color: 'var(--accent)',
-              border: '1px solid var(--accent)',
-              fontSize: 13.5,
-              fontWeight: 600,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <Palette size={14} />
-            {!isSidebarCompact && <span className="topbar-rotulo">Personalizar Painel</span>}
-          </button>
-        )}
-
-        {role !== 'cliente' && !ehContadorTerceiro && (
-        <button
-          type="button"
-          onClick={() => router.push('/consultor/whatsapp')}
-          title="Abrir WhatsApp & Bot IA"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '5px 11px',
-            borderRadius: 99,
-            background: pathname?.includes('/whatsapp') ? '#15803d' : 'rgba(22, 163, 74, 0.1)',
-            color: pathname?.includes('/whatsapp') ? '#ffffff' : '#15803d',
-            border: '1px solid rgba(22, 163, 74, 0.3)',
-            fontSize: 14,
-            fontWeight: 600,
-            cursor: 'pointer',
-            flexShrink: 0,
-          }}
-        >
-          <MessageSquare size={14} />
-          {!isSidebarCompact && <span className="topbar-rotulo">WhatsApp</span>}
-        </button>
-        )}
-
-        {/* Popover de Perfil Compacto */}
+        {/* Popover de Perfil */}
         <div ref={profilePopoverRef} style={{ position: 'relative' }}>
-          <div 
-            className="user-card" 
+          <div
+            className="user-card"
             onClick={() => setShowProfilePopover(!showProfilePopover)}
-            style={{ 
-              cursor: 'pointer', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: 8, 
-              padding: '4px 10px 4px 5px', 
-              background: '#ffffff',
-              border: '1px solid #e5e5e5',
+            style={{
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '4px 10px 4px 5px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
               borderRadius: 99,
               transition: 'border-color 0.2s',
-              color: '#171717'
+              color: 'var(--text-primary)',
             }}
           >
-            <div 
-              className="user-avatar" 
-              style={{ 
-                position: 'relative', 
-                overflow: 'hidden', 
-                display: 'flex', 
-                alignItems: 'center', 
-                justifyContent: 'center', 
-                width: 26, 
-                height: 26, 
+            <div
+              className="user-avatar"
+              style={{
+                position: 'relative',
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 26,
+                height: 26,
                 minWidth: 26,
-                background: '#171717',
+                background: 'var(--accent)',
                 color: '#fff',
                 fontWeight: 600,
-                fontSize: 13,
+                fontSize: 12.5,
                 borderRadius: '50%',
                 border: 'none',
               }}
             >
               {user?.avatarData ? (
-                <img 
-                  src={user.avatarData} 
-                  alt={user.name} 
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} 
+                <img
+                  src={user.avatarData}
+                  alt={user.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
                 />
               ) : (
                 initials
               )}
             </div>
-            {!isSidebarCompact && (
-              <span className="topbar-rotulo" style={{ fontSize: 14, fontWeight: 500, color: '#171717', whiteSpace: 'nowrap', maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user?.name?.split(' ')[0] || 'Conta'}
-              </span>
-            )}
-            <ChevronDown size={12} style={{ color: '#737373' }} />
+            <span className="topbar-rotulo" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {user?.name?.split(' ')[0] || 'Conta'}
+            </span>
+            <ChevronDown size={12} style={{ color: 'var(--text-muted)' }} />
           </div>
 
           {showProfilePopover && (
@@ -1162,20 +1224,20 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                 position: 'absolute',
                 top: '100%',
                 right: 0,
-                width: 230,
+                width: 235,
                 background: '#ffffff',
-                border: '1px solid #e5e5e5',
-                borderRadius: 16,
+                border: '1px solid var(--border)',
+                borderRadius: 14,
                 boxShadow: '0 16px 36px rgba(0,0,0,0.08)',
                 padding: 14,
                 zIndex: 1001,
-                marginTop: 8
+                marginTop: 8,
               }}
             >
-              <div style={{ fontSize: 14.5, fontWeight: 600, color: '#171717', marginBottom: 2 }}>{user?.name}</div>
-              <div style={{ fontSize: 13.5, color: '#737373', marginBottom: 8 }}>{user?.email}</div>
-              <div style={{ height: 1, background: '#f0f0f0', margin: '8px 0' }} />
-              
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>{user?.name}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>{user?.email}</div>
+              <div style={{ height: 1, background: 'var(--border-light)', margin: '8px 0' }} />
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <button
                   className="btn btn-secondary btn-sm"

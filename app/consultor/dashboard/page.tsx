@@ -8,7 +8,7 @@ import AnimatedCounter from '../../../components/AnimatedCounter';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
 import OpenFinanceModal from '../../../components/OpenFinanceModal';
-import { TrendingUp, TrendingDown, Activity, Scale, Printer, Plus, LogOut, ShieldCheck, Landmark } from 'lucide-react';
+import { TrendingUp, TrendingDown, Activity, Scale, Printer, Plus, LogOut, ShieldCheck, Landmark, Banknote, ShoppingBag, ArrowRight } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
@@ -252,11 +252,11 @@ export default function ConsultorDashboard() {
     const subiu = pct >= 0;
     const favoravel = subiu === favoravelSeMaior;
     return (
-      <div style={{
-        display: 'inline-flex', alignItems: 'center', gap: 3, marginTop: 6, fontSize: 13, fontWeight: 800,
-        color: favoravel ? 'var(--green)' : 'var(--red)',
-      }}>
-        {subiu ? '▲' : '▼'} {Math.abs(pct).toFixed(1)}% <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>vs. mês anterior</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+        <span className={`saas-delta-pill ${favoravel ? 'up' : 'down'}`}>
+          {subiu ? '↑' : '↓'} {Math.abs(pct).toFixed(1)}%
+        </span>
+        <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 500 }}>vs. mês anterior</span>
       </div>
     );
   };
@@ -284,7 +284,7 @@ export default function ConsultorDashboard() {
             className="form-control" 
             value={mesSelecionado} 
             onChange={e => setMesSelecionado(e.target.value)}
-            style={{ minWidth: 170, width: 'auto', background: '#ffffff', borderRadius: '99px', border: '1px solid #e5e5e5', fontWeight: 500, padding: '8px 14px' }}
+            style={{ minWidth: 170, width: 'auto', background: 'var(--bg-card)', borderRadius: 10, border: '1px solid var(--border)', fontWeight: 500, padding: '8px 12px' }}
           >
             {mesesOptions.map(m => {
               const [y, mo] = m.split('-');
@@ -296,14 +296,14 @@ export default function ConsultorDashboard() {
             type="button"
             onClick={() => setModalOpenFinance(true)}
             className="btn btn-secondary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', color: '#fff', borderColor: '#0f172a', fontWeight: 600 }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
           >
             <Landmark size={14} /> Open Finance
           </button>
           <a 
             href="/consultor/dashboard2" 
             className="btn btn-secondary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#600000', color: '#600000', fontWeight: 600 }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: 'rgba(96, 0, 0, 0.28)', color: 'var(--accent)', fontWeight: 600 }}
           >
             <ShieldCheck size={14} /> Dashboard 2 (Fiscal & CNDs)
           </a>
@@ -324,78 +324,74 @@ export default function ConsultorDashboard() {
           empresaId={empresaId}
         />
         <DailyAiBriefing empresaId={empresaId} />
-        {/* Card Editorial Principal (Padrão Home: #0a0a0a + Card Claro) */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: 18,
-          marginBottom: 24,
-        }}>
+        {/* Bento Destaque Superior: Caixa Consolidado + Valuation */}
+        <div className="saas-bento-main" style={{ marginBottom: 20 }}>
           <div style={{
-            background: '#0a0a0a',
+            background: '#141413',
             color: '#ffffff',
-            borderRadius: 24,
-            padding: '28px 32px',
+            borderRadius: 14,
+            border: '1px solid #2a2926',
+            padding: '24px 26px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a3a3a3' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#a3a3a3' }}>
                 Caixa Consolidado ({empresa?.nomeFantasia || 'Empresa'})
               </span>
-              <span style={{ fontSize: 13, padding: '3px 10px', borderRadius: 99, background: 'rgba(255,255,255,0.1)', color: '#e5e5e5' }}>
+              <span style={{ fontSize: 12.5, padding: '3px 10px', borderRadius: 99, background: 'rgba(255,255,255,0.1)', color: '#e5e5e5' }}>
                 {mesAtualLabel}
               </span>
             </div>
             <div style={{
               fontVariantNumeric: 'tabular-nums',
-              fontSize: 38,
+              fontSize: 34,
               fontWeight: 700,
-              lineHeight: 1.05,
-              letterSpacing: '-0.02em',
+              lineHeight: 1.08,
+              letterSpacing: '-0.025em',
               color: '#ffffff',
-              margin: '16px 0 12px',
+              margin: '14px 0 10px',
             }}>
               <AnimatedCounter target={totais.portadores} prefix="R$ " decimals={2} />
             </div>
-            <div style={{ fontSize: 14, color: '#a3a3a3' }}>
+            <div style={{ fontSize: 13.5, color: '#a3a3a3' }}>
               Saldo consolidado nas contas e portadores ativos até o encerramento do período selecionado.
             </div>
           </div>
 
           <div className="card" style={{
-            borderRadius: 24,
-            padding: '28px 32px',
+            padding: '24px 26px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
           }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#600000', marginBottom: 6 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 6 }}>
                 Valuation Estimado (Múltiplo {valuation.mult}x EBITDA)
               </div>
               <div style={{
                 fontVariantNumeric: 'tabular-nums',
-                fontSize: 32,
+                fontSize: 30,
                 fontWeight: 700,
                 lineHeight: 1.1,
-                color: '#000000',
+                letterSpacing: '-0.02em',
+                color: 'var(--text-primary)',
               }}>
                 <AnimatedCounter target={valuation.valor} prefix="R$ " decimals={2} />
               </div>
-              <div style={{ fontSize: 14, color: '#525252', marginTop: 8 }}>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 8 }}>
                 Baseado no EBITDA médio mensal de <strong><AnimatedCounter target={valuation.ebitdaMedio} prefix="R$ " decimals={2} /></strong> anualizado, deduzido do passivo de <strong><AnimatedCounter target={valuation.divida} prefix="R$ " decimals={2} /></strong>.
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 24, paddingTop: 14, marginTop: 14, borderTop: '1px solid #f0f0f0', fontSize: 14 }}>
+            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', paddingTop: 12, marginTop: 12, borderTop: '1px solid var(--border-light)', fontSize: 13.5 }}>
               <div>
-                <span style={{ color: '#737373' }}>Faturamento Meta: </span>
-                <strong style={{ color: '#171717' }}>{fmt.currency(indicador?.faturamento || empresa?.receitaMensalEstimada || 0)}</strong>
+                <span style={{ color: 'var(--text-muted)' }}>Faturamento Meta: </span>
+                <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(indicador?.faturamento || empresa?.receitaMensalEstimada || 0)}</strong>
               </div>
               <div>
-                <span style={{ color: '#737373' }}>Limite Compras: </span>
-                <strong style={{ color: '#171717' }}>{fmt.currency(indicador?.compras || empresa?.comprasMensalEstimada || 0)}</strong>
+                <span style={{ color: 'var(--text-muted)' }}>Limite Compras: </span>
+                <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(indicador?.compras || empresa?.comprasMensalEstimada || 0)}</strong>
               </div>
             </div>
           </div>
@@ -456,53 +452,43 @@ export default function ConsultorDashboard() {
         <ProjecaoCaixaResumo empresaId={empresaId} meses={6} />
 
         {/* Charts Row */}
-        <div className="grid-21" style={{ marginBottom: 32 }}>
-          <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '24px 28px', border: '1px solid rgba(255,255,255,0.94)', background: 'rgba(255,255,255,0.45)', animationDelay: '600ms', display: 'flex', flexDirection: 'column' }}>
+        <div className="saas-bento-main" style={{ marginBottom: 20 }}>
+          <div className="card" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column' }}>
             <div className="card-header">
               <div>
-                <div className="card-title text-gradient" style={{ fontSize: '18px', fontWeight: 800 }}>Receitas, despesas e resultado</div>
-                <div className="card-subtitle" style={{ fontSize: '14.5px' }}>Últimos 6 meses</div>
+                <div className="card-title" style={{ fontSize: 17, fontWeight: 700 }}>Receitas, despesas e resultado</div>
+                <div className="card-subtitle" style={{ fontSize: 13.5 }}>Últimos 6 meses</div>
               </div>
             </div>
-            <div className="chart-container" style={{ paddingTop: '12px', flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="chart-container" style={{ paddingTop: 10, flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={resumo} barGap={6}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
-                  <XAxis dataKey="mes" tick={{ fill: 'var(--text-muted)', fontSize: 13, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 13 }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" vertical={false} />
+                  <XAxis dataKey="mes" tick={{ fill: 'var(--text-muted)', fontSize: 12.5, fontWeight: 600 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 12.5 }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
                   <Tooltip
-                    contentStyle={{ background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.8)', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}
+                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }}
                     labelStyle={{ color: 'var(--text-primary)', fontWeight: 700 }}
                     formatter={(v: any) => fmt.currency(Number(v || 0))}
                   />
-                  <Legend wrapperStyle={{ fontSize: 14, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
-                  <Bar dataKey="receitas" name="Receitas" fill="url(#colorRecC)" radius={[4,4,0,0]} animationDuration={1500} animationEasing="ease-out" />
-                  <Bar dataKey="despesas" name="Despesas" fill="url(#colorDespC)" radius={[4,4,0,0]} animationDuration={1500} animationEasing="ease-out" />
-                  <Bar dataKey="saldo" name="Resultado" fill="var(--amber)" radius={[4,4,0,0]} animationDuration={1500} animationEasing="ease-out" />
-                  <defs>
-                    <linearGradient id="colorRecC" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.9}/>
-                      <stop offset="95%" stopColor="#059669" stopOpacity={0.7}/>
-                    </linearGradient>
-                    <linearGradient id="colorDespC" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.9}/>
-                      <stop offset="95%" stopColor="#dc2626" stopOpacity={0.7}/>
-                    </linearGradient>
-                  </defs>
+                  <Legend wrapperStyle={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
+                  <Bar dataKey="receitas" name="Receitas" fill="#15803d" radius={[4,4,0,0]} />
+                  <Bar dataKey="despesas" name="Despesas" fill="#dc2626" radius={[4,4,0,0]} />
+                  <Bar dataKey="saldo" name="Resultado" fill="#a88948" radius={[4,4,0,0]} />
                 </BarChart>
               </ResponsiveContainer>
               
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
                  {resumo.length >= 2 && (() => {
                     const atual = resumo[resumo.length - 1];
                     const anterior = resumo[resumo.length - 2];
                     const diffRec = atual.receitas - anterior.receitas;
                     const pctRec = anterior.receitas > 0 ? (diffRec / anterior.receitas) * 100 : 0;
                     return (
-                      <div style={{ padding: '12px', background: 'rgba(255,255,255,0.94)', borderRadius: 8, border: '1px solid rgba(0,0,0,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <span style={{ fontSize: 14, color: 'var(--text-secondary)', fontWeight: 600 }}>MoM (Receita vs Mês Ant.)</span>
-                         <span style={{ fontSize: 14.5, fontWeight: 800, color: diffRec >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                           {diffRec >= 0 ? '↗' : '↘'} {Math.abs(pctRec).toFixed(1)}% ({fmt.currency(diffRec)})
+                      <div style={{ padding: '10px 12px', background: 'var(--bg-base)', borderRadius: 10, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                         <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>MoM Receita</span>
+                         <span className={`saas-delta-pill ${diffRec >= 0 ? 'up' : 'down'}`}>
+                           {diffRec >= 0 ? '↑' : '↓'} {Math.abs(pctRec).toFixed(1)}% ({fmt.currency(diffRec)})
                          </span>
                       </div>
                     )
@@ -513,10 +499,10 @@ export default function ConsultorDashboard() {
                     const diffDesp = atual.despesas - anterior.despesas;
                     const pctDesp = anterior.despesas > 0 ? (diffDesp / anterior.despesas) * 100 : 0;
                     return (
-                      <div style={{ padding: '12px', background: 'rgba(255,255,255,0.94)', borderRadius: 8, border: '1px solid rgba(0,0,0,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <span style={{ fontSize: 14, color: 'var(--text-secondary)', fontWeight: 600 }}>MoM (Despesas vs Mês Ant.)</span>
-                         <span style={{ fontSize: 14.5, fontWeight: 800, color: diffDesp <= 0 ? 'var(--green)' : 'var(--red)' }}>
-                           {diffDesp <= 0 ? '↘' : '↗'} {Math.abs(pctDesp).toFixed(1)}% ({fmt.currency(diffDesp)})
+                      <div style={{ padding: '10px 12px', background: 'var(--bg-base)', borderRadius: 10, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                         <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>MoM Despesas</span>
+                         <span className={`saas-delta-pill ${diffDesp <= 0 ? 'up' : 'down'}`}>
+                           {diffDesp <= 0 ? '↓' : '↑'} {Math.abs(pctDesp).toFixed(1)}% ({fmt.currency(diffDesp)})
                          </span>
                       </div>
                     )
@@ -525,97 +511,98 @@ export default function ConsultorDashboard() {
             </div>
           </div>
 
-          <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '24px 28px', border: '1px solid rgba(255,255,255,0.94)', background: 'rgba(255,255,255,0.45)', animationDelay: '700ms' }}>
+          <div className="card" style={{ padding: '22px 24px' }}>
             <div className="card-header">
               <div>
-                <div className="card-title" style={{ fontSize: '18px', fontWeight: 800 }}>Mapeamento de Despesas</div>
-                <div className="card-subtitle" style={{ fontSize: '14.5px' }}>Classificação ABC - Mês atual</div>
+                <div className="card-title" style={{ fontSize: 17, fontWeight: 700 }}>Mapeamento de Despesas</div>
+                <div className="card-subtitle" style={{ fontSize: 13.5 }}>Classificação ABC — Mês atual</div>
               </div>
             </div>
             <div className="chart-container" style={{ position: 'relative' }}>
-              <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '120px', height: '120px', background: 'rgba(255,255,255,0.8)', filter: 'blur(20px)', borderRadius: '50%', zIndex: 0 }} />
-              <ResponsiveContainer width="100%" height={290} style={{ zIndex: 1, position: 'relative' }}>
+              <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
-                  <Pie data={categorias} cx="50%" cy="50%" innerRadius={70} outerRadius={105} paddingAngle={4} dataKey="value" stroke="none" animationDuration={1500} animationEasing="ease-out">
-                    {categorias.map((entry, i) => <Cell key={i} fill={entry.color} style={{ filter: 'drop-shadow(0px 4px 5px rgba(0,0,0,0.15))' }} />)}
+                  <Pie data={categorias} cx="50%" cy="50%" innerRadius={68} outerRadius={100} paddingAngle={3} dataKey="value" stroke="none">
+                    {categorias.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                   </Pie>
                   <Tooltip 
                     formatter={(v: any) => fmt.currency(Number(v || 0))} 
-                    contentStyle={{ background: 'rgba(255,255,255,0.95)', border: 'none', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }} 
+                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
                   />
-                  <Legend wrapperStyle={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
+                  <Legend wrapperStyle={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
           </div>
         </div>
 
-        {/* Saldo evolution + portadores */}
-        <div className="grid-21" style={{ marginBottom: 32 }}>
-          <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '24px 28px', border: '1px solid rgba(255,255,255,0.94)', background: 'linear-gradient(145deg, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.4) 100%)', animationDelay: '800ms', display: 'flex', flexDirection: 'column' }}>
-            <div className="card-header" style={{ marginBottom: 24 }}>
+        {/* Central de Relatórios + Portadores */}
+        <div className="saas-bento-main" style={{ marginBottom: 20 }}>
+          <div className="card" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column' }}>
+            <div className="card-header" style={{ marginBottom: 16 }}>
               <div>
-                <div className="card-title text-gradient" style={{ fontSize: '18px', fontWeight: 800 }}>Central de Relatórios e Auditoria</div>
-                <div className="card-subtitle" style={{ fontSize: '14.5px' }}>Acesse os demonstrativos detalhados com inteligência artificial</div>
+                <div className="card-title" style={{ fontSize: 17, fontWeight: 700 }}>Central de Relatórios e Auditoria</div>
+                <div className="card-subtitle" style={{ fontSize: 13.5 }}>Demonstrativos detalhados e leitura gerencial</div>
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', flex: 1 }}>
-                <a href={`/consultor/relatorios?empresaId=${empresaId}&tab=fluxo&mes=${mesSelecionado}`} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '20px', background: 'rgba(255,255,255,0.9)', borderRadius: '16px', border: '1px solid rgba(59, 130, 246, 0.2)', textDecoration: 'none', color: 'inherit', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', transition: 'all 0.3s' }} className="card-dynamic">
-                  <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', borderRadius: '12px' }}>
-                    <Activity size={24} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12, flex: 1 }}>
+                <a href={`/consultor/relatorios?empresaId=${empresaId}&tab=fluxo&mes=${mesSelecionado}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px', background: 'var(--bg-base)', borderRadius: 12, border: '1px solid var(--border)', textDecoration: 'none', color: 'inherit', transition: 'border-color 0.16s ease' }}>
+                  <div style={{ width: 42, height: 42, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--blue-bg)', color: 'var(--blue)', borderRadius: 10, flexShrink: 0 }}>
+                    <Activity size={20} />
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>Fluxo de Caixa Mensal</div>
-                    <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>Entradas, Saídas e Saldos Diários (Regime de Caixa)</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Fluxo de Caixa Mensal</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>Entradas, Saídas e Saldos Diários (Regime de Caixa)</div>
                   </div>
-                  <div style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#3b82f6', color: '#fff', borderRadius: '50%', fontWeight: 800 }}>→</div>
+                  <ArrowRight size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                 </a>
 
-                <a href={`/consultor/relatorios?empresaId=${empresaId}&tab=dre&mes=${mesSelecionado}`} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '20px', background: 'rgba(255,255,255,0.9)', borderRadius: '16px', border: '1px solid rgba(16, 185, 129, 0.2)', textDecoration: 'none', color: 'inherit', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', transition: 'all 0.3s' }} className="card-dynamic">
-                  <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', borderRadius: '12px' }}>
-                    <TrendingUp size={24} />
+                <a href={`/consultor/relatorios?empresaId=${empresaId}&tab=dre&mes=${mesSelecionado}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px', background: 'var(--bg-base)', borderRadius: 12, border: '1px solid var(--border)', textDecoration: 'none', color: 'inherit', transition: 'border-color 0.16s ease' }}>
+                  <div style={{ width: 42, height: 42, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--green-bg)', color: 'var(--green)', borderRadius: 10, flexShrink: 0 }}>
+                    <TrendingUp size={20} />
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>DRE Gerencial</div>
-                    <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>Análise de Resultados e Provisões (Regime de Competência)</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>DRE Gerencial</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>Análise de Resultados e Provisões (Regime de Competência)</div>
                   </div>
-                  <div style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#10b981', color: '#fff', borderRadius: '50%', fontWeight: 800 }}>→</div>
+                  <ArrowRight size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                 </a>
 
-                <a href={`/consultor/balanco-patrimonial?empresaId=${empresaId}&mes=${mesSelecionado}`} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '20px', background: 'rgba(255,255,255,0.9)', borderRadius: '16px', border: '1px solid rgba(245, 158, 11, 0.2)', textDecoration: 'none', color: 'inherit', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', transition: 'all 0.3s' }} className="card-dynamic">
-                  <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b', borderRadius: '12px' }}>
-                    <Scale size={24} />
+                <a href={`/consultor/balanco-patrimonial?empresaId=${empresaId}&mes=${mesSelecionado}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px', background: 'var(--bg-base)', borderRadius: 12, border: '1px solid var(--border)', textDecoration: 'none', color: 'inherit', transition: 'border-color 0.16s ease' }}>
+                  <div style={{ width: 42, height: 42, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--yellow-bg)', color: 'var(--yellow)', borderRadius: 10, flexShrink: 0 }}>
+                    <Scale size={20} />
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>Balanço Patrimonial</div>
-                    <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>Ativos, Passivos, PL e Indicadores de Liquidez</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Balanço Patrimonial</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>Ativos, Passivos, PL e Indicadores de Liquidez</div>
                   </div>
-                  <div style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f59e0b', color: '#fff', borderRadius: '50%', fontWeight: 800 }}>→</div>
+                  <ArrowRight size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                 </a>
             </div>
           </div>
 
-          <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '24px 28px', border: '1px solid rgba(255,255,255,0.94)', background: 'rgba(255,255,255,0.45)', animationDelay: '900ms' }}>
-            <div className="card-header" style={{ marginBottom: '24px' }}>
-              <div className="card-title" style={{ fontSize: '18px', fontWeight: 800 }}>Concentração nos Portadores</div>
+          <div className="card" style={{ padding: '22px 24px' }}>
+            <div className="card-header" style={{ marginBottom: 16 }}>
+              <div className="card-title" style={{ fontSize: 17, fontWeight: 700 }}>Concentração nos Portadores</div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {portadoresList.map((p, i) => {
                 const pct = totais.portadores > 0 ? (Math.max(0, p.saldo) / totais.portadores) * 100 : 0;
                 const color = COLORS[i % COLORS.length];
                 return (
-                  <div key={i} style={{ padding: '12px 16px', background: 'rgba(255,255,255,0.8)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.9)', boxShadow: '0 4px 10px rgba(0,0,0,0.02)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, background: `${color}15`, borderRadius: '6px', color: color }}>🏦</span>
-                        <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>{p.nome}</span>
+                  <div key={i} style={{ padding: '10px 12px', background: 'var(--bg-base)', borderRadius: 10, border: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, background: `${color}18`, borderRadius: 6, color, flexShrink: 0 }}>
+                          <Landmark size={13} />
+                        </span>
+                        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nome}</span>
                       </div>
-                      <span style={{ fontSize: 15.5, fontWeight: 800, color: p.saldo >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                      <span style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: p.saldo >= 0 ? 'var(--green)' : 'var(--red)', flexShrink: 0 }}>
                         {fmt.currency(p.saldo)}
                       </span>
                     </div>
-                    <div style={{ height: '8px', background: 'var(--border-light)', borderRadius: '10px', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: `linear-gradient(90deg, ${color}80 0%, ${color} 100%)`, borderRadius: '10px', boxShadow: `0 0 10px ${color}40`, transition: 'width 1s cubic-bezier(0.4, 0, 0.2, 1)' }} />
+                    <div style={{ height: 6, background: 'var(--border)', borderRadius: 99, overflow: 'hidden' }}>
+                      <div style={{ height: '100%', width: `${pct}%`, background: color, borderRadius: 99, transition: 'width 0.7s ease' }} />
                     </div>
                   </div>
                 );
@@ -624,61 +611,58 @@ export default function ConsultorDashboard() {
 
             {/* Políticas e Diretrizes Estratégicas */}
             {(empresa?.politicaReceberName || empresa?.politicaComprasName || empresa?.politicaCobrancaName) && (
-              <div style={{ marginTop: 32, paddingTop: 24, borderTop: '1px dashed rgba(0,0,0,0.1)' }}>
-                <h4 style={{ fontSize: 14.5, fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 16 }}>Políticas Estratégicas Estabelecidas</h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--border-light)' }}>
+                <h4 style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 12 }}>Políticas Estratégicas</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {empresa.politicaReceberName && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.94) 100%)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.8)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                        <span style={{ fontSize: 18, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.1))' }}>💵</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--bg-base)', borderRadius: 10, border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <Banknote size={16} style={{ color: 'var(--green)', flexShrink: 0 }} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Contas a Receber</div>
-                          <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '140px' }}>{empresa.politicaReceberName}</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>Contas a Receber</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>{empresa.politicaReceberName}</div>
                         </div>
                       </div>
-                      <a 
-                        href={`/api/empresas/policy?id=${empresa.id}&type=receber`} 
+                      <a
+                        href={`/api/empresas/policy?id=${empresa.id}&type=receber`}
                         download={empresa.politicaReceberName}
                         className="btn btn-secondary btn-sm"
-                        style={{ fontSize: 13, padding: '4px 12px', background: 'rgba(0,0,0,0.05)', border: 'none', color: 'var(--text-primary)' }}
                       >
                         Baixar Doc
                       </a>
                     </div>
                   )}
                   {empresa.politicaComprasName && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.94) 100%)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.8)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                        <span style={{ fontSize: 18, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.1))' }}>🛒</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--bg-base)', borderRadius: 10, border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <ShoppingBag size={16} style={{ color: 'var(--gold)', flexShrink: 0 }} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Compras / Suprimentos</div>
-                          <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '140px' }}>{empresa.politicaComprasName}</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>Compras / Suprimentos</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>{empresa.politicaComprasName}</div>
                         </div>
                       </div>
-                      <a 
-                        href={`/api/empresas/policy?id=${empresa.id}&type=compras`} 
+                      <a
+                        href={`/api/empresas/policy?id=${empresa.id}&type=compras`}
                         download={empresa.politicaComprasName}
                         className="btn btn-secondary btn-sm"
-                        style={{ fontSize: 13, padding: '4px 12px', background: 'rgba(0,0,0,0.05)', border: 'none', color: 'var(--text-primary)' }}
                       >
                         Baixar Doc
                       </a>
                     </div>
                   )}
                   {empresa.politicaCobrancaName && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.94) 100%)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.8)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                        <span style={{ fontSize: 18, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.1))' }}>⚖️</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--bg-base)', borderRadius: 10, border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <Scale size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Cobrança / Crédito</div>
-                          <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '140px' }}>{empresa.politicaCobrancaName}</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>Cobrança / Crédito</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>{empresa.politicaCobrancaName}</div>
                         </div>
                       </div>
-                      <a 
-                        href={`/api/empresas/policy?id=${empresa.id}&type=cobranca`} 
+                      <a
+                        href={`/api/empresas/policy?id=${empresa.id}&type=cobranca`}
                         download={empresa.politicaCobrancaName}
                         className="btn btn-secondary btn-sm"
-                        style={{ fontSize: 13, padding: '4px 12px', background: 'rgba(0,0,0,0.05)', border: 'none', color: 'var(--text-primary)' }}
                       >
                         Baixar Doc
                       </a>
@@ -692,111 +676,106 @@ export default function ConsultorDashboard() {
 
         {/* Endividamentos List (Se houver) */}
         {endividamentos.length > 0 && (
-          <div className="glass-card" style={{ marginBottom: 32, padding: '28px' }}>
-            <div className="card-header" style={{ marginBottom: 20 }}>
+          <div className="card" style={{ marginBottom: 20, padding: '22px 24px' }}>
+            <div className="card-header" style={{ marginBottom: 16 }}>
               <div>
-                <div className="card-title text-gradient" style={{ fontSize: '20px', fontWeight: 800 }}>Resumo de Endividamentos</div>
-                <div className="card-subtitle" style={{ fontSize: '14.5px' }}>Acompanhamento de contratos e financiamentos em andamento</div>
+                <div className="card-title" style={{ fontSize: 17, fontWeight: 700 }}>Resumo de Endividamentos</div>
+                <div className="card-subtitle" style={{ fontSize: 13.5 }}>Acompanhamento de contratos e financiamentos em andamento</div>
               </div>
-              <a href="/consultor/endividamento" className="btn" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.1)', color: 'var(--text-primary)', padding: '8px 16px' }}>Ver Detalhes →</a>
+              <a href="/consultor/endividamento" className="btn btn-secondary btn-sm">
+                Ver Detalhes <ArrowRight size={14} />
+              </a>
             </div>
             
-            <div style={{ overflowX: 'auto' }}>
-              <div style={{ minWidth: '800px' }}>
-                {/* Custom Table Header */}
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 2fr 1fr 1fr 1fr 1.5fr', padding: '12px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: '8px', marginBottom: '8px', fontSize: '14px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  <div>Banco / Conta</div>
-                  <div>Contrato</div>
-                  <div>Taxa</div>
-                  <div>Faltantes</div>
-                  <div>Parcela</div>
-                  <div style={{ textAlign: 'right' }}>Saldo Devedor Estimado</div>
-                </div>
-                
-                {/* Custom Table Body */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Banco / Conta</th>
+                    <th>Contrato</th>
+                    <th>Taxa</th>
+                    <th>Faltantes</th>
+                    <th>Parcela</th>
+                    <th style={{ textAlign: 'right' }}>Saldo Devedor Estimado</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {endividamentos.slice(0, 5).map(e => (
-                    <div key={e.id} style={{ display: 'grid', gridTemplateColumns: '2fr 2fr 1fr 1fr 1fr 1.5fr', alignItems: 'center', padding: '16px', background: 'rgba(255,255,255,0.96)', border: '1px solid rgba(255,255,255,0.9)', borderRadius: '12px', transition: 'all 0.2s', cursor: 'default' }} onMouseEnter={ev => ev.currentTarget.style.backgroundColor = '#fff'} onMouseLeave={ev => ev.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.96)'}>
-                      <div style={{ fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#b45309' }} />
-                        {e.banco}
-                      </div>
-                      <div style={{ fontSize: '14.5px', color: 'var(--text-secondary)' }}>{e.contrato}</div>
-                      <div style={{ fontWeight: 600 }}>{e.taxa}% /m</div>
-                      <div style={{ fontWeight: 600 }}>{e.parcelasFaltantes}x</div>
-                      <div style={{ color: 'var(--red)', fontWeight: 600 }}>{fmt.currency(e.parcela)}</div>
-                      <div style={{ textAlign: 'right', fontWeight: 800, color: '#b45309', fontSize: '15px' }}>
+                    <tr key={e.id}>
+                      <td style={{ fontWeight: 600 }}>{e.banco}</td>
+                      <td style={{ color: 'var(--text-secondary)' }}>{e.contrato}</td>
+                      <td>{e.taxa}% /m</td>
+                      <td>{e.parcelasFaltantes}x</td>
+                      <td style={{ color: 'var(--red)', fontWeight: 600 }}>{fmt.currency(e.parcela)}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--yellow)' }}>
                         {fmt.currency(Math.max(0, e.valorAPagar - e.pagamentoMes))}
-                      </div>
-                    </div>
+                      </td>
+                    </tr>
                   ))}
-                </div>
-              </div>
+                </tbody>
+              </table>
             </div>
           </div>
         )}
 
         {/* Recent Lancamentos */}
-        <div className="glass-card" style={{ padding: '28px' }}>
-          <div className="card-header" style={{ marginBottom: 20 }}>
+        <div className="card" style={{ padding: '22px 24px' }}>
+          <div className="card-header" style={{ marginBottom: 16 }}>
             <div>
-              <div className="card-title text-gradient" style={{ fontSize: '20px', fontWeight: 800 }}>Radar de Lançamentos</div>
-              <div className="card-subtitle" style={{ fontSize: '14.5px' }}>Últimas movimentações financeiras executadas ou previstas</div>
+              <div className="card-title" style={{ fontSize: 17, fontWeight: 700 }}>Radar de Lançamentos</div>
+              <div className="card-subtitle" style={{ fontSize: 13.5 }}>Últimas movimentações financeiras executadas ou previstas</div>
             </div>
-            <a href="/consultor/lancamentos" className="btn" style={{ background: 'linear-gradient(135deg, #1f2937 0%, #111827 100%)', color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', padding: '8px 16px' }}>Gestão Completa →</a>
+            <a href="/consultor/lancamentos" className="btn btn-primary btn-sm">
+              Gestão Completa <ArrowRight size={14} />
+            </a>
           </div>
           
-          <div style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: '900px' }}>
-              {/* Custom Table Header */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) 3fr 1.5fr 1.5fr 1fr 1.5fr', padding: '12px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: '8px', marginBottom: '8px', fontSize: '14px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                <div>Data</div>
-                <div>Descrição</div>
-                <div>Tipo</div>
-                <div>Portador</div>
-                <div>Status</div>
-                <div style={{ textAlign: 'right' }}>Valor</div>
-              </div>
-              
-              {/* Custom Table Body */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Descrição</th>
+                  <th>Tipo</th>
+                  <th>Portador</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Valor</th>
+                </tr>
+              </thead>
+              <tbody>
                 {lancRecentes.map(l => {
                   const port = store.getPortadores(empresaId).find(p => p.id === l.portadorId);
                   return (
-                    <div key={l.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) 3fr 1.5fr 1.5fr 1fr 1.5fr', alignItems: 'center', padding: '14px 16px', background: 'rgba(255,255,255,0.96)', border: '1px solid rgba(255,255,255,0.9)', borderRadius: '12px', transition: 'all 0.2s', cursor: 'default' }} onMouseEnter={ev => ev.currentTarget.style.backgroundColor = '#fff'} onMouseLeave={ev => ev.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.96)'}>
-                      <div style={{ color: 'var(--text-secondary)', fontSize: '14.5px', fontWeight: 600 }}>{fmt.date(l.data)}</div>
-                      <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{l.descricao}</div>
-                      <div>
+                    <tr key={l.id}>
+                      <td style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{fmt.date(l.data)}</td>
+                      <td style={{ fontWeight: 600 }}>{l.descricao}</td>
+                      <td>
                         {l.tipo === 'receita' ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'linear-gradient(90deg, rgba(16,185,129,0.1) 0%, rgba(16,185,129,0.05) 100%)', color: '#059669', padding: '4px 10px', borderRadius: '8px', fontSize: '14px', fontWeight: 700, border: '1px solid rgba(16,185,129,0.2)' }}>
-                            <TrendingUp size={12} /> Receita
-                          </div>
+                          <span className="saas-delta-pill up"><TrendingUp size={12} /> Receita</span>
                         ) : (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'linear-gradient(90deg, rgba(239,68,68,0.1) 0%, rgba(239,68,68,0.05) 100%)', color: '#dc2626', padding: '4px 10px', borderRadius: '8px', fontSize: '14px', fontWeight: 700, border: '1px solid rgba(239,68,68,0.2)' }}>
-                            <TrendingDown size={12} /> Despesa
-                          </div>
+                          <span className="saas-delta-pill down"><TrendingDown size={12} /> Despesa</span>
                         )}
-                      </div>
-                      <div style={{ color: 'var(--text-secondary)', fontSize: '14.5px', fontWeight: 500 }}>{port?.nome || '-'}</div>
-                      <div>
+                      </td>
+                      <td style={{ color: 'var(--text-secondary)' }}>{port?.nome || '-'}</td>
+                      <td>
                         {l.status === 'realizado' ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#2563eb', fontSize: '14px', fontWeight: 700 }}>
-                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} /> Realizado
-                          </div>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--blue)', fontSize: 13, fontWeight: 600 }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--blue)', display: 'inline-block' }} /> Realizado
+                          </span>
                         ) : (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#d97706', fontSize: '14px', fontWeight: 700 }}>
-                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#d97706', display: 'inline-block' }} /> Previsto
-                          </div>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--yellow)', fontSize: 13, fontWeight: 600 }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--yellow)', display: 'inline-block' }} /> Previsto
+                          </span>
                         )}
-                      </div>
-                      <div style={{ textAlign: 'right', fontWeight: 800, fontSize: '15px', color: l.tipo === 'receita' ? '#10b981' : '#ef4444' }}>
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, color: l.tipo === 'receita' ? 'var(--green)' : 'var(--red)' }}>
                         {l.tipo === 'receita' ? '+' : '-'}{fmt.currency(l.valor)}
-                      </div>
-                    </div>
+                      </td>
+                    </tr>
                   );
                 })}
-              </div>
-            </div>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

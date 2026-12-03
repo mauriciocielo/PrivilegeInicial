@@ -125,6 +125,16 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
   }, [router, pathname, selectedEmpresaId]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isSidebarCompact, setIsSidebarCompact] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setIsSidebarCompact(localStorage.getItem('cf_sidebar_compact') === 'true');
+      const onCompact = (e: Event) => setIsSidebarCompact(Boolean((e as CustomEvent).detail));
+      window.addEventListener('cfSidebarCompactChange', onCompact);
+      return () => window.removeEventListener('cfSidebarCompactChange', onCompact);
+    }
+  }, []);
 
   // Fecha o menu lateral automaticamente ao mudar de rota no mobile
   useEffect(() => {
@@ -134,7 +144,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
   if (!currentUser) return null;
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
       <Sidebar role={currentUser.role as any} />
       <main className="main-content">
         {authorized ? (

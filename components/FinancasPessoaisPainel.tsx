@@ -1309,12 +1309,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Dica de Comandos do WhatsApp */}
       <div
         style={{
-          background: '#fff',
+          background: 'var(--bg-card, #ffffff)',
           border: '1px solid var(--border, #e6e4de)',
-          borderLeft: '4px solid #16a34a',
           borderRadius: 14,
-          padding: '14px 18px',
-          marginBottom: 20,
+          padding: '12px 16px',
+          marginBottom: 18,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -1323,14 +1322,16 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <MessageSquare size={20} color="#16a34a" />
+          <div style={{ width: 32, height: 32, borderRadius: 9, background: '#f0fdf4', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <MessageSquare size={17} />
+          </div>
           <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>
             <strong>Lance pelo WhatsApp em 3 segundos (texto, áudio ou foto do cupom/PIX):</strong>{' '}
             <em>"Gastei 85 no mercado no crédito"</em> · <em>"Recebi 5000 de pró-labore"</em> · <em>"Meta de alimentação 1000"</em> · <em>"Quanto gastei este mês?"</em>
           </div>
         </div>
-        <span style={{ fontSize: 12, fontWeight: 700, color: whatsappVinculado ? '#15803d' : '#b45309' }}>
-          {whatsappVinculado ? `✓ WhatsApp sincronizado (${telefone})` : 'Cadastre seu telefone no perfil para sincronizar com o WhatsApp'}
+        <span className={`saas-delta-pill ${whatsappVinculado ? 'up' : 'neutral'}`}>
+          {whatsappVinculado ? `WhatsApp sincronizado (${telefone})` : 'Vincule seu WhatsApp no perfil'}
         </span>
       </div>
 

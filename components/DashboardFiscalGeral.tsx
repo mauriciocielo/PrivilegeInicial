@@ -63,13 +63,13 @@ function CartaoKpi({ onClick, children }: { onClick: () => void; children: React
       tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
       style={{
-        background: '#ffffff',
-        border: `1px solid ${hover ? '#d1d5db' : '#e5e7eb'}`,
-        borderRadius: 16,
-        padding: 20,
-        boxShadow: hover ? '0 12px 24px -8px rgba(0,0,0,0.12)' : '0 2px 4px rgba(0,0,0,0.02)',
-        transform: hover ? 'translateY(-3px)' : 'none',
-        transition: 'transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease',
+        background: 'var(--bg-card, #ffffff)',
+        border: `1px solid ${hover ? 'rgba(96, 0, 0, 0.35)' : 'var(--border, #e6e4de)'}`,
+        borderRadius: 14,
+        padding: '18px 20px',
+        boxShadow: hover ? '0 6px 16px rgba(20,20,19,0.05)' : '0 1px 2px rgba(20,20,19,0.025)',
+        transform: hover ? 'translateY(-1px)' : 'none',
+        transition: 'transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease',
         cursor: 'pointer',
         display: 'flex',
         flexDirection: 'column',
@@ -195,16 +195,16 @@ export default function DashboardFiscalGeral() {
       {/* Top Header Card */}
       <div
         style={{
-          background: 'linear-gradient(135deg, #111827 0%, #1f2937 100%)',
+          background: '#141413',
           color: '#ffffff',
-          borderRadius: 20,
-          padding: '28px 32px',
-          boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)',
+          borderRadius: 14,
+          border: '1px solid #2a2926',
+          padding: '22px 26px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: 20,
+          gap: 18,
         }}
       >
         <div>

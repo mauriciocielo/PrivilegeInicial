@@ -2791,38 +2791,545 @@ textarea:focus-visible {
 }
 
 /* ============================================================
-   Barra do topo em telas médias (até 1600px): com a fonte maior e os
-   atalhos novos (busca, alertas), os itens passavam da largura da janela
-   e criavam rolagem lateral. Aperta os espaços e deixa só os ícones
-   da busca, do WhatsApp e do usuário (o texto continua no title/tooltip).
+   SYSTEM-WIDE SAAS BENTO SHELL & LAYOUT (SCOPED TO .app-layout)
+   Preserva / (Landing) e /login 100% intactos.
    ============================================================ */
-@media (min-width: 1025px) and (max-width: 1600px) {
-  .sidebar { padding: 0 18px; gap: 8px; }
-  .sidebar-nav { gap: 0; }
-  .nav-section-label { padding: 6px 9px; font-size: 14px !important; }
-  .sidebar-footer { gap: 6px !important; }
-  .topbar-rotulo { display: none !important; }
-}
-@media (min-width: 1025px) and (max-width: 1280px) {
-  .nav-section-label { padding: 6px 7px; font-size: 13.5px !important; }
+.app-layout {
+  background: var(--bg-base);
 }
 
-/* Celular: o seletor de empresa saía pela borda direita do cabeçalho e o título
-   do Dashboard Fiscal ocupava quatro linhas. */
+/* Desktop >= 1025px: Sidebar vertical fixa à esquerda + Topbar utilitária */
+@media (min-width: 1025px) {
+  .app-layout {
+    display: grid;
+    grid-template-columns: 256px minmax(0, 1fr);
+    grid-template-rows: 56px minmax(0, 1fr);
+    min-height: 100vh;
+    width: 100%;
+    flex-direction: initial;
+    transition: grid-template-columns 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .app-layout.sidebar-compact {
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+
+  .app-layout > .saas-sidebar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-card);
+    border-right: 1px solid var(--border);
+    z-index: 120;
+    overflow: visible;
+  }
+
+  .app-layout > .saas-topbar {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 28px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    z-index: 90;
+  }
+
+  .app-layout > .main-content {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    min-height: calc(100vh - 56px);
+  }
+
+  .saas-topbar .mobile-hamburger-btn,
+  .saas-topbar .saas-mobile-brand {
+    display: none !important;
+  }
+}
+
+/* Tablet & Mobile <= 1024px: Topbar responsiva + MobileNavShell drawer/bottom */
 @media (max-width: 1024px) {
+  .app-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  .app-layout > .saas-sidebar {
+    display: none !important;
+  }
+
+  .app-layout > .saas-topbar {
+    position: sticky;
+    top: 0;
+    height: 60px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border);
+    z-index: 120;
+  }
+
+  .saas-topbar .saas-breadcrumb {
+    display: none !important;
+  }
+
+  .saas-topbar .topbar-rotulo {
+    display: none !important;
+  }
+
   .topbar-empresa { flex-shrink: 1 !important; min-width: 0; }
   .topbar-empresa > div { max-width: 100% !important; min-width: 0; }
 }
+
 @media (max-width: 640px) {
-  .topbar-empresa > div { max-width: 38vw !important; }
-  .sidebar-logo img, .sidebar-logo svg { max-height: 34px; width: auto; }
+  .topbar-empresa > div { max-width: 40vw !important; overflow: hidden; }
+  .saas-mobile-brand img, .saas-mobile-brand svg { max-height: 32px; width: auto; }
   .nfse-ui h1 { font-size: 23px !important; line-height: 1.2 !important; }
-}
-@media (max-width: 640px) {
-  /* A busca continua no menu do celular ("Buscar tela ou empresa..."). */
   .topbar-busca { display: none !important; }
-  .topbar-empresa > div { overflow: hidden; }
-  /* Lançador de IA: o campo ocupa a linha inteira e os botões descem. */
   .gemini-entrada { flex-wrap: wrap; }
   .gemini-entrada > div:first-child { flex: 1 1 100% !important; }
+}
+
+/* Elementos internos da Sidebar Vertical */
+.saas-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.app-layout.sidebar-compact .saas-sidebar-header {
+  justify-content: center;
+  padding: 12px 8px;
+}
+
+.saas-collapse-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-base);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.saas-collapse-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-dark);
+}
+
+.saas-sidebar-tools {
+  padding: 10px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-layout.sidebar-compact .saas-sidebar-tools {
+  padding: 10px 10px 6px;
+  align-items: center;
+}
+
+.saas-search-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.saas-search-trigger:hover {
+  border-color: var(--border-dark);
+  color: var(--text-primary);
+  background: var(--bg-card);
+}
+
+.saas-search-kbd {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  line-height: 1.3;
+}
+
+.saas-empresa-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.saas-empresa-trigger:hover {
+  border-color: rgba(96, 0, 0, 0.35);
+  background: #fdfcfb;
+}
+
+.saas-nav-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 10px 16px;
+}
+
+.app-layout.sidebar-compact .saas-nav-scroll {
+  padding: 8px 8px 16px;
+}
+
+.saas-nav-group {
+  margin-bottom: 10px;
+}
+
+.saas-nav-group-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  border-radius: 7px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.saas-nav-group-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.saas-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.saas-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background 0.14s ease, color 0.14s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saas-nav-link:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.saas-nav-link.active {
+  background: var(--accent-glow);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.app-layout.sidebar-compact .saas-nav-link {
+  justify-content: center;
+  padding: 9px;
+}
+
+.saas-sidebar-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+}
+
+.app-layout.sidebar-compact .saas-sidebar-footer {
+  padding: 10px 8px;
+  align-items: center;
+}
+
+/* Topbar utilitária clean */
+.saas-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.saas-breadcrumb-section {
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.saas-breadcrumb-current {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Refinamento global das superfícies internas (.app-layout) no padrão Bento SaaS */
+.app-layout .page-header {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border-light) !important;
+  padding: 18px 28px !important;
+}
+
+.app-layout .page-title {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.025em;
+}
+
+.app-layout .page-body {
+  padding: 20px 28px 36px !important;
+}
+
+.app-layout .card,
+.app-layout .glass-card {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-layout .card:hover,
+.app-layout .glass-card:hover {
+  border-color: var(--border-dark) !important;
+  box-shadow: 0 3px 10px rgba(20, 20, 19, 0.04) !important;
+}
+
+.app-layout .stat-card,
+.app-layout .kpi-card {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  padding: 18px 20px !important;
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025) !important;
+}
+
+.app-layout .stat-card:hover,
+.app-layout .kpi-card:hover {
+  border-color: rgba(96, 0, 0, 0.28) !important;
+  box-shadow: 0 4px 14px rgba(96, 0, 0, 0.045) !important;
+  transform: translateY(-1px);
+}
+
+.app-layout .stat-value,
+.app-layout .kpi-value {
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.app-layout .stat-label,
+.app-layout .kpi-label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.05em;
+}
+
+/* Segmented Tabs clean nas telas internas */
+.app-layout .quick-tabs {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 5px;
+  gap: 5px;
+  margin-bottom: 18px;
+}
+
+.app-layout .quick-tabs .btn {
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.app-layout .quick-tabs .btn-secondary {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+
+.app-layout .quick-tabs .btn-secondary:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* Componentes Bento Grid reutilizáveis nas telas executivas */
+.saas-bento-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.saas-bento-kpi-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.saas-bento-kpi-card:hover {
+  border-color: rgba(96, 0, 0, 0.28);
+  box-shadow: 0 4px 12px rgba(20, 20, 19, 0.04);
+}
+
+.saas-bento-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.saas-bento-kpi-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.saas-bento-kpi-val {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.saas-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  width: fit-content;
+}
+
+.saas-delta-pill.up {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.saas-delta-pill.down {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+.saas-delta-pill.neutral {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.saas-bento-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.saas-bento-lower {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 1180px) {
+  .saas-bento-main {
+    grid-template-columns: 1fr;
+  }
+  .saas-bento-lower {
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .app-layout .page-header {
+    padding: 14px 16px !important;
+  }
+  .app-layout .page-body {
+    padding: 14px 14px 28px !important;
+  }
+  .saas-bento-lower {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .saas-sidebar,
+  .saas-topbar {
+    display: none !important;
+  }
 }
