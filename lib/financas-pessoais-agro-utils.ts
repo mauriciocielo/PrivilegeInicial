@@ -585,6 +585,243 @@ export function calcularResumoLeite(params: {
   };
 }
 
+export const TETO_OBRIGATORIEDADE_LCDPR = 4800000;
+
+export const REGRAS_LEI_AGRO = [
+  {
+    tema: 'LCDPR & Obrigatoriedade',
+    lei: 'IN RFB nº 1.848/2018 (e alterações)',
+    resumo:
+      'Produtor rural PF com receita bruta anual superior a R$ 4.800.000,00 é obrigado a entregar o LCDPR, informando CPF/CNPJ da contraparte, documento fiscal, imóvel rural (CIB/NIRF) e conta bancária.',
+  },
+  {
+    tema: 'Regime de Caixa & Opção de 20%',
+    lei: 'Lei nº 8.023/1990 (arts. 4º e 5º)',
+    resumo:
+      'Receitas e despesas da atividade rural seguem estritamente o regime de caixa (data do efetivo recebimento ou pagamento). Na apuração do IRPF, o produtor pode optar pela tributação de 20% da receita bruta se for menor que o resultado real.',
+  },
+  {
+    tema: 'Funrural & SENAR (Pessoa Física)',
+    lei: 'Lei nº 8.212/1991 (art. 25) e Lei nº 13.606/2018',
+    resumo:
+      'Alíquota padrão sobre comercialização PF é de 1,5% (1,2% INSS + 0,1% RAT + 0,2% SENAR), retida por sub-rogação em vendas a cooperativa/laticínio/PJ — ou opção anual irretratável em janeiro pela folha de pagamento.',
+  },
+  {
+    tema: 'Arrendamento x Parceria Rural',
+    lei: 'Estatuto da Terra (Lei nº 4.504/1964) e RIR',
+    resumo:
+      'Arrendamento recebido tributa como rendimento de aluguel comum (Carnê-Leão), fora do LCDPR. Já na parceria rural, cada parceiro tributa sua cota como atividade rural.',
+  },
+  {
+    tema: 'Qualidade do Leite & Carência',
+    lei: 'IN MAPA nº 76/2018 e nº 77/2018',
+    resumo:
+      'Limites oficiais: CCS até 500.000 cél/mL e CBT até 300.000 UFC/mL, resfriamento a <= 4 °C em 3h e descarte obrigatório do leite em período de carência de antibióticos.',
+  },
+  {
+    tema: 'Defensivos, EPI & Trabalho Rural',
+    lei: 'Lei nº 14.785/2023, NR-31 e Lei nº 5.889/1973',
+    resumo:
+      'Aplicação de defensivos exige Receituário Agronômico, respeito à carência pré-colheita, EPI (NR-31), devolução de embalagens vazias em 1 ano e contrato/eSocial para safristas.',
+  },
+  {
+    tema: 'Sanidade Animal & GTA',
+    lei: 'Lei nº 12.097/2010 e Defesa Sanitária Estadual',
+    resumo:
+      'Todo trânsito de bovinos/rebanho exige emissão prévia da GTA (Guia de Trânsito Animal) e comprovação das vacinas obrigatórias vigentes no estado.',
+  },
+] as const;
+
+export function calcularFunruralEstimado(params: {
+  valorBruto: number;
+  modalidade?: 'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune';
+}) {
+  const bruto = Math.max(0, Number(params.valorBruto || 0));
+  const mod = params.modalidade || 'pf_comercializacao_1_5';
+  if (mod === 'exportacao_imune') {
+    return {
+      aliquotaPct: 0,
+      valorRetencao: 0,
+      valorLiquidoEstimado: Math.round(bruto * 100) / 100,
+      notaLegal: 'EC 33/2001: exportação direta de produção rural tem imunidade de contribuições sociais (validar caso com contador).',
+    };
+  }
+  if (mod === 'folha_pagamento') {
+    return {
+      aliquotaPct: 0.2,
+      valorRetencao: Math.round(bruto * 0.002 * 100) / 100,
+      valorLiquidoEstimado: Math.round(bruto * 0.998 * 100) / 100,
+      notaLegal: 'Opção pela folha (Lei 13.606/2018): não há retenção de 1,3% INSS/RAT na nota, mantendo atenção ao SENAR 0,2%.',
+    };
+  }
+  const valorRetencao = Math.round(bruto * 0.015 * 100) / 100;
+  return {
+    aliquotaPct: 1.5,
+    valorRetencao,
+    valorLiquidoEstimado: Math.round((bruto - valorRetencao) * 100) / 100,
+    notaLegal: 'Funrural PF 1,5% (Lei 8.212/91 art. 25 & Lei 13.606/18: 1,2% INSS + 0,1% RAT + 0,2% SENAR).',
+  };
+}
+
+export interface PendenciaLegalAgro {
+  gravidade: 'alta' | 'media' | 'info';
+  lei: string;
+  titulo: string;
+  quantidade: number;
+  orientacao: string;
+}
+
+export function auditarConformidadeLcdpr(params: {
+  propriedades: PropriedadeAgroItem[];
+  lancamentos: Array<LancamentoAgroItem & { temComprovante?: boolean }>;
+  anoFiscal?: string;
+}) {
+  const ano = String(params.anoFiscal || new Date().getFullYear());
+  const doAno = params.lancamentos.filter((l) => String(l.data || '').startsWith(ano));
+  const pagosDedutiveis = doAno.filter((l) => l.status !== 'pendente' && l.dedutivelLcdpr !== false);
+
+  const receitaBrutaCaixa = pagosDedutiveis
+    .filter((l) => l.tipo === 'receita')
+    .reduce((a, l) => a + Math.max(0, Number(l.valorTotal || 0)), 0);
+
+  const pctTetoLcdpr = Math.round((receitaBrutaCaixa / TETO_OBRIGATORIEDADE_LCDPR) * 1000) / 10;
+  const obrigatorioLcdpr = receitaBrutaCaixa > TETO_OBRIGATORIEDADE_LCDPR;
+  const proximoLimiteLcdpr = !obrigatorioLcdpr && pctTetoLcdpr >= 80;
+
+  const semNumeroDoc = pagosDedutiveis.filter((l) => !String(l.numeroDoc || '').trim()).length;
+  const semCpfCnpj = pagosDedutiveis.filter((l) => !String(l.cpfCnpjContraparte || '').trim()).length;
+  const pendentesNoAno = doAno.filter((l) => l.status === 'pendente' && l.dedutivelLcdpr !== false).length;
+  const propsSemCibOuIe = params.propriedades.filter(
+    (p) => !String(p.inscricaoEstadual || '').trim() && !String(p.nirfCib || '').trim()
+  ).length;
+  const receitasArrendamento = pagosDedutiveis.filter(
+    (l) => l.tipo === 'receita' && /\barrendamento\b/i.test(normalizarTextoAgro(`${l.categoria} ${l.descricao}`))
+  ).length;
+
+  const pendencias: PendenciaLegalAgro[] = [];
+
+  if (obrigatorioLcdpr) {
+    pendencias.push({
+      gravidade: 'alta',
+      lei: 'IN RFB nº 1.848/2018',
+      titulo: 'Receita bruta ultrapassou R$ 4.800.000,00 — Entrega do LCDPR obrigatória',
+      quantidade: 1,
+      orientacao: 'Garanta 100% dos lançamentos com CPF/CNPJ, nº da NF/documento, CIB/NIRF e conta bancária.',
+    });
+  } else if (proximoLimiteLcdpr) {
+    pendencias.push({
+      gravidade: 'media',
+      lei: 'IN RFB nº 1.848/2018',
+      titulo: `Receita em ${pctTetoLcdpr}% do teto de R$ 4,8 milhões do LCDPR`,
+      quantidade: 1,
+      orientacao: 'Mantenha notas e CPF/CNPJ em dia: se ultrapassar R$ 4,8M no ano, o LCDPR passa a ser obrigatório.',
+    });
+  }
+
+  if (semNumeroDoc > 0) {
+    pendencias.push({
+      gravidade: 'media',
+      lei: 'IN RFB nº 1.848/2018 (Bloco Q100)',
+      titulo: `${semNumeroDoc} lançamento(s) pago(s) sem número de NF-e/NFP-e ou recibo`,
+      quantidade: semNumeroDoc,
+      orientacao: 'Informe o número da Nota do Produtor/NF-e ou contrato para validar a dedutibilidade no LCDPR.',
+    });
+  }
+
+  if (semCpfCnpj > 0) {
+    pendencias.push({
+      gravidade: 'media',
+      lei: 'IN RFB nº 1.848/2018 (Bloco Q100)',
+      titulo: `${semCpfCnpj} lançamento(s) sem CPF/CNPJ da contraparte`,
+      quantidade: semCpfCnpj,
+      orientacao: 'Preencha o CPF ou CNPJ do fornecedor/cooperativa para evitar erro de validação no PVA/LCDPR.',
+    });
+  }
+
+  if (propsSemCibOuIe > 0) {
+    pendencias.push({
+      gravidade: 'media',
+      lei: 'IN RFB nº 1.848/2018 (Registro 0040)',
+      titulo: `${propsSemCibOuIe} propriedade(s) sem Inscrição Estadual/CAD-PRO ou CIB/NIRF`,
+      quantidade: propsSemCibOuIe,
+      orientacao: 'Complete a Inscrição Estadual ou CIB/NIRF do imóvel rural para vinculação no LCDPR e ITR.',
+    });
+  }
+
+  if (pendentesNoAno > 0) {
+    pendencias.push({
+      gravidade: 'info',
+      lei: 'Lei nº 8.023/1990 (Regime de Caixa)',
+      titulo: `${pendentesNoAno} lançamento(s) em aberto (pendentes) excluídos da prévia do LCDPR`,
+      quantidade: pendentesNoAno,
+      orientacao: 'Pela Lei 8.023/90, despesas/vendas a prazo só entram no Livro Caixa na data do efetivo pagamento/recebimento.',
+    });
+  }
+
+  if (receitasArrendamento > 0) {
+    pendencias.push({
+      gravidade: 'alta',
+      lei: 'Lei nº 4.504/1964 & RIR (Arrendamento Rural)',
+      titulo: `${receitasArrendamento} receita(s) citando "arrendamento" marcada(s) como atividade rural`,
+      quantidade: receitasArrendamento,
+      orientacao: 'Atenção: arrendamento recebido é tributado como aluguel comum (Carnê-Leão), diferente da parceria rural.',
+    });
+  }
+
+  let desconto = 0;
+  for (const p of pendencias) {
+    if (p.gravidade === 'alta') desconto += 25;
+    else if (p.gravidade === 'media') desconto += 12;
+    else desconto += 4;
+  }
+  const scoreConformidade = Math.max(15, 100 - desconto);
+
+  return {
+    ano,
+    scoreConformidade,
+    tetoLcdpr: TETO_OBRIGATORIEDADE_LCDPR,
+    pctTetoLcdpr,
+    obrigatorioLcdpr,
+    proximoLimiteLcdpr,
+    totalAnalisados: pagosDedutiveis.length,
+    pendencias,
+  };
+}
+
+export function avaliarConformidadeCampoPorTexto(texto: string): string[] {
+  const t = normalizarTextoAgro(texto);
+  if (!t) return [];
+  const avisos: string[] = [];
+
+  if (/\b(defensivos?|herbicidas?|fungicidas?|inseticidas?|veneno|roundup|glifosato|pulveriz\w*|dessec\w*)\b/.test(t)) {
+    avisos.push(
+      '⚖️ *Lei 14.785/2023 & NR-31:* mantenha o Receituário Agronômico, uso de EPI completo, respeite a carência pré-colheita e devolva as embalagens vazias em até 1 ano.'
+    );
+  }
+  if (/\b(mastite|antibioticos?|secagem|remedios?.*vacas?|vacin\w*|medicamentos?)\b/.test(t) && /\b(vacas?|leite|gado|novilhas?|ordenha)\b/.test(t)) {
+    avisos.push(
+      '⚖️ *IN MAPA nº 77/2018:* se houve uso de antibiótico, descarte o leite das ordenhas durante o período de carência (resíduo no tanque gera bloqueio de coleta).'
+    );
+  }
+  if (/\b(vendi|vendemos|venda|comprei|compramos|transporte|embarque|transferencia)\b/.test(t) && /\b(bois?|vacas?|gado|bezerros?|bezerras?|novilhas?|novilhos?|suinos?|lotes?)\b/.test(t)) {
+    avisos.push(
+      '⚖️ *Lei nº 12.097/2010 & Defesa Sanitária:* movimentação/venda de animais exige emissão prévia da *GTA* e NF-e/NFP-e correspondente.'
+    );
+  }
+  if (/\b(diaristas?|safristas?|peao|peoes|vaqueiros?|mao de obra|chapas?)\b/.test(t)) {
+    avisos.push(
+      '⚖️ *Lei nº 5.889/1973 & eSocial Rural:* contratações temporárias/safristas exigem registro no eSocial e controle de jornada/EPI (NR-31).'
+    );
+  }
+  if (/\barrendamento\b/.test(t)) {
+    avisos.push(
+      '⚖️ *Estatuto da Terra / IRPF:* quem paga arrendamento deduz como custeio no regime de caixa; quem recebe tributa como aluguel comum (fora do LCDPR, ao contrário da parceria rural).'
+    );
+  }
+
+  return avisos;
+}
+
 export function calcularResumoAgro(params: {
   propriedades: PropriedadeAgroItem[];
   safras: SafraAgroItem[];
@@ -610,16 +847,18 @@ export function calcularResumoAgro(params: {
   for (const l of params.lancamentos) {
     const v = Math.max(0, Number(l.valorTotal || 0));
     const mesmoAno = String(l.data || '').startsWith(ano);
+    // Lei nº 8.023/1990 (Regime de Caixa): só entram no LCDPR valores efetivamente pagos/recebidos
+    const entraCaixaLcdpr = mesmoAno && l.dedutivelLcdpr !== false && l.status !== 'pendente';
     if (l.tipo === 'receita') {
       receitasTotais += v;
       if (l.status === 'pendente') pendentesReceber += v;
-      if (mesmoAno && l.dedutivelLcdpr !== false) receitaLcdprAno += v;
+      if (entraCaixaLcdpr) receitaLcdprAno += v;
     } else {
       despesasTotais += v;
       if (l.status === 'pendente') pendentesPagar += v;
       if (l.classificacaoLcdpr === 'investimento_dedutivel') investimentosDedutiveis += v;
       else despesasCusteio += v;
-      if (mesmoAno && l.dedutivelLcdpr !== false) despesaDedutivelLcdprAno += v;
+      if (entraCaixaLcdpr) despesaDedutivelLcdprAno += v;
     }
     if (l.comprovanteData || l.numeroDoc) notasAnexadasLcdpr++;
   }
@@ -677,6 +916,12 @@ export function calcularResumoAgro(params: {
     barterAberto.reduce((a, b) => a + Math.max(0, Number(b.sacasComprometidas || 0) - Number(b.sacasEntregues || 0)), 0) * 100
   ) / 100;
 
+  const auditoriaLcdpr = auditarConformidadeLcdpr({
+    propriedades: params.propriedades,
+    lancamentos: params.lancamentos,
+    anoFiscal: ano,
+  });
+
   return {
     totalPropriedades: params.propriedades.length,
     areaTotalHa: Math.round(params.propriedades.reduce((a, p) => a + Number(p.areaTotalHa || 0), 0) * 100) / 100,
@@ -698,6 +943,7 @@ export function calcularResumoAgro(params: {
       regimeMaisVantajoso,
       notasAnexadas: notasAnexadasLcdpr,
     },
+    auditoriaLcdpr,
     porSafra,
     valorTotalEstoque,
     itensEstoqueBaixo,
@@ -707,6 +953,7 @@ export function calcularResumoAgro(params: {
 }
 
 export type IntencaoAgroWhatsApp =
+  | { kind: 'duvida_lei_agro'; tema: string; texto: string }
   | { kind: 'cotacao_agro'; commodity: string; simulacao?: { hectares: number; prod: number; preco: number; custoHa: number }; texto: string }
   | { kind: 'barter_contrato'; sacas: number; commodity: string; contraparte: string; produtoRecebido: string; texto: string }
   | { kind: 'estoque_agro'; operacao: 'entrada' | 'saida' | 'consulta'; nomeItem: string; quantidade: number; unidade: string; texto: string }
@@ -742,8 +989,33 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   // Não conflita com obras nem frota específica por placa
   if (/\b(obra\s+[a-z]|cimento|pedreiro|reboco|alvenaria)\b/i.test(lower)) return null;
 
+  const tNormLei = normalizarTextoAgro(limpo);
   const termosAgro =
-    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vacas?|novilha|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
+    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vacas?|novilha|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
+
+  // 0. Dúvida ou auditoria sobre Lei do Agro (LCDPR, Funrural, Regime de Caixa, Arrendamento, IN 76/77, Defensivos, GTA, NR-31)
+  if (
+    termosAgro.test(lower) &&
+    /\b(lei|legislacao|regra|regras|obrigatori\w*|limite|teto|aliquota|porcentagem|como funciona|pode deduzir|entra no lcdpr|regime de caixa|conformidade|auditoria|base legal|senar|funrural|gta|nr 31|nr-31|in 76|in 77|8\.?023|1\.?848)\b/.test(
+      tNormLei
+    ) &&
+    !/\b(gastei|paguei|comprei|vendi|recebi|entreguei|ordenh|abastec)\b/.test(tNormLei)
+  ) {
+    const tema = /\b(funrural|senar|13\.?606|8\.?212)\b/.test(tNormLei)
+      ? 'funrural'
+      : /\b(leite|ccs|cbt|in 76|in 77|carencia|antibiotico)\b/.test(tNormLei)
+      ? 'leite'
+      : /\b(arrendamento|parceria)\b/.test(tNormLei)
+      ? 'arrendamento'
+      : /\b(defensiv\w*|agrotoxico|receituario|nr 31|nr-31|safrista|e?social)\b/.test(tNormLei)
+      ? 'campo_defensivos'
+      : /\b(gta|aftosa|brucelose)\b/.test(tNormLei)
+      ? 'sanidade_gta'
+      : /\b(auditoria|conformidade|pendencia)\b/.test(tNormLei)
+      ? 'auditoria'
+      : 'lcdpr';
+    return { kind: 'duvida_lei_agro', tema, texto: limpo };
+  }
 
   // 1. Simulação rápida de margem ou cotação ao vivo de commodities agro
   const mSim = limpo.match(

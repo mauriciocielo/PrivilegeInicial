@@ -15,6 +15,7 @@ import {
   Milk,
   Package,
   Plus,
+  Scale,
   Sprout,
   Tractor,
   Trash2,
@@ -23,6 +24,8 @@ import {
 import {
   CATEGORIAS_CUSTEIO_AGRO,
   CLASSIFICACOES_LCDPR,
+  REGRAS_LEI_AGRO,
+  calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
   formatarMoedaAgro,
   simularMargemSafra,
@@ -31,6 +34,7 @@ import {
   type EstoqueAgroItem,
   type EtapaPlantioItem,
   type LancamentoAgroItem,
+  type PendenciaLegalAgro,
   type ProducaoLeiteItem,
   type PropriedadeAgroItem,
   type SafraAgroItem,
@@ -79,6 +83,16 @@ interface ResumoAgroPayload {
   itensEstoqueBaixo: EstoqueAgroItem[];
   sacasPendentesBarter: number;
   contratosBarterAbertos: number;
+  auditoriaLcdpr?: {
+    ano: string;
+    scoreConformidade: number;
+    tetoLcdpr: number;
+    pctTetoLcdpr: number;
+    obrigatorioLcdpr: boolean;
+    proximoLimiteLcdpr: boolean;
+    totalAnalisados: number;
+    pendencias: PendenciaLegalAgro[];
+  };
 }
 
 export default function FinancasPessoaisAgroTab() {
@@ -911,6 +925,92 @@ export default function FinancasPessoaisAgroTab() {
             </div>
           </div>
 
+          {resumo?.auditoriaLcdpr && (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: 12,
+                borderRadius: 10,
+                background: '#faf9f5',
+                border: '1px solid #e6e4de',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: '#1b1b18' }}>
+                  <Scale size={15} /> Conformidade Legal Agro & LCDPR ({resumo.auditoriaLcdpr.ano})
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
+                  <span
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      fontWeight: 700,
+                      background: resumo.auditoriaLcdpr.scoreConformidade >= 85 ? '#dcfce7' : '#fef3c7',
+                      color: resumo.auditoriaLcdpr.scoreConformidade >= 85 ? '#166534' : '#92400e',
+                    }}
+                  >
+                    Score: {resumo.auditoriaLcdpr.scoreConformidade}%
+                  </span>
+                  <span
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      fontWeight: 700,
+                      background: resumo.auditoriaLcdpr.obrigatorioLcdpr ? '#fee2e2' : '#e0f2fe',
+                      color: resumo.auditoriaLcdpr.obrigatorioLcdpr ? '#991b1b' : '#075985',
+                    }}
+                  >
+                    {resumo.auditoriaLcdpr.pctTetoLcdpr}% do teto R$ 4,8M ({resumo.auditoriaLcdpr.obrigatorioLcdpr ? 'Obrigatório IN 1.848/18' : 'Abaixo do teto'})
+                  </span>
+                  <span
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      fontWeight: 600,
+                      background: '#f3f4f6',
+                      color: '#374151',
+                    }}
+                  >
+                    Funrural 1,5% est.: {formatarMoedaAgro(calcularFunruralEstimado({ valorBruto: resumo.lcdpr.receitaBruta }).valorRetencao)}
+                  </span>
+                </div>
+              </div>
+              <div style={{ fontSize: 12, color: '#57534e' }}>
+                Apuração em <strong>Regime de Caixa</strong> (Lei nº 8.023/1990): apenas receitas recebidas e despesas pagas entram no LCDPR; lançamentos pendentes aguardam quitação.
+              </div>
+              {resumo.auditoriaLcdpr.pendencias.length > 0 ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
+                  {resumo.auditoriaLcdpr.pendencias.map((p, idx) => (
+                    <div
+                      key={`${p.lei}-${idx}`}
+                      style={{
+                        padding: 8,
+                        borderRadius: 8,
+                        background: p.gravidade === 'alta' ? '#fef2f2' : p.gravidade === 'media' ? '#fffbeb' : '#eff6ff',
+                        border: `1px solid ${p.gravidade === 'alta' ? '#fecaca' : p.gravidade === 'media' ? '#fde68a' : '#bfdbfe'}`,
+                        fontSize: 12,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, color: '#1b1b18' }}>
+                        {p.titulo} ({p.quantidade})
+                      </div>
+                      <div style={{ fontSize: 11, color: '#6e6c66', marginBottom: 2 }}>{p.lei}</div>
+                      <div style={{ color: '#44403c' }}>{p.orientacao}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>
+                  Nenhuma pendência legal encontrada nos registros do ano {resumo.auditoriaLcdpr.ano}.
+                </div>
+              )}
+            </div>
+          )}
+
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -1192,7 +1292,23 @@ export default function FinancasPessoaisAgroTab() {
               <li><strong>Estoque & Colheita:</strong> <code>Colhi 1200 sacas de soja no armazém</code> ou <code>Como tá meu estoque agro?</code></li>
               <li><strong>Barter / Troca:</strong> <code>Contrato barter 500 sacas de soja por adubo na cooperativa</code></li>
               <li><strong>Prévia LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code></li>
+              <li><strong>⚖️ Dúvidas na Lei do Agro:</strong> <code>Qual o limite do LCDPR?</code>, <code>Como funciona o Funrural?</code>, <code>Arrendamento entra no LCDPR?</code></li>
             </ul>
+          </div>
+
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16, gridColumn: '1 / -1' }}>
+            <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Scale size={16} /> Base Legal do Agro (Regras Aplicadas pelo Léo & LCDPR)
+            </h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+              {REGRAS_LEI_AGRO.map((regra) => (
+                <div key={regra.tema} style={{ padding: 10, borderRadius: 10, background: '#faf9f5', border: '1px solid #e6e4de', fontSize: 12.5, lineHeight: 1.5 }}>
+                  <div style={{ fontWeight: 700, color: '#1b1b18' }}>{regra.tema}</div>
+                  <div style={{ fontSize: 11.5, color: '#15803d', fontWeight: 600, marginBottom: 4 }}>{regra.lei}</div>
+                  <div style={{ color: '#4a4945' }}>{regra.resumo}</div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

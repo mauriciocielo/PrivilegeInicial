@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   ETAPAS_PADRAO_PECUARIA_LEITE,
   ETAPAS_PADRAO_PLANTIO,
+  TETO_OBRIGATORIEDADE_LCDPR,
+  auditarConformidadeLcdpr,
+  avaliarConformidadeCampoPorTexto,
   avaliarQualidadeLeite,
+  calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
   calcularResumoLeite,
@@ -421,5 +425,167 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
     expect(inferirEtapaPlantioPorTexto('Vacinei as vacas contra aftosa 100%')).toBe(
       'Vacinação Obrigatória (Aftosa / Brucelose / Raiva)'
     );
+  });
+
+  it('calcula Funrural estimado nas modalidades legais (Lei 8.212/91 e Lei 13.606/18)', () => {
+    const pf = calcularFunruralEstimado({ valorBruto: 100000 });
+    expect(pf.aliquotaPct).toBe(1.5);
+    expect(pf.valorRetencao).toBe(1500);
+    expect(pf.valorLiquidoEstimado).toBe(98500);
+
+    const folha = calcularFunruralEstimado({ valorBruto: 100000, modalidade: 'folha_pagamento' });
+    expect(folha.aliquotaPct).toBe(0.2);
+    expect(folha.valorRetencao).toBe(200);
+    expect(folha.valorLiquidoEstimado).toBe(99800);
+
+    const exp = calcularFunruralEstimado({ valorBruto: 100000, modalidade: 'exportacao_imune' });
+    expect(exp.aliquotaPct).toBe(0);
+    expect(exp.valorRetencao).toBe(0);
+    expect(exp.valorLiquidoEstimado).toBe(100000);
+  });
+
+  it('audita LCDPR com Regime de Caixa (Lei 8.023/90), teto de R$ 4,8M (IN 1.848/18) e Estatuto da Terra', () => {
+    const resumo = calcularResumoAgro({
+      anoFiscal: '2026',
+      propriedades: [
+        {
+          id: 'p1',
+          nome: 'Fazenda Boa Vista',
+          municipio: 'Sorriso',
+          uf: 'MT',
+          areaTotalHa: 400,
+          inscricaoEstadual: '',
+          nirfCib: '',
+          tipoExploracao: 'propria',
+        },
+      ],
+      safras: [],
+      estoques: [],
+      contratosBarter: [],
+      lancamentos: [
+        {
+          id: 'l1',
+          propriedadeId: 'p1',
+          safraId: '',
+          tipo: 'receita',
+          categoria: 'Venda de Grãos',
+          classificacaoLcdpr: 'receita_rural',
+          tipoDocFiscal: 'NFP-e',
+          numeroDoc: '1234',
+          cpfCnpjContraparte: '12.345.678/0001-99',
+          quantidade: 1,
+          unidade: 'lote',
+          valorUnitario: 5000000,
+          valorTotal: 5000000,
+          data: '2026-04-10',
+          descricao: 'Venda de soja para cooperativa',
+          formaPagamento: 'pix',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+        {
+          id: 'l2',
+          propriedadeId: 'p1',
+          safraId: '',
+          tipo: 'despesa',
+          categoria: 'Adubos & Fertilizantes',
+          classificacaoLcdpr: 'custeio_dedutivel',
+          tipoDocFiscal: 'NF-e',
+          numeroDoc: '',
+          cpfCnpjContraparte: '',
+          quantidade: 1,
+          unidade: 'un',
+          valorUnitario: 300000,
+          valorTotal: 300000,
+          data: '2026-05-02',
+          descricao: 'Compra a prazo vencimento próximo mês',
+          formaPagamento: 'boleto',
+          status: 'pendente',
+          dedutivelLcdpr: true,
+        },
+        {
+          id: 'l3',
+          propriedadeId: 'p1',
+          safraId: '',
+          tipo: 'receita',
+          categoria: 'Arrendamento / Terra',
+          classificacaoLcdpr: 'receita_rural',
+          tipoDocFiscal: 'Recibo',
+          numeroDoc: '',
+          cpfCnpjContraparte: '',
+          quantidade: 1,
+          unidade: 'un',
+          valorUnitario: 50000,
+          valorTotal: 50000,
+          data: '2026-06-01',
+          descricao: 'Recebimento de arrendamento anual',
+          formaPagamento: 'pix',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+      ],
+    });
+
+    // Regime de caixa: o lançamento pendente (300.000) NÃO entra na despesa dedutível do LCDPR
+    expect(resumo.lcdpr.receitaBruta).toBe(5050000);
+    expect(resumo.lcdpr.despesaDedutivel).toBe(0);
+    expect(resumo.pendentesPagar).toBe(300000);
+
+    const aud = resumo.auditoriaLcdpr;
+    expect(aud.tetoLcdpr).toBe(TETO_OBRIGATORIEDADE_LCDPR);
+    expect(aud.obrigatorioLcdpr).toBe(true);
+    expect(aud.pendencias.some((p) => p.lei.includes('1.848/2018') && p.titulo.includes('obrigatória'))).toBe(true);
+    expect(aud.pendencias.some((p) => p.lei.includes('Registro 0040'))).toBe(true);
+    expect(aud.pendencias.some((p) => p.lei.includes('8.023/1990'))).toBe(true);
+    expect(aud.pendencias.some((p) => p.lei.includes('4.504/1964'))).toBe(true);
+    expect(aud.pendencias.some((p) => p.titulo.includes('NF-e/NFP-e'))).toBe(true);
+    expect(aud.pendencias.some((p) => p.titulo.includes('CPF/CNPJ'))).toBe(true);
+    expect(aud.scoreConformidade).toBeLessThan(80);
+
+    const audLimpa = auditarConformidadeLcdpr({
+      propriedades: [
+        {
+          id: 'p1',
+          nome: 'Sítio Legal',
+          municipio: 'Toledo',
+          uf: 'PR',
+          areaTotalHa: 40,
+          inscricaoEstadual: '90909090',
+          nirfCib: '1234567-8',
+          tipoExploracao: 'propria',
+        },
+      ],
+      lancamentos: [],
+      anoFiscal: '2026',
+    });
+    expect(audLimpa.scoreConformidade).toBe(100);
+    expect(audLimpa.pendencias).toHaveLength(0);
+  });
+
+  it('emite alertas sanitários, trabalhistas e tributários por texto de campo e interpreta dúvidas da Lei do Agro', () => {
+    const avisosDefensivo = avaliarConformidadeCampoPorTexto('Apliquei fungicida na soja hoje cedo');
+    expect(avisosDefensivo.some((a) => a.includes('14.785/2023'))).toBe(true);
+
+    const avisosLeite = avaliarConformidadeCampoPorTexto('Tratei mastite com antibiótico em 2 vacas de leite');
+    expect(avisosLeite.some((a) => a.includes('IN MAPA nº 77/2018'))).toBe(true);
+
+    const avisosGado = avaliarConformidadeCampoPorTexto('Vendi 20 bois para frigorífico');
+    expect(avisosGado.some((a) => a.includes('12.097/2010') && a.includes('GTA'))).toBe(true);
+
+    const avisosSafrista = avaliarConformidadeCampoPorTexto('Contratei safrista para ajudar no arrendamento');
+    expect(avisosSafrista.some((a) => a.includes('5.889/1973'))).toBe(true);
+    expect(avisosSafrista.some((a) => a.includes('Estatuto da Terra'))).toBe(true);
+
+    const duvida1 = interpretarComandoAgroTexto('Qual o limite do LCDPR?');
+    expect(duvida1?.kind).toBe('duvida_lei_agro');
+
+    const duvida2 = interpretarComandoAgroTexto('Como funciona o Funrural?');
+    expect(duvida2?.kind).toBe('duvida_lei_agro');
+
+    const duvida3 = interpretarComandoAgroTexto('Regra do leite CCS e CBT?');
+    expect(duvida3?.kind).toBe('duvida_lei_agro');
+
+    const duvida4 = interpretarComandoAgroTexto('Arrendamento entra no LCDPR?');
+    expect(duvida4?.kind).toBe('duvida_lei_agro');
   });
 });

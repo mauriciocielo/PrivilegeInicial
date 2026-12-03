@@ -46,23 +46,48 @@ export async function GET(request: Request) {
     if (acao === 'exportar_lcdpr') {
       const dados = await carregarDadosAgro(allKeys, anoFiscal);
       const linhas = [
-        ['Data', 'Tipo', 'Classificacao_LCDPR', 'Categoria', 'Documento', 'Numero_Doc', 'CPF_CNPJ_Contraparte', 'Safra', 'Descricao', 'Dedutivel_LCDPR', 'Valor_BRL'].join(';'),
+        [
+          'Data',
+          'Status_Regime_Caixa',
+          'Tipo',
+          'Classificacao_LCDPR',
+          'Categoria',
+          'Documento',
+          'Numero_Doc',
+          'CPF_CNPJ_Contraparte',
+          'Imovel_CIB_IE',
+          'Safra',
+          'Descricao',
+          'Dedutivel_LCDPR',
+          'Funrural_PF_1_5_Estimado',
+          'Valor_BRL',
+        ].join(';'),
         ...dados.lancamentos
           .filter((l) => String(l.data || '').startsWith(anoFiscal))
           .map((l) => {
             const safra = dados.safras.find((s) => s.id === l.safraId)?.nome || 'Geral';
+            const prop = dados.propriedades.find((p) => p.id === l.propriedadeId);
+            const imovelId = [prop?.nirfCib, prop?.inscricaoEstadual].filter(Boolean).join(' / ') || prop?.nome || '';
+            const statusCaixa = l.status !== 'pendente' ? 'PAGO_ENTRA_LCDPR' : 'PENDENTE_FORA_CAIXA';
+            const funruralEst =
+              l.tipo === 'receita' && l.status !== 'pendente'
+                ? (Number(l.valorTotal || 0) * 0.015).toFixed(2).replace('.', ',')
+                : '0,00';
             const cleanCsv = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
             return [
               l.data,
+              statusCaixa,
               l.tipo === 'receita' ? 'RECEITA_RURAL' : 'DESPESA_CUSTEIO_INVEST',
               l.classificacaoLcdpr,
               cleanCsv(l.categoria),
               cleanCsv(l.tipoDocFiscal),
               cleanCsv(l.numeroDoc),
               cleanCsv(l.cpfCnpjContraparte),
+              cleanCsv(imovelId),
               cleanCsv(safra),
               cleanCsv(l.descricao),
-              l.dedutivelLcdpr ? 'SIM' : 'NAO',
+              l.dedutivelLcdpr && l.status !== 'pendente' ? 'SIM' : 'NAO',
+              funruralEst,
               Number(l.valorTotal || 0).toFixed(2).replace('.', ','),
             ].join(';');
           }),

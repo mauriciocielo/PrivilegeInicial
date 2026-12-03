@@ -7,7 +7,10 @@ import db from './prisma';
 import { generateText } from './ai-provider';
 import {
   ETAPAS_PADRAO_PLANTIO,
+  REGRAS_LEI_AGRO,
+  avaliarConformidadeCampoPorTexto,
   avaliarQualidadeLeite,
+  calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
   calcularResumoAgro,
   calcularResumoLeite,
@@ -952,6 +955,46 @@ export async function processarComandoAgroWhatsApp(params: {
 
   const dados = await carregarDadosAgro(params.allKeys);
 
+  if (cmd.kind === 'duvida_lei_agro') {
+    const aud = dados.resumo.auditoriaLcdpr;
+    const temaMap: Record<string, string> = {
+      lcdpr: 'LCDPR',
+      auditoria: 'LCDPR',
+      funrural: 'Funrural',
+      arrendamento: 'Arrendamento',
+      leite: 'Leite',
+      campo_defensivos: 'Defensivos',
+      sanidade_gta: 'Sanidade',
+    };
+    const chave = temaMap[cmd.tema] || 'LCDPR';
+    const regrasSelecionadas = REGRAS_LEI_AGRO.filter(
+      (x) =>
+        x.tema.includes(chave) ||
+        x.resumo.includes(chave) ||
+        (cmd.tema === 'lcdpr' && x.tema.includes('Regime de Caixa'))
+    );
+    const listaRegras = regrasSelecionadas.length > 0 ? regrasSelecionadas : REGRAS_LEI_AGRO.slice(0, 3);
+
+    const linhas = [
+      `⚖️ *Legislação & Conformidade Agro (Brasil)*`,
+      ``,
+      ...listaRegras.flatMap((x) => [`📘 *${x.tema}* _(${x.lei})_`, x.resumo, ``]),
+      (cmd.tema === 'auditoria' || cmd.tema === 'lcdpr') && aud.totalAnalisados > 0
+        ? [
+            `🔍 *Sua Situação Atual (${aud.ano}):*`,
+            `• *Conformidade LCDPR:* *${aud.scoreConformidade}%* (${aud.pctTetoLcdpr}% do teto de R$ 4,8 milhões)`,
+            ...(aud.pendencias.length > 0
+              ? aud.pendencias.slice(0, 3).map((p) => `• ⚠️ ${p.titulo} _(${p.lei})_`)
+              : [`• ✅ Nenhuma pendência fiscal encontrada nos ${aud.totalAnalisados} lançamentos pagos!`]),
+          ].join('\n')
+        : '',
+      `_Consulte sempre sua contabilidade rural / agrônomo para casos específicos (ex.: opção anual do Funrural pela folha em janeiro)._`,
+    ].filter(Boolean);
+
+    await params.enviarMensagem(params.sendJid, linhas.join('\n'));
+    return true;
+  }
+
   if (cmd.kind === 'resumo_agro') {
     const r = dados.resumo;
     if (
@@ -996,22 +1039,24 @@ export async function processarComandoAgroWhatsApp(params: {
 
     if (cmd.focoLcdpr) {
       const lcd = r.lcdpr;
+      const aud = r.auditoriaLcdpr;
       const melhorTxt =
         lcd.regimeMaisVantajoso === 'livro_caixa_real'
-          ? `✅ *Livro Caixa Real* está mais vantajoso que os 20% presumidos.`
+          ? `✅ *Livro Caixa Real* está mais vantajoso que os 20% presumidos (Lei 8.023/90).`
           : lcd.regimeMaisVantajoso === 'presumido_20_porcento'
-          ? `💡 *Presunção de 20% da receita bruta* está menor que o resultado real hoje.`
-          : `📘 Ainda sem receitas rurais lançadas em ${lcd.ano}.`;
+          ? `💡 *Presunção de 20% da receita bruta* está menor que o resultado real hoje (Lei 8.023/90, art. 5º).`
+          : `📘 Ainda sem receitas rurais liquidadas (regime de caixa) em ${lcd.ano}.`;
 
       await params.enviarMensagem(
         params.sendJid,
         [
-          `📘 *Prévia LCDPR / IR Rural (${lcd.ano})*`,
-          `• *Receita Rural Tributável:* ${formatarMoedaAgro(lcd.receitaBruta)}`,
+          `📘 *Prévia LCDPR / IR Rural (${lcd.ano} — Regime de Caixa)*`,
+          `• *Receita Rural Tributável:* ${formatarMoedaAgro(lcd.receitaBruta)} (${aud.pctTetoLcdpr}% do teto de R$ 4,8M)`,
           `• *Despesas + Investimentos Dedutíveis:* ${formatarMoedaAgro(lcd.despesaDedutivel)}`,
           `• *Resultado Real (Livro Caixa):* ${formatarMoedaAgro(lcd.resultadoReal)}`,
           `• *Base Presumida (20% sobre receita):* ${formatarMoedaAgro(lcd.basePresumida20Pct)}`,
-          `• *Notas/Comprovantes vinculados:* ${lcd.notasAnexadas}`,
+          `• *Notas/Comprovantes vinculados:* ${lcd.notasAnexadas} | *Conformidade legal:* *${aud.scoreConformidade}%*`,
+          ...(aud.pendencias.slice(0, 2).map((p) => `⚠️ ${p.titulo}`)),
           ``,
           melhorTxt,
           `_Você pode exportar o arquivo CSV pronto para o contador na aba 🌾 Agro & LCDPR._`,
@@ -1280,6 +1325,7 @@ export async function processarComandoAgroWhatsApp(params: {
     const rl = dados.resumoLeite;
     const totalMesAtualizado =
       !cmd.ehEntrega ? Math.round((rl.litrosOrdenhaMes + cmd.litros) * 10) / 10 : rl.litrosOrdenhaMes;
+    const funruralLeite = res.valorVenda > 0 ? calcularFunruralEstimado({ valorBruto: res.valorVenda }) : null;
 
     await params.enviarMensagem(
       params.sendJid,
@@ -1289,7 +1335,10 @@ export async function processarComandoAgroWhatsApp(params: {
         cmd.vacasLactacao > 0 ? `• *Vacas em lactação:* ${cmd.vacasLactacao} (*${mediaVaca} L/vaca*)` : '',
         cmd.laticinio ? `• *Laticínio/Coop:* ${cmd.laticinio}` : '',
         res.valorVenda > 0
-          ? `• *Faturamento:* ${formatarMoedaAgro(res.valorVenda)} (${formatarMoedaAgro(cmd.precoLitro)}/L) — lançado no *LCDPR*!`
+          ? `• *Faturamento bruto:* ${formatarMoedaAgro(res.valorVenda)} (${formatarMoedaAgro(cmd.precoLitro)}/L) — lançado no *LCDPR*!`
+          : '',
+        funruralLeite
+          ? `⚖️ *Funrural PF est. (1,5% — Lei 8.212/91):* ${formatarMoedaAgro(funruralLeite.valorRetencao)} | *Líquido est.:* ${formatarMoedaAgro(funruralLeite.valorLiquidoEstimado)}`
           : '',
         !cmd.ehEntrega && totalMesAtualizado > 0
           ? `• *Acumulado do mês:* ${totalMesAtualizado.toLocaleString('pt-BR')} L`
@@ -1453,6 +1502,7 @@ export async function processarComandoAgroWhatsApp(params: {
 
     const et = resPasso.etapaAtualizada;
     const p = resPasso.progressoSafra;
+    const avisosLegaisCampo = avaliarConformidadeCampoPorTexto(cmd.texto);
     await params.enviarMensagem(
       params.sendJid,
       [
@@ -1463,6 +1513,7 @@ export async function processarComandoAgroWhatsApp(params: {
         `• *Avanço total da safra:* *${p.progressoGeralPct}%* (${p.etapasConcluidas}/${p.totalEtapas} etapas)`,
         fotoData ? `📷 *Foto do campo salva no Diário da Safra!*` : '',
         p.proximaEtapa ? `➡️ *Próximo passo:* ${p.proximaEtapa}` : `🎉 *Ciclo completo concluído!*`,
+        ...avisosLegaisCampo,
       ]
         .filter(Boolean)
         .join('\n')
@@ -1523,13 +1574,19 @@ export async function processarComandoAgroWhatsApp(params: {
     origem: 'whatsapp_agro',
   });
 
+  const funruralVenda = tipo === 'receita' ? calcularFunruralEstimado({ valorBruto: cmd.valorTotal }) : null;
+  const avisosLegaisLanc = avaliarConformidadeCampoPorTexto(cmd.texto);
+
   await params.enviarMensagem(
     params.sendJid,
     [
       tipo === 'receita' ? `🌾 *Receita Rural registrada no Agro!*` : `🚜 *Custeio / Gasto Agro lançado!*`,
-      `• *Valor:* ${formatarMoedaAgro(cmd.valorTotal)}${cmd.quantidade > 0 ? ` (${cmd.quantidade} ${cmd.unidade})` : ''}`,
+      `• *Valor bruto:* ${formatarMoedaAgro(cmd.valorTotal)}${cmd.quantidade > 0 ? ` (${cmd.quantidade} ${cmd.unidade})` : ''}`,
+      funruralVenda
+        ? `• *Funrural PF est. (1,5% — Lei 8.212/91):* ${formatarMoedaAgro(funruralVenda.valorRetencao)} | *Líquido est.:* ${formatarMoedaAgro(funruralVenda.valorLiquidoEstimado)}`
+        : '',
       `• *Categoria:* ${categoria}`,
-      `• *Classificação LCDPR:* ${
+      `• *Classificação LCDPR (Regime de Caixa):* ${
         classificacaoLcdpr === 'receita_rural'
           ? 'Receita Tributável LCDPR'
           : classificacaoLcdpr === 'investimento_dedutivel'
@@ -1537,8 +1594,11 @@ export async function processarComandoAgroWhatsApp(params: {
           : 'Custeio Dedutível LCDPR'
       }`,
       safraAlvo ? `• *Safra:* ${safraAlvo.nome}` : '',
-      cmd.numeroDoc ? `• *Documento Fiscal:* NF ${cmd.numeroDoc}` : '',
+      cmd.numeroDoc
+        ? `• *Documento Fiscal:* NF ${cmd.numeroDoc}`
+        : `⚠️ *Dica LCDPR (IN 1.848/18):* informe o nº da NF/NFP-e e o CPF/CNPJ da contraparte no painel ou mande a foto da nota.`,
       mediaData ? `📎 *Nota/Comprovante arquivado para o contador (LCDPR)!*` : '',
+      ...avisosLegaisLanc,
     ]
       .filter(Boolean)
       .join('\n')
