@@ -118,13 +118,13 @@ function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, onClick }: {
       tabIndex={interativo ? 0 : undefined}
       onKeyDown={e => { if (interativo && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick!(); } }}
       style={{
-        background: '#fff',
-        border: `1px solid ${hover && interativo ? '#d1d5db' : '#e5e7eb'}`,
-        borderRadius: 16,
-        padding: 20,
-        boxShadow: hover && interativo ? '0 12px 24px -8px rgba(0,0,0,0.12)' : '0 2px 4px rgba(0,0,0,0.02)',
-        transform: hover && interativo ? 'translateY(-3px)' : 'none',
-        transition: 'transform .18s ease, box-shadow .18s ease, border-color .18s ease',
+        background: 'var(--bg-card, #ffffff)',
+        border: `1px solid ${hover && interativo ? 'rgba(96, 0, 0, 0.35)' : 'var(--border, #e6e4de)'}`,
+        borderRadius: 14,
+        padding: '18px 20px',
+        boxShadow: hover && interativo ? '0 4px 12px rgba(20,20,19,0.05)' : '0 1px 2px rgba(20,20,19,0.025)',
+        transform: hover && interativo ? 'translateY(-1px)' : 'none',
+        transition: 'transform .16s ease, box-shadow .16s ease, border-color .16s ease',
         cursor: interativo ? 'pointer' : 'default',
         display: 'flex',
         flexDirection: 'column',
@@ -132,13 +132,13 @@ function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, onClick }: {
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{rotulo}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{rotulo}</span>
         {badge && (
-          <span style={{ background: badge.fundo, color: badge.cor, fontSize: 12.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap' }}>{badge.texto}</span>
+          <span style={{ background: badge.fundo, color: badge.cor, fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap' }}>{badge.texto}</span>
         )}
       </div>
-      <div style={{ fontSize: 26, fontWeight: 700, color: acento || '#111827', lineHeight: 1.1 }}>{valor}</div>
-      <div style={{ fontSize: 14, color: '#6b7280' }}>{sub}</div>
+      <div style={{ fontSize: 24, fontWeight: 700, color: acento || 'var(--text-primary, #141413)', lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>{valor}</div>
+      <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>{sub}</div>
     </div>
   );
 }
@@ -2042,34 +2042,17 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
   return (
     <>
-      {/* Cabeçalho fiscal escuro: NÃO usa a classe .page-header porque ela força
-          `background: var(--bg-base) !important` (fundo branco), o que deixaria o texto
-          claro invisível. Replicamos o layout (flex + sticky) inline. */}
-      <div
-        className="nfse-hero-header nfse-ui"
-        style={{
-          background: 'linear-gradient(135deg, #111827 0%, #1f2937 100%)',
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
-          padding: '24px 32px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 18,
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-        }}
-      >
+      <div className="page-header nfse-hero-header nfse-ui">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
             <span
               style={{
-                background: '#600000',
-                color: '#fff',
-                fontSize: 13,
+                background: 'var(--accent-glow, rgba(96, 0, 0, 0.08))',
+                color: 'var(--accent, #600000)',
+                border: '1px solid rgba(96, 0, 0, 0.18)',
+                fontSize: 11.5,
                 fontWeight: 700,
-                letterSpacing: '0.08em',
+                letterSpacing: '0.07em',
                 textTransform: 'uppercase',
                 padding: '3px 10px',
                 borderRadius: 99,
@@ -2078,16 +2061,29 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               Sefin Nacional • NFS-e
             </span>
             {emProducao ? (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#86efac', fontWeight: 600 }}>
+              <span className="saas-delta-pill up">
                 <CheckCircle2 size={12} /> Produção Oficial
               </span>
             ) : (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#fde68a', fontWeight: 600 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 12,
+                  color: '#b45309',
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  padding: '2px 8px',
+                  borderRadius: 99,
+                  fontWeight: 600,
+                }}
+              >
                 <AlertTriangle size={12} /> Ambiente de Testes
               </span>
             )}
           </div>
-          <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: '#fff', margin: 0, lineHeight: 1.05 }}>
+          <h1 className="page-title" style={{ margin: 0 }}>
             Notas Fiscais de Serviço
           </h1>
           {modoCliente && acessoCliente.empresas.length > 1 ? (
@@ -2109,27 +2105,16 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             </select>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-              <div style={{ fontSize: 15.5, color: '#e5e7eb', fontWeight: 600 }}>
+              <div style={{ fontSize: 14.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 600 }}>
                 {empresa?.razaoSocial || empresa?.nomeFantasia}
-                {empresa?.cnpj ? <span style={{ fontWeight: 400, color: '#9ca3af' }}>{` · CNPJ ${formatarCnpj(empresa.cnpj)}`}</span> : ''}
+                {empresa?.cnpj ? <span style={{ fontWeight: 400, color: 'var(--text-muted, #6e6c66)' }}>{` · CNPJ ${formatarCnpj(empresa.cnpj)}`}</span> : ''}
               </div>
               {!modoCliente && (
                 <button
                   type="button"
                   onClick={() => setShowEmissoresModal(true)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: 'rgba(255,255,255,0.1)',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    color: '#fff',
-                    borderRadius: 99,
-                    padding: '3px 11px',
-                    fontSize: 14,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
+                  className="btn btn-secondary btn-sm"
+                  style={{ borderRadius: 99, padding: '3px 11px', fontSize: 13 }}
                 >
                   <ArrowLeftRight size={12} /> Trocar Empresa
                 </button>
@@ -2138,25 +2123,11 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           )}
         </div>
 
-        <div className="header-actions nfse-hero-actions" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
-          {/* Botão Principal em Destaque */}
+        <div className="header-actions nfse-hero-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
           <button
             type="button"
-            className="btn nfse-hero-primary-btn"
-            style={{
-              background: '#600000',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 10,
-              padding: '10px 20px',
-              fontWeight: 600,
-              fontSize: 15,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 4px 12px rgba(96,0,0,0.3)',
-              cursor: 'pointer',
-            }}
+            className="btn btn-primary nfse-hero-primary-btn"
+            style={{ borderRadius: 10, padding: '9px 18px', fontWeight: 600 }}
             onClick={openNovo}
           >
             <Plus size={16} /> Nova Nota Manual
@@ -2166,19 +2137,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             <button
               type="button"
               className="btn btn-secondary"
-              style={{
-                background: 'rgba(255,255,255,0.1)',
-                border: '1px solid rgba(255,255,255,0.2)',
-                color: '#fff',
-                borderRadius: 10,
-                fontWeight: 600,
-                fontSize: 14.5,
-                padding: '10px 16px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                cursor: 'pointer',
-              }}
+              style={{ borderRadius: 10 }}
               onClick={() => copiarNota(ultimaNotaEmitida)}
               title={`Nova nota com os dados da nº ${ultimaNotaEmitida.numero} (${ultimaNotaEmitida.tomadorRazaoSocial}). Você só ajusta o que mudou.`}
             >
@@ -2186,23 +2145,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             </button>
           )}
 
-          {/* Sincronização direta no ADN */}
           <button
             type="button"
             className="btn btn-secondary"
-            style={{
-              background: 'rgba(255,255,255,0.1)',
-              border: '1px solid rgba(255,255,255,0.2)',
-              color: '#fff',
-              borderRadius: 10,
-              fontWeight: 600,
-              fontSize: 14.5,
-              padding: '10px 16px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              cursor: 'pointer',
-            }}
+            style={{ borderRadius: 10 }}
             onClick={() => setShowBuscarNotas(true)}
             disabled={!config}
             title="Sincronizar notas emitidas e tomadas diretamente no ADN Nacional (em segundo plano)"
@@ -2216,19 +2162,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             <button
               type="button"
               onClick={() => setShowMenuFerramentas(!showMenuFerramentas)}
-              style={{
-                background: 'rgba(255,255,255,0.08)',
-                border: '1px solid rgba(255,255,255,0.2)',
-                color: '#fff',
-                borderRadius: 10,
-                padding: '10px 14px',
-                fontWeight: 600,
-                fontSize: 14.5,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                cursor: 'pointer',
-              }}
+              className="btn btn-secondary"
+              style={{ borderRadius: 10 }}
             >
               <SlidersHorizontal size={14} /> Ferramentas <ChevronDown size={14} />
             </button>
@@ -2241,11 +2176,11 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   right: 0,
                   zIndex: 100,
                   background: '#ffffff',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: 16,
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderRadius: 14,
                   padding: '8px',
                   minWidth: 260,
-                  boxShadow: '0 16px 32px -4px rgba(0,0,0,0.18)',
+                  boxShadow: '0 14px 28px -6px rgba(20,20,19,0.12)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 3,
@@ -2372,70 +2307,83 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         </div>
       </div>
 
-      <div className="page-body nfse-ui" style={{ background: '#fdfdfd', minHeight: '100%' }}>
-        {/* Faixa de Situação da Integração — sóbria e direta */}
+      <div className="page-body nfse-ui">
+        {/* Faixa de Situação da Integração — sóbria e sem listras laterais */}
         {erroConfig ? (
           <div
             style={{
-              background: '#fff',
-              border: '1px solid #fca5a5',
-              borderLeft: '3px solid #b91c1c',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
               borderRadius: 12,
-              padding: '12px 18px',
-              marginBottom: 20,
-              fontSize: 15,
-              color: '#7f1d1d',
+              padding: '12px 16px',
+              marginBottom: 18,
+              fontSize: 14.5,
+              color: '#991b1b',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
             }}
           >
-            {erroConfig}
+            <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+            <span>{erroConfig}</span>
           </div>
         ) : config && (
           <div
             style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
-              borderLeft: `3px solid ${emProducao ? '#15803d' : '#b45309'}`,
-              borderRadius: 14,
-              padding: '14px 20px',
-              marginBottom: 20,
-              fontSize: 15,
-              color: '#525252',
+              background: 'var(--bg-card, #ffffff)',
+              border: '1px solid var(--border, #e6e4de)',
+              borderRadius: 12,
+              padding: '12px 18px',
+              marginBottom: 18,
+              fontSize: 14,
+              color: 'var(--text-secondary, #4a4945)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: 12,
-              boxShadow: '0 2px 4px rgba(0,0,0,0.01)',
             }}
           >
-            <div>
-              <strong style={{ color: '#171717' }}>
-                {emProducao ? 'Ambiente de Produção (com validade fiscal)' : 'Produção Restrita (ambiente de testes, sem valor fiscal)'}
-              </strong>
-              {emProducao && (
-                <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 700, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0' }}>
-                  Próxima DPS Oficial: #{parametros?.proximoNDpsProducao || 1}
-                </span>
-              )}
-              {' — '}
-              {modoCliente ? (
-                <>
-                  {certificado && !certVencido && `Emissão por procuração com o certificado de ${certificado.titular?.replace(/:\d+$/, '') || 'seu contador'}. `}
-                  {!prontoParaEmitir && AVISO_FALE_COM_ESCRITORIO}
-                </>
-              ) : (
-                <>
-                  {!certificado && (porProcuracao ? 'Envie o certificado do contador em Emissores por Procuração. ' : 'Envie o certificado da empresa em Configurar Emissor. ')}
-                  {certVencido && 'Certificado digital vencido. '}
-                  {certificado && !certVencido && porProcuracao && `Emissão por procuração (certificado válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}). `}
-                  {certificado && !certVencido && !porProcuracao && `Certificado próprio (válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}). `}
-                  {porProcuracao && parametros?.procuracaoStatus === 'sem_procuracao' && (
-                    <strong style={{ color: '#b91c1c' }}>O contador não possui procuração ativa desta empresa. </strong>
-                  )}
-                  {porProcuracao && !parametros?.procuracaoStatus && 'Procuração ainda não verificada. '}
-                  {!parametros?.codigoMunicipio && 'Informe o código IBGE do município em Configurar Emissor.'}
-                </>
-              )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: emProducao ? '#15803d' : '#b45309',
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+              <div>
+                <strong style={{ color: 'var(--text-primary, #141413)' }}>
+                  {emProducao ? 'Produção Oficial' : 'Produção Restrita (Testes)'}
+                </strong>
+                {emProducao && (
+                  <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 99, fontSize: 12.5, fontWeight: 700, background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }}>
+                    Próxima DPS: #{parametros?.proximoNDpsProducao || 1}
+                  </span>
+                )}
+                {' — '}
+                {modoCliente ? (
+                  <>
+                    {certificado && !certVencido && `Emissão por procuração (${certificado.titular?.replace(/:\d+$/, '') || 'seu contador'}). `}
+                    {!prontoParaEmitir && AVISO_FALE_COM_ESCRITORIO}
+                  </>
+                ) : (
+                  <>
+                    {!certificado && (porProcuracao ? 'Envie o certificado do contador em Emissores por Procuração. ' : 'Envie o certificado da empresa em Configurar Emissor. ')}
+                    {certVencido && 'Certificado digital vencido. '}
+                    {certificado && !certVencido && porProcuracao && `Por procuração (válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}). `}
+                    {certificado && !certVencido && !porProcuracao && `Certificado próprio (válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}). `}
+                    {porProcuracao && parametros?.procuracaoStatus === 'sem_procuracao' && (
+                      <strong style={{ color: '#b91c1c' }}>O contador não possui procuração ativa desta empresa. </strong>
+                    )}
+                    {porProcuracao && !parametros?.procuracaoStatus && 'Procuração ainda não verificada. '}
+                    {!parametros?.codigoMunicipio && 'Informe o código IBGE do município em Configurar Emissor.'}
+                  </>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -2508,29 +2456,29 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         {/* Seletor principal: Notas Emitidas (Prestador) vs Serviços Tomados (Tomador) + Filtro de Período em Tela */}
         <div
           style={{
-            background: '#fff',
-            border: '1px solid #e5e5e5',
-            borderRadius: 16,
-            padding: '14px 18px',
-            marginBottom: 18,
+            background: 'var(--bg-card, #ffffff)',
+            border: '1px solid var(--border, #e6e4de)',
+            borderRadius: 14,
+            padding: '12px 16px',
+            marginBottom: 16,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: 14,
+            gap: 12,
           }}
         >
-          <div style={{ display: 'inline-flex', background: '#f3f4f6', padding: 4, borderRadius: 12, gap: 4 }}>
+          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary, #efede8)', padding: 4, borderRadius: 10, gap: 4, flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro(''); }}
               style={{
-                background: papelFiltro === 'prestadas' ? '#600000' : 'transparent',
-                color: papelFiltro === 'prestadas' ? '#fff' : '#374151',
+                background: papelFiltro === 'prestadas' ? 'var(--accent, #600000)' : 'transparent',
+                color: papelFiltro === 'prestadas' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 14,
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
@@ -2541,12 +2489,12 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               type="button"
               onClick={() => { setPapelFiltro('tomadas'); if (statusFiltro === 'rascunho') setStatusFiltro(''); }}
               style={{
-                background: papelFiltro === 'tomadas' ? '#600000' : 'transparent',
-                color: papelFiltro === 'tomadas' ? '#fff' : '#374151',
+                background: papelFiltro === 'tomadas' ? 'var(--accent, #600000)' : 'transparent',
+                color: papelFiltro === 'tomadas' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 14,
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
@@ -2557,7 +2505,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#525252' }}>Mês:</span>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>Mês:</span>
               <input
                 type="month"
                 className="form-control"
@@ -2573,7 +2521,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#525252' }}>De:</span>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>De:</span>
               <input
                 type="date"
                 className="form-control"
@@ -2584,7 +2532,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   if (e.target.value) setMesFiltro('');
                 }}
               />
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#525252' }}>Até:</span>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>Até:</span>
               <input
                 type="date"
                 className="form-control"
@@ -2600,7 +2548,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                style={{ fontSize: 14, padding: '5px 10px', height: 34 }}
+                style={{ fontSize: 13.5, padding: '5px 10px', height: 34 }}
                 onClick={() => {
                   setMesFiltro('');
                   setDataInicioFiltro('');
@@ -2619,9 +2567,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 16,
+            gap: 14,
             flexWrap: 'wrap',
-            marginBottom: 20,
+            marginBottom: 18,
           }}
         >
           <div
@@ -2630,13 +2578,13 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               flex: 1,
               minWidth: 260,
               maxWidth: 460,
-              background: '#fff',
-              border: '1px solid #e5e5e5',
-              borderRadius: 99,
-              padding: '8px 16px',
+              background: 'var(--bg-card, #ffffff)',
+              border: '1px solid var(--border, #e6e4de)',
+              borderRadius: 10,
+              padding: '8px 14px',
             }}
           >
-            <Search size={15} style={{ color: '#525252' }} />
+            <Search size={15} style={{ color: 'var(--text-muted, #6e6c66)' }} />
             <input
               placeholder={
                 papelFiltro === 'tomadas'
@@ -2650,12 +2598,13 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
           <div
             style={{
-              background: '#f0f0f2',
+              background: 'var(--bg-secondary, #efede8)',
               padding: 4,
-              borderRadius: 99,
+              borderRadius: 10,
               display: 'inline-flex',
               gap: 4,
-              border: '1px solid #e5e5e5',
+              border: '1px solid var(--border, #e6e4de)',
+              flexWrap: 'wrap',
             }}
           >
             {(papelFiltro === 'tomadas'
@@ -2678,16 +2627,16 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   type="button"
                   onClick={() => setStatusFiltro(item.key)}
                   style={{
-                    background: ativo ? '#fff' : 'transparent',
-                    color: ativo ? '#000' : '#525252',
+                    background: ativo ? '#ffffff' : 'transparent',
+                    color: ativo ? 'var(--text-primary, #141413)' : 'var(--text-secondary, #4a4945)',
                     border: 'none',
-                    padding: '8px 18px',
-                    borderRadius: 99,
-                    fontSize: 14.5,
-                    fontWeight: 600,
+                    padding: '6px 14px',
+                    borderRadius: 8,
+                    fontSize: 13.5,
+                    fontWeight: ativo ? 700 : 500,
                     cursor: 'pointer',
-                    boxShadow: ativo ? '0 2px 8px rgba(0,0,0,0.06)' : 'none',
-                    transition: 'all 0.2s ease',
+                    boxShadow: ativo ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+                    transition: 'all 0.16s ease',
                   }}
                 >
                   {item.label}
@@ -2810,11 +2759,11 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         {/* Tabela Principal */}
         <div
           style={{
-            background: '#fff',
-            border: '1px solid #e5e5e5',
-            borderRadius: 20,
+            background: 'var(--bg-card, #ffffff)',
+            border: '1px solid var(--border, #e6e4de)',
+            borderRadius: 14,
             overflow: 'hidden',
-            boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)',
+            boxShadow: '0 1px 2px rgba(20,20,19,0.025)',
           }}
         >
           <div className="table-wrap nfse-desktop-table">

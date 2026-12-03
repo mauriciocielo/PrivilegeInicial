@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDownCircle,
+  ArrowLeftRight,
   ArrowUpCircle,
   Brain,
   ChevronDown,
@@ -20,8 +21,10 @@ import {
   PiggyBank,
   Plus,
   RefreshCw,
+  Rocket,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Sprout,
   Target,
@@ -187,6 +190,18 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
   const [contaDestinoExtrato, setContaDestinoExtrato] = useState('');
   const contaAlvoUploadRef = useRef<string>('');
   const fileConciliacaoRef = useRef<HTMLInputElement>(null);
+  const [showMenuAcoesFp, setShowMenuAcoesFp] = useState(false);
+  const menuAcoesFpRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const fecharMenu = (e: MouseEvent) => {
+      if (menuAcoesFpRef.current && !menuAcoesFpRef.current.contains(e.target as Node)) {
+        setShowMenuAcoesFp(false);
+      }
+    };
+    document.addEventListener('mousedown', fecharMenu);
+    return () => document.removeEventListener('mousedown', fecharMenu);
+  }, []);
 
   // Filtros de Extrato & Gestão de Saldos Bancários (Estilo Consultoria)
   const [filtroConta, setFiltroConta] = useState('');
@@ -933,9 +948,36 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       <style jsx global>{`
         .fp-tabs {
           display: flex;
-          gap: 8px;
+          gap: 4px;
           margin-bottom: 18px;
           flex-wrap: wrap;
+          background: var(--bg-card, #ffffff);
+          border: 1px solid var(--border, #e6e4de);
+          border-radius: 12px;
+          padding: 5px;
+        }
+        .fp-tab-btn {
+          padding: 7px 13px;
+          border-radius: 8px;
+          border: none;
+          cursor: pointer;
+          font-weight: 600;
+          font-size: 13px;
+          background: transparent;
+          color: var(--text-secondary, #4a4945);
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: background 0.15s ease, color 0.15s ease;
+          white-space: nowrap;
+        }
+        .fp-tab-btn:hover {
+          background: var(--bg-hover, #f4f3ef);
+          color: var(--text-primary, #141413);
+        }
+        .fp-tab-btn.active {
+          background: var(--accent, #600000);
+          color: #ffffff;
         }
         .fp-tabs::-webkit-scrollbar {
           height: 4px;
@@ -965,7 +1007,6 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           .fp-header p {
             font-size: 13px !important;
           }
-          /* Topo no celular: [mês][atualizar] / [Novo Lançamento] / [Mais opções] / ações recolhidas */
           .fp-header-actions {
             display: flex !important;
             flex-wrap: wrap !important;
@@ -974,45 +1015,29 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           }
           .fp-header-actions > * {
             margin: 0 !important;
-            min-height: 44px;
+            min-height: 42px;
             font-size: 14px !important;
             justify-content: center !important;
             box-sizing: border-box;
           }
           .fp-header-actions .fp-mes {
-            order: 1;
             flex: 1 1 0 !important;
             min-width: 0 !important;
             width: auto !important;
           }
           .fp-header-actions .fp-atualizar {
-            order: 2;
-            flex: 0 0 48px !important;
-            width: 48px !important;
+            flex: 0 0 46px !important;
+            width: 46px !important;
             padding: 0 !important;
           }
           .fp-header-actions .fp-novo {
-            order: 3;
             flex: 1 1 100% !important;
-            min-height: 48px;
+            min-height: 46px;
             font-size: 15px !important;
           }
-          .fp-header-actions .fp-mais-opcoes {
-            order: 4;
-            display: inline-flex !important;
-            flex: 1 1 100% !important;
-          }
           .fp-header-actions .fp-acao-sec {
-            order: 5;
-            display: none !important;
             flex: 1 1 calc(50% - 4px) !important;
             min-width: 0 !important;
-            white-space: normal !important;
-            text-align: center;
-            line-height: 1.2;
-          }
-          .fp-header-actions.fp-acoes-abertas .fp-acao-sec {
-            display: inline-flex !important;
           }
           .fp-pizza-grid {
             grid-template-columns: minmax(0, 1fr) !important;
@@ -1134,30 +1159,39 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         </div>
       )}
 
-      {/* Cabeçalho estilo App Digital */}
-      <div className="fp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 22 }}>
+      {/* Cabeçalho SaaS Clean */}
+      <div className="fp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 20 }}>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent, #600000)' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--accent, #600000)' }}>
             Seu assessor financeiro no WhatsApp
           </div>
-          <h1 style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: 'var(--text-primary, #141413)', letterSpacing: '-0.02em' }}>
+          <h1 style={{ margin: '4px 0 0', fontSize: 24, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.025em' }}>
             Privilege Léo
           </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-muted, #6e6c66)' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, #6e6c66)' }}>
             Separe sua vida pessoal da empresa lançando gastos por texto, áudio ou foto no WhatsApp + pasta pronta para o IRPF
           </p>
         </div>
 
+        <input
+          ref={fileConciliacaoRef}
+          type="file"
+          accept=".pdf,.ofx,.csv,.txt,application/pdf"
+          onChange={handleImportarExtrato}
+          style={{ display: 'none' }}
+          disabled={importandoExtrato}
+        />
+
         <div
-          className={`fp-header-actions${acoesAbertas ? ' fp-acoes-abertas' : ''}`}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+          className="fp-header-actions"
+          style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
         >
           <input
             type="month"
             className="form-control fp-mes"
             value={mes}
             onChange={(e) => setMes(e.target.value)}
-            style={{ width: 165, fontWeight: 600 }}
+            style={{ width: 160, fontWeight: 600 }}
             aria-label="Mês"
           />
           <button
@@ -1166,104 +1200,123 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             onClick={() => carregar(mes)}
             style={{ borderRadius: 10 }}
             aria-label="Atualizar"
+            title="Atualizar dados do mês"
           >
             <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary fp-mais-opcoes"
-            onClick={() => setAcoesAbertas((v) => !v)}
-            aria-expanded={acoesAbertas}
-            style={{ borderRadius: 10, fontWeight: 600, display: 'none', alignItems: 'center', gap: 6 }}
-          >
-            Mais opções <ChevronDown size={14} style={{ transform: acoesAbertas ? 'rotate(180deg)' : 'none' }} />
-          </button>
-          {isConsultor && (
+
+          <div style={{ position: 'relative' }} ref={menuAcoesFpRef} className="fp-acao-sec">
             <button
               type="button"
-              className="btn fp-acao-sec"
-              onClick={() => setModalOpenFinance(true)}
-              style={{
-                background: 'var(--text-primary, #141413)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 10,
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-              title="Conecte seus bancos e cartões automaticamente via Open Finance Brasil (Consultor)"
+              className="btn btn-secondary"
+              style={{ borderRadius: 10, width: '100%' }}
+              onClick={() => setShowMenuAcoesFp(prev => !prev)}
             >
-              <Landmark size={14} /> Open Finance
+              <SlidersHorizontal size={14} /> Ferramentas <ChevronDown size={14} />
             </button>
-          )}
-          <label
-            className="btn btn-secondary fp-acao-sec"
-            style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', margin: 0 }}
-            title="Importar e conciliar extrato bancário pessoal (PDF, OFX ou CSV) com IA sem duplicar"
-            onClick={() => {
-              contaAlvoUploadRef.current = filtroConta || '';
-            }}
-          >
-            <Upload size={14} /> {importandoExtrato ? 'Analisando com IA...' : 'Conciliar Extrato'}
-            <input ref={fileConciliacaoRef} type="file" accept=".pdf,.ofx,.csv,.txt,application/pdf" onChange={handleImportarExtrato} style={{ display: 'none' }} disabled={importandoExtrato} />
-          </label>
+
+            {showMenuAcoesFp && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  zIndex: 120,
+                  background: '#ffffff',
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderRadius: 14,
+                  padding: 8,
+                  minWidth: 235,
+                  boxShadow: '0 14px 28px -6px rgba(20,20,19,0.12)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                }}
+              >
+                {isConsultor && (
+                  <button
+                    type="button"
+                    className="fp-tab-btn"
+                    style={{ width: '100%', justifyContent: 'flex-start' }}
+                    onClick={() => { setShowMenuAcoesFp(false); setModalOpenFinance(true); }}
+                  >
+                    <Landmark size={15} color="#600000" /> Open Finance
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="fp-tab-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start' }}
+                  disabled={importandoExtrato}
+                  onClick={() => {
+                    contaAlvoUploadRef.current = filtroConta || '';
+                    setShowMenuAcoesFp(false);
+                    fileConciliacaoRef.current?.click();
+                  }}
+                >
+                  <Upload size={15} color="#374151" /> {importandoExtrato ? 'Analisando extrato...' : 'Conciliar Extrato'}
+                </button>
+                <button
+                  type="button"
+                  className="fp-tab-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start' }}
+                  onClick={() => { setShowMenuAcoesFp(false); setModalMeta(true); }}
+                >
+                  <Target size={15} color="#374151" /> Definir Meta
+                </button>
+                <button
+                  type="button"
+                  className="fp-tab-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    setShowMenuAcoesFp(false);
+                    window.open(`/api/financas-pessoais/relatorio-pdf?mes=${encodeURIComponent(mes)}`, '_blank');
+                  }}
+                >
+                  <Download size={15} color="#374151" /> PDF do Mês
+                </button>
+                <button
+                  type="button"
+                  className="fp-tab-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    setShowMenuAcoesFp(false);
+                    setModalPix(true);
+                    setPixCobranca(null);
+                    setCartaoPedido(null);
+                  }}
+                >
+                  <CreditCard size={15} color="#600000" /> Plano / Assinar
+                </button>
+                {!isStandaloneApp && (
+                  <button
+                    type="button"
+                    className="fp-tab-btn"
+                    style={{ width: '100%', justifyContent: 'flex-start' }}
+                    onClick={() => { setShowMenuAcoesFp(false); handleInstalarAppCelular(); }}
+                  >
+                    <Download size={15} color="#374151" /> Instalar App no Celular
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             className="btn btn-secondary fp-acao-sec"
-            onClick={() => {
-              setModalPix(true);
-              setPixCobranca(null);
-              setCartaoPedido(null);
-            }}
-            style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent, #600000)', color: 'var(--accent, #600000)' }}
-            title="Assinar, renovar ou mudar para o Plano Anual (Pix Sicoob ou Cartão InfinitePay)"
-          >
-            <CreditCard size={14} /> Plano / Assinar
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary fp-acao-sec"
-            onClick={() => window.open(`/api/financas-pessoais/relatorio-pdf?mes=${encodeURIComponent(mes)}`, '_blank')}
-            style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            title="Baixar Relatório Mensal Completo em PDF"
-          >
-            <Download size={14} /> PDF do Mês
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary fp-acao-sec"
-            onClick={() => setModalMeta(true)}
-            style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Target size={14} /> Definir Meta
-          </button>
-          {!isStandaloneApp && (
-            <button
-              type="button"
-              className="btn btn-secondary fp-acao-sec"
-              onClick={handleInstalarAppCelular}
-              style={{ borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              title="Adicionar atalho na tela inicial do celular como um aplicativo"
-            >
-              <Download size={14} /> Instalar App
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-secondary"
             onClick={() => abrirModalNovo('conta_pagar')}
-            style={{ borderRadius: 10, fontWeight: 700, borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{ borderRadius: 10, fontWeight: 600 }}
             title="Lançar conta a pagar neste mês, no próximo mês ou parcelada"
           >
             <Calendar size={14} /> + Conta a Pagar
           </button>
+
           <button
             type="button"
-            className="btn fp-novo"
+            className="btn btn-primary fp-novo"
             onClick={() => abrirModalNovo('lancamento')}
-            style={{ background: 'var(--accent, #600000)', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{ borderRadius: 10, fontWeight: 600 }}
           >
             <Plus size={15} /> Novo Lançamento
           </button>
@@ -1271,38 +1324,46 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       </div>
 
       {/* 4 Cards Principais */}
-      <div className="fp-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 22 }}>
-        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#15803d' }}>
-            <ArrowUpCircle size={15} /> Entrou ({mes})
+      <div className="saas-bento-kpi-grid fp-kpis" style={{ marginBottom: 18 }}>
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Entrou ({mes})</span>
+            <ArrowUpCircle size={16} style={{ color: 'var(--green, #15803d)' }} />
           </div>
-          <div className="fp-kpi-val" style={{ fontSize: 25, fontWeight: 800, color: '#15803d', marginTop: 6 }}>{fmt.currency(resumo.entrou)}</div>
+          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--green, #15803d)' }}>
+            {fmt.currency(resumo.entrou)}
+          </div>
         </div>
 
-        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#b91c1c' }}>
-            <ArrowDownCircle size={15} /> Saiu ({mes})
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Saiu ({mes})</span>
+            <ArrowDownCircle size={16} style={{ color: 'var(--red, #b91c1c)' }} />
           </div>
-          <div className="fp-kpi-val" style={{ fontSize: 25, fontWeight: 800, color: '#b91c1c', marginTop: 6 }}>{fmt.currency(resumo.saiu)}</div>
+          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--red, #b91c1c)' }}>
+            {fmt.currency(resumo.saiu)}
+          </div>
         </div>
 
-        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
-            <Wallet size={15} /> Saldo do Mês
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Saldo do Mês</span>
+            <Wallet size={16} style={{ color: 'var(--accent, #600000)' }} />
           </div>
-          <div className="fp-kpi-val" style={{ fontSize: 25, fontWeight: 800, color: resumo.saldo >= 0 ? 'var(--text-primary, #141413)' : '#b91c1c', marginTop: 6 }}>
+          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: resumo.saldo >= 0 ? 'var(--text-primary, #141413)' : 'var(--red, #b91c1c)' }}>
             {fmt.currency(resumo.saldo)}
           </div>
         </div>
 
-        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 16, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#166534' }}>
-            <ShieldCheck size={15} /> Dedutíveis IRPF ({mes.slice(0, 4)})
+        <div className="saas-bento-kpi-card">
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Dedutíveis IRPF ({mes.slice(0, 4)})</span>
+            <ShieldCheck size={16} style={{ color: 'var(--green, #15803d)' }} />
           </div>
-          <div className="fp-kpi-val" style={{ fontSize: 25, fontWeight: 800, color: '#15803d', marginTop: 6 }}>
+          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--green, #15803d)' }}>
             {fmt.currency(resumo.totalDedutivelAno)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#166534', marginTop: 2 }}>Saúde, Educação e Previdência</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>Saúde, Educação e Previdência</div>
         </div>
       </div>
 
@@ -1311,23 +1372,23 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         style={{
           background: 'var(--bg-card, #ffffff)',
           border: '1px solid var(--border, #e6e4de)',
-          borderRadius: 14,
-          padding: '12px 16px',
-          marginBottom: 18,
+          borderRadius: 12,
+          padding: '10px 16px',
+          marginBottom: 16,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 12,
+          gap: 10,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 32, height: 32, borderRadius: 9, background: '#f0fdf4', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <MessageSquare size={17} />
+          <div style={{ width: 30, height: 30, borderRadius: 8, background: '#f0fdf4', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <MessageSquare size={16} />
           </div>
           <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>
-            <strong>Lance pelo WhatsApp em 3 segundos (texto, áudio ou foto do cupom/PIX):</strong>{' '}
-            <em>"Gastei 85 no mercado no crédito"</em> · <em>"Recebi 5000 de pró-labore"</em> · <em>"Meta de alimentação 1000"</em> · <em>"Quanto gastei este mês?"</em>
+            <strong>WhatsApp rápido (texto, áudio ou foto):</strong>{' '}
+            <em>&quot;Gastei 85 no mercado no crédito&quot;</em> · <em>&quot;Recebi 5000 de pró-labore&quot;</em> · <em>&quot;Meta de alimentação 1000&quot;</em>
           </div>
         </div>
         <span className={`saas-delta-pill ${whatsappVinculado ? 'up' : 'neutral'}`}>
@@ -1335,7 +1396,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         </span>
       </div>
 
-      {/* Abas no celular: seletor que mostra todas as seções de uma vez (a faixa rolável escondia a maioria) */}
+      {/* Abas no celular */}
       <label className="fp-tabs-mobile" style={{ display: 'none' }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Seção
@@ -1347,9 +1408,9 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           style={{ fontWeight: 700, minHeight: 46, borderColor: 'var(--accent, #600000)' }}
         >
           <option value="geral">Gastos & Extrato ({lancamentos.length})</option>
-          <option value="obras">🏗️ Controle de Obras & Cotações</option>
-          <option value="logistica">🚚 Logística & Frota (WhatsApp)</option>
-          <option value="agro">🌾 Agro & LCDPR (Produtor Rural)</option>
+          <option value="obras">Controle de Obras & Cotações</option>
+          <option value="logistica">Logística & Frota (WhatsApp)</option>
+          <option value="agro">Agro & LCDPR (Produtor Rural)</option>
           <option value="cartoes">Cartões & Dívidas</option>
           <option value="investimentos">Investimentos & Consórcios</option>
           <option value="relatorios">Relatórios & Consultor IA</option>
@@ -1362,255 +1423,47 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         </select>
       </label>
 
-      {/* Abas */}
+      {/* Abas unificadas sem poluição cromática */}
       <div className="fp-tabs">
-        <button
-          type="button"
-          onClick={() => setAba('geral')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'geral' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'geral' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <PiggyBank size={15} /> Gastos & Extrato ({lancamentos.length})
+        <button type="button" onClick={() => setAba('geral')} className={`fp-tab-btn${aba === 'geral' ? ' active' : ''}`}>
+          <PiggyBank size={14} /> Gastos & Extrato ({lancamentos.length})
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('obras')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: aba === 'obras' ? 'none' : '1px solid #fde68a',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'obras' ? '#b45309' : '#fffbeb',
-            color: aba === 'obras' ? '#fff' : '#92400e',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <HardHat size={15} /> Obras (Construtor)
+        <button type="button" onClick={() => setAba('obras')} className={`fp-tab-btn${aba === 'obras' ? ' active' : ''}`}>
+          <HardHat size={14} /> Obras
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('logistica')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: aba === 'logistica' ? 'none' : '1px solid #bfdbfe',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'logistica' ? '#1d4ed8' : '#eff6ff',
-            color: aba === 'logistica' ? '#fff' : '#1e40af',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Truck size={15} /> Logística & Frota
+        <button type="button" onClick={() => setAba('logistica')} className={`fp-tab-btn${aba === 'logistica' ? ' active' : ''}`}>
+          <Truck size={14} /> Logística & Frota
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('agro')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: aba === 'agro' ? 'none' : '1px solid #bbf7d0',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'agro' ? '#15803d' : '#f0fdf4',
-            color: aba === 'agro' ? '#fff' : '#166534',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Sprout size={15} /> Agro & LCDPR
+        <button type="button" onClick={() => setAba('agro')} className={`fp-tab-btn${aba === 'agro' ? ' active' : ''}`}>
+          <Sprout size={14} /> Agro & LCDPR
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('cartoes')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'cartoes' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'cartoes' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <CreditCard size={15} /> Cartões & Dívidas ({(wealthData?.cartoes.length || 0) + (wealthData?.dividas.length || 0)})
+        <button type="button" onClick={() => setAba('cartoes')} className={`fp-tab-btn${aba === 'cartoes' ? ' active' : ''}`}>
+          <CreditCard size={14} /> Cartões & Dívidas ({(wealthData?.cartoes.length || 0) + (wealthData?.dividas.length || 0)})
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('investimentos')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'investimentos' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'investimentos' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <TrendingUp size={15} /> Investimentos, Bolsa, Day Trade & Consórcios ({wealthData?.patrimonio.length || 0})
+        <button type="button" onClick={() => setAba('investimentos')} className={`fp-tab-btn${aba === 'investimentos' ? ' active' : ''}`}>
+          <TrendingUp size={14} /> Investimentos & Consórcios ({wealthData?.patrimonio.length || 0})
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('relatorios')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'relatorios' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'relatorios' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Brain size={15} /> Relatórios & Consultor IA
+        <button type="button" onClick={() => setAba('relatorios')} className={`fp-tab-btn${aba === 'relatorios' ? ' active' : ''}`}>
+          <Brain size={14} /> Relatórios & IA
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('irpf')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'irpf' ? '#15803d' : 'var(--border, #e6e4de)',
-            color: aba === 'irpf' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <FileSpreadsheet size={15} /> Pasta IRPF ({dedutiveisIrpf.length})
+        <button type="button" onClick={() => setAba('irpf')} className={`fp-tab-btn${aba === 'irpf' ? ' active' : ''}`}>
+          <FileSpreadsheet size={14} /> Pasta IRPF ({dedutiveisIrpf.length})
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('premium')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'premium' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'premium' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Sparkles size={15} /> Metas, Fixas & IA
+        <button type="button" onClick={() => setAba('premium')} className={`fp-tab-btn${aba === 'premium' ? ' active' : ''}`}>
+          <Sparkles size={14} /> Metas & Fixas
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('assessor')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'assessor' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'assessor' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Calendar size={15} /> Agenda, Cofre & Lista
+        <button type="button" onClick={() => setAba('assessor')} className={`fp-tab-btn${aba === 'assessor' ? ' active' : ''}`}>
+          <Calendar size={14} /> Agenda & Cofre
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('perfil')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: 'none',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'perfil' ? 'var(--accent, #600000)' : 'var(--border, #e6e4de)',
-            color: aba === 'perfil' ? '#fff' : 'var(--text-secondary, #4a4945)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Users size={15} /> Perfil, Emprego & Casal
+        <button type="button" onClick={() => setAba('perfil')} className={`fp-tab-btn${aba === 'perfil' ? ' active' : ''}`}>
+          <Users size={14} /> Perfil & Casal
         </button>
-        <button
-          type="button"
-          onClick={() => setAba('indique')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 10,
-            border: aba === 'indique' ? 'none' : '1px solid #86efac',
-            cursor: 'pointer',
-            fontWeight: 700,
-            fontSize: 13.5,
-            background: aba === 'indique' ? 'var(--accent, #600000)' : '#ecfdf5',
-            color: aba === 'indique' ? '#fff' : '#166534',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Gift size={15} /> Indique e Ganhe
+        <button type="button" onClick={() => setAba('indique')} className={`fp-tab-btn${aba === 'indique' ? ' active' : ''}`}>
+          <Gift size={14} /> Indique e Ganhe
         </button>
         {isConsultor && (
-          <button
-            type="button"
-            onClick={() => setAba('startup')}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 10,
-              border: aba === 'startup' ? 'none' : '1px solid var(--gold, #a88948)',
-              cursor: 'pointer',
-              fontWeight: 800,
-              fontSize: 13.5,
-              background: aba === 'startup' ? 'var(--text-primary, #141413)' : '#fffdf7',
-              color: aba === 'startup' ? '#e5c985' : 'var(--accent, #600000)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            🚀 Startup SaaS Metrics
+          <button type="button" onClick={() => setAba('startup')} className={`fp-tab-btn${aba === 'startup' ? ' active' : ''}`}>
+            <Rocket size={14} /> Startup SaaS
           </button>
         )}
       </div>
@@ -1674,21 +1527,21 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     </button>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => abrirModalNovo('transferencia')}
-                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700, borderColor: '#bfdbfe', color: '#1d4ed8', background: '#eff6ff' }}
+                      style={{ borderRadius: 9, fontWeight: 600 }}
                     >
-                      🔄 Transferir
+                      <ArrowLeftRight size={13} /> Transferir
                     </button>
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-primary btn-sm"
                       disabled={importandoExtrato}
                       onClick={() => {
                         contaAlvoUploadRef.current = filtroConta || contas[0]?.nome || '';
                         fileConciliacaoRef.current?.click();
                       }}
-                      style={{ fontSize: 12.5, padding: '6px 12px', borderRadius: 9, fontWeight: 700, background: 'var(--accent, #600000)', color: '#fff', border: 'none' }}
+                      style={{ borderRadius: 9, fontWeight: 600 }}
                     >
                       <Upload size={13} /> {importandoExtrato ? 'Lendo extrato...' : 'Conciliar Extrato'}
                     </button>

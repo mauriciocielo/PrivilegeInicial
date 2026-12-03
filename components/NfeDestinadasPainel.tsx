@@ -4,9 +4,9 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Inbox, Search, RefreshCw, Download, Copy, Check, Filter, Calendar, Building2,
-  AlertCircle, CheckCircle2, Clock, ShieldCheck, FileText, ArrowUpDown, ChevronRight,
+  AlertCircle, CheckCircle2, Clock, ShieldCheck, FileText, ArrowUpDown, ChevronRight, ChevronDown,
   ExternalLink, Eye, X, Layers, Play, Moon, Sun, Sparkles, KeyRound, Upload, Building,
-  Calculator, Globe, UploadCloud, ArrowUpRight, ArrowDownLeft,
+  Calculator, Globe, UploadCloud, ArrowUpRight, ArrowDownLeft, Plus, SlidersHorizontal,
   Edit3, Lock, Settings, MoreHorizontal, CheckCircle, ArrowLeftRight, BarChart3, Truck,
   Activity, AlertTriangle, Wallet
 } from 'lucide-react';
@@ -164,6 +164,18 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
   const [showCadastrarCnpjModal, setShowCadastrarCnpjModal] = useState(false);
   const [showTrocarEmpresaModal, setShowTrocarEmpresaModal] = useState(false);
   const [buscaModalEmpresa, setBuscaModalEmpresa] = useState('');
+  const [showMenuFerramentasNfe, setShowMenuFerramentasNfe] = useState(false);
+  const menuFerramentasNfeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const fechar = (e: MouseEvent) => {
+      if (menuFerramentasNfeRef.current && !menuFerramentasNfeRef.current.contains(e.target as Node)) {
+        setShowMenuFerramentasNfe(false);
+      }
+    };
+    document.addEventListener('mousedown', fechar);
+    return () => document.removeEventListener('mousedown', fechar);
+  }, []);
 
   // Filtro de Empresas
   const [filtroEmpresaTexto, setFiltroEmpresaTexto] = useState('');
@@ -1054,31 +1066,54 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
     );
   }
 
+  const itemMenuDropdownNfeStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 9,
+    width: '100%',
+    textAlign: 'left',
+    background: 'transparent',
+    border: 'none',
+    padding: '8px 10px',
+    borderRadius: 8,
+    fontSize: 13.5,
+    fontWeight: 500,
+    color: 'var(--text-primary, #141413)',
+    cursor: 'pointer',
+  };
+
   return (
     <>
       {/* =========================================================================
-          PAGE HEADER NO PADRÃO EXATO DE NFSE
+          PAGE HEADER LIMPO NO PADRÃO SAAS BENTO
           ========================================================================= */}
-      <div
-        className="page-header"
-        style={{
-          background: '#fdfdfd',
-          borderBottom: '1px solid #e5e5e5',
-          padding: '24px 32px',
-        }}
-      >
+      <div className="page-header nfse-ui">
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#600000', marginBottom: 4 }}>
-            SEFAZ NACIONAL • NF-E MERCADORIAS (DESTINADAS E EMITIDAS)
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+            <span
+              style={{
+                background: 'var(--accent-glow, rgba(96, 0, 0, 0.08))',
+                color: 'var(--accent, #600000)',
+                border: '1px solid rgba(96, 0, 0, 0.18)',
+                fontSize: 11.5,
+                fontWeight: 700,
+                letterSpacing: '0.07em',
+                textTransform: 'uppercase',
+                padding: '3px 10px',
+                borderRadius: 99,
+              }}
+            >
+              SEFAZ Nacional • NF-e Mercadorias
+            </span>
           </div>
-          <h1 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: '#000', margin: 0, lineHeight: 1.05 }}>
+          <h1 className="page-title" style={{ margin: 0 }}>
             Notas Fiscais Destinadas
           </h1>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 15.5, color: '#171717', fontWeight: 600 }}>
+            <div style={{ fontSize: 14.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 600 }}>
               {empresaAtual?.razaoSocial || empresaAtual?.nomeFantasia}
-              {empresaAtual?.cnpj ? <span style={{ fontWeight: 400, color: '#525252' }}>{` · CNPJ ${formatCnpj(empresaAtual.cnpj)}`}</span> : ''}
+              {empresaAtual?.cnpj ? <span style={{ fontWeight: 400, color: 'var(--text-muted, #6e6c66)' }}>{` · CNPJ ${formatCnpj(empresaAtual.cnpj)}`}</span> : ''}
             </div>
 
             <button
@@ -1087,19 +1122,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 setBuscaModalEmpresa('');
                 setShowTrocarEmpresaModal(true);
               }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                background: '#f3f4f6',
-                border: '1px solid #d4d4d8',
-                color: '#171717',
-                borderRadius: 99,
-                padding: '3px 11px',
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
+              className="btn btn-secondary btn-sm"
+              style={{ borderRadius: 99, padding: '3px 11px', fontSize: 13 }}
             >
               <ArrowLeftRight size={12} /> Trocar Empresa
             </button>
@@ -1108,25 +1132,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
 
         <div className="header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
           <button
-            className="btn btn-secondary"
-            style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontWeight: 500, fontSize: 15 }}
-            onClick={() => setShowCadastrarCnpjModal(true)}
-          >
-            + Cadastrar CNPJ
-          </button>
-
-          <button
-            className="btn btn-secondary"
-            style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontWeight: 500, fontSize: 15 }}
-            onClick={() => setEmpresaCertificadoModal(empresaAtual)}
-            disabled={!empresaAtual}
-          >
-            Certificado / Procuração
-          </button>
-
-          <button
-            className="btn btn-secondary"
-            style={{ background: '#f0fdf4', border: '1px solid #86efac', color: '#15803d', borderRadius: 8, fontWeight: 600, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            type="button"
+            className="btn btn-primary"
+            style={{ borderRadius: 10, padding: '9px 18px', fontWeight: 600 }}
             onClick={handleConsultarSefaz}
             disabled={consultandoSefaz || !empresaAtual}
             title="Consulta no WebService da SEFAZ novas notas destinadas e emitidas via Distribuição DFe"
@@ -1136,59 +1144,102 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           </button>
 
           <button
+            type="button"
             className="btn btn-secondary"
-            style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontWeight: 500, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{ borderRadius: 10 }}
             onClick={() => handleExportar(null)}
             disabled={exportando || !empresaAtual || notas.length === 0}
           >
-            <Download size={14} /> Exportar Mês (XML/PDF)
+            <Download size={14} /> Exportar Mês
           </button>
 
-          <button
-            className="btn btn-secondary"
-            style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontWeight: 500, fontSize: 15 }}
-            onClick={() => setShowImportarModal(true)}
-            disabled={!empresaAtual}
-          >
-            Importar XMLs
-          </button>
+          <div style={{ position: 'relative' }} ref={menuFerramentasNfeRef}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ borderRadius: 10 }}
+              onClick={() => setShowMenuFerramentasNfe(prev => !prev)}
+            >
+              <SlidersHorizontal size={14} /> Ferramentas <ChevronDown size={14} />
+            </button>
 
-          <button
-            className="btn btn-secondary"
-            style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontWeight: 500, fontSize: 15 }}
-            onClick={() => setShowDifalModal(true)}
-            disabled={!empresaAtual}
-          >
-            Relatório DIFAL
-          </button>
-
-          <button
-            className="btn btn-secondary"
-            style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1', borderRadius: 8, fontWeight: 600, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            onClick={() => setShowCndModal(true)}
-            title="Gerar Relatório de Situação Fiscal Federal (SITFIS / CND)"
-          >
-            Situação Federal
-          </button>
+            {showMenuFerramentasNfe && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  zIndex: 100,
+                  background: '#ffffff',
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderRadius: 14,
+                  padding: 8,
+                  minWidth: 250,
+                  boxShadow: '0 14px 28px -6px rgba(20,20,19,0.12)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                }}
+              >
+                <button
+                  type="button"
+                  style={itemMenuDropdownNfeStyle}
+                  onClick={() => { setShowMenuFerramentasNfe(false); setShowCadastrarCnpjModal(true); }}
+                >
+                  <Plus size={15} color="#600000" /> Cadastrar CNPJ
+                </button>
+                <button
+                  type="button"
+                  style={itemMenuDropdownNfeStyle}
+                  onClick={() => { setShowMenuFerramentasNfe(false); setEmpresaCertificadoModal(empresaAtual); }}
+                  disabled={!empresaAtual}
+                >
+                  <KeyRound size={15} color="#374151" /> Certificado / Procuração
+                </button>
+                <button
+                  type="button"
+                  style={itemMenuDropdownNfeStyle}
+                  onClick={() => { setShowMenuFerramentasNfe(false); setShowImportarModal(true); }}
+                  disabled={!empresaAtual}
+                >
+                  <UploadCloud size={15} color="#374151" /> Importar XMLs
+                </button>
+                <button
+                  type="button"
+                  style={itemMenuDropdownNfeStyle}
+                  onClick={() => { setShowMenuFerramentasNfe(false); setShowDifalModal(true); }}
+                  disabled={!empresaAtual}
+                >
+                  <Calculator size={15} color="#374151" /> Relatório DIFAL
+                </button>
+                <button
+                  type="button"
+                  style={itemMenuDropdownNfeStyle}
+                  onClick={() => { setShowMenuFerramentasNfe(false); setShowCndModal(true); }}
+                >
+                  <ShieldCheck size={15} color="#0284c7" /> Situação Federal (SITFIS)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* =========================================================================
           CORPO DA PÁGINA
           ========================================================================= */}
-      <div className="page-body" style={{ background: '#fdfdfd', minHeight: '100%', padding: '24px 32px' }}>
-        {/* Faixa de Situação do Certificado e Monitoramento */}
+      <div className="page-body nfse-ui">
+        {/* Faixa de Situação do Certificado e Monitoramento — limpa e sem listras laterais */}
         {empresaAtual && (
           <div
             style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
-              borderLeft: `3px solid ${empresaAtual.certificado !== 'ausente' ? '#15803d' : '#b45309'}`,
+              background: 'var(--bg-card, #ffffff)',
+              border: '1px solid var(--border, #e6e4de)',
               borderRadius: 12,
               padding: '12px 18px',
-              marginBottom: 24,
-              fontSize: 15,
-              color: '#525252',
+              marginBottom: 18,
+              fontSize: 14,
+              color: 'var(--text-secondary, #4a4945)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -1196,28 +1247,37 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <strong style={{ color: '#171717' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: empresaAtual.certificado !== 'ausente' ? '#15803d' : '#b45309',
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+              <strong style={{ color: 'var(--text-primary, #141413)' }}>
                 {empresaAtual.certificado === 'propria'
                   ? `Certificado A1 Próprio (válido até ${formatData(empresaAtual.certValidoAte)})`
                   : empresaAtual.certificado === 'escritorio'
                   ? 'Consulta por Procuração Eletrônica do Escritório'
                   : 'Certificado Digital não configurado para este CNPJ'}
               </strong>
-              {' — '}
               <span>
-                {monitorAtual?.ativo !== false ? 'Auto-monitoramento ativo' : 'Auto-monitoramento pausado'}
-                {monitorAtual?.apenasNoturno ? ' (somente no período noturno 22h–05h)' : ' (contínuo 24h)'}.
+                — {monitorAtual?.ativo !== false ? 'Auto-monitoramento ativo' : 'Auto-monitoramento pausado'}
+                {monitorAtual?.apenasNoturno ? ' (noturno 22h–05h)' : ' (contínuo 24h)'}.
               </span>
               {monitorAtual?.ultimaConsultaEm && (
-                <span style={{ fontSize: 14, color: '#6b7280' }}>
-                  Última sincronização SEFAZ: {new Date(monitorAtual.ultimaConsultaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
+                <span style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+                  Última consulta: {new Date(monitorAtual.ultimaConsultaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#374151', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 500, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={monitorAtual?.ativo !== false}
@@ -1227,15 +1287,15 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 <span>Auto-Monitor</span>
               </label>
 
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#374151', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 500, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={monitorAtual?.apenasNoturno ?? false}
                   onChange={e => handleToggleNoturno(empresaAtual.id, e.target.checked)}
-                  style={{ cursor: 'pointer', accentColor: '#6366f1' }}
+                  style={{ cursor: 'pointer', accentColor: '#600000' }}
                 />
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Moon size={11} color="#6366f1" /> Noturno
+                  <Moon size={12} color="var(--accent, #600000)" /> Noturno
                 </span>
               </label>
             </div>
@@ -1249,8 +1309,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               background: '#fffbeb',
               border: '1px solid #fcd34d',
               borderRadius: 12,
-              padding: '16px 20px',
-              marginBottom: 20,
+              padding: '14px 18px',
+              marginBottom: 18,
               display: 'flex',
               alignItems: 'flex-start',
               justifyContent: 'space-between',
@@ -1259,20 +1319,20 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             }}
           >
             <div style={{ display: 'flex', gap: 12, flex: 1, minWidth: 280 }}>
-              <AlertTriangle size={20} color="#b45309" style={{ flexShrink: 0, marginTop: 2 }} />
+              <AlertTriangle size={18} color="#b45309" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong style={{ fontSize: 15.5, color: '#92400e', display: 'block', marginBottom: 2 }}>
+                <strong style={{ fontSize: 14.5, color: '#92400e', display: 'block', marginBottom: 2 }}>
                   Aviso da SEFAZ: Conflito de NSU / Consumo Indevido (Rejeição 656)
                 </strong>
-                <p style={{ margin: 0, fontSize: 14.5, color: '#78350f', lineHeight: 1.45 }}>
+                <p style={{ margin: 0, fontSize: 13.5, color: '#78350f', lineHeight: 1.45 }}>
                   {monitorAtual.ultimaMensagem || 'A SEFAZ exige que a consulta siga o último NSU distribuído.'}
                   {monitorAtual.ultNsu && monitorAtual.maxNsu && (
                     <span style={{ display: 'block', marginTop: 4, fontWeight: 500 }}>
                       Ponteiro do sistema: <strong>{monitorAtual.ultNsu}</strong> · Maior NSU na SEFAZ: <strong>{monitorAtual.maxNsu}</strong>
                     </span>
                   )}
-                  <span style={{ display: 'block', marginTop: 4, fontSize: 14, color: '#92400e' }}>
-                    Dica: Outro software (como o ERP do posto ou sistema contábil) consultou com este certificado e avançou os NSUs. Aguarde o término do bloqueio de 1 hora da SEFAZ. Você também pode importar os XMLs pelo botão acima.
+                  <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: '#92400e' }}>
+                    Dica: Outro software consultou com este certificado e avançou os NSUs. Aguarde o bloqueio de 1h da SEFAZ ou importe os XMLs em Ferramentas.
                   </span>
                 </p>
               </div>
@@ -1287,10 +1347,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   background: '#ffffff',
                   border: '1px solid #f59e0b',
                   color: '#b45309',
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: 600,
-                  padding: '6px 14px',
-                  borderRadius: 8,
                 }}
                 title="Avança o ponteiro de busca para o maior NSU reportado pela SEFAZ"
               >
@@ -1300,217 +1358,175 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           </div>
         )}
 
-        {/* 4 Cards de KPIs no Padrão Editorial da NFS-e */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.35fr repeat(3, 1fr)',
-            gap: 20,
-            marginBottom: 24,
-          }}
-        >
-          {/* Card 1: Escuro */}
-          <div
-            style={{
-              background: '#0a0a0a',
-              color: '#fff',
-              padding: '26px 30px',
-              borderRadius: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13.5, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500 }}>
-              Notas Recebidas (Compras)
-            </span>
-            <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', margin: '8px 0 4px', lineHeight: 1 }}>
+        {/* 4 KPIs Bento Limpos */}
+        <div className="saas-bento-kpi-grid">
+          <div className="saas-bento-kpi-card">
+            <div className="saas-bento-kpi-top">
+              <span className="saas-bento-kpi-label">Notas Recebidas (Compras)</span>
+              <ArrowDownLeft size={16} style={{ color: 'var(--accent, #600000)' }} />
+            </div>
+            <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorRecebidas)}
             </div>
-            <div style={{ fontSize: 14.5, color: 'rgba(255,255,255,0.7)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
               {totais.qtdRecebidas} nota(s) destinadas de fornecedores
             </div>
           </div>
 
-          {/* Card 2: Branco */}
-          <div
-            style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
-              padding: '26px 26px',
-              borderRadius: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span style={{ color: '#525252', fontSize: 13.5, letterSpacing: '0.1em', textTransform: 'uppercase', fontWeight: 600 }}>
-              Notas Emitidas (Vendas)
-            </span>
-            <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', margin: '8px 0 4px', lineHeight: 1 }}>
+          <div className="saas-bento-kpi-card">
+            <div className="saas-bento-kpi-top">
+              <span className="saas-bento-kpi-label">Notas Emitidas (Vendas)</span>
+              <ArrowUpRight size={16} style={{ color: 'var(--green, #15803d)' }} />
+            </div>
+            <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorEmitidas)}
             </div>
-            <div style={{ fontSize: 14.5, color: '#525252' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
               {totais.qtdEmitidas} nota(s) faturadas pelo CNPJ
             </div>
           </div>
 
-          {/* Card 3: Branco */}
-          <div
-            style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
-              padding: '26px 26px',
-              borderRadius: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span style={{ color: '#525252', fontSize: 13.5, letterSpacing: '0.1em', textTransform: 'uppercase', fontWeight: 600 }}>
-              Com XML Completo
-            </span>
-            <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', margin: '8px 0 4px', lineHeight: 1 }}>
+          <div className="saas-bento-kpi-card">
+            <div className="saas-bento-kpi-top">
+              <span className="saas-bento-kpi-label">Com XML Completo</span>
+              <FileText size={16} style={{ color: 'var(--blue, #1d4ed8)' }} />
+            </div>
+            <div className="saas-bento-kpi-val">
               {totais.comXmlCount}
             </div>
-            <div style={{ fontSize: 14.5, color: '#525252' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
               {totais.apenasResumo > 0 ? `${totais.apenasResumo} em formato de resumo SEFAZ` : 'Todos com arquivo XML baixado'}
             </div>
           </div>
 
-          {/* Card 4: Branco */}
-          <div
-            style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
-              padding: '26px 26px',
-              borderRadius: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span style={{ color: '#525252', fontSize: 13.5, letterSpacing: '0.1em', textTransform: 'uppercase', fontWeight: 600 }}>
-              Total Movimentado
-            </span>
-            <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', margin: '8px 0 4px', lineHeight: 1 }}>
+          <div className="saas-bento-kpi-card">
+            <div className="saas-bento-kpi-top">
+              <span className="saas-bento-kpi-label">Total Movimentado</span>
+              <BarChart3 size={16} style={{ color: 'var(--gold, #a88948)' }} />
+            </div>
+            <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorTotal)}
             </div>
-            <div style={{ fontSize: 14.5, color: '#525252' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
               {totais.quantidade} documento(s) fiscal(is) no período
             </div>
           </div>
         </div>
 
-        {/* Seletor de Abas Principal (Estilo Píldora da NFS-e) */}
+        {/* Seletor de Abas Principal — rail limpo sem poluição */}
         <div
           style={{
-            background: '#fff',
-            border: '1px solid #e5e5e5',
-            borderRadius: 16,
-            padding: '14px 18px',
-            marginBottom: 18,
+            background: 'var(--bg-card, #ffffff)',
+            border: '1px solid var(--border, #e6e4de)',
+            borderRadius: 14,
+            padding: '10px 14px',
+            marginBottom: 16,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: 14,
+            gap: 12,
           }}
         >
-          <div style={{ display: 'inline-flex', background: '#f3f4f6', padding: 4, borderRadius: 12, gap: 4 }}>
+          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary, #efede8)', padding: 4, borderRadius: 10, gap: 4, overflowX: 'auto', maxWidth: '100%' }}>
             <button
               type="button"
               onClick={() => { setAbaPrincipal('recebidas'); setFiltroStatusRapido('todas'); }}
               style={{
-                background: abaPrincipal === 'recebidas' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'recebidas' ? '#fff' : '#374151',
+                background: abaPrincipal === 'recebidas' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'recebidas' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              Notas Recebidas — Compras ({totais.qtdRecebidas})
+              Notas Recebidas ({totais.qtdRecebidas})
             </button>
             <button
               type="button"
               onClick={() => { setAbaPrincipal('emitidas'); setFiltroStatusRapido('todas'); }}
               style={{
-                background: abaPrincipal === 'emitidas' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'emitidas' ? '#fff' : '#374151',
+                background: abaPrincipal === 'emitidas' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'emitidas' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              Notas Emitidas — Vendas ({totais.qtdEmitidas})
+              Notas Emitidas ({totais.qtdEmitidas})
             </button>
             <button
               type="button"
               onClick={() => { setAbaPrincipal('todas'); setFiltroStatusRapido('todas'); }}
               style={{
-                background: abaPrincipal === 'todas' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'todas' ? '#fff' : '#374151',
+                background: abaPrincipal === 'todas' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'todas' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              Todas as Notas ({totais.quantidade})
+              Todas ({totais.quantidade})
             </button>
             <button
               type="button"
               onClick={() => setAbaPrincipal('grafico')}
               style={{
-                background: abaPrincipal === 'grafico' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'grafico' ? '#fff' : '#374151',
+                background: abaPrincipal === 'grafico' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'grafico' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
+                whiteSpace: 'nowrap',
               }}
             >
               <BarChart3 size={14} />
-              Gráfico Mensal de Arquivos {dadosGraficoMensal?.resumo?.totalGeral ? `(${dadosGraficoMensal.resumo.totalGeral})` : ''}
+              Gráfico Mensal {dadosGraficoMensal?.resumo?.totalGeral ? `(${dadosGraficoMensal.resumo.totalGeral})` : ''}
             </button>
             <button
               type="button"
               onClick={() => setAbaPrincipal('certificados')}
               style={{
-                background: abaPrincipal === 'certificados' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'certificados' ? '#fff' : '#374151',
+                background: abaPrincipal === 'certificados' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'certificados' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
+                whiteSpace: 'nowrap',
               }}
             >
               <KeyRound size={14} />
-              Controle de Certificados ({totaisCertificados.comA1})
+              Certificados ({totaisCertificados.comA1})
               {totaisCertificados.vencendo30d > 0 && (
                 <span
                   style={{
                     background: '#fef3c7',
                     color: '#92400e',
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: 700,
                     padding: '1px 6px',
                     borderRadius: 99,
@@ -1526,37 +1542,39 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               type="button"
               onClick={() => setAbaPrincipal('carteira')}
               style={{
-                background: abaPrincipal === 'carteira' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'carteira' ? '#fff' : '#374151',
+                background: abaPrincipal === 'carteira' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'carteira' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              Carteira de Empresas ({empresas.length})
+              Carteira ({empresas.length})
             </button>
             <button
               type="button"
               onClick={() => setAbaPrincipal('logs')}
               style={{
-                background: abaPrincipal === 'logs' ? '#600000' : 'transparent',
-                color: abaPrincipal === 'logs' ? '#fff' : '#374151',
+                background: abaPrincipal === 'logs' ? 'var(--accent, #600000)' : 'transparent',
+                color: abaPrincipal === 'logs' ? '#fff' : 'var(--text-secondary, #4a4945)',
                 border: 'none',
-                padding: '8px 16px',
-                borderRadius: 9,
-                fontSize: 14.5,
+                padding: '7px 14px',
+                borderRadius: 8,
+                fontSize: 13.5,
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
+                whiteSpace: 'nowrap',
               }}
             >
               <Activity size={14} />
-              Logs & Monitoramento
+              Monitoramento
             </button>
           </div>
 
@@ -1619,24 +1637,15 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             )}
 
             {/* Barra de Busca e Filtros Rápidos de Status */}
-            <div style={{ display: 'flex', gap: 12, marginBottom: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 12, marginBottom: 16, alignItems: 'center', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => setMostrarGraficoInline(prev => !prev)}
-                className="btn btn-secondary"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 14,
-                  padding: '9px 14px',
-                  background: mostrarGraficoInline ? '#600000' : '#ffffff',
-                  color: mostrarGraficoInline ? '#ffffff' : '#374151',
-                  borderColor: mostrarGraficoInline ? '#600000' : '#e5e5e5',
-                }}
+                className={mostrarGraficoInline ? 'btn btn-primary' : 'btn btn-secondary'}
+                style={{ fontSize: 13.5, borderRadius: 10 }}
                 title={mostrarGraficoInline ? 'Recolher gráfico mensal de arquivos' : 'Expandir gráfico mensal de arquivos'}
               >
-                <BarChart3 size={14} /> {mostrarGraficoInline ? 'Ocultar Gráfico' : 'Ver Gráfico Mensal'}
+                <BarChart3 size={14} /> {mostrarGraficoInline ? 'Ocultar Gráfico' : 'Gráfico Mensal'}
               </button>
 
               <div
@@ -1644,13 +1653,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 style={{
                   flex: 1,
                   minWidth: 260,
-                  background: '#fff',
-                  border: '1px solid #e5e5e5',
-                  borderRadius: 12,
-                  padding: '9px 14px',
+                  background: 'var(--bg-card, #ffffff)',
+                  border: '1px solid var(--border, #e6e4de)',
+                  borderRadius: 10,
+                  padding: '8px 14px',
                 }}
               >
-                <Search size={16} style={{ color: '#525252' }} />
+                <Search size={15} style={{ color: 'var(--text-muted, #6e6c66)' }} />
                 <input
                   placeholder="Buscar por fornecedor, cliente, chave de acesso, número da NF-e..."
                   value={busca}
@@ -1660,12 +1669,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
 
               <div
                 style={{
-                  background: '#f0f0f2',
+                  background: 'var(--bg-secondary, #efede8)',
                   padding: 4,
-                  borderRadius: 99,
+                  borderRadius: 10,
                   display: 'inline-flex',
                   gap: 4,
-                  border: '1px solid #e5e5e5',
+                  border: '1px solid var(--border, #e6e4de)',
+                  flexWrap: 'wrap',
                 }}
               >
                 {[
@@ -1682,16 +1692,16 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                       type="button"
                       onClick={() => setFiltroStatusRapido(item.key)}
                       style={{
-                        background: ativo ? '#fff' : 'transparent',
-                        color: ativo ? '#000' : '#525252',
+                        background: ativo ? '#ffffff' : 'transparent',
+                        color: ativo ? 'var(--text-primary, #141413)' : 'var(--text-secondary, #4a4945)',
                         border: 'none',
-                        padding: '8px 18px',
-                        borderRadius: 99,
-                        fontSize: 14.5,
-                        fontWeight: 600,
+                        padding: '6px 14px',
+                        borderRadius: 8,
+                        fontSize: 13.5,
+                        fontWeight: ativo ? 700 : 500,
                         cursor: 'pointer',
-                        boxShadow: ativo ? '0 2px 8px rgba(0,0,0,0.06)' : 'none',
-                        transition: 'all 0.2s ease',
+                        boxShadow: ativo ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+                        transition: 'all 0.16s ease',
                       }}
                     >
                       {item.label}
@@ -1705,27 +1715,27 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             {selecionadas.size > 0 && (
               <div
                 style={{
-                  padding: '14px 20px',
-                  marginBottom: 20,
+                  padding: '12px 18px',
+                  marginBottom: 16,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
                   flexWrap: 'wrap',
-                  background: '#fff',
-                  border: '1px solid #171717',
-                  borderRadius: 14,
+                  background: 'var(--bg-card, #ffffff)',
+                  border: '1px solid var(--accent, #600000)',
+                  borderRadius: 12,
                 }}
               >
-                <span style={{ fontSize: 15, color: '#171717' }}>
+                <span style={{ fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
                   <strong>{selecionadas.size}</strong> nota(s) selecionada(s) —{' '}
-                  <strong>{fmt.currency(valorSelecionadas)}</strong>
+                  <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(valorSelecionadas)}</strong>
                 </span>
 
                 <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <select
                     className="form-control"
                     aria-label="Formato da exportação"
-                    style={{ width: 'auto', fontSize: 14.5, padding: '7px 10px' }}
+                    style={{ width: 'auto', fontSize: 13.5, padding: '6px 10px' }}
                     value={formatoExportacao}
                     onChange={e => setFormatoExportacao(e.target.value as any)}
                     disabled={exportando}
@@ -1737,8 +1747,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   </select>
 
                   <button
-                    className="btn btn-secondary"
-                    style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontSize: 14.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    className="btn btn-secondary btn-sm"
                     onClick={() => handleExportar(Array.from(selecionadas))}
                     disabled={exportando}
                   >
@@ -1748,24 +1757,12 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
 
                   {abaPrincipal !== 'emitidas' && notasElegiveisPagar.length > 0 && (
                     <button
-                      className="btn"
-                      style={{
-                        background: '#15803d',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: 8,
-                        fontWeight: 600,
-                        padding: '8px 16px',
-                        fontSize: 14.5,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
+                      className="btn btn-success btn-sm"
                       onClick={handleImportarLoteContasPagar}
                       disabled={importandoLotePagar || exportando || manifestando}
                       title="Lança todas as NF-es recebidas selecionadas no Contas a Pagar e cadastra fornecedores automaticamente"
                     >
-                      <Wallet size={14} />
+                      <Wallet size={13} />
                       {importandoLotePagar
                         ? `Lançando ${progressoLotePagar}...`
                         : `Lançar no Contas a Pagar (${notasElegiveisPagar.length})`}
@@ -1774,18 +1771,16 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
 
                   {idsParaCiencia.length > 0 && (
                     <button
-                      className="btn"
-                      style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 500, padding: '8px 16px', fontSize: 14.5 }}
+                      className="btn btn-primary btn-sm"
                       onClick={() => handleDarCiencia(idsParaCiencia)}
                       disabled={manifestando}
                     >
-                      {manifestando ? 'Registrando...' : `Dar Ciência nas Selecionadas (${idsParaCiencia.length})`}
+                      {manifestando ? 'Registrando...' : `Dar Ciência (${idsParaCiencia.length})`}
                     </button>
                   )}
 
                   <button
-                    className="btn btn-secondary"
-                    style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#525252', borderRadius: 8, fontSize: 14.5 }}
+                    className="btn btn-ghost btn-sm"
                     onClick={() => setSelecionadas(new Set())}
                   >
                     Limpar seleção
