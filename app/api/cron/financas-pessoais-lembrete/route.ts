@@ -740,6 +740,18 @@ async function executarResumoMatinalPf() {
       }
     }
   }
+
+  // Radar Diário Agro (carências IN MAPA 77, queda/qualidade do leite, estoque baixo, Barter e teto R$ 4,8M LCDPR)
+  let alertasAgro = { verificados: 0, enviados: 0 };
+  try {
+    const { verificarAlertasAgroDiarios } = await import('../../../../lib/financas-pessoais-agro');
+    alertasAgro = await verificarAlertasAgroDiarios(async (telefone, texto) =>
+      Boolean((await sendBaileysLiveMessage(telefone, texto, undefined, ownerId).catch(() => null))?.sent)
+    );
+  } catch (err) {
+    console.warn('[CronPF] Erro ao rodar radar Agro matinal:', err);
+  }
+
   return {
     ok: true,
     modo: 'matinal',
@@ -749,6 +761,7 @@ async function executarResumoMatinalPf() {
     fechamentosEnviados,
     planosSemanaEnviados,
     pedidosAceite,
+    alertasAgro,
     audioDisponivel: temVozDoLeoConfigurada(),
   };
 }
@@ -780,6 +793,16 @@ export async function GET(request: Request) {
     if (modo === 'avisos') {
       const { executarAvisosAutomaticos } = await import('../../../../lib/avisos-automaticos');
       return NextResponse.json({ ok: true, modo, ...(await executarAvisosAutomaticos()) });
+    }
+
+    if (modo === 'agro') {
+      const ownerId = await encontrarSessaoAdminPorNumero();
+      if (!ownerId) return NextResponse.json({ ok: false, error: 'Nenhuma sessão WhatsApp conectada.' });
+      const { verificarAlertasAgroDiarios } = await import('../../../../lib/financas-pessoais-agro');
+      const agroRes = await verificarAlertasAgroDiarios(async (telefone, texto) =>
+        Boolean((await sendBaileysLiveMessage(telefone, texto, undefined, ownerId).catch(() => null))?.sent)
+      );
+      return NextResponse.json({ ok: true, modo, ...agroRes });
     }
 
     // Alertas de preço ("me avisa quando baixar") e alerta de qualidade para a gestão

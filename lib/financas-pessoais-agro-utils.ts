@@ -77,7 +77,49 @@ export interface PropriedadeAgroItem {
   inscricaoEstadual: string;
   nirfCib: string;
   tipoExploracao: string;
+  participacaoPct?: number;
+  tipoContrato?: 'propria' | 'parceria' | 'arrendamento' | 'comodato';
+  regimeFunrural?: 'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune';
   createdAt?: string;
+}
+
+export interface ContaBancariaRuralItem {
+  id: string;
+  propriedadeId?: string;
+  bancoCodigo: string;
+  bancoNome: string;
+  agencia: string;
+  numeroConta: string;
+  tipoConta?: 'corrente' | 'poupanca' | 'rural';
+  titularCpfCnpj?: string;
+}
+
+export interface EventoRebanhoItem {
+  id: string;
+  propriedadeId: string;
+  safraId: string;
+  identificacaoAnimal: string;
+  tipoEvento:
+    | 'antibiotico_carencia'
+    | 'secagem'
+    | 'iatf_cio'
+    | 'parto_previsto'
+    | 'vacinacao'
+    | 'gta_movimentacao';
+  dataEvento: string;
+  dataLiberacao: string;
+  diasCarencia: number;
+  numeroGta: string;
+  observacao: string;
+  status: 'ativo' | 'concluido';
+  createdAt?: string;
+}
+
+export interface ConfigFiscalAgroItem {
+  cpfDeclarante: string;
+  nomeDeclarante: string;
+  prejuizoAcumuladoAnterior: number;
+  regimeFunruralPadrao: 'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune';
 }
 
 export interface SafraAgroItem {
@@ -115,6 +157,9 @@ export interface LancamentoAgroItem {
   formaPagamento: string;
   status: 'pago' | 'pendente';
   dedutivelLcdpr: boolean;
+  contaBancariaId?: string;
+  modalidadeVenda?: 'pj_subrogacao' | 'pf_direto' | 'exportacao';
+  chaveNfe?: string;
   comprovanteData?: string | null;
   comprovanteNome?: string | null;
   origem?: string;
@@ -635,14 +680,23 @@ export const REGRAS_LEI_AGRO = [
 export function calcularFunruralEstimado(params: {
   valorBruto: number;
   modalidade?: 'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune';
+  modalidadeVenda?: 'pj_subrogacao' | 'pf_direto' | 'exportacao';
 }) {
   const bruto = Math.max(0, Number(params.valorBruto || 0));
-  const mod = params.modalidade || 'pf_comercializacao_1_5';
+  const mod =
+    params.modalidadeVenda === 'exportacao'
+      ? 'exportacao_imune'
+      : params.modalidade || 'pf_comercializacao_1_5';
+  const responsabilidadeTexto =
+    params.modalidadeVenda === 'pf_direto'
+      ? 'Venda direta PF-a-PF: recolher via GPS/DARF Web até o dia 20 do mês seguinte.'
+      : 'Venda para PJ/Cooperativa/Laticínio: retenção feita por sub-rogação na própria nota.';
   if (mod === 'exportacao_imune') {
     return {
       aliquotaPct: 0,
       valorRetencao: 0,
       valorLiquidoEstimado: Math.round(bruto * 100) / 100,
+      responsabilidade: 'Imune (EC 33/2001) — validar com contador.',
       notaLegal: 'EC 33/2001: exportação direta de produção rural tem imunidade de contribuições sociais (validar caso com contador).',
     };
   }
@@ -651,6 +705,7 @@ export function calcularFunruralEstimado(params: {
       aliquotaPct: 0.2,
       valorRetencao: Math.round(bruto * 0.002 * 100) / 100,
       valorLiquidoEstimado: Math.round(bruto * 0.998 * 100) / 100,
+      responsabilidade: responsabilidadeTexto,
       notaLegal: 'Opção pela folha (Lei 13.606/2018): não há retenção de 1,3% INSS/RAT na nota, mantendo atenção ao SENAR 0,2%.',
     };
   }
@@ -659,7 +714,326 @@ export function calcularFunruralEstimado(params: {
     aliquotaPct: 1.5,
     valorRetencao,
     valorLiquidoEstimado: Math.round((bruto - valorRetencao) * 100) / 100,
+    responsabilidade: responsabilidadeTexto,
     notaLegal: 'Funrural PF 1,5% (Lei 8.212/91 art. 25 & Lei 13.606/18: 1,2% INSS + 0,1% RAT + 0,2% SENAR).',
+  };
+}
+
+function extrairTagXml(bloco: string, tag: string): string {
+  const m = bloco.match(new RegExp(`<(?:[a-z0-9_]+:)?${tag}[^>]*>([\\s\\S]*?)<\\/(?:[a-z0-9_]+:)?${tag}>`, 'i'));
+  return m ? m[1].trim() : '';
+}
+
+export function parseXmlNfeAgro(xmlText: string): {
+  valido: boolean;
+  numeroDoc: string;
+  serie: string;
+  chaveNfe: string;
+  dataEmissao: string;
+  tipoSugerido: 'receita' | 'despesa';
+  cnpjEmitente: string;
+  cpfEmitente: string;
+  nomeEmitente: string;
+  cnpjDestinatario: string;
+  cpfDestinatario: string;
+  nomeDestinatario: string;
+  cpfCnpjContraparte: string;
+  valorTotal: number;
+  quantidade: number;
+  unidade: string;
+  itensResumo: string;
+  funruralRetidoXml: number;
+} | null {
+  const raw = String(xmlText || '').trim();
+  if (!raw || (!/<nfe/i.test(raw) && !/<infNFe/i.test(raw))) return null;
+
+  const infNfeMatch = raw.match(/<(?:[a-z0-9_]+:)?infNFe[^>]*Id="NFe(\d{44})"[^>]*>/i);
+  const chProtMatch = raw.match(/<(?:[a-z0-9_]+:)?chNFe[^>]*>(\d{44})<\//i);
+  const chaveNfe = infNfeMatch?.[1] || chProtMatch?.[1] || '';
+
+  const ide = extrairTagXml(raw, 'ide') || raw;
+  const emit = extrairTagXml(raw, 'emit');
+  const dest = extrairTagXml(raw, 'dest');
+  const total = extrairTagXml(raw, 'ICMSTot') || extrairTagXml(raw, 'total') || raw;
+  const prod = extrairTagXml(raw, 'prod') || raw;
+
+  const numeroDoc = extrairTagXml(ide, 'nNF');
+  const serie = extrairTagXml(ide, 'serie');
+  const dhEmiRaw = extrairTagXml(ide, 'dhEmi') || extrairTagXml(ide, 'dEmi');
+  const dataEmissao = /^\d{4}-\d{2}-\d{2}/.test(dhEmiRaw)
+    ? dhEmiRaw.slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+  const natOp = extrairTagXml(ide, 'natOp').toLowerCase();
+  const tpNf = extrairTagXml(ide, 'tpNF');
+
+  const cnpjEmitente = extrairTagXml(emit, 'CNPJ').replace(/\D/g, '');
+  const cpfEmitente = extrairTagXml(emit, 'CPF').replace(/\D/g, '');
+  const nomeEmitente = extrairTagXml(emit, 'xNome');
+  const cnpjDestinatario = extrairTagXml(dest, 'CNPJ').replace(/\D/g, '');
+  const cpfDestinatario = extrairTagXml(dest, 'CPF').replace(/\D/g, '');
+  const nomeDestinatario = extrairTagXml(dest, 'xNome');
+
+  const valorTotal = parseValorAgro(extrairTagXml(total, 'vNF'));
+  const quantidade = parseValorAgro(extrairTagXml(prod, 'qCom'));
+  const unidade = extrairTagXml(prod, 'uCom').slice(0, 15);
+  const primeiroProd = extrairTagXml(prod, 'xProd');
+  const qtdItens = (raw.match(/<(?:[a-z0-9_]+:)?det\b/gi) || []).length;
+  const itensResumo =
+    primeiroProd && qtdItens > 1
+      ? `${primeiroProd} (+${qtdItens - 1} itens)`
+      : primeiroProd || (natOp ? natOp.toUpperCase() : 'Nota Fiscal Agro');
+
+  const infCpl = extrairTagXml(raw, 'infCpl');
+  const mFun = infCpl.match(
+    /funrural(?:\s*\d+(?:[.,]\d+)?%[^0-9]{0,16}|[^0-9]{0,25})(\d{1,3}(?:[.,]\d{3})*[.,]\d{2})/i
+  );
+  const funruralRetidoXml = mFun ? parseValorAgro(mFun[1]) : 0;
+
+  // Se emitente for PF (CPF / NFP-e série 920+) ou natureza de venda/remessa do produtor, sugere receita
+  const ehVenda =
+    /\b(venda|comercializacao|entrega\s+de\s+leite|exportacao|remessa.*producao)\b/.test(
+      normalizarTextoAgro(natOp)
+    ) ||
+    (Boolean(cpfEmitente) && !cnpjEmitente && tpNf === '1');
+  const tipoSugerido: 'receita' | 'despesa' = ehVenda ? 'receita' : 'despesa';
+  const cpfCnpjContraparte =
+    tipoSugerido === 'receita'
+      ? cnpjDestinatario || cpfDestinatario
+      : cnpjEmitente || cpfEmitente;
+
+  return {
+    valido: Boolean(numeroDoc || chaveNfe || valorTotal > 0),
+    numeroDoc,
+    serie,
+    chaveNfe,
+    dataEmissao,
+    tipoSugerido,
+    cnpjEmitente,
+    cpfEmitente,
+    nomeEmitente,
+    cnpjDestinatario,
+    cpfDestinatario,
+    nomeDestinatario,
+    cpfCnpjContraparte,
+    valorTotal,
+    quantidade,
+    unidade,
+    itensResumo: itensResumo.slice(0, 140),
+    funruralRetidoXml,
+  };
+}
+
+export function inferirBaixaEstoquePorTexto(params: {
+  texto: string;
+  estoques: EstoqueAgroItem[];
+}): {
+  estoque: EstoqueAgroItem;
+  quantidadeBaixa: number;
+  custoApropriado: number;
+} | null {
+  const t = normalizarTextoAgro(params.texto);
+  if (!t || params.estoques.length === 0) return null;
+  if (!/\b(apliquei|usei|consumi|gastei|coloquei|forneci|baixei|retirei|dosagem|pulveriz)\b/.test(t)) {
+    return null;
+  }
+
+  const qtdInfo = extrairQuantidadeEUnidadeAgro(params.texto);
+  if (!qtdInfo.quantidade || qtdInfo.quantidade <= 0) return null;
+  // Evita confundir área ("30 ha") com consumo de insumo se não houver outra unidade
+  if (/^ha|^hectare/.test(qtdInfo.unidade)) return null;
+
+  let melhor: EstoqueAgroItem | null = null;
+  let melhorPontos = 0;
+  for (const est of params.estoques) {
+    if (Number(est.quantidadeAtual || 0) <= 0) continue;
+    const palavras = normalizarTextoAgro(est.nomeItem)
+      .split(' ')
+      .filter((w) => w.length >= 3);
+    const pontos = palavras.filter((w) => t.includes(w)).length;
+    if (pontos > melhorPontos) {
+      melhorPontos = pontos;
+      melhor = est;
+    }
+  }
+  if (!melhor || melhorPontos === 0) return null;
+
+  const baixaReal = Math.min(Number(melhor.quantidadeAtual || 0), qtdInfo.quantidade);
+  const custoApropriado = Math.round(baixaReal * Math.max(0, Number(melhor.custoMedioUnitario || 0)) * 100) / 100;
+  return {
+    estoque: melhor,
+    quantidadeBaixa: Math.round(baixaReal * 100) / 100,
+    custoApropriado,
+  };
+}
+
+function soDigitos(s: string): string {
+  return String(s || '').replace(/\D/g, '');
+}
+
+function dataBrLcdpr(iso: string): string {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}${m[2]}${m[1]}` : '01012026';
+}
+
+function centavosLcdpr(v: number): string {
+  return String(Math.round(Math.max(0, Number(v || 0)) * 100));
+}
+
+export function gerarArquivoLcdprTxt(params: {
+  configFiscal?: Partial<ConfigFiscalAgroItem>;
+  propriedades: PropriedadeAgroItem[];
+  contasBancarias?: ContaBancariaRuralItem[];
+  lancamentos: LancamentoAgroItem[];
+  anoFiscal?: string;
+}): {
+  conteudoTxt: string;
+  nomeArquivo: string;
+  totalLinhas: number;
+  totalLancamentosQ100: number;
+  receitaBrutaQ100: number;
+  despesaQ100: number;
+  saldoFinalQ100: number;
+} {
+  const ano = /^\d{4}$/.test(String(params.anoFiscal || '')) ? String(params.anoFiscal) : String(new Date().getFullYear());
+  const cpfDecl = soDigitos(params.configFiscal?.cpfDeclarante || '').padEnd(11, '0').slice(0, 11);
+  const nomeDecl = String(params.configFiscal?.nomeDeclarante || 'PRODUTOR RURAL').toUpperCase().replace(/\|/g, ' ').slice(0, 80);
+
+  const props =
+    params.propriedades.length > 0
+      ? params.propriedades
+      : [
+          {
+            id: 'default-prop',
+            nome: 'PROPRIEDADE RURAL PADRAO',
+            municipio: 'FRANCISCO BELTRAO',
+            uf: 'PR',
+            areaTotalHa: 0,
+            inscricaoEstadual: '',
+            nirfCib: '',
+            tipoExploracao: 'agricultura',
+            participacaoPct: 100,
+            tipoContrato: 'propria',
+          } as PropriedadeAgroItem,
+        ];
+
+  const contas =
+    params.contasBancarias && params.contasBancarias.length > 0
+      ? params.contasBancarias
+      : [
+          {
+            id: '001',
+            bancoCodigo: '001',
+            bancoNome: 'CONTA RURAL / CAIXA',
+            agencia: '0001',
+            numeroConta: '000000',
+            tipoConta: 'corrente' as const,
+            titularCpfCnpj: cpfDecl,
+          },
+        ];
+
+  const propCodeMap = new Map<string, string>();
+  props.forEach((p, idx) => propCodeMap.set(p.id, String(idx + 1).padStart(3, '0')));
+  const contaCodeMap = new Map<string, string>();
+  contas.forEach((c, idx) => contaCodeMap.set(c.id, String(idx + 1).padStart(3, '0')));
+
+  const linhas: string[] = [];
+  // Bloco 0000 — Abertura
+  linhas.push(`0000|LCDPR|0013|${cpfDecl}|${nomeDecl}|0||0101${ano}|3112${ano}|`);
+  linhas.push(`0010|1|`);
+  linhas.push(`0030||${props[0]?.municipio || ''}|${props[0]?.uf || 'PR'}|`);
+
+  // Bloco 0040 & 0045 — Imóveis Rurais e Parcerias/Condôminos
+  props.forEach((p, idx) => {
+    const cod = String(idx + 1).padStart(3, '0');
+    const tipoExp = p.tipoContrato === 'arrendamento' ? '2' : p.tipoContrato === 'parceria' ? '3' : '1';
+    const pct = Math.min(100, Math.max(1, Number(p.participacaoPct ?? 100)));
+    linhas.push(
+      `0040|${cod}|105|BRL|${soDigitos(p.nirfCib)}|${soDigitos(p.inscricaoEstadual)}||${String(p.nome || '').replace(/\|/g, ' ')}||${String(p.municipio || '').replace(/\|/g, ' ')}|${String(p.uf || 'PR').toUpperCase().slice(0, 2)}|${tipoExp}|${pct.toFixed(2).replace('.', ',')}|`
+    );
+    if (pct < 100) {
+      linhas.push(`0045|${cod}|${p.tipoContrato === 'parceria' ? '3' : '2'}||PARCEIRO RURAL / CONDOMINO|${(100 - pct).toFixed(2).replace('.', ',')}|`);
+    }
+  });
+
+  // Bloco 0050 — Contas Bancárias Rurais
+  contas.forEach((c, idx) => {
+    const cod = String(idx + 1).padStart(3, '0');
+    linhas.push(
+      `0050|${cod}|105|${String(c.bancoCodigo || '001').slice(0, 5)}|${String(c.bancoNome || 'BANCO').replace(/\|/g, ' ')}|${soDigitos(c.agencia)}|${String(c.numeroConta || '').replace(/\|/g, '')}|`
+    );
+  });
+
+  // Bloco Q100 — Apenas Regime de Caixa (pago) e Atividade Rural (exclui nao_dedutivel/arrendamento aluguel)
+  const movsCaixa = params.lancamentos
+    .filter((l) => {
+      if (!String(l.data || '').startsWith(ano)) return false;
+      if (l.status === 'pendente' || l.dedutivelLcdpr === false) return false;
+      if (l.classificacaoLcdpr === 'nao_dedutivel') return false;
+      const ehArrendRecebido =
+        l.tipo === 'receita' && /\barrendamento\b/i.test(normalizarTextoAgro(`${l.categoria} ${l.descricao}`));
+      return !ehArrendRecebido;
+    })
+    .sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
+
+  let saldoAcumulado = 0;
+  let receitaBrutaQ100 = 0;
+  let despesaQ100 = 0;
+  const porMes = new Map<string, { entrada: number; saida: number }>();
+
+  for (const l of movsCaixa) {
+    const prop = props.find((p) => p.id === l.propriedadeId) || props[0];
+    const fatorCota =
+      prop?.tipoContrato === 'parceria' && prop?.participacaoPct && prop.participacaoPct < 100
+        ? prop.participacaoPct / 100
+        : 1;
+    const valorBase = Math.round(Math.max(0, Number(l.valorTotal || 0)) * fatorCota * 100) / 100;
+    const codImovel = propCodeMap.get(prop?.id || '') || '001';
+    const codConta = (l.contaBancariaId && contaCodeMap.get(l.contaBancariaId)) || '001';
+    const numDoc = String(l.numeroDoc || 'S/N').replace(/\|/g, '').slice(0, 20);
+    const tipoDoc = /recibo/i.test(l.tipoDocFiscal || '') ? '2' : /contrato/i.test(l.tipoDocFiscal || '') ? '3' : '1';
+    const hist = String(l.descricao || l.categoria || '').replace(/\|/g, ' ').slice(0, 120);
+    const cpfCnpj = soDigitos(l.cpfCnpjContraparte || '');
+    const tipoLanc = l.tipo === 'receita' ? '1' : '2';
+
+    const mesKey = `${String(l.data).slice(5, 7)}${ano}`;
+    const bucket = porMes.get(mesKey) || { entrada: 0, saida: 0 };
+
+    if (l.tipo === 'receita') {
+      receitaBrutaQ100 += valorBase;
+      saldoAcumulado = Math.round((saldoAcumulado + valorBase) * 100) / 100;
+      bucket.entrada += valorBase;
+    } else {
+      despesaQ100 += valorBase;
+      saldoAcumulado = Math.round((saldoAcumulado - valorBase) * 100) / 100;
+      bucket.saida += valorBase;
+    }
+    porMes.set(mesKey, bucket);
+
+    const natSaldo = saldoAcumulado >= 0 ? 'P' : 'N';
+    linhas.push(
+      `Q100|${dataBrLcdpr(l.data)}|${codImovel}|${codConta}|${numDoc}|${tipoDoc}|${hist}|${cpfCnpj}|${tipoLanc}|${centavosLcdpr(valorBase)}|${centavosLcdpr(Math.abs(saldoAcumulado))}|${natSaldo}|`
+    );
+  }
+
+  // Bloco Q200 — Totais Mensais
+  let saldoMensalAcum = 0;
+  for (const [mesAno, b] of Array.from(porMes.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+    saldoMensalAcum = Math.round((saldoMensalAcum + b.entrada - b.saida) * 100) / 100;
+    const nat = saldoMensalAcum >= 0 ? 'P' : 'N';
+    linhas.push(`Q200|${mesAno}|${centavosLcdpr(b.entrada)}|${centavosLcdpr(b.saida)}|${centavosLcdpr(Math.abs(saldoMensalAcum))}|${nat}|`);
+  }
+
+  const totalLinhas = linhas.length + 1;
+  linhas.push(`9999|${totalLinhas}|`);
+
+  return {
+    conteudoTxt: linhas.join('\r\n') + '\r\n',
+    nomeArquivo: `LCDPR_${ano}.txt`,
+    totalLinhas,
+    totalLancamentosQ100: movsCaixa.length,
+    receitaBrutaQ100: Math.round(receitaBrutaQ100 * 100) / 100,
+    despesaQ100: Math.round(despesaQ100 * 100) / 100,
+    saldoFinalQ100: Math.round(saldoAcumulado * 100) / 100,
   };
 }
 
@@ -829,9 +1203,11 @@ export function calcularResumoAgro(params: {
   estoques: EstoqueAgroItem[];
   contratosBarter: BarterAgroItem[];
   etapasPlantio?: EtapaPlantioItem[];
+  prejuizoAcumuladoAnterior?: number;
   anoFiscal?: string;
 }) {
   const ano = String(params.anoFiscal || new Date().getFullYear());
+  const prejuizoAnterior = Math.round(Math.max(0, Number(params.prejuizoAcumuladoAnterior || 0)) * 100) / 100;
 
   let receitasTotais = 0;
   let despesasTotais = 0;
@@ -842,40 +1218,70 @@ export function calcularResumoAgro(params: {
 
   let receitaLcdprAno = 0;
   let despesaDedutivelLcdprAno = 0;
+  let investimentosLcdprAno = 0;
   let notasAnexadasLcdpr = 0;
+  let receitasArrendamentoForaLcdpr = 0;
 
   for (const l of params.lancamentos) {
     const v = Math.max(0, Number(l.valorTotal || 0));
     const mesmoAno = String(l.data || '').startsWith(ano);
+    const prop = params.propriedades.find((p) => p.id === l.propriedadeId);
+    const fatorCota =
+      prop?.tipoContrato === 'parceria' && prop?.participacaoPct !== undefined && prop.participacaoPct < 100
+        ? Math.max(0, Math.min(100, Number(prop.participacaoPct))) / 100
+        : 1;
+    const vCota = Math.round(v * fatorCota * 100) / 100;
+    const ehArrendamentoReceita =
+      l.tipo === 'receita' && /\barrendamento\b/i.test(normalizarTextoAgro(`${l.categoria} ${l.descricao}`));
     // Lei nº 8.023/1990 (Regime de Caixa): só entram no LCDPR valores efetivamente pagos/recebidos
-    const entraCaixaLcdpr = mesmoAno && l.dedutivelLcdpr !== false && l.status !== 'pendente';
+    const entraCaixaLcdpr =
+      mesmoAno && l.dedutivelLcdpr !== false && l.status !== 'pendente' && l.classificacaoLcdpr !== 'nao_dedutivel';
     if (l.tipo === 'receita') {
       receitasTotais += v;
       if (l.status === 'pendente') pendentesReceber += v;
-      if (entraCaixaLcdpr) receitaLcdprAno += v;
+      if (mesmoAno && l.status !== 'pendente' && ehArrendamentoReceita && l.dedutivelLcdpr === false) {
+        receitasArrendamentoForaLcdpr += v;
+      } else if (entraCaixaLcdpr) {
+        receitaLcdprAno += vCota;
+      }
     } else {
       despesasTotais += v;
       if (l.status === 'pendente') pendentesPagar += v;
-      if (l.classificacaoLcdpr === 'investimento_dedutivel') investimentosDedutiveis += v;
-      else despesasCusteio += v;
-      if (entraCaixaLcdpr) despesaDedutivelLcdprAno += v;
+      if (l.classificacaoLcdpr === 'investimento_dedutivel') {
+        investimentosDedutiveis += v;
+        if (entraCaixaLcdpr) investimentosLcdprAno += vCota;
+      } else {
+        despesasCusteio += v;
+      }
+      if (entraCaixaLcdpr) despesaDedutivelLcdprAno += vCota;
     }
     if (l.comprovanteData || l.numeroDoc) notasAnexadasLcdpr++;
   }
 
   const resultadoLcdprReal = Math.round((receitaLcdprAno - despesaDedutivelLcdprAno) * 100) / 100;
+  const prejuizoCompensado =
+    resultadoLcdprReal > 0 ? Math.round(Math.min(resultadoLcdprReal, prejuizoAnterior) * 100) / 100 : 0;
+  const resultadoRealPosPrejuizo =
+    resultadoLcdprReal > 0
+      ? Math.round((resultadoLcdprReal - prejuizoCompensado) * 100) / 100
+      : resultadoLcdprReal;
+  const prejuizoSaldoRestante =
+    resultadoLcdprReal < 0
+      ? Math.round((prejuizoAnterior + Math.abs(resultadoLcdprReal)) * 100) / 100
+      : Math.round((prejuizoAnterior - prejuizoCompensado) * 100) / 100;
+
   const basePresumida20Pct = Math.round(receitaLcdprAno * 0.2 * 100) / 100;
-  // Comparativo educativo para decisão entre Apuração Real (Livro Caixa) x Presunção de 20% da Receita Bruta
+  // Comparativo educativo para decisão entre Apuração Real (Livro Caixa após compensação integral) x Presunção de 20%
   const baseTributavelMenor =
     receitaLcdprAno > 0
-      ? resultadoLcdprReal <= 0
+      ? resultadoRealPosPrejuizo <= 0
         ? 0
-        : Math.min(resultadoLcdprReal, basePresumida20Pct)
+        : Math.min(resultadoRealPosPrejuizo, basePresumida20Pct)
       : 0;
   const regimeMaisVantajoso =
     receitaLcdprAno <= 0
       ? 'sem_receita'
-      : resultadoLcdprReal <= basePresumida20Pct
+      : resultadoRealPosPrejuizo <= basePresumida20Pct
       ? 'livro_caixa_real'
       : 'presumido_20_porcento';
 
@@ -937,11 +1343,17 @@ export function calcularResumoAgro(params: {
       ano,
       receitaBruta: Math.round(receitaLcdprAno * 100) / 100,
       despesaDedutivel: Math.round(despesaDedutivelLcdprAno * 100) / 100,
+      investimentosDedutidosNoAno: Math.round(investimentosLcdprAno * 100) / 100,
       resultadoReal: resultadoLcdprReal,
+      prejuizoAnterior,
+      prejuizoCompensado,
+      resultadoRealPosPrejuizo,
+      prejuizoSaldoRestante,
       basePresumida20Pct,
       baseTributavelMenor,
       regimeMaisVantajoso,
       notasAnexadas: notasAnexadasLcdpr,
+      receitasArrendamentoForaLcdpr: Math.round(receitasArrendamentoForaLcdpr * 100) / 100,
     },
     auditoriaLcdpr,
     porSafra,
@@ -954,6 +1366,15 @@ export function calcularResumoAgro(params: {
 
 export type IntencaoAgroWhatsApp =
   | { kind: 'duvida_lei_agro'; tema: string; texto: string }
+  | { kind: 'mover_arrendamento_carne_leao'; texto: string }
+  | {
+      kind: 'evento_rebanho';
+      tipoEvento: EventoRebanhoItem['tipoEvento'];
+      identificacaoAnimal: string;
+      diasCarencia: number;
+      numeroGta: string;
+      texto: string;
+    }
   | { kind: 'cotacao_agro'; commodity: string; simulacao?: { hectares: number; prod: number; preco: number; custoHa: number }; texto: string }
   | { kind: 'barter_contrato'; sacas: number; commodity: string; contraparte: string; produtoRecebido: string; texto: string }
   | { kind: 'estoque_agro'; operacao: 'entrada' | 'saida' | 'consulta'; nomeItem: string; quantidade: number; unidade: string; texto: string }
@@ -993,7 +1414,47 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   const termosAgro =
     /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|gado|boi\s+gordo|arroba|bezerro|vacas?|novilha|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor)(?![a-zà-ÿ])/i;
 
-  // 0. Dúvida ou auditoria sobre Lei do Agro (LCDPR, Funrural, Regime de Caixa, Arrendamento, IN 76/77, Defensivos, GTA, NR-31)
+  // 0.1 Converter arrendamento recebido para Carnê-Leão / fora do LCDPR
+  if (
+    /\barrendamento\b/.test(tNormLei) &&
+    /\b(mover|tirar|transferir|separar|marcar|passar|corrigir)\b/.test(tNormLei) &&
+    /\b(carne[\s-]*leao|aluguel|fora do lcdpr|nao dedutivel)\b/.test(tNormLei)
+  ) {
+    return { kind: 'mover_arrendamento_carne_leao', texto: limpo };
+  }
+
+  // 0.2 Controle individual de rebanho: carência de antibiótico no leite (IN MAPA 77), secagem, parto previsto ou GTA
+  if (
+    !/\b(gastei|paguei|comprei|vendi|recebi|como funciona|regra|lei|qual)\b/.test(tNormLei) &&
+    (/\b(carencia|antibiotico|em tratamento)\b/.test(tNormLei) &&
+      /\b(vacas?|leite|gado|novilhas?|mastite|brinco|ordenha|rebanho)\b/.test(tNormLei) ||
+      /\bgta\s*(?:n[o°º.]?|#)?\s*\d{3,12}\b/.test(tNormLei) ||
+      (/\b(parto previsto|previsao de parto)\b/.test(tNormLei) && /\b(vaca|novilha|brinco|rebanho)\b/.test(tNormLei)))
+  ) {
+    const mDias = limpo.match(/\b(\d{1,3})\s*dias?\b/i);
+    const mGta = limpo.match(/\bgta\s*(?:n[°ºo.]?|#)?\s*(\d{3,12})\b/i);
+    const mAnimal =
+      limpo.match(/\b((?:vaca|novilha|brinco|lote)\s+[A-Za-zÀ-ÿ0-9_-]{1,25}(?:\s+[A-Za-zÀ-ÿ0-9_-]{1,15})?)/i) ||
+      limpo.match(/\b(\d{1,5})\s+(?:em|com)\s+(?:antibiotico|mastite|carencia)/i);
+    const tipoEvento: EventoRebanhoItem['tipoEvento'] = mGta
+      ? 'gta_movimentacao'
+      : /\b(secagem|sequei)\b/.test(tNormLei)
+      ? 'secagem'
+      : /\b(parto previsto|previsao de parto)\b/.test(tNormLei)
+      ? 'parto_previsto'
+      : 'antibiotico_carencia';
+
+    return {
+      kind: 'evento_rebanho',
+      tipoEvento,
+      identificacaoAnimal: mAnimal?.[1]?.trim() || (mGta ? `GTA ${mGta[1]}` : 'Lote / Vaca'),
+      diasCarencia: mDias ? parseInt(mDias[1], 10) : tipoEvento === 'antibiotico_carencia' ? 4 : 0,
+      numeroGta: mGta?.[1] || '',
+      texto: limpo,
+    };
+  }
+
+  // 0.3 Dúvida ou auditoria sobre Lei do Agro (LCDPR, Funrural, Regime de Caixa, Arrendamento, IN 76/77, Defensivos, GTA, NR-31)
   if (
     termosAgro.test(lower) &&
     /\b(lei|legislacao|regra|regras|obrigatori\w*|limite|teto|aliquota|porcentagem|como funciona|pode deduzir|entra no lcdpr|regime de caixa|conformidade|auditoria|base legal|senar|funrural|gta|nr 31|nr-31|in 76|in 77|8\.?023|1\.?848)\b/.test(

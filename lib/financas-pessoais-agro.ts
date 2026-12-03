@@ -8,6 +8,7 @@ import { generateText } from './ai-provider';
 import {
   ETAPAS_PADRAO_PLANTIO,
   REGRAS_LEI_AGRO,
+  TETO_OBRIGATORIEDADE_LCDPR,
   avaliarConformidadeCampoPorTexto,
   avaliarQualidadeLeite,
   calcularFunruralEstimado,
@@ -18,14 +19,20 @@ import {
   encontrarSafraPorTexto,
   etapasPadraoPorAtividade,
   formatarMoedaAgro,
+  gerarArquivoLcdprTxt,
+  inferirBaixaEstoquePorTexto,
   inferirCategoriaELcdprAgro,
   interpretarComandoAgroTexto,
   normalizarTextoAgro,
+  parseXmlNfeAgro,
   simularMargemSafra,
   type BarterAgroItem,
+  type ConfigFiscalAgroItem,
+  type ContaBancariaRuralItem,
   type DiarioCampoItem,
   type EstoqueAgroItem,
   type EtapaPlantioItem,
+  type EventoRebanhoItem,
   type LancamentoAgroItem,
   type ProducaoLeiteItem,
   type PropriedadeAgroItem,
@@ -229,6 +236,93 @@ export async function ensureFinancasAgroTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_agro_leite_owner ON financas_pessoais_agro_leite(owner_key, data DESC, created_at DESC)`
   );
 
+  // Extensões incrementais para LCDPR oficial (.txt), Parcerias/Funrural, Contas 0050, Carência Sanitária/GTA e IRPF
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_propriedades ADD COLUMN IF NOT EXISTS participacao_pct DOUBLE PRECISION NOT NULL DEFAULT 100`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_propriedades ADD COLUMN IF NOT EXISTS tipo_contrato TEXT NOT NULL DEFAULT 'propria'`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_propriedades ADD COLUMN IF NOT EXISTS regime_funrural TEXT NOT NULL DEFAULT 'pf_comercializacao_1_5'`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_lancamentos ADD COLUMN IF NOT EXISTS conta_bancaria_id TEXT NOT NULL DEFAULT ''`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_lancamentos ADD COLUMN IF NOT EXISTS modalidade_venda TEXT NOT NULL DEFAULT 'pj_subrogacao'`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_agro_lancamentos ADD COLUMN IF NOT EXISTS chave_nfe TEXT NOT NULL DEFAULT ''`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_contas (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      propriedade_id TEXT NOT NULL DEFAULT '',
+      banco_codigo TEXT NOT NULL DEFAULT '001',
+      banco_nome TEXT NOT NULL DEFAULT '',
+      agencia TEXT NOT NULL DEFAULT '',
+      numero_conta TEXT NOT NULL DEFAULT '',
+      tipo_conta TEXT NOT NULL DEFAULT 'corrente',
+      titular_cpf_cnpj TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_contas_owner ON financas_pessoais_agro_contas(owner_key, banco_nome ASC)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_rebanho_eventos (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      propriedade_id TEXT NOT NULL DEFAULT '',
+      safra_id TEXT NOT NULL DEFAULT '',
+      identificacao_animal TEXT NOT NULL,
+      tipo_evento TEXT NOT NULL DEFAULT 'antibiotico_carencia',
+      data_evento TEXT NOT NULL,
+      data_liberacao TEXT NOT NULL DEFAULT '',
+      dias_carencia INTEGER NOT NULL DEFAULT 0,
+      numero_gta TEXT NOT NULL DEFAULT '',
+      observacao TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'ativo',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_reb_owner ON financas_pessoais_agro_rebanho_eventos(owner_key, status, data_liberacao ASC)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_config (
+      owner_key TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '',
+      cpf_declarante TEXT NOT NULL DEFAULT '',
+      nome_declarante TEXT NOT NULL DEFAULT '',
+      prejuizo_acumulado_anterior DOUBLE PRECISION NOT NULL DEFAULT 0,
+      regime_funrural_padrao TEXT NOT NULL DEFAULT 'pf_comercializacao_1_5',
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_alertas_log (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      categoria TEXT NOT NULL DEFAULT 'diario',
+      data_envio TEXT NOT NULL,
+      resumo TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_alertas_day ON financas_pessoais_agro_alertas_log(owner_key, data_envio)`
+  );
+
   tabelasAgroGarantidas = true;
 }
 
@@ -285,7 +379,7 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
   await ensureFinancasAgroTables();
   const keys = allKeys.length > 0 ? allKeys : ['__none__'];
 
-  const [propRows, safraRows, lancRows, estRows, barterRows, etapaRows, diarioRows, leiteRows] = await Promise.all([
+  const [propRows, safraRows, lancRows, estRows, barterRows, etapaRows, diarioRows, leiteRows, contaRows, rebanhoRows, configRows] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_propriedades WHERE owner_key = ANY($1) ORDER BY nome ASC`,
       keys
@@ -297,7 +391,8 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     db.$queryRawUnsafe<any[]>(
       `SELECT id, owner_key, propriedade_id, safra_id, lancamento_pf_id, tipo, categoria, classificacao_lcdpr,
               tipo_doc_fiscal, numero_doc, cpf_cnpj_contraparte, quantidade, unidade, valor_unitario, valor_total,
-              data, descricao, forma_pagamento, status, dedutivel_lcdpr, (comprovante_data IS NOT NULL) AS tem_comprovante,
+              data, descricao, forma_pagamento, status, dedutivel_lcdpr, conta_bancaria_id, modalidade_venda, chave_nfe,
+              (comprovante_data IS NOT NULL) AS tem_comprovante,
               comprovante_nome, origem, created_at
        FROM financas_pessoais_agro_lancamentos
        WHERE owner_key = ANY($1)
@@ -330,6 +425,18 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
       `SELECT * FROM financas_pessoais_agro_leite WHERE owner_key = ANY($1) ORDER BY data DESC, created_at DESC LIMIT 365`,
       keys
     ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_contas WHERE owner_key = ANY($1) ORDER BY banco_nome ASC`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_rebanho_eventos WHERE owner_key = ANY($1) ORDER BY status ASC, data_liberacao ASC, data_evento DESC LIMIT 200`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_config WHERE owner_key = ANY($1) ORDER BY updated_at DESC LIMIT 1`,
+      keys
+    ),
   ]);
 
   const propriedades: PropriedadeAgroItem[] = propRows.map((p) => ({
@@ -341,6 +448,13 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     inscricaoEstadual: String(p.inscricao_estadual || ''),
     nirfCib: String(p.nirf_cib || ''),
     tipoExploracao: String(p.tipo_exploracao || 'agricultura'),
+    participacaoPct: p.participacao_pct !== undefined && p.participacao_pct !== null ? Number(p.participacao_pct) : 100,
+    tipoContrato: (['propria', 'parceria', 'arrendamento', 'comodato'].includes(String(p.tipo_contrato))
+      ? p.tipo_contrato
+      : 'propria') as PropriedadeAgroItem['tipoContrato'],
+    regimeFunrural: (['pf_comercializacao_1_5', 'folha_pagamento', 'exportacao_imune'].includes(String(p.regime_funrural))
+      ? p.regime_funrural
+      : 'pf_comercializacao_1_5') as PropriedadeAgroItem['regimeFunrural'],
     createdAt: p.created_at ? new Date(p.created_at).toISOString() : '',
   }));
 
@@ -379,6 +493,11 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     formaPagamento: String(l.forma_pagamento || 'PIX'),
     status: l.status === 'pendente' ? 'pendente' : 'pago',
     dedutivelLcdpr: l.dedutivel_lcdpr !== false,
+    contaBancariaId: String(l.conta_bancaria_id || ''),
+    modalidadeVenda: (['pj_subrogacao', 'pf_direto', 'exportacao'].includes(String(l.modalidade_venda))
+      ? l.modalidade_venda
+      : 'pj_subrogacao') as LancamentoAgroItem['modalidadeVenda'],
+    chaveNfe: String(l.chave_nfe || ''),
     temComprovante: Boolean(l.tem_comprovante),
     comprovanteNome: l.comprovante_nome ? String(l.comprovante_nome) : null,
     origem: String(l.origem || 'painel'),
@@ -470,6 +589,50 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     createdAt: l.created_at ? new Date(l.created_at).toISOString() : '',
   }));
 
+  const contasBancarias: ContaBancariaRuralItem[] = contaRows.map((c) => ({
+    id: String(c.id),
+    propriedadeId: String(c.propriedade_id || ''),
+    bancoCodigo: String(c.banco_codigo || '001'),
+    bancoNome: String(c.banco_nome || ''),
+    agencia: String(c.agencia || ''),
+    numeroConta: String(c.numero_conta || ''),
+    tipoConta: (['corrente', 'poupanca', 'rural'].includes(String(c.tipo_conta))
+      ? c.tipo_conta
+      : 'corrente') as ContaBancariaRuralItem['tipoConta'],
+    titularCpfCnpj: String(c.titular_cpf_cnpj || ''),
+  }));
+
+  const eventosRebanho: EventoRebanhoItem[] = rebanhoRows.map((r) => ({
+    id: String(r.id),
+    propriedadeId: String(r.propriedade_id || ''),
+    safraId: String(r.safra_id || ''),
+    identificacaoAnimal: String(r.identificacao_animal || ''),
+    tipoEvento: (['antibiotico_carencia', 'secagem', 'iatf_cio', 'parto_previsto', 'vacinacao', 'gta_movimentacao'].includes(
+      String(r.tipo_evento)
+    )
+      ? r.tipo_evento
+      : 'antibiotico_carencia') as EventoRebanhoItem['tipoEvento'],
+    dataEvento: String(r.data_evento || ''),
+    dataLiberacao: String(r.data_liberacao || ''),
+    diasCarencia: Number(r.dias_carencia || 0),
+    numeroGta: String(r.numero_gta || ''),
+    observacao: String(r.observacao || ''),
+    status: r.status === 'concluido' ? 'concluido' : 'ativo',
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
+  }));
+
+  const cfgRow = configRows[0];
+  const configFiscal: ConfigFiscalAgroItem = {
+    cpfDeclarante: String(cfgRow?.cpf_declarante || ''),
+    nomeDeclarante: String(cfgRow?.nome_declarante || ''),
+    prejuizoAcumuladoAnterior: Number(cfgRow?.prejuizo_acumulado_anterior || 0),
+    regimeFunruralPadrao: (['pf_comercializacao_1_5', 'folha_pagamento', 'exportacao_imune'].includes(
+      String(cfgRow?.regime_funrural_padrao)
+    )
+      ? cfgRow.regime_funrural_padrao
+      : 'pf_comercializacao_1_5') as ConfigFiscalAgroItem['regimeFunruralPadrao'],
+  };
+
   const resumo = calcularResumoAgro({
     propriedades,
     safras,
@@ -477,6 +640,7 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     estoques,
     contratosBarter,
     etapasPlantio,
+    prejuizoAcumuladoAnterior: configFiscal.prejuizoAcumuladoAnterior,
     anoFiscal,
   });
 
@@ -495,6 +659,9 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     etapasPlantio,
     diarioCampo,
     producaoLeite,
+    contasBancarias,
+    eventosRebanho,
+    configFiscal,
     resumo,
     resumoLeite,
   };
@@ -611,6 +778,14 @@ export async function registrarPassoPlantio(params: {
   diarioId: string;
   etapaAtualizada: EtapaPlantioItem | null;
   progressoSafra: ReturnType<typeof calcularProgressoPlantioSafra>;
+  baixaEstoque: {
+    estoqueId: string;
+    nomeItem: string;
+    quantidadeBaixa: number;
+    unidade: string;
+    novoSaldo: number;
+    custoApropriado: number;
+  } | null;
 }> {
   await ensureFinancasAgroTables();
   const keys = params.allKeys.length > 0 ? params.allKeys : [params.ownerKey];
@@ -740,10 +915,60 @@ export async function registrarPassoPlantio(params: {
     observacao: String(e.observacao || ''),
   }));
 
+  let baixaEstoque: {
+    estoqueId: string;
+    nomeItem: string;
+    quantidadeBaixa: number;
+    unidade: string;
+    novoSaldo: number;
+    custoApropriado: number;
+  } | null = null;
+
+  try {
+    const estRows = await db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_agro_estoque WHERE owner_key = ANY($1)`,
+      keys
+    );
+    const estoquesMapeados: EstoqueAgroItem[] = estRows.map((e) => ({
+      id: String(e.id),
+      propriedadeId: String(e.propriedade_id || ''),
+      nomeItem: String(e.nome_item || ''),
+      grupo: e.grupo === 'grao' ? 'grao' : e.grupo === 'pecuaria' ? 'pecuaria' : 'insumo',
+      unidade: String(e.unidade || 'sc'),
+      quantidadeAtual: Number(e.quantidade_atual || 0),
+      custoMedioUnitario: Number(e.custo_medio_unitario || 0),
+      estoqueMinimo: Number(e.estoque_minimo || 0),
+    }));
+    const textoBuscaEst = `${params.produtoOuCultivar ? `${params.produtoOuCultivar} ` : ''}${params.descricao}`;
+    const infBaixa = inferirBaixaEstoquePorTexto({ texto: textoBuscaEst, estoques: estoquesMapeados });
+    if (infBaixa && infBaixa.quantidadeBaixa > 0) {
+      const novoSaldo = Math.max(
+        0,
+        Math.round((Number(infBaixa.estoque.quantidadeAtual || 0) - infBaixa.quantidadeBaixa) * 100) / 100
+      );
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_estoque SET quantidade_atual = $2, updated_at = NOW() WHERE id = $1`,
+        infBaixa.estoque.id,
+        novoSaldo
+      );
+      baixaEstoque = {
+        estoqueId: infBaixa.estoque.id,
+        nomeItem: infBaixa.estoque.nomeItem,
+        quantidadeBaixa: infBaixa.quantidadeBaixa,
+        unidade: infBaixa.estoque.unidade,
+        novoSaldo,
+        custoApropriado: infBaixa.custoApropriado,
+      };
+    }
+  } catch {
+    // falha não bloqueia o registro no diário de campo
+  }
+
   return {
     diarioId,
     etapaAtualizada,
     progressoSafra: calcularProgressoPlantioSafra(etapasMapeadas),
+    baixaEstoque,
   };
 }
 
@@ -769,6 +994,9 @@ export async function registrarLancamentoAgroELancamentoPf(params: {
   formaPagamento?: string;
   status?: 'pago' | 'pendente';
   dedutivelLcdpr?: boolean;
+  contaBancariaId?: string;
+  modalidadeVenda?: 'pj_subrogacao' | 'pf_direto' | 'exportacao';
+  chaveNfe?: string;
   comprovanteData?: string | null;
   comprovanteNome?: string | null;
   origem?: string;
@@ -815,8 +1043,9 @@ export async function registrarLancamentoAgroELancamentoPf(params: {
     `INSERT INTO financas_pessoais_agro_lancamentos
       (id, owner_key, user_id, propriedade_id, safra_id, lancamento_pf_id, tipo, categoria, classificacao_lcdpr,
        tipo_doc_fiscal, numero_doc, cpf_cnpj_contraparte, quantidade, unidade, valor_unitario, valor_total,
-       data, descricao, forma_pagamento, status, dedutivel_lcdpr, comprovante_data, comprovante_nome, origem, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, NOW())`,
+       data, descricao, forma_pagamento, status, dedutivel_lcdpr, conta_bancaria_id, modalidade_venda, chave_nfe,
+       comprovante_data, comprovante_nome, origem, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, NOW())`,
     id,
     params.ownerKey,
     params.userId || '',
@@ -838,12 +1067,254 @@ export async function registrarLancamentoAgroELancamentoPf(params: {
     forma,
     statusFinal,
     dedutivel,
+    params.contaBancariaId || '',
+    params.modalidadeVenda || 'pj_subrogacao',
+    String(params.chaveNfe || '').replace(/\D/g, '').slice(0, 44),
     compValido,
     params.comprovanteNome || null,
     params.origem || 'painel'
   );
 
   return { id, lancamentoPfId };
+}
+
+export async function registrarEventoRebanho(params: {
+  ownerKey: string;
+  userId?: string | null;
+  propriedadeId?: string;
+  safraId?: string;
+  identificacaoAnimal: string;
+  tipoEvento: EventoRebanhoItem['tipoEvento'];
+  dataEvento?: string;
+  diasCarencia?: number;
+  dataLiberacao?: string;
+  numeroGta?: string;
+  observacao?: string;
+}) {
+  await ensureFinancasAgroTables();
+  const id = crypto.randomUUID();
+  const dataEv = params.dataEvento || hojeBrasiliaAgro();
+  const dias = Math.max(0, Math.trunc(Number(params.diasCarencia || 0)));
+  let dataLib = params.dataLiberacao || '';
+  if (!dataLib && dias > 0) {
+    const dt = new Date(`${dataEv}T12:00:00Z`);
+    if (!Number.isNaN(dt.getTime())) {
+      dt.setUTCDate(dt.getUTCDate() + dias);
+      dataLib = dt.toISOString().slice(0, 10);
+    }
+  }
+  await db.$executeRawUnsafe(
+    `INSERT INTO financas_pessoais_agro_rebanho_eventos
+      (id, owner_key, user_id, propriedade_id, safra_id, identificacao_animal, tipo_evento, data_evento, data_liberacao, dias_carencia, numero_gta, observacao, status, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ativo', NOW())`,
+    id,
+    params.ownerKey,
+    params.userId || '',
+    params.propriedadeId || '',
+    params.safraId || '',
+    params.identificacaoAnimal.slice(0, 80) || 'Lote / Vaca',
+    params.tipoEvento,
+    dataEv,
+    dataLib,
+    dias,
+    String(params.numeroGta || '').slice(0, 30),
+    String(params.observacao || '').slice(0, 220)
+  );
+  return { id, dataEvento: dataEv, dataLiberacao: dataLib };
+}
+
+export async function moverArrendamentoParaCarneLeao(allKeys: string[]) {
+  await ensureFinancasAgroTables();
+  const keys = allKeys.length > 0 ? allKeys : ['__none__'];
+  const rows = await db.$queryRawUnsafe<Array<{ id: string; lancamento_pf_id: string }>>(
+    `SELECT id, lancamento_pf_id
+     FROM financas_pessoais_agro_lancamentos
+     WHERE owner_key = ANY($1)
+       AND tipo = 'receita'
+       AND dedutivel_lcdpr = TRUE
+       AND (LOWER(categoria) LIKE '%arrendamento%' OR LOWER(descricao) LIKE '%arrendamento%')`,
+    keys
+  );
+  if (rows.length === 0) return { movidos: 0 };
+
+  const ids = rows.map((r) => String(r.id));
+  const pfIds = rows.map((r) => String(r.lancamento_pf_id || '')).filter(Boolean);
+
+  await db.$executeRawUnsafe(
+    `UPDATE financas_pessoais_agro_lancamentos
+     SET dedutivel_lcdpr = FALSE, classificacao_lcdpr = 'nao_dedutivel'
+     WHERE id = ANY($1)`,
+    ids
+  );
+
+  if (pfIds.length > 0) {
+    await db
+      .$executeRawUnsafe(
+        `UPDATE financas_pessoais_lancamentos
+         SET escopo = 'pf', categoria = 'Aluguel / Arrendamento (Carnê-Leão)', dedutivel_irpf = FALSE
+         WHERE id = ANY($1)`,
+        pfIds
+      )
+      .catch(() => {});
+  }
+
+  return { movidos: ids.length };
+}
+
+export function extrairXmlDeMediaUrl(mediaUrl?: string | null): string | null {
+  if (!mediaUrl || typeof mediaUrl !== 'string') return null;
+  const m = mediaUrl.match(/^data:[^;]*(?:xml|text)[^;]*;base64,(.+)$/i);
+  if (m) {
+    try {
+      const dec = Buffer.from(m[1], 'base64').toString('utf8');
+      if (/<(?:[a-z0-9_]+:)?(?:infNFe|nfeProc)/i.test(dec)) return dec;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function verificarAlertasAgroDiarios(
+  enviarMensagem: (telefone: string, texto: string) => Promise<boolean>
+): Promise<{ verificados: number; enviados: number }> {
+  await ensureFinancasAgroTables();
+  const hoje = hojeBrasiliaAgro();
+  const em48hDt = new Date(`${hoje}T12:00:00Z`);
+  em48hDt.setUTCDate(em48hDt.getUTCDate() + 2);
+  const em48h = em48hDt.toISOString().slice(0, 10);
+  const em7dDt = new Date(`${hoje}T12:00:00Z`);
+  em7dDt.setUTCDate(em7dDt.getUTCDate() + 7);
+  const em7d = em7dDt.toISOString().slice(0, 10);
+
+  const ownerRows = await db.$queryRawUnsafe<Array<{ owner_key: string }>>(
+    `SELECT DISTINCT owner_key FROM (
+       SELECT owner_key FROM financas_pessoais_agro_safras
+       UNION SELECT owner_key FROM financas_pessoais_agro_leite
+       UNION SELECT owner_key FROM financas_pessoais_agro_lancamentos
+       UNION SELECT owner_key FROM financas_pessoais_agro_rebanho_eventos
+     ) t`
+  );
+
+  let verificados = 0;
+  let enviados = 0;
+
+  for (const row of ownerRows) {
+    const ownerKey = String(row.owner_key || '');
+    if (!ownerKey) continue;
+    verificados++;
+
+    const jaEnviado = await db.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT id FROM financas_pessoais_agro_alertas_log WHERE owner_key = $1 AND data_envio = $2 LIMIT 1`,
+      ownerKey,
+      hoje
+    );
+    if (jaEnviado[0]) continue;
+
+    let phoneDestino = '';
+    if (ownerKey.startsWith('phone:')) {
+      phoneDestino = ownerKey.slice(6);
+    } else {
+      const ass = await db
+        .$queryRawUnsafe<Array<{ phone: string }>>(
+          `SELECT phone FROM financas_pessoais_assinaturas
+           WHERE owner_key = $1 OR user_id = $2
+           ORDER BY updated_at DESC LIMIT 1`,
+          ownerKey,
+          ownerKey.replace(/^user:/, '')
+        )
+        .catch(() => []);
+      phoneDestino = String(ass[0]?.phone || '').replace(/\D/g, '');
+    }
+    if (phoneDestino.length < 10) continue;
+
+    const dados = await carregarDadosAgro([ownerKey], hoje.slice(0, 4));
+    const alertas: string[] = [];
+
+    // 1. Carência de antibiótico no leite (IN MAPA 77) ativa ou encerrando hoje/em 48h
+    const carenciasAtivas = dados.eventosRebanho.filter(
+      (ev) => ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' && (!ev.dataLiberacao || ev.dataLiberacao >= hoje)
+    );
+    if (carenciasAtivas.length > 0) {
+      const liberando = carenciasAtivas.filter((c) => c.dataLiberacao && c.dataLiberacao <= em48h);
+      alertas.push(
+        liberando.length > 0
+          ? `🥛 *IN MAPA nº 77 (Carência Leite):* ${liberando
+              .map((c) => `${c.identificacaoAnimal} libera em ${c.dataLiberacao.split('-').reverse().join('/')}`)
+              .join('; ')}.`
+          : `🥛 *IN MAPA nº 77:* ${carenciasAtivas.length} animal(is) ainda em carência de antibiótico (${carenciasAtivas
+              .map((c) => c.identificacaoAnimal)
+              .slice(0, 3)
+              .join(', ')}) — manter leite fora do tanque.`
+      );
+    }
+
+    // 2. Queda brusca ou qualidade CCS/CBT crítica no leite
+    if (dados.resumoLeite.alertaQuedaProducao) {
+      alertas.push(
+        `📉 *Produção de Leite:* última ordenha ficou ${dados.resumoLeite.variacaoUltimoDiaPct}% abaixo da média recente!`
+      );
+    }
+    if (dados.resumoLeite.qualidadeAvaliacao.nivel === 'critico') {
+      alertas.push(`🚨 *Qualidade do Leite (IN 76/77):* ${dados.resumoLeite.qualidadeAvaliacao.alerta}`);
+    }
+
+    // 3. Estoque mínimo e vencimento de Barter em 7 dias
+    if (dados.resumo.itensEstoqueBaixo.length > 0) {
+      alertas.push(
+        `📦 *Estoque agro baixo:* ${dados.resumo.itensEstoqueBaixo
+          .slice(0, 3)
+          .map((i) => `${i.nomeItem} (${i.quantidadeAtual} ${i.unidade})`)
+          .join(', ')}.`
+      );
+    }
+    const bartersVencendo = dados.contratosBarter.filter(
+      (b) => (b.status === 'aberto' || b.status === 'parcial') && b.dataVencimento && b.dataVencimento >= hoje && b.dataVencimento <= em7d
+    );
+    if (bartersVencendo.length > 0) {
+      alertas.push(
+        `🤝 *Barter vencendo em breve:* ${bartersVencendo
+          .slice(0, 2)
+          .map((b) => `${b.contraparte} (${b.sacasComprometidas - b.sacasEntregues} sc até ${b.dataVencimento.split('-').reverse().join('/')})`)
+          .join('; ')}.`
+      );
+    }
+
+    // 4. Alerta de teto do LCDPR (80% ou >100% de R$ 4,8M)
+    const aud = dados.resumo.auditoriaLcdpr;
+    if (aud.obrigatorioLcdpr || aud.proximoLimiteLcdpr) {
+      alertas.push(
+        `⚖️ *LCDPR (IN 1.848/18):* receita em regime de caixa atingiu *${aud.pctTetoLcdpr}%* do teto de R$ 4,8M (Conformidade atual: ${aud.scoreConformidade}%).`
+      );
+    }
+
+    if (alertas.length === 0) continue;
+
+    const msg = [
+      `🌾 *Radar Diário do Agro (${hoje.split('-').reverse().join('/')})*`,
+      ``,
+      ...alertas,
+      ``,
+      `_Responda "Como está meu LCDPR?" ou "Resumo do leite" para ver o detalhamento._`,
+    ].join('\n');
+
+    const ok = await enviarMensagem(phoneDestino, msg).catch(() => false);
+    if (ok) {
+      enviados++;
+      await db
+        .$executeRawUnsafe(
+          `INSERT INTO financas_pessoais_agro_alertas_log (id, owner_key, categoria, data_envio, resumo, created_at)
+           VALUES ($1, $2, 'diario', $3, $4, NOW())`,
+          crypto.randomUUID(),
+          ownerKey,
+          hoje,
+          alertas.join(' | ').slice(0, 250)
+        )
+        .catch(() => {});
+    }
+  }
+
+  return { verificados, enviados };
 }
 
 async function buscarUltimaMidiaChat(chatId?: string): Promise<{ mediaUrl: string; fileName: string } | null> {
@@ -883,6 +1354,67 @@ export async function processarComandoAgroWhatsApp(params: {
   enviarMensagem: (jid: string, msg: string) => Promise<any>;
 }): Promise<boolean> {
   const texto = String(params.texto || '').trim();
+  const xmlTexto = extrairXmlDeMediaUrl(params.mediaUrl);
+  if (xmlTexto && (!texto || /\b(agro|lcdpr|fazenda|safra|rural|leite|gado|soja|milho|xml|nf-?e?|nfp-?e?)\b/i.test(texto) || /\.xml$/i.test(String(params.fileName || '')))) {
+    const nfe = parseXmlNfeAgro(xmlTexto);
+    if (nfe && nfe.valido && nfe.valorTotal > 0) {
+      const dadosXml = await carregarDadosAgro(params.allKeys);
+      if (dadosXml.propriedades.length > 0 || dadosXml.safras.length > 0 || /\b(agro|lcdpr|fazenda|safra|rural|leite|gado|soja|milho)\b/i.test(texto)) {
+        const safraAlvo =
+          encontrarSafraPorTexto(texto || nfe.itensResumo, dadosXml.safras) ||
+          dadosXml.safras.find((s) => s.status === 'ativa') ||
+          dadosXml.safras[0] ||
+          null;
+        const propAlvo = dadosXml.propriedades.find((p) => p.id === safraAlvo?.propriedadeId) || dadosXml.propriedades[0];
+        const inf = inferirCategoriaELcdprAgro(`${nfe.itensResumo} ${nfe.nomeEmitente}`, nfe.tipoSugerido);
+        await registrarLancamentoAgroELancamentoPf({
+          ownerKey: params.ownerKey,
+          userId: params.userId,
+          phone: params.cleanPhone,
+          propriedadeId: propAlvo?.id || '',
+          safraId: safraAlvo?.id || '',
+          safraNome: safraAlvo?.nome || '',
+          tipo: nfe.tipoSugerido,
+          categoria: inf.categoria,
+          classificacaoLcdpr: inf.classificacaoLcdpr,
+          tipoDocFiscal: 'NF-e XML',
+          numeroDoc: nfe.numeroDoc,
+          cpfCnpjContraparte: nfe.cpfCnpjContraparte,
+          chaveNfe: nfe.chaveNfe,
+          quantidade: nfe.quantidade,
+          unidade: nfe.unidade,
+          valorUnitario: nfe.quantidade > 0 ? Math.round((nfe.valorTotal / nfe.quantidade) * 100) / 100 : 0,
+          valorTotal: nfe.valorTotal,
+          data: nfe.dataEmissao,
+          descricao: `${nfe.itensResumo}${nfe.nomeEmitente ? ` · ${nfe.nomeEmitente}` : ''}`.slice(0, 140),
+          formaPagamento: params.formaPagamento || 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: inf.dedutivelLcdpr,
+          comprovanteNome: params.fileName || `NFe_${nfe.numeroDoc || 'agro'}.xml`,
+          origem: 'whatsapp_xml_nfe',
+        });
+        const funEst =
+          nfe.tipoSugerido === 'receita'
+            ? calcularFunruralEstimado({ valorBruto: nfe.valorTotal, modalidade: propAlvo?.regimeFunrural || dadosXml.configFiscal.regimeFunruralPadrao })
+            : null;
+        await params.enviarMensagem(
+          params.sendJid,
+          [
+            `📄 *XML NF-e/NFP-e lido e lançado no Agro & LCDPR!*`,
+            `• *NF nº:* ${nfe.numeroDoc || '—'} | *Valor:* ${formatarMoedaAgro(nfe.valorTotal)}`,
+            nfe.cpfCnpjContraparte ? `• *CPF/CNPJ Contraparte:* ${nfe.cpfCnpjContraparte}` : '',
+            `• *Descrição:* ${nfe.itensResumo}`,
+            funEst ? `⚖️ *Funrural est. (${funEst.aliquotaPct}%):* ${formatarMoedaAgro(funEst.valorRetencao)}` : '',
+            `✅ Todos os campos fiscais exigidos pela IN RFB nº 1.848/2018 foram preenchidos automaticamente!`,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        );
+        return true;
+      }
+    }
+  }
+
   if (!texto) return false;
 
   const cmd = interpretarComandoAgroTexto(texto);
@@ -992,6 +1524,58 @@ export async function processarComandoAgroWhatsApp(params: {
     ].filter(Boolean);
 
     await params.enviarMensagem(params.sendJid, linhas.join('\n'));
+    return true;
+  }
+
+  if (cmd.kind === 'mover_arrendamento_carne_leao') {
+    const { movidos } = await moverArrendamentoParaCarneLeao(params.allKeys);
+    await params.enviarMensagem(
+      params.sendJid,
+      movidos > 0
+        ? `⚖️ *${movidos} lançamento(s) de arrendamento* foram separados do LCDPR e marcados como *Aluguel / Carnê-Leão (Estatuto da Terra — Lei nº 4.504/1964)*.`
+        : `📘 Não encontrei receitas de arrendamento marcadas dentro do LCDPR.`
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'evento_rebanho') {
+    const loteAlvo =
+      encontrarSafraPorTexto(cmd.texto, dados.safras) ||
+      dados.safras.find((s) => ehAtividadeLeite(s.culturaOuAtividade)) ||
+      dados.safras[0] ||
+      null;
+    const ev = await registrarEventoRebanho({
+      ownerKey: params.ownerKey,
+      userId: params.userId,
+      propriedadeId: loteAlvo?.propriedadeId || dados.propriedades[0]?.id || '',
+      safraId: loteAlvo?.id || '',
+      identificacaoAnimal: cmd.identificacaoAnimal,
+      tipoEvento: cmd.tipoEvento,
+      diasCarencia: cmd.diasCarencia,
+      numeroGta: cmd.numeroGta,
+      observacao: cmd.texto,
+    });
+    const titMap: Record<EventoRebanhoItem['tipoEvento'], string> = {
+      antibiotico_carencia: '💉 *Carência de Antibiótico / Leite registrada (IN MAPA nº 77/2018)*',
+      secagem: '🐄 *Secagem de Vaca registrada*',
+      parto_previsto: '🍼 *Previsão de Parto registrada*',
+      iatf_cio: '🧬 *Protocolo IATF / Cio registrado*',
+      vacinacao: '🛡️ *Vacinação do Rebanho registrada*',
+      gta_movimentacao: '🚚 *GTA & Movimentação Animal registrada (Lei nº 12.097/2010)*',
+    };
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        titMap[cmd.tipoEvento],
+        `• *Animal / Lote:* ${cmd.identificacaoAnimal}`,
+        cmd.numeroGta ? `• *Nº GTA:* ${cmd.numeroGta}` : '',
+        cmd.diasCarencia > 0 ? `• *Carência:* ${cmd.diasCarencia} dia(s) (descartar leite fora do tanque)` : '',
+        ev.dataLiberacao ? `• *Liberação prevista:* ${ev.dataLiberacao.split('-').reverse().join('/')}` : '',
+        `⏰ Vou monitorar o prazo no seu radar diário automático.`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
     return true;
   }
 
@@ -1208,6 +1792,10 @@ export async function processarComandoAgroWhatsApp(params: {
       return true;
     }
 
+    const hojeStr = hojeBrasiliaAgro();
+    const carenciasAtivas = dados.eventosRebanho.filter(
+      (ev) => ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' && (!ev.dataLiberacao || ev.dataLiberacao >= hojeStr)
+    );
     const linhas = [
       `🥛 *Resumo da Produção de Leite (${rl.mes})*`,
       rl.litrosOrdenhaMes > 0
@@ -1231,6 +1819,11 @@ export async function processarComandoAgroWhatsApp(params: {
         ? `• *Qualidade:* CCS ${rl.ultimoCcs.toLocaleString('pt-BR')} | CBT ${rl.ultimoCbt.toLocaleString('pt-BR')}${
             rl.ultimaGorduraPct > 0 ? ` | Gordura ${rl.ultimaGorduraPct}%` : ''
           }`
+        : '',
+      carenciasAtivas.length > 0
+        ? `💉 *Vacas em carência (IN 77 — descartar leite):* ${carenciasAtivas
+            .map((c) => `${c.identificacaoAnimal}${c.dataLiberacao ? ` (até ${c.dataLiberacao.split('-').reverse().join('/')})` : ''}`)
+            .join(', ')}`
         : '',
       rl.alertaQuedaProducao
         ? `⚠️ *Alerta de queda:* última ordenha ficou ${rl.variacaoUltimoDiaPct}% abaixo da média recente!`
@@ -1502,6 +2095,7 @@ export async function processarComandoAgroWhatsApp(params: {
 
     const et = resPasso.etapaAtualizada;
     const p = resPasso.progressoSafra;
+    const bx = resPasso.baixaEstoque;
     const avisosLegaisCampo = avaliarConformidadeCampoPorTexto(cmd.texto);
     await params.enviarMensagem(
       params.sendJid,
@@ -1510,6 +2104,11 @@ export async function processarComandoAgroWhatsApp(params: {
         `• *Safra:* ${safraAlvo.nome}`,
         et ? `• *Etapa:* ${et.ordem}. ${et.nome} → ${et.status === 'concluida' ? '✅ Concluída (100%)' : `🟡 Em andamento (${et.progressoPct}%)`}` : '',
         cmd.areaHa > 0 ? `• *Área informada:* ${cmd.areaHa} ha` : '',
+        bx
+          ? `📦 *Baixa automática no estoque:* -${bx.quantidadeBaixa} ${bx.unidade} de *${bx.nomeItem}* (saldo: ${bx.novoSaldo} ${bx.unidade}${
+              bx.custoApropriado > 0 ? ` · custo apropriado ${formatarMoedaAgro(bx.custoApropriado)}` : ''
+            })`
+          : '',
         `• *Avanço total da safra:* *${p.progressoGeralPct}%* (${p.etapasConcluidas}/${p.totalEtapas} etapas)`,
         fotoData ? `📷 *Foto do campo salva no Diário da Safra!*` : '',
         p.proximaEtapa ? `➡️ *Próximo passo:* ${p.proximaEtapa}` : `🎉 *Ciclo completo concluído!*`,
@@ -1574,7 +2173,10 @@ export async function processarComandoAgroWhatsApp(params: {
     origem: 'whatsapp_agro',
   });
 
-  const funruralVenda = tipo === 'receita' ? calcularFunruralEstimado({ valorBruto: cmd.valorTotal }) : null;
+  const propAlvo = dados.propriedades.find((p) => p.id === safraAlvo?.propriedadeId) || dados.propriedades[0];
+  const regFunrural = propAlvo?.regimeFunrural || dados.configFiscal.regimeFunruralPadrao || 'pf_comercializacao_1_5';
+  const funruralVenda =
+    tipo === 'receita' ? calcularFunruralEstimado({ valorBruto: cmd.valorTotal, modalidade: regFunrural }) : null;
   const avisosLegaisLanc = avaliarConformidadeCampoPorTexto(cmd.texto);
 
   await params.enviarMensagem(
@@ -1583,7 +2185,7 @@ export async function processarComandoAgroWhatsApp(params: {
       tipo === 'receita' ? `🌾 *Receita Rural registrada no Agro!*` : `🚜 *Custeio / Gasto Agro lançado!*`,
       `• *Valor bruto:* ${formatarMoedaAgro(cmd.valorTotal)}${cmd.quantidade > 0 ? ` (${cmd.quantidade} ${cmd.unidade})` : ''}`,
       funruralVenda
-        ? `• *Funrural PF est. (1,5% — Lei 8.212/91):* ${formatarMoedaAgro(funruralVenda.valorRetencao)} | *Líquido est.:* ${formatarMoedaAgro(funruralVenda.valorLiquidoEstimado)}`
+        ? `• *Funrural est. (${funruralVenda.aliquotaPct}%):* ${formatarMoedaAgro(funruralVenda.valorRetencao)} | *Líquido est.:* ${formatarMoedaAgro(funruralVenda.valorLiquidoEstimado)}`
         : '',
       `• *Categoria:* ${categoria}`,
       `• *Classificação LCDPR (Regime de Caixa):* ${

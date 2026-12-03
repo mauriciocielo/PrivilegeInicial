@@ -11,15 +11,18 @@ import {
   Download,
   FileText,
   Handshake,
+  Landmark,
   MessageSquare,
   Milk,
   Package,
   Plus,
   Scale,
+  ShieldAlert,
   Sprout,
   Tractor,
   Trash2,
   TrendingUp,
+  Upload,
 } from 'lucide-react';
 import {
   CATEGORIAS_CUSTEIO_AGRO,
@@ -30,9 +33,12 @@ import {
   formatarMoedaAgro,
   simularMargemSafra,
   type BarterAgroItem,
+  type ConfigFiscalAgroItem,
+  type ContaBancariaRuralItem,
   type DiarioCampoItem,
   type EstoqueAgroItem,
   type EtapaPlantioItem,
+  type EventoRebanhoItem,
   type LancamentoAgroItem,
   type PendenciaLegalAgro,
   type ProducaoLeiteItem,
@@ -57,11 +63,17 @@ interface ResumoAgroPayload {
     ano: string;
     receitaBruta: number;
     despesaDedutivel: number;
+    investimentosDedutidosNoAno?: number;
     resultadoReal: number;
+    prejuizoAnterior?: number;
+    prejuizoCompensado?: number;
+    resultadoRealPosPrejuizo?: number;
+    prejuizoSaldoRestante?: number;
     basePresumida20Pct: number;
     baseTributavelMenor: number;
     regimeMaisVantajoso: string;
     notasAnexadas: number;
+    receitasArrendamentoForaLcdpr?: number;
   };
   porSafra: Array<
     SafraAgroItem & {
@@ -109,8 +121,25 @@ export default function FinancasPessoaisAgroTab() {
   const [etapasPlantio, setEtapasPlantio] = useState<EtapaPlantioItem[]>([]);
   const [diarioCampo, setDiarioCampo] = useState<DiarioCampoItem[]>([]);
   const [producaoLeite, setProducaoLeite] = useState<ProducaoLeiteItem[]>([]);
+  const [contasBancarias, setContasBancarias] = useState<ContaBancariaRuralItem[]>([]);
+  const [eventosRebanho, setEventosRebanho] = useState<EventoRebanhoItem[]>([]);
   const [resumo, setResumo] = useState<ResumoAgroPayload | null>(null);
   const [resumoLeite, setResumoLeite] = useState<any>(null);
+
+  // Perfil Declarante / IRPF Rural / Contas 0050 / Eventos Rebanho
+  const [cpfDeclarante, setCpfDeclarante] = useState('');
+  const [nomeDeclarante, setNomeDeclarante] = useState('');
+  const [prejuizoAnterior, setPrejuizoAnterior] = useState('0');
+  const [regimeFunruralPadrao, setRegimeFunruralPadrao] =
+    useState<ConfigFiscalAgroItem['regimeFunruralPadrao']>('pf_comercializacao_1_5');
+  const [bancoNomeConta, setBancoNomeConta] = useState('');
+  const [agenciaConta, setAgenciaConta] = useState('');
+  const [numContaRural, setNumContaRural] = useState('');
+  const [rebAnimal, setRebAnimal] = useState('');
+  const [rebTipo, setRebTipo] = useState<EventoRebanhoItem['tipoEvento']>('antibiotico_carencia');
+  const [rebDias, setRebDias] = useState('5');
+  const [rebGta, setRebGta] = useState('');
+  const [rebObs, setRebObs] = useState('');
 
   // Produção de Leite
   const [leiteTipoReg, setLeiteTipoReg] = useState<'ordenha' | 'entrega' | 'qualidade'>('ordenha');
@@ -140,6 +169,11 @@ export default function FinancasPessoaisAgroTab() {
   const [munProp, setMunProp] = useState('');
   const [areaProp, setAreaProp] = useState('');
   const [ieProp, setIeProp] = useState('');
+  const [cibProp, setCibProp] = useState('');
+  const [tipoContratoProp, setTipoContratoProp] = useState<'propria' | 'parceria' | 'arrendamento' | 'comodato'>('propria');
+  const [participacaoProp, setParticipacaoProp] = useState('100');
+  const [funruralProp, setFunruralProp] =
+    useState<'pf_comercializacao_1_5' | 'folha_pagamento' | 'exportacao_imune'>('pf_comercializacao_1_5');
 
   // Form Safra
   const [propSafraId, setPropSafraId] = useState('');
@@ -152,6 +186,9 @@ export default function FinancasPessoaisAgroTab() {
   // Form Lançamento Rural / LCDPR
   const [tipoLanc, setTipoLanc] = useState<'despesa' | 'receita'>('despesa');
   const [safraLancId, setSafraLancId] = useState('');
+  const [contaLancId, setContaLancId] = useState('');
+  const [modalidadeVendaLanc, setModalidadeVendaLanc] =
+    useState<'pj_subrogacao' | 'pf_direto' | 'exportacao'>('pj_subrogacao');
   const [catLanc, setCatLanc] = useState<string>(CATEGORIAS_CUSTEIO_AGRO[1]);
   const [classLcdpr, setClassLcdpr] = useState<string>('custeio_dedutivel');
   const [descLanc, setDescLanc] = useState('');
@@ -190,6 +227,16 @@ export default function FinancasPessoaisAgroTab() {
         setEtapasPlantio(j.etapasPlantio || []);
         setDiarioCampo(j.diarioCampo || []);
         setProducaoLeite(j.producaoLeite || []);
+        setContasBancarias(j.contasBancarias || []);
+        setEventosRebanho(j.eventosRebanho || []);
+        if (j.configFiscal) {
+          setCpfDeclarante(String(j.configFiscal.cpfDeclarante || ''));
+          setNomeDeclarante(String(j.configFiscal.nomeDeclarante || ''));
+          setPrejuizoAnterior(String(j.configFiscal.prejuizoAcumuladoAnterior ?? 0));
+          if (j.configFiscal.regimeFunruralPadrao) {
+            setRegimeFunruralPadrao(j.configFiscal.regimeFunruralPadrao);
+          }
+        }
         setResumo(j.resumo || null);
         setResumoLeite(j.resumoLeite || null);
       }
@@ -354,23 +401,42 @@ export default function FinancasPessoaisAgroTab() {
           ))}
         </div>
 
-        <a
-          href={`/api/financas-pessoais/agro?acao=exportar_lcdpr&ano=${encodeURIComponent(anoFiscal)}`}
-          style={{
-            padding: '8px 14px',
-            borderRadius: 10,
-            background: '#1e40af',
-            color: '#fff',
-            textDecoration: 'none',
-            fontWeight: 700,
-            fontSize: 13,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Download size={14} /> Exportar CSV LCDPR ({anoFiscal})
-        </a>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <a
+            href={`/api/financas-pessoais/agro?acao=exportar_lcdpr_txt&ano=${encodeURIComponent(anoFiscal)}`}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 10,
+              background: '#15803d',
+              color: '#fff',
+              textDecoration: 'none',
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Download size={14} /> Exportar .TXT PVA Receita ({anoFiscal})
+          </a>
+          <a
+            href={`/api/financas-pessoais/agro?acao=exportar_lcdpr&ano=${encodeURIComponent(anoFiscal)}`}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 10,
+              background: '#1e40af',
+              color: '#fff',
+              textDecoration: 'none',
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Download size={14} /> Exportar CSV LCDPR ({anoFiscal})
+          </a>
+        </div>
       </div>
 
       {carregando && <div style={{ fontSize: 13, color: '#6e6c66' }}>Carregando dados Agro...</div>}
@@ -791,6 +857,113 @@ export default function FinancasPessoaisAgroTab() {
               </div>
             </div>
           </div>
+
+          {/* Controle de Rebanho, Carência de Antibiótico (IN MAPA 77), Secagem & GTA */}
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+            <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <ShieldAlert size={16} color="#b45309" /> Sanidade do Rebanho, Carência no Leite (IN MAPA nº 77) & GTA
+            </h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!rebAnimal.trim()) return toast.error('Informe a vaca, brinco ou lote.');
+                try {
+                  await postAcao({
+                    acao: 'registrar_evento_rebanho',
+                    identificacaoAnimal: rebAnimal,
+                    tipoEvento: rebTipo,
+                    diasCarencia: rebTipo === 'antibiotico_carencia' ? Number(rebDias) || 4 : 0,
+                    numeroGta: rebGta,
+                    observacao: rebObs,
+                  });
+                  toast.success('Evento sanitário / GTA registrado!');
+                  setRebAnimal('');
+                  setRebGta('');
+                  setRebObs('');
+                } catch (err: any) {
+                  toast.error(err?.message || 'Erro ao registrar evento.');
+                }
+              }}
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 12 }}
+            >
+              <select value={rebTipo} onChange={(e) => setRebTipo(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <option value="antibiotico_carencia">Carência Antibiótico (IN 77)</option>
+                <option value="secagem">Secagem de Vaca</option>
+                <option value="iatf_cio">IATF / Cio</option>
+                <option value="parto_previsto">Previsão de Parto</option>
+                <option value="vacinacao">Vacinação Obrigatória</option>
+                <option value="gta_movimentacao">GTA / Movimentação</option>
+              </select>
+              <input value={rebAnimal} onChange={(e) => setRebAnimal(e.target.value)} placeholder="Vaca / Brinco / Lote*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              {rebTipo === 'antibiotico_carencia' && (
+                <input value={rebDias} onChange={(e) => setRebDias(e.target.value)} type="number" placeholder="Dias de carência" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              )}
+              {rebTipo === 'gta_movimentacao' && (
+                <input value={rebGta} onChange={(e) => setRebGta(e.target.value)} placeholder="Nº da GTA (Lei 12.097)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              )}
+              <input value={rebObs} onChange={(e) => setRebObs(e.target.value)} placeholder="Observação / Medicamento" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <button type="submit" disabled={salvando} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#b45309', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                + Registrar Manejo
+              </button>
+            </form>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
+              {eventosRebanho.map((ev) => (
+                <div
+                  key={ev.id}
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    background: ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' ? '#fef2f2' : '#faf9f5',
+                    border: `1px solid ${ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' ? '#fecaca' : '#ebe8e0'}`,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontSize: 12.5 }}>
+                    <div style={{ fontWeight: 700 }}>
+                      {ev.identificacaoAnimal} {ev.status === 'concluido' ? '✅ Liberado' : ev.tipoEvento === 'antibiotico_carencia' ? '🚨 NÃO ORDENHAR NO TANQUE' : '🟡 Ativo'}
+                    </div>
+                    <div style={{ color: '#57534e', fontSize: 11.5 }}>
+                      {ev.tipoEvento.replace(/_/g, ' ')} · {ev.dataEvento.split('-').reverse().join('/')}
+                      {ev.dataLiberacao ? ` → Liberação: ${ev.dataLiberacao.split('-').reverse().join('/')}` : ''}
+                      {ev.numeroGta ? ` · GTA ${ev.numeroGta}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch('/api/financas-pessoais/agro', {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            tipo: 'alternar_status_rebanho',
+                            id: ev.id,
+                            status: ev.status === 'concluido' ? 'ativo' : 'concluido',
+                          }),
+                        });
+                        await carregar();
+                      }}
+                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {ev.status === 'concluido' ? 'Reabrir' : 'Liberar'}
+                    </button>
+                    <button type="button" onClick={() => excluir('evento_rebanho', ev.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {eventosRebanho.length === 0 && (
+                <div style={{ fontSize: 12.5, color: '#6e6c66' }}>
+                  Nenhuma vaca em carência de antibiótico ou evento sanitário ativo. Também dá para registrar pelo WhatsApp: <code>Vaca Mimosa em antibiótico 5 dias de carência</code>.
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -810,12 +983,17 @@ export default function FinancasPessoaisAgroTab() {
                     municipio: munProp,
                     areaTotalHa: Number(areaProp.replace(',', '.')) || 0,
                     inscricaoEstadual: ieProp,
+                    nirfCib: cibProp,
+                    tipoContrato: tipoContratoProp,
+                    participacaoPct: Number(participacaoProp) || 100,
+                    regimeFunrural: funruralProp,
                   });
                   toast.success('Propriedade cadastrada!');
                   setNomeProp('');
                   setMunProp('');
                   setAreaProp('');
                   setIeProp('');
+                  setCibProp('');
                 } catch (err: any) {
                   toast.error(err?.message || 'Erro ao salvar propriedade.');
                 }
@@ -826,6 +1004,19 @@ export default function FinancasPessoaisAgroTab() {
               <input value={munProp} onChange={(e) => setMunProp(e.target.value)} placeholder="Município (ex.: Beltrão)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
               <input value={areaProp} onChange={(e) => setAreaProp(e.target.value)} placeholder="Área total (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
               <input value={ieProp} onChange={(e) => setIeProp(e.target.value)} placeholder="Inscrição Estadual / CAD-PRO" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={cibProp} onChange={(e) => setCibProp(e.target.value)} placeholder="CIB / NIRF do Imóvel (ITR/LCDPR)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <select value={tipoContratoProp} onChange={(e) => setTipoContratoProp(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <option value="propria">Exploração Própria (100%)</option>
+                <option value="parceria">Parceria Rural (cota %)</option>
+                <option value="arrendamento">Área Arrendada</option>
+                <option value="comodato">Comodato</option>
+              </select>
+              <input value={participacaoProp} onChange={(e) => setParticipacaoProp(e.target.value)} placeholder="Sua cota % (ex.: 100 ou 50)" type="number" min="1" max="100" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <select value={funruralProp} onChange={(e) => setFunruralProp(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <option value="pf_comercializacao_1_5">Funrural: 1,5% Comercialização</option>
+                <option value="folha_pagamento">Funrural: Folha de Pagamento (0,2% SENAR)</option>
+                <option value="exportacao_imune">Exportação Direta (Imune EC 33)</option>
+              </select>
               <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <Plus size={15} /> Cadastrar Propriedade
               </button>
@@ -837,7 +1028,8 @@ export default function FinancasPessoaisAgroTab() {
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{p.nome}</div>
                     <div style={{ fontSize: 12, color: '#6e6c66' }}>
-                      {p.municipio || '—'} · {p.areaTotalHa} ha {p.inscricaoEstadual ? `· IE: ${p.inscricaoEstadual}` : ''}
+                      {p.municipio || '—'} · {p.areaTotalHa} ha {p.inscricaoEstadual ? `· IE: ${p.inscricaoEstadual}` : ''}{' '}
+                      {p.nirfCib ? `· CIB: ${p.nirfCib}` : ''} · {p.tipoContrato === 'parceria' ? `Parceria (${p.participacaoPct ?? 100}%)` : p.tipoContrato || 'própria'}
                     </div>
                   </div>
                   <button type="button" onClick={() => excluir('propriedade', p.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
@@ -846,6 +1038,50 @@ export default function FinancasPessoaisAgroTab() {
                 </div>
               ))}
               {propriedades.length === 0 && <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhuma propriedade cadastrada.</div>}
+            </div>
+
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #ebe8e0' }}>
+              <h4 style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Landmark size={15} /> Contas Bancárias Rurais (Registro 0050 LCDPR)
+              </h4>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!bancoNomeConta.trim() || !numContaRural.trim()) return toast.error('Informe banco e conta.');
+                  try {
+                    await postAcao({
+                      acao: 'criar_conta_bancaria',
+                      bancoNome: bancoNomeConta,
+                      agencia: agenciaConta,
+                      numeroConta: numContaRural,
+                    });
+                    toast.success('Conta rural salva!');
+                    setBancoNomeConta('');
+                    setAgenciaConta('');
+                    setNumContaRural('');
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao salvar conta.');
+                  }
+                }}
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 6, marginBottom: 10 }}
+              >
+                <input value={bancoNomeConta} onChange={(e) => setBancoNomeConta(e.target.value)} placeholder="Banco (ex.: Sicoob / BB)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                <input value={agenciaConta} onChange={(e) => setAgenciaConta(e.target.value)} placeholder="Agência" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                <input value={numContaRural} onChange={(e) => setNumContaRural(e.target.value)} placeholder="Nº Conta" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                <button type="submit" disabled={salvando} style={{ padding: '7px 10px', borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  + Conta
+                </button>
+              </form>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {contasBancarias.map((c) => (
+                  <div key={c.id} style={{ padding: 8, borderRadius: 8, background: '#faf9f5', border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                    <span><strong>{c.bancoNome}</strong> · Ag. {c.agencia || '—'} · Conta {c.numeroConta}</span>
+                    <button type="button" onClick={() => excluir('conta', c.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -919,10 +1155,120 @@ export default function FinancasPessoaisAgroTab() {
             <h3 style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
               <FileText size={16} /> Livro Caixa Rural & Notas Fiscais (LCDPR)
             </h3>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <label
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  background: '#1e40af',
+                  color: '#fff',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Upload size={13} /> Importar XML NF-e / NFP-e
+                <input
+                  type="file"
+                  accept=".xml,text/xml,application/xml"
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const xmlText = await file.text();
+                      const resXml = await postAcao({
+                        acao: 'importar_xml_nfe',
+                        xmlText,
+                        safraId: safraLancId || safras[0]?.id || '',
+                        propriedadeId: propriedades[0]?.id || '',
+                        contaBancariaId: contaLancId || contasBancarias[0]?.id || '',
+                      });
+                      toast.success(`NF-e ${resXml?.nfe?.numeroDoc || ''} importada do XML com sucesso!`);
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Erro ao importar XML NF-e.');
+                    } finally {
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </label>
               <span style={{ fontSize: 12.5, color: '#6e6c66' }}>Ano-calendário:</span>
               <input value={anoFiscal} onChange={(e) => setAnoFiscal(e.target.value)} style={{ width: 76, padding: '6px 8px', borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
             </div>
+          </div>
+
+          {/* Apuração IRPF Rural (Lei 8.023/90) + Perfil Declarante LCDPR (0000) */}
+          <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: '#f5f4f0', border: '1px solid #e6e4de', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ fontSize: 13 }}>Apuração IRPF Rural (Compensação Integral de Prejuízos — Lei nº 8.023/90) & Declarante (0000)</strong>
+              <button
+                type="button"
+                disabled={salvando}
+                onClick={async () => {
+                  try {
+                    const resArr = await postAcao({ acao: 'mover_arrendamento_carne_leao' });
+                    toast.success(
+                      resArr?.movidos > 0
+                        ? `${resArr.movidos} receita(s) de arrendamento movida(s) para Aluguel / Carnê-Leão!`
+                        : 'Nenhum arrendamento pendente dentro do LCDPR.'
+                    );
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao separar arrendamentos.');
+                  }
+                }}
+                style={{ padding: '5px 10px', borderRadius: 8, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Separar Arrendamentos → Carnê-Leão
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+              <input value={cpfDeclarante} onChange={(e) => setCpfDeclarante(e.target.value)} placeholder="CPF Declarante (Bloco 0000)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
+              <input value={nomeDeclarante} onChange={(e) => setNomeDeclarante(e.target.value)} placeholder="Nome Produtor Declarante" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
+              <input value={prejuizoAnterior} onChange={(e) => setPrejuizoAnterior(e.target.value)} placeholder="Prejuízo Acumulado Ant. (R$)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
+              <select value={regimeFunruralPadrao} onChange={(e) => setRegimeFunruralPadrao(e.target.value as any)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }}>
+                <option value="pf_comercializacao_1_5">Funrural Padrão: 1,5%</option>
+                <option value="folha_pagamento">Funrural Padrão: Folha (0,2%)</option>
+                <option value="exportacao_imune">Exportação Direta (0%)</option>
+              </select>
+              <button
+                type="button"
+                disabled={salvando}
+                onClick={async () => {
+                  try {
+                    await postAcao({
+                      acao: 'salvar_config_fiscal',
+                      cpfDeclarante,
+                      nomeDeclarante,
+                      prejuizoAcumuladoAnterior: Number(String(prejuizoAnterior).replace(',', '.')) || 0,
+                      regimeFunruralPadrao,
+                    });
+                    toast.success('Configuração fiscal & IRPF salva!');
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao salvar configuração.');
+                  }
+                }}
+                style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+              >
+                Salvar Perfil Fiscal
+              </button>
+            </div>
+            {resumo?.lcdpr && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: '#374151' }}>
+                <span><strong>Investimentos deduzidos no ano:</strong> {formatarMoedaAgro(resumo.lcdpr.investimentosDedutidosNoAno || 0)}</span>
+                <span><strong>Prejuízo compensado:</strong> {formatarMoedaAgro(resumo.lcdpr.prejuizoCompensado || 0)}</span>
+                <span><strong>Base Real após prejuízo:</strong> {formatarMoedaAgro(resumo.lcdpr.resultadoRealPosPrejuizo ?? resumo.lcdpr.resultadoReal)}</span>
+                <span><strong>Prejuízo p/ próximo ano:</strong> {formatarMoedaAgro(resumo.lcdpr.prejuizoSaldoRestante || 0)}</span>
+                {(resumo.lcdpr.receitasArrendamentoForaLcdpr || 0) > 0 && (
+                  <span style={{ color: '#92400e' }}>
+                    <strong>Arrendamento (Carnê-Leão / fora LCDPR):</strong> {formatarMoedaAgro(resumo.lcdpr.receitasArrendamentoForaLcdpr || 0)}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {resumo?.auditoriaLcdpr && (
@@ -1021,6 +1367,8 @@ export default function FinancasPessoaisAgroTab() {
                   acao: 'lancar_agro',
                   tipo: tipoLanc,
                   safraId: safraLancId || safras[0]?.id || '',
+                  contaBancariaId: contaLancId || contasBancarias[0]?.id || '',
+                  modalidadeVenda: modalidadeVendaLanc,
                   categoria: tipoLanc === 'receita' ? 'Venda de Produção Rural' : catLanc,
                   classificacaoLcdpr: tipoLanc === 'receita' ? 'receita_rural' : classLcdpr,
                   numeroDoc: numDocLanc,
@@ -1064,6 +1412,19 @@ export default function FinancasPessoaisAgroTab() {
             <select value={classLcdpr} onChange={(e) => setClassLcdpr(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
               {CLASSIFICACOES_LCDPR.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
+            {contasBancarias.length > 0 && (
+              <select value={contaLancId} onChange={(e) => setContaLancId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <option value="">Conta Rural (0050): {contasBancarias[0].bancoNome}</option>
+                {contasBancarias.map((c) => <option key={c.id} value={c.id}>{c.bancoNome} · {c.numeroConta}</option>)}
+              </select>
+            )}
+            {tipoLanc === 'receita' && (
+              <select value={modalidadeVendaLanc} onChange={(e) => setModalidadeVendaLanc(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <option value="pj_subrogacao">Venda p/ Coop/Laticínio PJ (Sub-rogação)</option>
+                <option value="pf_direto">Venda PF-a-PF (GPS/DARF Web)</option>
+                <option value="exportacao">Exportação Direta (Imune)</option>
+              </select>
+            )}
             <input value={descLanc} onChange={(e) => setDescLanc(e.target.value)} placeholder="Descrição (ex.: 5t Adubo NPK)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
             <input value={valorLanc} onChange={(e) => setValorLanc(e.target.value)} placeholder="Valor R$*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
             <input value={numDocLanc} onChange={(e) => setNumDocLanc(e.target.value)} placeholder="Nº NF-e / NFP-e" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
@@ -1291,7 +1652,10 @@ export default function FinancasPessoaisAgroTab() {
               <li><strong>Cotação ao vivo + Margem:</strong> <code>Cotação da soja hoje</code> ou <code>Simula 50 ha 65 sc a R$ 130 com custo 4500/ha</code></li>
               <li><strong>Estoque & Colheita:</strong> <code>Colhi 1200 sacas de soja no armazém</code> ou <code>Como tá meu estoque agro?</code></li>
               <li><strong>Barter / Troca:</strong> <code>Contrato barter 500 sacas de soja por adubo na cooperativa</code></li>
-              <li><strong>Prévia LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code></li>
+              <li><strong>Prévia & Arquivo LCDPR:</strong> <code>Como está meu LCDPR esse ano?</code> ou exporte o <code>.TXT</code> oficial (PVA Receita)</li>
+              <li><strong>NF-e / XML Automático:</strong> mande o arquivo <code>.xml</code> da NF-e no WhatsApp ou importe direto na aba LCDPR</li>
+              <li><strong>Carência de Leite & GTA:</strong> <code>Vaca Mimosa em antibiótico 5 dias de carência</code> ou <code>Emiti GTA 44521 venda de 20 bois</code></li>
+              <li><strong>Arrendamento x Parceria:</strong> <code>Mover arrendamento para carnê-leão</code> ou cadastre parceria com <code>%</code> na fazenda</li>
               <li><strong>⚖️ Dúvidas na Lei do Agro:</strong> <code>Qual o limite do LCDPR?</code>, <code>Como funciona o Funrural?</code>, <code>Arrendamento entra no LCDPR?</code></li>
             </ul>
           </div>

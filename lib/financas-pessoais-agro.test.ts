@@ -12,9 +12,12 @@ import {
   calcularResumoLeite,
   encontrarSafraPorTexto,
   etapasPadraoPorAtividade,
+  gerarArquivoLcdprTxt,
+  inferirBaixaEstoquePorTexto,
   inferirCategoriaELcdprAgro,
   inferirEtapaPlantioPorTexto,
   interpretarComandoAgroTexto,
+  parseXmlNfeAgro,
   simularMargemSafra,
 } from './financas-pessoais-agro-utils';
 
@@ -587,5 +590,254 @@ describe('Controle Financeiro Agro & LCDPR — utilitários e comandos WhatsApp'
 
     const duvida4 = interpretarComandoAgroTexto('Arrendamento entra no LCDPR?');
     expect(duvida4?.kind).toBe('duvida_lei_agro');
+  });
+
+  it('gera arquivo .TXT oficial do LCDPR (Blocos 0000, 0040, 0045, 0050, Q100, Q200 e 9999) com parceria e regime de caixa', () => {
+    const out = gerarArquivoLcdprTxt({
+      anoFiscal: '2026',
+      configFiscal: { cpfDeclarante: '123.456.789-00', nomeDeclarante: 'João Produtor' },
+      propriedades: [
+        {
+          id: 'p1',
+          nome: 'Sítio Primavera',
+          municipio: 'Francisco Beltrão',
+          uf: 'PR',
+          areaTotalHa: 80,
+          inscricaoEstadual: '90123456',
+          nirfCib: '12345678',
+          tipoExploracao: 'agricultura',
+          tipoContrato: 'parceria',
+          participacaoPct: 60,
+        },
+      ],
+      contasBancarias: [
+        {
+          id: 'c1',
+          bancoCodigo: '756',
+          bancoNome: 'SICOOB',
+          agencia: '4321',
+          numeroConta: '99887-1',
+        },
+      ],
+      lancamentos: [
+        {
+          id: 'l1',
+          propriedadeId: 'p1',
+          safraId: '',
+          contaBancariaId: 'c1',
+          tipo: 'receita',
+          categoria: 'Venda de Produção Rural',
+          classificacaoLcdpr: 'receita_rural',
+          tipoDocFiscal: 'NFP-e',
+          numeroDoc: '701',
+          cpfCnpjContraparte: '11.222.333/0001-44',
+          quantidade: 100,
+          unidade: 'sc',
+          valorUnitario: 1000,
+          valorTotal: 100000,
+          data: '2026-03-15',
+          descricao: 'Venda de soja para Cooperativa',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+        {
+          id: 'l2',
+          propriedadeId: 'p1',
+          safraId: '',
+          tipo: 'despesa',
+          categoria: 'Adubos',
+          classificacaoLcdpr: 'custeio_dedutivel',
+          tipoDocFiscal: 'NF-e',
+          numeroDoc: '55',
+          cpfCnpjContraparte: '99.888.777/0001-66',
+          quantidade: 1,
+          unidade: 'lote',
+          valorUnitario: 40000,
+          valorTotal: 40000,
+          data: '2026-04-01',
+          descricao: 'Compra boleto a vencer (fora do regime de caixa)',
+          formaPagamento: 'Boleto',
+          status: 'pendente',
+          dedutivelLcdpr: true,
+        },
+      ],
+    });
+
+    expect(out.nomeArquivo).toBe('LCDPR_2026.txt');
+    expect(out.totalLancamentosQ100).toBe(1);
+    // 60% de parceria rural sobre R$ 100.000 = R$ 60.000
+    expect(out.receitaBrutaQ100).toBe(60000);
+    expect(out.despesaQ100).toBe(0);
+    expect(out.conteudoTxt).toContain('0000|LCDPR|0013|12345678900|JOÃO PRODUTOR|');
+    expect(out.conteudoTxt).toContain('0040|001|105|BRL|12345678|90123456|');
+    expect(out.conteudoTxt).toContain('0045|001|3||PARCEIRO RURAL / CONDOMINO|40,00|');
+    expect(out.conteudoTxt).toContain('0050|001|105|756|SICOOB|4321|99887-1|');
+    expect(out.conteudoTxt).toContain('Q100|15032026|001|001|701|1|Venda de soja para Cooperativa|11222333000144|1|6000000|6000000|P|');
+    expect(out.conteudoTxt).toContain('Q200|032026|6000000|0|6000000|P|');
+    expect(out.conteudoTxt).toContain(`9999|${out.totalLinhas}|`);
+  });
+
+  it('lê XML oficial de NF-e/NFP-e agro automaticamente', () => {
+    const xmlMock = `
+      <nfeProc><NFe><infNFe Id="NFe41260412345678000199550010000091231000000012">
+        <ide><nNF>9123</nNF><serie>1</serie><dhEmi>2026-04-12T10:15:00-03:00</dhEmi><natOp>Venda de producao do estabelecimento</natOp><tpNF>1</tpNF></ide>
+        <emit><CPF>12345678901</CPF><xNome>Fazenda Santa Clara</xNome></emit>
+        <dest><CNPJ>77888999000122</CNPJ><xNome>Cooperativa Agroindustrial</xNome></dest>
+        <det nItem="1"><prod><xProd>SOJA EM GRAO SAFRA 26</xProd><qCom>500.0000</qCom><uCom>SC</uCom></prod></det>
+        <total><ICMSTot><vNF>64000.00</vNF></ICMSTot></total>
+        <infAdic><infCpl>Retencao Funrural 1,5%: R$ 960,00</infCpl></infAdic>
+      </infNFe></NFe></nfeProc>
+    `;
+    const parsed = parseXmlNfeAgro(xmlMock);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.valido).toBe(true);
+    expect(parsed?.numeroDoc).toBe('9123');
+    expect(parsed?.chaveNfe).toBe('41260412345678000199550010000091231000000012');
+    expect(parsed?.dataEmissao).toBe('2026-04-12');
+    expect(parsed?.tipoSugerido).toBe('receita');
+    expect(parsed?.cpfCnpjContraparte).toBe('77888999000122');
+    expect(parsed?.valorTotal).toBe(64000);
+    expect(parsed?.quantidade).toBe(500);
+    expect(parsed?.unidade).toBe('SC');
+    expect(parsed?.funruralRetidoXml).toBe(960);
+  });
+
+  it('calcula baixa automática de estoque pelo Diário de Campo e compensa prejuízo rural integral (Lei 8.023/90)', () => {
+    const bx = inferirBaixaEstoquePorTexto({
+      texto: 'Apliquei 40 L de Fungicida Fox na soja hoje cedo',
+      estoques: [
+        {
+          id: 'e1',
+          propriedadeId: 'p1',
+          nomeItem: 'Fungicida Fox',
+          grupo: 'insumo',
+          unidade: 'L',
+          quantidadeAtual: 120,
+          custoMedioUnitario: 185,
+          estoqueMinimo: 20,
+        },
+      ],
+    });
+    expect(bx).not.toBeNull();
+    expect(bx?.quantidadeBaixa).toBe(40);
+    expect(bx?.custoApropriado).toBe(7400);
+
+    // Sem insumo/quantidade (apenas área em ha), não dá baixa indevida
+    expect(
+      inferirBaixaEstoquePorTexto({
+        texto: 'Apliquei fungicida em 30 ha',
+        estoques: [
+          {
+            id: 'e1',
+            propriedadeId: 'p1',
+            nomeItem: 'Fungicida Fox',
+            grupo: 'insumo',
+            unidade: 'L',
+            quantidadeAtual: 120,
+            custoMedioUnitario: 185,
+            estoqueMinimo: 20,
+          },
+        ],
+      })
+    ).toBeNull();
+
+    const resIrpf = calcularResumoAgro({
+      anoFiscal: '2026',
+      prejuizoAcumuladoAnterior: 50000,
+      propriedades: [],
+      safras: [],
+      estoques: [],
+      contratosBarter: [],
+      lancamentos: [
+        {
+          id: 'r1',
+          propriedadeId: '',
+          safraId: '',
+          tipo: 'receita',
+          categoria: 'Venda de Grãos',
+          classificacaoLcdpr: 'receita_rural',
+          tipoDocFiscal: 'NFP-e',
+          numeroDoc: '10',
+          cpfCnpjContraparte: '11222333000144',
+          quantidade: 1,
+          unidade: 'un',
+          valorUnitario: 200000,
+          valorTotal: 200000,
+          data: '2026-05-01',
+          descricao: 'Venda de milho',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+        {
+          id: 'd1',
+          propriedadeId: '',
+          safraId: '',
+          tipo: 'despesa',
+          categoria: 'Adubos',
+          classificacaoLcdpr: 'custeio_dedutivel',
+          tipoDocFiscal: 'NF-e',
+          numeroDoc: '11',
+          cpfCnpjContraparte: '99888777000166',
+          quantidade: 1,
+          unidade: 'un',
+          valorUnitario: 120000,
+          valorTotal: 120000,
+          data: '2026-02-01',
+          descricao: 'Adubo',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: true,
+        },
+        {
+          id: 'arr1',
+          propriedadeId: '',
+          safraId: '',
+          tipo: 'receita',
+          categoria: 'Aluguel / Arrendamento (Carnê-Leão)',
+          classificacaoLcdpr: 'nao_dedutivel',
+          tipoDocFiscal: 'Recibo',
+          numeroDoc: '12',
+          cpfCnpjContraparte: '',
+          quantidade: 1,
+          unidade: 'un',
+          valorUnitario: 25000,
+          valorTotal: 25000,
+          data: '2026-06-01',
+          descricao: 'Arrendamento de pasto',
+          formaPagamento: 'PIX',
+          status: 'pago',
+          dedutivelLcdpr: false,
+        },
+      ],
+    });
+
+    expect(resIrpf.lcdpr.resultadoReal).toBe(80000);
+    expect(resIrpf.lcdpr.prejuizoCompensado).toBe(50000);
+    expect(resIrpf.lcdpr.resultadoRealPosPrejuizo).toBe(30000);
+    expect(resIrpf.lcdpr.prejuizoSaldoRestante).toBe(0);
+    expect(resIrpf.lcdpr.receitasArrendamentoForaLcdpr).toBe(25000);
+    expect(resIrpf.lcdpr.regimeMaisVantajoso).toBe('livro_caixa_real');
+  });
+
+  it('interpreta carência de leite, GTA e separação de arrendamento para Carnê-Leão', () => {
+    const carencia = interpretarComandoAgroTexto('Vaca Mimosa em antibiótico 5 dias de carência');
+    expect(carencia?.kind).toBe('evento_rebanho');
+    if (carencia?.kind === 'evento_rebanho') {
+      expect(carencia.tipoEvento).toBe('antibiotico_carencia');
+      expect(carencia.diasCarencia).toBe(5);
+      expect(carencia.identificacaoAnimal.toLowerCase()).toContain('mimosa');
+    }
+
+    const gta = interpretarComandoAgroTexto('Emiti GTA 44521 venda de 20 bois');
+    expect(gta?.kind).toBe('evento_rebanho');
+    if (gta?.kind === 'evento_rebanho') {
+      expect(gta.tipoEvento).toBe('gta_movimentacao');
+      expect(gta.numeroGta).toBe('44521');
+    }
+
+    const mover = interpretarComandoAgroTexto('Mover arrendamento para carnê-leão');
+    expect(mover?.kind).toBe('mover_arrendamento_carne_leao');
   });
 });

@@ -12,7 +12,11 @@ import {
   carregarDadosAgro,
   criarEtapasPadraoParaSafra,
   ensureFinancasAgroTables,
+  gerarArquivoLcdprTxt,
   inferirCategoriaELcdprAgro,
+  moverArrendamentoParaCarneLeao,
+  parseXmlNfeAgro,
+  registrarEventoRebanho,
   registrarLancamentoAgroELancamentoPf,
   registrarPassoPlantio,
   registrarProducaoLeite,
@@ -41,6 +45,24 @@ export async function GET(request: Request) {
       );
       if (!rows[0]?.foto_data) return NextResponse.json({ error: 'Foto não encontrada.' }, { status: 404 });
       return NextResponse.json({ ok: true, fotoData: rows[0].foto_data, fotoNome: rows[0].foto_nome || 'campo.jpg' });
+    }
+
+    if (acao === 'exportar_lcdpr_txt') {
+      const dados = await carregarDadosAgro(allKeys, anoFiscal);
+      const lcdprTxt = gerarArquivoLcdprTxt({
+        configFiscal: dados.configFiscal,
+        propriedades: dados.propriedades,
+        contasBancarias: dados.contasBancarias,
+        lancamentos: dados.lancamentos,
+        anoFiscal,
+      });
+      return new NextResponse(lcdprTxt.conteudoTxt, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${lcdprTxt.nomeArquivo}"`,
+        },
+      });
     }
 
     if (acao === 'exportar_lcdpr') {
@@ -127,10 +149,19 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Informe o nome da fazenda ou propriedade.' }, { status: 400 });
       }
       const id = crypto.randomUUID();
+      const participacaoPct = Math.min(100, Math.max(1, Number(body?.participacaoPct ?? 100) || 100));
+      const tipoContrato = ['propria', 'parceria', 'arrendamento', 'comodato'].includes(String(body?.tipoContrato))
+        ? String(body.tipoContrato)
+        : 'propria';
+      const regimeFunrural = ['pf_comercializacao_1_5', 'folha_pagamento', 'exportacao_imune'].includes(
+        String(body?.regimeFunrural)
+      )
+        ? String(body.regimeFunrural)
+        : 'pf_comercializacao_1_5';
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_agro_propriedades
-          (id, owner_key, user_id, nome, municipio, uf, area_total_ha, inscricao_estadual, nirf_cib, tipo_exploracao, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())`,
+          (id, owner_key, user_id, nome, municipio, uf, area_total_ha, inscricao_estadual, nirf_cib, tipo_exploracao, participacao_pct, tipo_contrato, regime_funrural, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
         id,
         primaryKey,
         auth.session.userId,
@@ -140,7 +171,10 @@ export async function POST(request: Request) {
         Math.max(0, Number(body?.areaTotalHa || 0)),
         String(body?.inscricaoEstadual || '').trim().slice(0, 30),
         String(body?.nirfCib || '').trim().slice(0, 30),
-        String(body?.tipoExploracao || 'agricultura').trim().slice(0, 30)
+        String(body?.tipoExploracao || 'agricultura').trim().slice(0, 30),
+        participacaoPct,
+        tipoContrato,
+        regimeFunrural
       );
       return NextResponse.json({ ok: true, id });
     }
@@ -298,6 +332,11 @@ export async function POST(request: Request) {
         formaPagamento: String(body?.formaPagamento || 'PIX').trim(),
         status: body?.status === 'pendente' ? 'pendente' : 'pago',
         dedutivelLcdpr: body?.dedutivelLcdpr !== false,
+        contaBancariaId: String(body?.contaBancariaId || '').trim(),
+        modalidadeVenda: (['pj_subrogacao', 'pf_direto', 'exportacao'].includes(String(body?.modalidadeVenda))
+          ? String(body.modalidadeVenda)
+          : 'pj_subrogacao') as 'pj_subrogacao' | 'pf_direto' | 'exportacao',
+        chaveNfe: String(body?.chaveNfe || '').replace(/\D/g, '').slice(0, 44),
         origem: 'painel_agro',
       });
       return NextResponse.json({ ok: true, ...res });
@@ -400,6 +439,126 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, sacasEntregues: novoTotal, status: novoStatus });
     }
 
+    if (acao === 'importar_xml_nfe') {
+      const xmlText = String(body?.xmlText || '').trim();
+      const nfe = parseXmlNfeAgro(xmlText);
+      if (!nfe || !nfe.valido || nfe.valorTotal <= 0) {
+        return NextResponse.json({ error: 'XML NF-e/NFP-e inválido ou sem valor total.' }, { status: 400 });
+      }
+      const tipo = body?.tipo === 'receita' || body?.tipo === 'despesa' ? body.tipo : nfe.tipoSugerido;
+      const inf = inferirCategoriaELcdprAgro(`${nfe.itensResumo} ${nfe.nomeEmitente}`, tipo);
+      const safraId = String(body?.safraId || '').trim();
+      const res = await registrarLancamentoAgroELancamentoPf({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        phone,
+        propriedadeId: String(body?.propriedadeId || '').trim(),
+        safraId,
+        tipo,
+        categoria: inf.categoria,
+        classificacaoLcdpr: inf.classificacaoLcdpr,
+        tipoDocFiscal: 'NF-e XML',
+        numeroDoc: nfe.numeroDoc,
+        cpfCnpjContraparte: nfe.cpfCnpjContraparte,
+        chaveNfe: nfe.chaveNfe,
+        contaBancariaId: String(body?.contaBancariaId || '').trim(),
+        quantidade: nfe.quantidade,
+        unidade: nfe.unidade,
+        valorUnitario: nfe.quantidade > 0 ? Math.round((nfe.valorTotal / nfe.quantidade) * 100) / 100 : 0,
+        valorTotal: nfe.valorTotal,
+        data: nfe.dataEmissao,
+        descricao: `${nfe.itensResumo}${nfe.nomeEmitente ? ` · ${nfe.nomeEmitente}` : ''}`.slice(0, 140),
+        status: 'pago',
+        dedutivelLcdpr: inf.dedutivelLcdpr,
+        origem: 'xml_nfe_agro',
+      });
+      return NextResponse.json({ ok: true, ...res, nfe });
+    }
+
+    if (acao === 'criar_conta_bancaria') {
+      const bancoNome = String(body?.bancoNome || '').trim().slice(0, 60);
+      const numeroConta = String(body?.numeroConta || '').trim().slice(0, 30);
+      if (!bancoNome || !numeroConta) {
+        return NextResponse.json({ error: 'Informe nome do banco e número da conta rural.' }, { status: 400 });
+      }
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_contas
+          (id, owner_key, user_id, propriedade_id, banco_codigo, banco_nome, agencia, numero_conta, tipo_conta, titular_cpf_cnpj, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        String(body?.propriedadeId || '').trim(),
+        String(body?.bancoCodigo || '001').trim().slice(0, 6),
+        bancoNome,
+        String(body?.agencia || '').trim().slice(0, 12),
+        numeroConta,
+        ['corrente', 'poupanca', 'rural'].includes(String(body?.tipoConta)) ? String(body.tipoConta) : 'rural',
+        String(body?.titularCpfCnpj || '').replace(/\D/g, '').slice(0, 14)
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'salvar_config_fiscal') {
+      const cpfDeclarante = String(body?.cpfDeclarante || '').replace(/\D/g, '').slice(0, 11);
+      const nomeDeclarante = String(body?.nomeDeclarante || '').trim().slice(0, 80);
+      const prejuizoAcumuladoAnterior = Math.max(0, Number(body?.prejuizoAcumuladoAnterior || 0));
+      const regimeFunruralPadrao = ['pf_comercializacao_1_5', 'folha_pagamento', 'exportacao_imune'].includes(
+        String(body?.regimeFunruralPadrao)
+      )
+        ? String(body.regimeFunruralPadrao)
+        : 'pf_comercializacao_1_5';
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_config
+          (owner_key, user_id, cpf_declarante, nome_declarante, prejuizo_acumulado_anterior, regime_funrural_padrao, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
+         ON CONFLICT (owner_key) DO UPDATE SET
+           cpf_declarante = EXCLUDED.cpf_declarante,
+           nome_declarante = EXCLUDED.nome_declarante,
+           prejuizo_acumulado_anterior = EXCLUDED.prejuizo_acumulado_anterior,
+           regime_funrural_padrao = EXCLUDED.regime_funrural_padrao,
+           updated_at = NOW()`,
+        primaryKey,
+        auth.session.userId,
+        cpfDeclarante,
+        nomeDeclarante,
+        prejuizoAcumuladoAnterior,
+        regimeFunruralPadrao
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'registrar_evento_rebanho') {
+      const identificacaoAnimal = String(body?.identificacaoAnimal || '').trim().slice(0, 80);
+      if (!identificacaoAnimal) {
+        return NextResponse.json({ error: 'Informe a identificação do animal ou lote.' }, { status: 400 });
+      }
+      const res = await registrarEventoRebanho({
+        ownerKey: primaryKey,
+        userId: auth.session.userId,
+        propriedadeId: String(body?.propriedadeId || '').trim(),
+        safraId: String(body?.safraId || '').trim(),
+        identificacaoAnimal,
+        tipoEvento: ['antibiotico_carencia', 'secagem', 'iatf_cio', 'parto_previsto', 'vacinacao', 'gta_movimentacao'].includes(
+          String(body?.tipoEvento)
+        )
+          ? (String(body.tipoEvento) as any)
+          : 'antibiotico_carencia',
+        dataEvento: String(body?.dataEvento || '').slice(0, 10) || undefined,
+        diasCarencia: Math.max(0, Math.trunc(Number(body?.diasCarencia || 0))),
+        dataLiberacao: String(body?.dataLiberacao || '').slice(0, 10) || undefined,
+        numeroGta: String(body?.numeroGta || '').trim().slice(0, 30),
+        observacao: String(body?.observacao || '').trim(),
+      });
+      return NextResponse.json({ ok: true, ...res });
+    }
+
+    if (acao === 'mover_arrendamento_carne_leao') {
+      const res = await moverArrendamentoParaCarneLeao(allKeys);
+      return NextResponse.json({ ok: true, ...res });
+    }
+
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais/agro:', error);
@@ -483,6 +642,17 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (tipo === 'alternar_status_rebanho') {
+      const novoStatus = body?.status === 'concluido' ? 'concluido' : 'ativo';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_rebanho_eventos SET status = $1 WHERE id = $2 AND owner_key = ANY($3)`,
+        novoStatus,
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Tipo de atualização inválido.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais/agro:', error);
@@ -511,6 +681,8 @@ export async function DELETE(request: Request) {
       etapa: 'financas_pessoais_agro_etapas',
       diario: 'financas_pessoais_agro_diario',
       leite: 'financas_pessoais_agro_leite',
+      conta: 'financas_pessoais_agro_contas',
+      evento_rebanho: 'financas_pessoais_agro_rebanho_eventos',
     };
     const tabela = tabelasPermitidas[tipo];
     if (!tabela || !id) {
