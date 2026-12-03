@@ -245,6 +245,84 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     expect(r2).toMatch(/não mando mais versículos/i);
   }, 180000);
 
+  it('casal: convida, o parceiro aceita, resumo e agenda passam a mostrar os dois; sai e volta ao normal', async () => {
+    const db = (await import('./prisma')).default;
+    const { processIncomingMessage } = await import('./whatsapp-service');
+    const PARCEIRO = `554698${String(Math.floor(1000000 + Math.random() * 8999999))}`;
+    const KEY_PARCEIRO = `phone:${PARCEIRO.slice(-8)}`;
+    const falarComoParceiro = async (texto: string) => {
+      enviados.length = 0;
+      await processIncomingMessage({ ownerId: 'default', chatId: `chat_${PARCEIRO}`, phone: PARCEIRO, name: 'Parceiro Teste', text: texto, remoteJid: `${PARCEIRO}@s.whatsapp.net` });
+      return enviados.map((e) => e.texto).join('\n---\n');
+    };
+    try {
+      const r1 = await perguntar(`compartilhar finanças e agenda com ${PARCEIRO.slice(2)} Parceiro`);
+      expect(r1).toMatch(/convite/i);
+      // Um gasto do parceiro (ele lança pelo WhatsApp dele; aqui direto no banco para não depender do cadastro)
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, origem, created_at)
+         VALUES ($1, $2, $3, 'despesa', 123.45, 'Alimentação', 'PIX', 'Teste parceiro', $4, 'pago', 'whatsapp', NOW())`,
+        crypto.randomUUID(), KEY_PARCEIRO, PARCEIRO, new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)
+      );
+      // Antes de aceitar, nada do parceiro aparece
+      expect(await perguntar('meu resumo do mês')).not.toMatch(/Casal/);
+      const r2 = await falarComoParceiro('ACEITO COMPARTILHAR');
+      expect(r2).toMatch(/compartilham finanças e agenda/i);
+      const r3 = await perguntar('meu resumo do mês');
+      expect(r3).toMatch(/Resumo Financeiro do Casal/);
+      expect(r3).toMatch(/123,45/);
+      expect(await perguntar('meus compartilhamentos')).toMatch(/finanças e agenda do casal/);
+      // O parceiro sai: volta a ser individual
+      expect(await falarComoParceiro('sair do compartilhamento')).toMatch(/encerrei/i);
+      expect(await perguntar('meu resumo do mês')).not.toMatch(/Casal/);
+    } finally {
+      await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE owner_key = $1`, KEY_PARCEIRO).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM leo_compartilhamentos WHERE membro_owner_key = $1 OR dono_owner_key = $1`, KEY_PARCEIRO).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM whatsapp_messages WHERE chat_id = $1`, `chat_${PARCEIRO}`).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM whatsapp_chats WHERE id = $1`, `chat_${PARCEIRO}`).catch(() => {});
+    }
+  }, 240000);
+
+  it('equipe da obra: o pedreiro (não assinante) aceita e o gasto dele cai na obra do dono; não vê as finanças do dono', async () => {
+    const db = (await import('./prisma')).default;
+    const { processIncomingMessage } = await import('./whatsapp-service');
+    const { ensureFinancasObrasTables } = await import('./financas-pessoais-obras');
+    await ensureFinancasObrasTables();
+    const MEMBRO = `554697${String(Math.floor(1000000 + Math.random() * 8999999))}`;
+    const KEY_MEMBRO = `phone:${MEMBRO.slice(-8)}`;
+    const OBRA_ID = crypto.randomUUID();
+    const falarComoMembro = async (texto: string) => {
+      enviados.length = 0;
+      await processIncomingMessage({ ownerId: 'default', chatId: `chat_${MEMBRO}`, phone: MEMBRO, name: 'Pedreiro Teste', text: texto, remoteJid: `${MEMBRO}@s.whatsapp.net` });
+      return enviados.map((e) => e.texto).join('\n---\n');
+    };
+    try {
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_obras (id, owner_key, nome, status, orcamento_previsto, created_at, updated_at)
+         VALUES ($1, $2, 'Casa Regressao', 'em_andamento', 50000, NOW(), NOW())`,
+        OBRA_ID, KEYS[0]
+      );
+      expect(await perguntar(`adicionar ${MEMBRO.slice(2)} Pedreiro na equipe da obra`)).toMatch(/convite/i);
+      expect(await falarComoMembro('ACEITO COMPARTILHAR')).toMatch(/controle de obras/i);
+      await falarComoMembro('Gastei 1.000,50 de cimento na obra Casa Regressao');
+      const gastos = await db.$queryRawUnsafe<Array<{ owner_key: string; valor: number }>>(
+        `SELECT owner_key, valor FROM financas_pessoais_obras_gastos WHERE obra_id = $1`,
+        OBRA_ID
+      );
+      expect(gastos.map((g) => [g.owner_key, Number(g.valor)])).toEqual([[KEYS[0], 1000.5]]);
+      // O pedreiro não vê as finanças pessoais do dono: o resumo dele é o dele (vazio), sem os valores do dono
+      const resumoMembro = await falarComoMembro('meu resumo do mês');
+      expect(resumoMembro).not.toMatch(/1\.000,50|1\.500,00|Casal/);
+    } finally {
+      await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_obras_gastos WHERE obra_id = $1`, OBRA_ID).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_obras WHERE id = $1`, OBRA_ID).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND descricao ILIKE '%Casa Regressao%'`, [...KEYS, KEY_MEMBRO]).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM leo_compartilhamentos WHERE membro_owner_key = $1`, KEY_MEMBRO).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM whatsapp_messages WHERE chat_id = $1`, `chat_${MEMBRO}`).catch(() => {});
+      await db.$executeRawUnsafe(`DELETE FROM whatsapp_chats WHERE id = $1`, `chat_${MEMBRO}`).catch(() => {});
+    }
+  }, 240000);
+
   it('cancelar a assinatura da Netflix não é cancelar o Léo', async () => {
     const r = await perguntar('quero cancelar a assinatura da Netflix');
     semRespostaProibida(r);

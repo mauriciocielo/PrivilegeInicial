@@ -24,6 +24,7 @@ import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import { buscarTodosUsuariosPorTelefonePf, buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
 import { hojeBrasilia } from './nfse/dps';
 import { extrairNumeroValor } from './valor-br';
+import { chavesDoModulo, chavesDoParceiro } from './leo-compartilhamento';
 import { parseNumeroFlexivel } from './valor-br';
 import {
   cotacaoEmReais,
@@ -291,6 +292,11 @@ export async function resolverChavesFinancasUsuario(userId: string): Promise<{
     }
   } catch {
     // tabela pode ainda não ter colunas em ambientes antigos — ignora silenciosamente
+  }
+
+  // Casal que aceitou compartilhar pelo WhatsApp (lib/leo-compartilhamento.ts)
+  if (user?.phone) {
+    for (const k of await chavesDoParceiro(user.phone).catch(() => [] as string[])) keysSet.add(k);
   }
 
   return { primaryKey, allKeys: Array.from(keysSet), phone: user?.phone || null };
@@ -3285,10 +3291,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
     const userIds = usuariosMatch.map((u) => u.id);
     const allKeysObra = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    // Membro da equipe de obras de alguém: trabalha no espaço do dono (lib/leo-compartilhamento.ts)
+    const escopoObra = await chavesDoModulo(params.cleanPhone, 'obras', { ownerKey, allKeys: allKeysObra, userId: userIds[0] || null });
     const tratadoObra = await processarComandoObrasWhatsApp({
-      ownerKey,
-      allKeys: allKeysObra,
-      userId: userIds[0] || null,
+      ownerKey: escopoObra.ownerKey,
+      allKeys: escopoObra.allKeys,
+      userId: escopoObra.userId,
       cleanPhone: params.cleanPhone,
       sendJid: params.sendJid,
       texto: limpo,
@@ -3313,11 +3321,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         empresaIdsCliente = uInfo.empresaIds;
       }
     }
+    // Gestor que participa da frota de alguém: trabalha na frota do dono
+    const escopoLog = await chavesDoModulo(params.cleanPhone, 'logistica', { ownerKey, allKeys: allKeysLog, userId: userIds[0] || null });
     const tratadoLog = await processarComandoLogisticaWhatsApp({
-      ownerKey,
-      allKeys: allKeysLog,
-      empresaIdsCliente,
-      userId: userIds[0] || null,
+      ownerKey: escopoLog.ownerKey,
+      allKeys: escopoLog.allKeys,
+      empresaIdsCliente: escopoLog.membroDe ? [] : empresaIdsCliente,
+      userId: escopoLog.userId,
       cleanPhone: params.cleanPhone,
       sendJid: params.sendJid,
       texto: limpo,
@@ -3332,11 +3342,13 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
     const userIds = usuariosMatch.map((u) => u.id);
     const allKeysAgro = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    // Membro da equipe da fazenda de alguém: trabalha no espaço do dono
+    const escopoAgro = await chavesDoModulo(params.cleanPhone, 'agro', { ownerKey, allKeys: allKeysAgro, userId: userIds[0] || null });
     const tratadoAgro = await processarComandoAgroWhatsApp({
-      ownerKey,
-      allKeys: allKeysAgro,
+      ownerKey: escopoAgro.ownerKey,
+      allKeys: escopoAgro.allKeys,
       chatId: params.chatId,
-      userId: userIds[0] || null,
+      userId: escopoAgro.userId,
       cleanPhone: params.cleanPhone,
       sendJid: params.sendJid,
       texto: limpo,
@@ -3681,13 +3693,16 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     );
   if (pedeResumo) {
     await ensureFinancasPessoaisTables();
-    const mesAtual = new Date().toISOString().slice(0, 7);
+    const mesAtual = hojeBrasilia().slice(0, 7);
     const anoAtual = mesAtual.slice(0, 4);
+    // Casal que compartilha finanças: o resumo mostra os dois (o IRPF continua individual)
+    const chavesCasal = await chavesDoParceiro(params.cleanPhone).catch(() => [] as string[]);
+    const keysResumo = [ownerKey, ...chavesCasal];
     const [rowsMes, rowsIrpf] = await Promise.all([
       db.$queryRawUnsafe<any[]>(
         `SELECT tipo, categoria, valor FROM financas_pessoais_lancamentos
-         WHERE owner_key = $1 AND data LIKE $2`,
-        ownerKey,
+         WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        keysResumo,
         `${mesAtual}%`
       ),
       db.$queryRawUnsafe<any[]>(
@@ -3726,7 +3741,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     await params.enviarMensagem(
       params.sendJid,
       [
-        `💰 *Resumo Financeiro Pessoal (${mesAtual})*`,
+        chavesCasal.length ? `💰 *Resumo Financeiro do Casal (${mesAtual})*` : `💰 *Resumo Financeiro Pessoal (${mesAtual})*`,
+        ...(chavesCasal.length ? ['_Soma os lançamentos de vocês dois._'] : []),
         '',
         `🟢 *Entrou:* ${fmtBRL(entrou)}`,
         `🔴 *Saiu:* ${fmtBRL(saiu)}`,

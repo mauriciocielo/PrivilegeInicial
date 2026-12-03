@@ -1584,6 +1584,15 @@ export async function dispararLembretesAgenda(
     const ok = await enviar(telefone.length <= 11 ? `55${telefone}` : telefone, texto).catch(() => false);
     if (!ok) continue;
 
+    // Casal que compartilha a agenda: o parceiro recebe o mesmo lembrete
+    try {
+      const { telefoneDoParceiro } = await import('./leo-compartilhamento');
+      const parceiro = await telefoneDoParceiro(telefone);
+      if (parceiro?.telefone) await enviar(parceiro.telefone, `👥 *Agenda do casal*\n${texto}`).catch(() => false);
+    } catch {
+      // sem casal: segue normal
+    }
+
     enviados++;
     const novosEstagios = atualizarEstagiosLembreteTexto(lb.lembretes_enviados, estagio);
 

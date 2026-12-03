@@ -2209,6 +2209,17 @@ export async function processIncomingMessage(params: {
     } catch (err) {
       console.warn('[WhatsApp] Falha no pedido de exclusão/cancelamento do Léo:', err);
     }
+    // Compartilhamento (casal e equipes): convidar, aceitar/recusar convite, listar, sair
+    try {
+      const { tratarComandoCompartilhar } = await import('./leo-compartilhamento');
+      const respComp = await tratarComandoCompartilhar(params.phone, cleanText);
+      if (respComp) {
+        await dispatchBotReply({ chatId: params.chatId, text: respComp, config, isIncomingAudio: false, ownerId });
+        return { source: 'rule' };
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Falha no compartilhamento do Léo:', err);
+    }
     try {
       const { tratarTravaLgpdWhatsApp } = await import('./leo-lgpd');
       const tratadoLgpd = await tratarTravaLgpdWhatsApp({
@@ -2355,6 +2366,25 @@ export async function processIncomingMessage(params: {
             }
           }
         }
+      }
+
+      // Membros de equipe (obras, agro, frota) que aceitaram o convite: o que mandam cai no espaço do dono
+      if (!ehGrupo) {
+        const { tratarMensagemMembroEquipe } = await import('./leo-compartilhamento');
+        const tratadoEquipe = await tratarMensagemMembroEquipe({
+          cleanPhone: params.phone,
+          chatId: params.chatId,
+          sendJid: sendTarget,
+          texto: cleanText,
+          mediaUrl: params.mediaUrl || null,
+          enviar: async (msg) => {
+            await dispatchBotReply({ chatId: params.chatId, text: msg, config, isIncomingAudio, ownerId });
+          },
+        }).catch((err) => {
+          console.warn('[WhatsApp] Falha na mensagem de membro de equipe:', err);
+          return false;
+        });
+        if (tratadoEquipe) return { source: 'ai' };
       }
     } catch (err) {
       console.warn('[WhatsApp] Erro no emissor de NFS-e via WhatsApp:', err);

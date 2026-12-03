@@ -50,6 +50,7 @@ import {
 } from '../../../../lib/leo-premium-dia';
 import { gerarGraficoMesPng } from '../../../../lib/leo-grafico';
 import { montarPlanoDaSemana } from '../../../../lib/leo-plano-semana';
+import { chavesDoParceiro } from '../../../../lib/leo-compartilhamento';
 import { ensureVersiculoColumns, meditacaoDoDia, mensagemMeditacao, versiculoDoDia } from '../../../../lib/leo-versiculo';
 import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable, mensagemPedidoAceite } from '../../../../lib/leo-lgpd';
 
@@ -547,25 +548,29 @@ async function executarResumoMatinalPf() {
       mes: mesAtual,
     }).catch(() => {});
 
+    // Casal que compartilha finanças e agenda: o bom dia mostra os dois (só leitura; as contas
+    // fixas acima continuam sendo geradas só com as chaves da própria pessoa, sem duplicar)
+    const keysCasal = [...keys, ...(await chavesDoParceiro(phoneNorm).catch(() => [] as string[]))];
+
     const [agendaHoje, recsProx, lancsMes, codigosHoje] = await Promise.all([
       db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; local: string | null }>>(
         `SELECT titulo, data_hora_iso, local FROM financas_pessoais_lembretes
          WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso LIKE $2
          ORDER BY data_hora_iso ASC LIMIT 6`,
-        keys,
+        keysCasal,
         `${hoje}%`
       ),
       db.$queryRawUnsafe<Array<{ descricao: string; valor: number; dia_vencimento: number; tipo: string }>>(
         `SELECT descricao, valor, dia_vencimento, tipo FROM financas_pessoais_recorrencias
          WHERE owner_key = ANY($1::text[]) AND ativo = TRUE AND tipo = 'despesa' AND dia_vencimento IN ($2, $3)`,
-        keys,
+        keysCasal,
         diaHoje,
         diaAmanha
       ),
       db.$queryRawUnsafe<Array<{ tipo: string; valor: number }>>(
         `SELECT tipo, valor FROM financas_pessoais_lancamentos
          WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
-        keys,
+        keysCasal,
         `${mesAtual}%`
       ),
       db
@@ -591,7 +596,7 @@ async function executarResumoMatinalPf() {
     const [clima, noticias, insights] = await Promise.all([
       climaDeHoje(cidadeBusca, hoje).catch(() => ''),
       noticiasDoDia(cidadeBusca, hoje).catch(() => [] as string[]),
-      calcularInsightsDia(keys, hoje).catch(() => [] as string[]),
+      calcularInsightsDia(keysCasal, hoje).catch(() => [] as string[]),
     ]);
     const hora = (iso: string) => String(iso).slice(11, 16);
     const compromissos = agendaHoje.map(

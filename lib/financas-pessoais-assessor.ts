@@ -12,6 +12,7 @@ import { normalizarOwnerKeyTelefone } from './financas-pessoais';
 import { pareceCompromissoAgenda } from './leo-premium-dia';
 import { hojeBrasilia } from './nfse/dps';
 import { parseNumeroFlexivel } from './valor-br';
+import { chavesDoParceiro } from './leo-compartilhamento';
 
 let tabelasAssessorGarantidas = false;
 
@@ -667,9 +668,10 @@ export async function processarComandoAssessorPfWhatsApp(params: {
 
   if (/\b(?:minha\s+|ver\s+|qual\s+a\s+)?lista\s+de\s+(?:compras|mercado)\b/i.test(lower)) {
     await ensureFinancasAssessorTables();
+    // Casal: uma lista só para os dois
     const itens = await db.$queryRawUnsafe<Array<{ item: string }>>(
-      `SELECT item FROM financas_pessoais_lista_compras WHERE owner_key = $1 AND concluido = FALSE ORDER BY created_at ASC`,
-      ownerKey
+      `SELECT item FROM financas_pessoais_lista_compras WHERE owner_key = ANY($1::text[]) AND concluido = FALSE ORDER BY created_at ASC`,
+      [ownerKey, ...(await chavesDoParceiro(params.cleanPhone).catch(() => [] as string[]))]
     );
     if (itens.length === 0) {
       await params.enviarMensagem(
@@ -688,8 +690,8 @@ export async function processarComandoAssessorPfWhatsApp(params: {
   if (/\b(?:limpar|apagar|zerar)\s+(?:a\s+)?lista\s+de\s+(?:compras|mercado)\b/i.test(lower)) {
     await ensureFinancasAssessorTables();
     await db.$executeRawUnsafe(
-      `UPDATE financas_pessoais_lista_compras SET concluido = TRUE WHERE owner_key = $1 AND concluido = FALSE`,
-      ownerKey
+      `UPDATE financas_pessoais_lista_compras SET concluido = TRUE WHERE owner_key = ANY($1::text[]) AND concluido = FALSE`,
+      [ownerKey, ...(await chavesDoParceiro(params.cleanPhone).catch(() => [] as string[]))]
     );
     await params.enviarMensagem(params.sendJid, `✅ Sua *Lista de Mercado* foi limpa!`);
     return true;
@@ -713,12 +715,13 @@ export async function processarComandoAssessorPfWhatsApp(params: {
 
     const [lembs, eventosGoogle] = await Promise.all([
       db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; recorrencia: string; google_event_id: string | null; local: string | null }>>(
+        // Casal que compartilha a agenda: mostra os compromissos dos dois
         `SELECT titulo, data_hora_iso, recorrencia, google_event_id, local
          FROM financas_pessoais_lembretes
-         WHERE owner_key = $1 AND concluido = FALSE AND data_hora_iso >= $2
+         WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso >= $2
          ORDER BY data_hora_iso ASC
          LIMIT 15`,
-        ownerKey,
+        [ownerKey, ...(await chavesDoParceiro(params.cleanPhone).catch(() => [] as string[]))],
         agoraIso
       ),
       userId && conectado ? listarEventosGoogleCalendarUsuario({ userId, dias: 14, maxResults: 15 }) : Promise.resolve([]),
