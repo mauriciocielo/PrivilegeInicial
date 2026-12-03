@@ -282,11 +282,25 @@ export interface PedidoEmissao {
   proximoNumero: () => Promise<string>;
 }
 
-async function dpsJaExiste(transporte: Transporte, id: string): Promise<boolean> {
+const ehInstabilidade = (status: number) => status >= 500 || status === 429 || status === 0;
+
+/**
+ * A DPS já existe no Sefin? HEAD não traz corpo: uma recusa 4xx (ex.: 400 em homologação ou com
+ * procuração) chegava sem motivo e virava "Sefin fora do ar / transmita de novo" para sempre.
+ * Agora: 4xx no HEAD → confere com GET, que traz o motivo. Se ainda assim não der para saber,
+ * segue para a transmissão: o Sefin recusa DPS repetida (mesmo Id), então não duplica, e a
+ * resposta da transmissão traz o motivo legível. "Incerto" só para instabilidade (5xx, 429, rede).
+ */
+export async function dpsJaExiste(transporte: Transporte, id: string): Promise<boolean> {
   const r = await transporte('HEAD', `dps/${id}`);
   if (r.status === 200) return true;
   if (r.status === 404) return false;
-  throw new SefinIndisponivelError(explicarHttp(r.status));
+  if (ehInstabilidade(r.status)) throw new SefinIndisponivelError(explicarHttp(r.status));
+  const g = await transporte('GET', `dps/${id}`);
+  if (g.status === 200) return true;
+  if (g.status === 404) return false;
+  if (ehInstabilidade(g.status)) throw new SefinIndisponivelError(explicarHttp(g.status));
+  return false;
 }
 
 async function buscarNotaDaDps(transporte: Transporte, id: string): Promise<{ chave: string; xml: string }> {
