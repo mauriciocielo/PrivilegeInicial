@@ -54,6 +54,7 @@ interface Props {
   alvoPadrao?: 'conjuge' | 'cliente' | 'equipe';
   destinatarioNomeInicial?: string;
   destinatarioTelefoneInicial?: string;
+  ocultarLinkPublico?: boolean;
   onAtualizado?: () => void;
 }
 
@@ -78,6 +79,7 @@ export default function CompartilharResourceModal({
   alvoPadrao = 'cliente',
   destinatarioNomeInicial = '',
   destinatarioTelefoneInicial = '',
+  ocultarLinkPublico = false,
   onAtualizado,
 }: Props) {
   const [carregando, setCarregando] = useState(false);
@@ -334,6 +336,7 @@ export default function CompartilharResourceModal({
         </div>
 
         {/* 1. Link Público com Escopo (Sem login para Cliente ou Cônjuge) */}
+        {!ocultarLinkPublico && (
         <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 16 }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
             <Link2 size={16} color="#600000" />
@@ -531,6 +534,7 @@ export default function CompartilharResourceModal({
             </div>
           )}
         </div>
+        )}
 
         {/* 2. Compartilhamento Contínuo via WhatsApp do Léo (Lembretes & Painel Compartilhado) */}
         <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 16 }}>

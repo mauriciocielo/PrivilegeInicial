@@ -7,7 +7,7 @@ import db from './prisma';
 import { generateText } from './ai-provider';
 import { sendBaileysLiveMessage } from './baileys-manager';
 import { encontrarSessaoAdminPorNumero } from './nfse/enviar-whatsapp-nfse';
-import { mesmoTelefone, normalizarTelefoneConvite } from './leo-compartilhamento';
+import { mesmoTelefone, normalizarTelefoneConvite, resolverChavesModuloWeb } from './leo-compartilhamento';
 import {
   calcularResumoClinica,
   calcularTotalOrcamentoClinica,
@@ -156,6 +156,26 @@ function hojeBrasiliaClinica(): string {
 export function clinicWhatsAppOwnerIdForUser(userId?: string | null): string {
   const clean = String(userId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   return clean ? `clinica_${clean}` : 'default';
+}
+
+export async function resolverContextoClinicaWeb(userId: string): Promise<{
+  ownerKeyGravacao: string;
+  allKeys: string[];
+  donoUserId: string;
+  whatsappOwnerIdSugerido: string;
+}> {
+  const { primaryKey, allKeys, phone, compartilhamentos } = await resolverChavesModuloWeb(userId, 'clinica');
+  const comoMembro = compartilhamentos.find(
+    (c) => c.escopo === 'clinica' && !(phone && mesmoTelefone(c.donoPhone, phone))
+  );
+  const ownerKeyGravacao = comoMembro?.donoOwnerKey || primaryKey;
+  const donoUserId = comoMembro?.donoUserId || userId;
+  return {
+    ownerKeyGravacao,
+    allKeys,
+    donoUserId,
+    whatsappOwnerIdSugerido: clinicWhatsAppOwnerIdForUser(donoUserId),
+  };
 }
 
 export async function carregarDadosClinica(allKeys: string[], fallbackUserId?: string) {
@@ -684,14 +704,33 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
 
   if (intencao === 'agendar_solicitacao') {
     const telNorm = normalizarTelefoneConvite(params.cleanPhone);
+    let nomeResolvido = String(params.pacienteNomeContato || '').trim();
+    if (!nomeResolvido && sufixo.length === 8) {
+      const pacRows = await db
+        .$queryRawUnsafe<Array<{ nome: string; telefone: string }>>(
+          `SELECT nome, telefone FROM financas_pessoais_clinica_pacientes
+           WHERE owner_key = ANY($1::text[])
+             AND RIGHT(REGEXP_REPLACE(COALESCE(telefone, ''), '[^0-9]', '', 'g'), 8) = $2
+           LIMIT 5`,
+          allKeys,
+          sufixo
+        )
+        .catch(() => []);
+      const pacMatch = pacRows.find((p) => p.telefone && mesmoTelefone(String(p.telefone), params.cleanPhone));
+      if (pacMatch?.nome) nomeResolvido = String(pacMatch.nome).trim();
+    }
+    if (!nomeResolvido) {
+      nomeResolvido = `Paciente ${telNorm ? telNorm.slice(2) : params.cleanPhone}`;
+    }
+
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_clinica_consultas
         (id, owner_key, paciente_nome, paciente_telefone, procedimento, data_hora_iso, status, observacoes, origem, created_at, updated_at)
        VALUES ($1, $2, $3, $4, 'Solicitação via WhatsApp', $5, 'solicitada', $6, 'whatsapp_paciente', NOW(), NOW())`,
       crypto.randomUUID(),
       ownerKey,
-      String(params.pacienteNomeContato || `Paciente ${telNorm.slice(2)}`).slice(0, 80),
-      telNorm,
+      nomeResolvido.slice(0, 80),
+      telNorm || params.cleanPhone,
       agoraIso,
       String(params.texto || '').slice(0, 240)
     );

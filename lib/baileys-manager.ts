@@ -493,6 +493,24 @@ export async function syncContactProfilePic(
   return null;
 }
 
+export function peekBaileysSessionStatus(ownerId = 'default'): {
+  status: 'conectado' | 'qrcode' | 'conectando' | 'desconectado';
+  qr_code: string | null;
+} {
+  const st = g.__baileysSessions?.get(ownerId || 'default');
+  if (!st) return { status: 'desconectado', qr_code: null };
+  if (st.sock && st.connected && st.sock.user) {
+    return { status: 'conectado', qr_code: null };
+  }
+  if (st.qr) {
+    return { status: 'qrcode', qr_code: st.qr };
+  }
+  if (st.starting) {
+    return { status: 'conectando', qr_code: null };
+  }
+  return { status: 'desconectado', qr_code: null };
+}
+
 export async function getLiveBaileysQR(
   ownerId = 'default'
 ): Promise<{ qr_code: string | null; status: string }> {

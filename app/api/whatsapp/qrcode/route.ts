@@ -6,20 +6,66 @@ import {
 } from '@/lib/whatsapp-service';
 import {
   getLiveBaileysQR,
+  peekBaileysSessionStatus,
   startBaileysSocket,
   disconnectBaileysSocket,
   ensureBaileysConnected,
 } from '@/lib/baileys-manager';
 import { resolveWhatsAppOwnerId } from '@/lib/whatsapp-owner';
+import { resolverContextoClinicaWeb } from '@/lib/financas-pessoais-clinica';
 
 export const dynamic = 'force-dynamic';
+
+async function resolveOwnerParaQr(req: NextRequest, session: { userId: string; role: string; whatsappScope?: string }) {
+  const scopeParam = req.nextUrl.searchParams.get('ownerId') || req.headers.get('x-whatsapp-owner') || '';
+  if (scopeParam.trim() === 'clinica') {
+    const ctx = await resolverContextoClinicaWeb(session.userId).catch(() => null);
+    if (ctx?.whatsappOwnerIdSugerido) return ctx.whatsappOwnerIdSugerido;
+  }
+  return resolveWhatsAppOwnerId(req, session);
+}
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
-    const ownerId = resolveWhatsAppOwnerId(req);
+    const ownerId = await resolveOwnerParaQr(req, auth.session);
+    const statusOnly = req.nextUrl.searchParams.get('statusOnly') === '1';
     const config = await getWhatsAppConfig(ownerId);
+    const peek = peekBaileysSessionStatus(ownerId);
+
+    if (statusOnly) {
+      if (peek.status === 'conectado') {
+        return NextResponse.json({
+          success: true,
+          status: 'conectado',
+          phone_number: config.phone_number,
+          profile_name: config.profile_name,
+          ownerId,
+        });
+      }
+      if (config.status === 'conectado') {
+        const liveSock = await ensureBaileysConnected(false, ownerId).catch(() => null);
+        if (liveSock?.user) {
+          return NextResponse.json({
+            success: true,
+            status: 'conectado',
+            phone_number: config.phone_number,
+            profile_name: config.profile_name,
+            ownerId,
+          });
+        }
+      }
+      return NextResponse.json({
+        success: true,
+        status: peek.status,
+        qr_code: peek.status === 'qrcode' ? peek.qr_code : null,
+        phone_number: config.phone_number,
+        profile_name: config.profile_name,
+        ownerId,
+      });
+    }
+
     const liveSock = await ensureBaileysConnected(false, ownerId).catch(() => null);
     if (config.status === 'conectado' && liveSock?.user) {
       return NextResponse.json({
@@ -47,7 +93,7 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
-    const ownerId = resolveWhatsAppOwnerId(req);
+    const ownerId = await resolveOwnerParaQr(req, auth.session);
     const body = await req.json().catch(() => ({}));
     const action = body.action || 'generate';
 

@@ -7,13 +7,16 @@ import { getSessionFromRequest } from './session';
  * - Cada usuário (consultor, cliente ou emissor de NFS-e) recebe seu próprio namespace
  *   isolado (`user_<userId>`), permitindo que cada usuário conecte um número diferente.
  */
-export function resolveWhatsAppOwnerId(req?: Request): string {
+export function resolveWhatsAppOwnerId(
+  req?: Request,
+  sessionOverride?: { userId: string; role: string; whatsappScope?: string } | null
+): string {
   if (!req) return 'default';
 
   try {
     const url = new URL(req.url);
     const explicitScope = url.searchParams.get('ownerId') || req.headers.get('x-whatsapp-owner');
-    const session = getSessionFromRequest(req);
+    const session = sessionOverride ?? getSessionFromRequest(req);
 
     if (!session) {
       return explicitScope === 'linha2' ? 'default_linha2' : 'default';

@@ -3,15 +3,14 @@ import crypto from 'crypto';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import { resolverChavesModuloWeb } from '../../../../lib/leo-compartilhamento';
 import {
   calcularTotalOrcamentoClinica,
   carregarDadosClinica,
-  clinicWhatsAppOwnerIdForUser,
   ensureFinancasClinicaTables,
   enviarWhatsAppClinica,
   montarMensagemConfirmacaoConsulta,
   normalizarItensOrcamentoClinica,
+  resolverContextoClinicaWeb,
 } from '../../../../lib/financas-pessoais-clinica';
 
 export const dynamic = 'force-dynamic';
@@ -22,13 +21,12 @@ export async function GET(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasClinicaTables();
-    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'clinica');
-    const dados = await carregarDadosClinica(allKeys, auth.session.userId);
-    const whatsappOwnerIdSugerido = clinicWhatsAppOwnerIdForUser(auth.session.userId);
+    const ctx = await resolverContextoClinicaWeb(auth.session.userId);
+    const dados = await carregarDadosClinica(ctx.allKeys, ctx.donoUserId);
 
     return NextResponse.json({
       ok: true,
-      whatsappOwnerIdSugerido,
+      whatsappOwnerIdSugerido: ctx.whatsappOwnerIdSugerido,
       ...dados,
     });
   } catch (error) {
@@ -44,10 +42,12 @@ export async function POST(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasClinicaTables();
-    const { primaryKey, allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'clinica');
+    const ctx = await resolverContextoClinicaWeb(auth.session.userId);
+    const primaryKey = ctx.ownerKeyGravacao;
+    const allKeys = ctx.allKeys;
+    const waOwnerSugerido = ctx.whatsappOwnerIdSugerido;
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
-    const waOwnerSugerido = clinicWhatsAppOwnerIdForUser(auth.session.userId);
 
     if (acao === 'salvar_config') {
       const nomeClinica = String(body?.nomeClinica || '').trim().slice(0, 120) || 'Minha Clínica';
@@ -299,7 +299,7 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasClinicaTables();
-    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'clinica');
+    const { allKeys } = await resolverContextoClinicaWeb(auth.session.userId);
     const body = await request.json().catch(() => ({}));
     const entidade = String(body?.entidade || '').trim();
     const id = String(body?.id || '').trim();
@@ -386,7 +386,7 @@ export async function DELETE(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasClinicaTables();
-    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'clinica');
+    const { allKeys } = await resolverContextoClinicaWeb(auth.session.userId);
     const url = new URL(request.url);
     const entidade = String(url.searchParams.get('entidade') || '').trim();
     const id = String(url.searchParams.get('id') || '').trim();

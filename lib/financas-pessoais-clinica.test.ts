@@ -258,4 +258,43 @@ describe('Módulo Clínicas & Pacientes (Privilege Léo + WhatsApp da Clínica)'
     expect(tratouEquipe).toBe(true);
     expect(enviadas[0]).toContain('Paciente cadastrado');
   });
+
+  it('ao receber QUERO AGENDAR de paciente já cadastrado, resolve nome real do cadastro (com checagem de DDD)', async () => {
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          owner_key: 'phone:99048990',
+          user_id: 'u-cli-1',
+          nome_clinica: 'Clínica Vida',
+          whatsapp_owner_id: 'clinica_u-cli-1',
+          horario_funcionamento: 'Seg a Sex 08:00-18:00',
+        },
+      ])
+      .mockResolvedValueOnce([]) // consultas futuras
+      .mockResolvedValueOnce([
+        { nome: 'Paciente Outro DDD', telefone: '5541999112233' },
+        { nome: 'Fernanda Souza', telefone: '5546999112233' },
+      ]);
+
+    const respostas: string[] = [];
+    const ok = await processarMensagemPacienteClinicaWhatsApp({
+      waOwnerId: 'clinica_u-cli-1',
+      cleanPhone: '5546999112233',
+      texto: 'Quero agendar consulta para amanhã de manhã',
+      responder: async (m) => {
+        respostas.push(m);
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(executeRawMock).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO financas_pessoais_clinica_consultas'),
+      expect.any(String),
+      'phone:99048990',
+      'Fernanda Souza',
+      '5546999112233',
+      expect.any(String),
+      expect.stringContaining('Quero agendar')
+    );
+  });
 });

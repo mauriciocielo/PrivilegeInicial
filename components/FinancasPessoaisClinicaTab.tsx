@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  DollarSign,
+  Edit3,
+  ExternalLink,
   FileText,
   Plus,
   QrCode,
@@ -20,9 +23,11 @@ import {
   Users,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import CompartilharResourceModal from './CompartilharResourceModal';
+import { parseValorBR } from '../lib/valor-br';
 import type {
   ConfigClinicaItem,
   ConsultaClinicaItem,
@@ -138,6 +143,19 @@ export default function FinancasPessoaisClinicaTab() {
     { procedimento: '', denteOuRegiao: '', quantidade: '1', valorUnitario: '' },
   ]);
 
+  // Remarcação / Edição rápida
+  const [remarcandoId, setRemarcandoId] = useState<string>('');
+  const [remarcandoDataHora, setRemarcandoDataHora] = useState<string>('');
+  const [editandoPacId, setEditandoPacId] = useState<string>('');
+  const [editPacForm, setEditPacForm] = useState<{ nome: string; telefone: string; convenio: string; alergias: string; observacoesClinicas: string }>({
+    nome: '',
+    telefone: '',
+    convenio: '',
+    alergias: '',
+    observacoesClinicas: '',
+  });
+  const [ultimoWaMePendente, setUltimoWaMePendente] = useState<{ paciente: string; url: string } | null>(null);
+
   // Modal de compartilhamento (orçamento ou equipe clínica)
   const [compModal, setCompModal] = useState<{
     aberto: boolean;
@@ -171,7 +189,7 @@ export default function FinancasPessoaisClinicaTab() {
 
   const consultarStatusWhatsAppClinica = useCallback(async () => {
     try {
-      const res = await fetch('/api/whatsapp/qrcode?ownerId=clinica');
+      const res = await fetch('/api/whatsapp/qrcode?ownerId=clinica&statusOnly=1');
       const d = await res.json().catch(() => ({}));
       if (!res.ok) return;
       const st = d.status || 'desconectado';
@@ -263,6 +281,12 @@ export default function FinancasPessoaisClinicaTab() {
 
   const handleSelecionarPacienteConsulta = (id: string) => {
     setConsPacId(id);
+    if (!id) {
+      setConsPacNome('');
+      setConsPacTel('');
+      setConsConvenio('Particular');
+      return;
+    }
     const p = pacientes.find((x) => x.id === id);
     if (p) {
       setConsPacNome(p.nome);
@@ -274,6 +298,7 @@ export default function FinancasPessoaisClinicaTab() {
   const criarConsulta = async (e: React.FormEvent) => {
     e.preventDefault();
     setSalvando(true);
+    setUltimoWaMePendente(null);
     try {
       const res = await fetch('/api/financas-pessoais/clinica', {
         method: 'POST',
@@ -287,7 +312,7 @@ export default function FinancasPessoaisClinicaTab() {
           procedimento: consProc,
           dataHoraIso: consDataHora,
           duracaoMin: Number(consDuracao || 40),
-          valor: Number(String(consValor || '0').replace(',', '.')) || 0,
+          valor: Math.max(0, parseValorBR(consValor) || 0),
           convenio: consConvenio,
           observacoes: consObs,
           enviarConfirmacaoWhatsapp: consEnviarWpp,
@@ -300,6 +325,9 @@ export default function FinancasPessoaisClinicaTab() {
       }
       if (consEnviarWpp && d?.envioConfirmacao?.enviado) {
         toast.success(`Consulta agendada e confirmação enviada (${d.envioConfirmacao.via === 'clinica' ? 'WhatsApp da Clínica' : 'Sistema'})!`);
+      } else if (consEnviarWpp && d?.envioConfirmacao?.linkWaMe) {
+        setUltimoWaMePendente({ paciente: consPacNome, url: d.envioConfirmacao.linkWaMe });
+        toast.warning('Consulta agendada, mas o WhatsApp está desconectado. Use o botão "Enviar pelo WhatsApp (wa.me)" abaixo.');
       } else {
         toast.success('Consulta agendada com sucesso!');
       }
@@ -320,13 +348,59 @@ export default function FinancasPessoaisClinicaTab() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ entidade: 'consulta', id, ...patch }),
     });
-    if (res.ok) {
-      toast.success('Consulta atualizada.');
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao atualizar consulta.');
+      return;
+    }
+    toast.success('Consulta atualizada.');
+    setRemarcandoId('');
+    carregar();
+  };
+
+  const salvarEdicaoPaciente = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editandoPacId) return;
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/financas-pessoais/clinica', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entidade: 'paciente',
+          id: editandoPacId,
+          ...editPacForm,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao atualizar paciente.');
+        return;
+      }
+      toast.success('Cadastro do paciente atualizado!');
+      setEditandoPacId('');
       carregar();
+    } finally {
+      setSalvando(false);
     }
   };
 
-  const enviarConfirmacaoConsulta = async (consultaId: string) => {
+  const atualizarStatusOrcamento = async (id: string, status: OrcamentoClinicaItem['status']) => {
+    const res = await fetch('/api/financas-pessoais/clinica', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entidade: 'orcamento', id, status }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao atualizar status do orçamento.');
+      return;
+    }
+    toast.success(`Orçamento marcado como ${status}.`);
+    carregar();
+  };
+
+  const enviarConfirmacaoConsulta = async (consultaId: string, nomePac?: string) => {
     const res = await fetch('/api/financas-pessoais/clinica', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -338,11 +412,12 @@ export default function FinancasPessoaisClinicaTab() {
       return;
     }
     if (d.enviado) {
+      setUltimoWaMePendente(null);
       toast.success(`Lembrete enviado via ${d.via === 'clinica' ? 'WhatsApp da Clínica' : 'WhatsApp do Servidor'}!`);
       carregar();
     } else if (d.linkWaMe) {
-      window.open(d.linkWaMe, '_blank', 'noopener,noreferrer');
-      toast.info('WhatsApp offline — aberto link wa.me pronto para envio.');
+      setUltimoWaMePendente({ paciente: nomePac || 'Paciente', url: d.linkWaMe });
+      toast.info('WhatsApp offline no servidor — clique no botão "Enviar no WhatsApp (wa.me)" gerado acima.');
     }
   };
 
@@ -426,7 +501,7 @@ export default function FinancasPessoaisClinicaTab() {
           procedimento: i.procedimento.trim(),
           observacao: i.denteOuRegiao.trim(),
           sessoes: Math.max(1, Number(i.quantidade || 1)),
-          valorUnitario: Number(String(i.valorUnitario || '0').replace(',', '.')) || 0,
+          valorUnitario: Math.max(0, parseValorBR(i.valorUnitario) || 0),
         }));
       const res = await fetch('/api/financas-pessoais/clinica', {
         method: 'POST',
@@ -439,7 +514,7 @@ export default function FinancasPessoaisClinicaTab() {
           titulo: orcTitulo,
           profissional: orcProfissional,
           validade: orcValidade,
-          desconto: Number(String(orcDesconto || '0').replace(',', '.')) || 0,
+          desconto: Math.max(0, parseValorBR(orcDesconto) || 0),
           observacoes: orcObs,
           itens,
         }),
@@ -464,12 +539,26 @@ export default function FinancasPessoaisClinicaTab() {
     const res = await fetch(`/api/financas-pessoais/clinica?entidade=${entidade}&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
-    if (res.ok) {
-      toast.success('Registro removido.');
-      if (entidade === 'paciente' && pacienteSelecionadoId === id) setPacienteSelecionadoId('');
-      carregar();
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao excluir registro.');
+      return;
     }
+    toast.success('Registro removido.');
+    if (entidade === 'paciente' && pacienteSelecionadoId === id) setPacienteSelecionadoId('');
+    carregar();
   };
+
+  const totalOrcamentoPreview = useMemo(() => {
+    const bruto = orcItens.reduce((acc, i) => {
+      if (!i.procedimento.trim()) return acc;
+      const qtd = Math.max(1, Number(i.quantidade || 1) || 1);
+      const vUnit = Math.max(0, parseValorBR(i.valorUnitario) || 0);
+      return acc + qtd * vUnit;
+    }, 0);
+    const desc = Math.max(0, parseValorBR(orcDesconto) || 0);
+    return Math.max(0, Math.round((bruto - desc) * 100) / 100);
+  }, [orcItens, orcDesconto]);
 
   const consultasFiltradas = useMemo(() => {
     return consultas.filter((c) => {
@@ -762,6 +851,42 @@ export default function FinancasPessoaisClinicaTab() {
                 {salvando ? 'Salvando...' : 'Agendar Consulta'}
               </button>
             </div>
+            {ultimoWaMePendente && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  fontSize: 12.5,
+                  color: '#9a3412',
+                }}
+              >
+                <span>
+                  WhatsApp da clínica offline — envie o lembrete para <strong>{ultimoWaMePendente.paciente}</strong> em 1 clique:
+                </span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <a
+                    href={ultimoWaMePendente.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                    style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 8, fontSize: 12, padding: '5px 10px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <ExternalLink size={12} /> Abrir WhatsApp Web / App
+                  </a>
+                  <button type="button" onClick={() => setUltimoWaMePendente(null)} style={{ background: 'none', border: 'none', color: '#9a3412', cursor: 'pointer' }}>
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
 
           {/* Lista de Consultas */}
@@ -861,46 +986,106 @@ export default function FinancasPessoaisClinicaTab() {
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {c.status !== 'confirmada' && c.status !== 'realizada' && (
-                          <button
-                            type="button"
-                            onClick={() => atualizarConsulta(c.id, { status: 'confirmada' })}
-                            className="btn btn-secondary"
-                            style={{ fontSize: 11.5, padding: '5px 9px' }}
-                          >
-                            <CheckCircle2 size={13} /> Confirmar
-                          </button>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                        {remarcandoId === c.id ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                            <input
+                              type="datetime-local"
+                              className="form-control"
+                              style={{ maxWidth: 185, fontSize: 12 }}
+                              value={remarcandoDataHora}
+                              onChange={(e) => setRemarcandoDataHora(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                atualizarConsulta(c.id, {
+                                  dataHoraIso: remarcandoDataHora,
+                                  status: 'agendada',
+                                })
+                              }
+                              className="btn"
+                              style={{ background: '#600000', color: '#fff', border: 'none', fontSize: 11.5, padding: '5px 9px', borderRadius: 8 }}
+                            >
+                              Salvar Data
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRemarcandoId('')}
+                              className="btn btn-secondary"
+                              style={{ fontSize: 11.5, padding: '5px 8px' }}
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            {c.status !== 'confirmada' && c.status !== 'realizada' && c.status !== 'cancelada' && (
+                              <button
+                                type="button"
+                                onClick={() => atualizarConsulta(c.id, { status: 'confirmada' })}
+                                className="btn btn-secondary"
+                                style={{ fontSize: 11.5, padding: '5px 9px' }}
+                              >
+                                <CheckCircle2 size={13} /> Confirmar
+                              </button>
+                            )}
+                            {c.status !== 'realizada' && c.status !== 'cancelada' && (
+                              <button
+                                type="button"
+                                onClick={() => atualizarConsulta(c.id, { status: 'realizada', pagamentoStatus: c.valor > 0 ? 'pago' : c.pagamentoStatus })}
+                                className="btn btn-secondary"
+                                style={{ fontSize: 11.5, padding: '5px 9px' }}
+                              >
+                                <Clock size={13} /> Concluir &amp; Baixar
+                              </button>
+                            )}
+                            {c.valor > 0 && c.status !== 'cancelada' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  atualizarConsulta(c.id, {
+                                    pagamentoStatus: c.pagamentoStatus === 'pago' ? 'pendente' : 'pago',
+                                  })
+                                }
+                                className="btn btn-secondary"
+                                style={{ fontSize: 11.5, padding: '5px 9px', color: c.pagamentoStatus === 'pago' ? '#15803d' : '#b45309' }}
+                              >
+                                <DollarSign size={13} /> {c.pagamentoStatus === 'pago' ? 'Pago ✓' : 'Marcar Pago'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRemarcandoId(c.id);
+                                setRemarcandoDataHora(c.dataHoraIso.slice(0, 16));
+                              }}
+                              className="btn btn-secondary"
+                              style={{ fontSize: 11.5, padding: '5px 9px' }}
+                            >
+                              <Calendar size={13} /> Remarcar
+                            </button>
+                            {c.pacienteTelefone && (
+                              <button
+                                type="button"
+                                onClick={() => enviarConfirmacaoConsulta(c.id, c.pacienteNome)}
+                                className="btn btn-secondary"
+                                style={{ fontSize: 11.5, padding: '5px 9px', color: '#15803d' }}
+                              >
+                                <Send size={13} /> Lembrete WhatsApp
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => excluirRegistro('consulta', c.id)}
+                              className="btn btn-secondary"
+                              style={{ fontSize: 11.5, padding: '5px 8px', color: '#b91c1c' }}
+                              title="Excluir consulta"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
                         )}
-                        {c.status !== 'realizada' && (
-                          <button
-                            type="button"
-                            onClick={() => atualizarConsulta(c.id, { status: 'realizada', pagamentoStatus: c.valor > 0 ? 'pago' : c.pagamentoStatus })}
-                            className="btn btn-secondary"
-                            style={{ fontSize: 11.5, padding: '5px 9px' }}
-                          >
-                            <Clock size={13} /> Concluir &amp; Baixar
-                          </button>
-                        )}
-                        {c.pacienteTelefone && (
-                          <button
-                            type="button"
-                            onClick={() => enviarConfirmacaoConsulta(c.id)}
-                            className="btn btn-secondary"
-                            style={{ fontSize: 11.5, padding: '5px 9px', color: '#15803d' }}
-                          >
-                            <Send size={13} /> Lembrete WhatsApp
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => excluirRegistro('consulta', c.id)}
-                          className="btn btn-secondary"
-                          style={{ fontSize: 11.5, padding: '5px 8px', color: '#b91c1c' }}
-                          title="Excluir consulta"
-                        >
-                          <Trash2 size={13} />
-                        </button>
                       </div>
                     </div>
                   );
@@ -981,18 +1166,40 @@ export default function FinancasPessoaisClinicaTab() {
                             </div>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            excluirRegistro('paciente', p.id);
-                          }}
-                          className="btn btn-secondary"
-                          style={{ padding: '4px 7px', color: '#b91c1c' }}
-                          title="Excluir paciente"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPacienteSelecionadoId(p.id);
+                              setEditandoPacId(p.id);
+                              setEditPacForm({
+                                nome: p.nome,
+                                telefone: p.telefone,
+                                convenio: p.convenio,
+                                alergias: p.alergias,
+                                observacoesClinicas: p.observacoesClinicas,
+                              });
+                            }}
+                            className="btn btn-secondary"
+                            style={{ padding: '4px 7px' }}
+                            title="Editar paciente"
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              excluirRegistro('paciente', p.id);
+                            }}
+                            className="btn btn-secondary"
+                            style={{ padding: '4px 7px', color: '#b91c1c' }}
+                            title="Excluir paciente"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -1013,6 +1220,22 @@ export default function FinancasPessoaisClinicaTab() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {editandoPacId === pacienteSelecionado.id && (
+                    <form onSubmit={salvarEdicaoPaciente} style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#fdf4f4', padding: 12, borderRadius: 12, border: '1px solid #fecaca' }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#600000' }}>Editar Cadastro do Paciente</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 6 }}>
+                        <input className="form-control" required placeholder="Nome *" value={editPacForm.nome} onChange={(e) => setEditPacForm((f) => ({ ...f, nome: e.target.value }))} />
+                        <input className="form-control" placeholder="WhatsApp c/ DDD" value={editPacForm.telefone} onChange={(e) => setEditPacForm((f) => ({ ...f, telefone: e.target.value }))} />
+                        <input className="form-control" placeholder="Convênio" value={editPacForm.convenio} onChange={(e) => setEditPacForm((f) => ({ ...f, convenio: e.target.value }))} />
+                        <input className="form-control" placeholder="Alergias" value={editPacForm.alergias} onChange={(e) => setEditPacForm((f) => ({ ...f, alergias: e.target.value }))} />
+                      </div>
+                      <input className="form-control" placeholder="Observações clínicas" value={editPacForm.observacoesClinicas} onChange={(e) => setEditPacForm((f) => ({ ...f, observacoesClinicas: e.target.value }))} />
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                        <button type="button" onClick={() => setEditandoPacId('')} className="btn btn-secondary">Cancelar</button>
+                        <button type="submit" disabled={salvando} className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>Salvar Alterações</button>
+                      </div>
+                    </form>
+                  )}
                   <form onSubmit={criarEvolucao} style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#f9f8f6', padding: 12, borderRadius: 12, border: '1px solid #e6e4de' }}>
                     <input
                       className="form-control"
@@ -1114,7 +1337,7 @@ export default function FinancasPessoaisClinicaTab() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {orcItens.map((it, idx) => (
-                <div key={idx} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 6 }}>
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 6, alignItems: 'center' }}>
                   <input
                     className="form-control"
                     placeholder="Procedimento *"
@@ -1125,7 +1348,7 @@ export default function FinancasPessoaisClinicaTab() {
                   />
                   <input
                     className="form-control"
-                    placeholder="Dente / Região / Sessões"
+                    placeholder="Dente / Região / Obs"
                     value={it.denteOuRegiao}
                     onChange={(e) =>
                       setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, denteOuRegiao: e.target.value } : x)))
@@ -1135,23 +1358,36 @@ export default function FinancasPessoaisClinicaTab() {
                     className="form-control"
                     type="number"
                     min={1}
-                    placeholder="Qtd"
+                    placeholder="Sessões/Qtd"
                     value={it.quantidade}
                     onChange={(e) =>
                       setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, quantidade: e.target.value } : x)))
                     }
                   />
-                  <input
-                    className="form-control"
-                    placeholder="Valor unit. (R$)"
-                    value={it.valorUnitario}
-                    onChange={(e) =>
-                      setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, valorUnitario: e.target.value } : x)))
-                    }
-                  />
+                  <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                    <input
+                      className="form-control"
+                      placeholder="Valor unit. (R$)"
+                      value={it.valorUnitario}
+                      onChange={(e) =>
+                        setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, valorUnitario: e.target.value } : x)))
+                      }
+                    />
+                    {orcItens.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setOrcItens((prev) => prev.filter((_, i) => i !== idx))}
+                        className="btn btn-secondary"
+                        style={{ padding: '6px 8px', color: '#b91c1c' }}
+                        title="Remover procedimento"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                 <button
                   type="button"
                   onClick={() =>
@@ -1161,9 +1397,14 @@ export default function FinancasPessoaisClinicaTab() {
                 >
                   + Adicionar Procedimento
                 </button>
-                <button type="submit" disabled={salvando} className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700 }}>
-                  Salvar Orçamento
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 800, color: '#600000' }}>
+                    Total do Plano: {fmtBRL(totalOrcamentoPreview)}
+                  </span>
+                  <button type="submit" disabled={salvando} className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700 }}>
+                    Salvar Orçamento
+                  </button>
+                </div>
               </div>
             </div>
           </form>
@@ -1197,6 +1438,16 @@ export default function FinancasPessoaisClinicaTab() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {o.status !== 'aprovado' && (
+                        <button
+                          type="button"
+                          onClick={() => atualizarStatusOrcamento(o.id, 'aprovado')}
+                          className="btn btn-secondary"
+                          style={{ fontSize: 12, color: '#15803d' }}
+                        >
+                          <CheckCircle2 size={13} /> Aprovar
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -1373,6 +1624,7 @@ export default function FinancasPessoaisClinicaTab() {
         alvoPadrao={compModal.alvoPadrao || 'cliente'}
         destinatarioNomeInicial={compModal.destNome}
         destinatarioTelefoneInicial={compModal.destTel}
+        ocultarLinkPublico={compModal.recursoId === 'equipe-clinica'}
         onAtualizado={carregar}
       />
     </div>
