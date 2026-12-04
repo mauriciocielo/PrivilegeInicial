@@ -11,7 +11,7 @@ import crypto from 'crypto';
 import db from './prisma';
 import { mesmoTelefone, normalizarTelefoneConvite } from './leo-compartilhamento';
 
-export type TipoLinkCompartilhado = 'agenda' | 'orcamento_obra' | 'orcamento_agro';
+export type TipoLinkCompartilhado = 'agenda' | 'orcamento_obra' | 'orcamento_agro' | 'orcamento_clinica';
 export type AlvoLinkCompartilhado = 'conjuge' | 'cliente' | 'equipe';
 
 export interface LinkCompartilhadoItem {
@@ -116,8 +116,13 @@ export function montarMensagemWhatsAppLinkCompartilhado(p: {
       `_Abra o link no celular para acompanhar datas, horários e locais em tempo real._`,
     ].join('\n');
   }
-  const moduloLabel = p.tipo === 'orcamento_obra' ? 'Orçamento de Produtos da Obra' : 'Orçamento de Insumos / Produtos Agro';
-  const emoji = p.tipo === 'orcamento_obra' ? '🧱' : '🌱';
+  const moduloLabel =
+    p.tipo === 'orcamento_obra'
+      ? 'Orçamento de Produtos da Obra'
+      : p.tipo === 'orcamento_clinica'
+        ? 'Orçamento / Plano de Tratamento'
+        : 'Orçamento de Insumos / Produtos Agro';
+  const emoji = p.tipo === 'orcamento_obra' ? '🧱' : p.tipo === 'orcamento_clinica' ? '🩺' : '🌱';
   return [
     `${emoji} ${saudacao}`,
     `*${p.donoNome}* enviou o *${moduloLabel}*:`,
@@ -363,6 +368,27 @@ export interface DadosPublicosLinkCompartilhado {
       receitasFamiliaMes: number;
       despesasFamiliaMes: number;
       saldoFamiliaMes: number;
+    };
+  };
+  orcamentoClinica?: {
+    orcamento: {
+      id: string;
+      titulo: string;
+      pacienteNome: string;
+      profissional: string;
+      clinicaNome: string;
+      validade: string;
+      observacoes: string;
+      status: string;
+      desconto: number;
+      valorTotal: number;
+      itens: Array<{
+        procedimento: string;
+        denteOuRegiao: string;
+        quantidade: number;
+        valorUnitario: number;
+        subtotal: number;
+      }>;
     };
   };
 }
@@ -612,6 +638,60 @@ export async function carregarDadosPublicosDoLink(token: string): Promise<DadosP
     };
   }
 
+  if (link.tipo === 'orcamento_clinica') {
+    const orcRows = await db
+      .$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_clinica_orcamentos WHERE id = $1 AND owner_key = ANY($2::text[]) LIMIT 1`,
+        link.recursoId,
+        ownerKeys
+      )
+      .catch(() => []);
+    const orc = orcRows[0];
+    if (!orc) return null;
+
+    const cfgRows = await db
+      .$queryRawUnsafe<any[]>(
+        `SELECT nome_clinica FROM financas_pessoais_clinica_config WHERE owner_key = ANY($1::text[]) LIMIT 1`,
+        ownerKeys
+      )
+      .catch(() => []);
+
+    let itens: any[] = [];
+    try {
+      const parsed = JSON.parse(String(orc.itens_json || '[]'));
+      if (Array.isArray(parsed)) itens = parsed;
+    } catch {}
+
+    return {
+      link,
+      orcamentoClinica: {
+        orcamento: {
+          id: String(orc.id),
+          titulo: String(orc.titulo || 'Plano de Tratamento'),
+          pacienteNome: String(orc.paciente_nome || link.destinatarioNome || ''),
+          profissional: String(orc.profissional || ''),
+          clinicaNome: String(cfgRows[0]?.nome_clinica || link.donoNome || 'Clínica'),
+          validade: String(orc.validade || ''),
+          observacoes: String(orc.observacoes || ''),
+          status: String(orc.status || 'rascunho'),
+          desconto: Number(orc.desconto || 0),
+          valorTotal: Number(orc.valor_total || 0),
+          itens: itens.map((it) => {
+            const qtd = Math.max(1, Number(it.sessoes || it.quantidade || 1));
+            const vUnit = Number(it.valorUnitario || 0);
+            return {
+              procedimento: String(it.procedimento || it.descricao || 'Procedimento'),
+              denteOuRegiao: String(it.observacao || it.denteOuRegiao || ''),
+              quantidade: qtd,
+              valorUnitario: vUnit,
+              subtotal: Number(it.subtotal || qtd * vUnit),
+            };
+          }),
+        },
+      },
+    };
+  }
+
   return null;
 }
 
@@ -649,6 +729,16 @@ export async function registrarRespostaPublicaLink(
     await db
       .$executeRawUnsafe(
         `UPDATE financas_pessoais_agro_orcamentos SET status = $1, updated_at = NOW() WHERE id = $2`,
+        p.status === 'aprovado' ? 'aprovado' : 'revisao',
+        String(row.recurso_id)
+      )
+      .catch(() => {});
+  }
+
+  if (row.tipo === 'orcamento_clinica' && row.recurso_id) {
+    await db
+      .$executeRawUnsafe(
+        `UPDATE financas_pessoais_clinica_orcamentos SET status = $1, updated_at = NOW() WHERE id = $2`,
         p.status === 'aprovado' ? 'aprovado' : 'revisao',
         String(row.recurso_id)
       )

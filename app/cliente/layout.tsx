@@ -51,16 +51,18 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
     }
 
     const allowedRoutesList = user.allowedRoutes || [];
-    const { ehSomenteObras, ehSomenteAgro, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
+    const { ehSomenteObras, ehSomenteAgro, ehSomenteClinica, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
 
     if (ehSomenteObrasOuAgro(allowedRoutesList)) {
       const podeObra = ehSomenteObras(allowedRoutesList) || allowedRoutesList.includes('/cliente/obras') || allowedRoutesList.includes('somente-obras');
       const podeAgro = ehSomenteAgro(allowedRoutesList) || allowedRoutesList.includes('/cliente/agro') || allowedRoutesList.includes('somente-agro');
+      const podeClinica = ehSomenteClinica(allowedRoutesList) || allowedRoutesList.includes('/cliente/clinica') || allowedRoutesList.includes('somente-clinica');
       const emRotaOk =
         (podeObra && pathname.startsWith('/cliente/obras')) ||
-        (podeAgro && pathname.startsWith('/cliente/agro'));
+        (podeAgro && pathname.startsWith('/cliente/agro')) ||
+        (podeClinica && pathname.startsWith('/cliente/clinica'));
       if (!emRotaOk) {
-        router.replace(podeObra ? '/cliente/obras' : '/cliente/agro');
+        router.replace(podeClinica ? '/cliente/clinica' : podeObra ? '/cliente/obras' : '/cliente/agro');
         return;
       }
       setAuthorized(true);

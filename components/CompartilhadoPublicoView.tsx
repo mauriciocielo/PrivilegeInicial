@@ -11,6 +11,7 @@ import {
   MessageSquare,
   ShieldCheck,
   Sprout,
+  Stethoscope,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DadosPublicosLinkCompartilhado } from '../lib/leo-links-compartilhados';
@@ -90,7 +91,7 @@ export default function CompartilhadoPublicoView({ token }: { token: string }) {
     );
   }
 
-  const { link, agenda, orcamentoObra, orcamentoAgro } = dados;
+  const { link, agenda, orcamentoObra, orcamentoAgro, orcamentoClinica } = dados;
 
   return (
     <div style={{ minHeight: '100vh', background: '#f6f5f2', padding: '24px 14px 48px', color: '#141413' }}>
@@ -360,6 +361,75 @@ export default function CompartilhadoPublicoView({ token }: { token: string }) {
                     </strong>
                   </div>
                 </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Plano de Tratamento / Orçamento - Clínica */}
+        {orcamentoClinica && (
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#600000', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <Stethoscope size={14} /> {orcamentoClinica.orcamento.clinicaNome}
+                </div>
+                <h2 style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 800, color: '#141413' }}>
+                  {orcamentoClinica.orcamento.titulo}
+                </h2>
+                <div style={{ fontSize: 12.5, color: '#6e6c66', marginTop: 2 }}>
+                  {[
+                    orcamentoClinica.orcamento.pacienteNome ? `Paciente: ${orcamentoClinica.orcamento.pacienteNome}` : '',
+                    orcamentoClinica.orcamento.profissional ? `Profissional: ${orcamentoClinica.orcamento.profissional}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 11.5, color: '#6e6c66' }}>Valor do Plano</div>
+                <div style={{ fontSize: 20, fontWeight: 900, color: '#600000' }}>{fmtBRL(orcamentoClinica.orcamento.valorTotal)}</div>
+                {orcamentoClinica.orcamento.desconto > 0 && (
+                  <div style={{ fontSize: 11, color: '#15803d' }}>
+                    Inclui desconto de {fmtBRL(orcamentoClinica.orcamento.desconto)}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #e6e4de', textAlign: 'left', color: '#6e6c66' }}>
+                    <th style={{ padding: '7px 8px' }}>Procedimento</th>
+                    <th style={{ padding: '7px 8px' }}>Região / Sessões</th>
+                    <th style={{ padding: '7px 8px' }}>Qtd</th>
+                    <th style={{ padding: '7px 8px' }}>Unitário</th>
+                    <th style={{ padding: '7px 8px' }}>Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orcamentoClinica.orcamento.itens.map((it, idx) => (
+                    <tr key={idx} style={{ borderBottom: '1px solid #f0efe9' }}>
+                      <td style={{ padding: '8px', fontWeight: 700 }}>{it.procedimento}</td>
+                      <td style={{ padding: '8px', color: '#6e6c66' }}>{it.denteOuRegiao || '—'}</td>
+                      <td style={{ padding: '8px' }}>{it.quantidade}</td>
+                      <td style={{ padding: '8px' }}>{fmtBRL(it.valorUnitario)}</td>
+                      <td style={{ padding: '8px', fontWeight: 800 }}>{fmtBRL(it.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {(orcamentoClinica.orcamento.validade || orcamentoClinica.orcamento.observacoes) && (
+              <div style={{ marginTop: 12, padding: 10, borderRadius: 10, background: '#f6f5f2', fontSize: 12.5, color: '#4a4945' }}>
+                {orcamentoClinica.orcamento.validade && (
+                  <div><strong>Validade:</strong> {orcamentoClinica.orcamento.validade}</div>
+                )}
+                {orcamentoClinica.orcamento.observacoes && (
+                  <div><strong>Observações:</strong> {orcamentoClinica.orcamento.observacoes}</div>
+                )}
               </div>
             )}
           </div>

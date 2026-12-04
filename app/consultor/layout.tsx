@@ -88,15 +88,17 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
       setAuthorized(true);
     } else if (user.role === 'consultor') {
       const allowed = user.allowedRoutes || ['/consultor/dashboard2'];
-      const { ehSomenteObras, ehSomenteAgro, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
+      const { ehSomenteObras, ehSomenteAgro, ehSomenteClinica, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
       if (ehSomenteObrasOuAgro(allowed)) {
         const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes('somente-obras');
         const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes('somente-agro');
+        const podeClinica = ehSomenteClinica(allowed) || allowed.includes('/consultor/clinica') || allowed.includes('somente-clinica');
         const rotaPermitidaMod =
           (podeObra && pathname.startsWith('/consultor/obras')) ||
-          (podeAgro && pathname.startsWith('/consultor/agro'));
+          (podeAgro && pathname.startsWith('/consultor/agro')) ||
+          (podeClinica && pathname.startsWith('/consultor/clinica'));
         if (!rotaPermitidaMod) {
-          router.replace(podeObra ? '/consultor/obras' : '/consultor/agro');
+          router.replace(podeClinica ? '/consultor/clinica' : podeObra ? '/consultor/obras' : '/consultor/agro');
           return;
         }
         setAuthorized(true);

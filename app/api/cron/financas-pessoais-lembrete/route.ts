@@ -144,6 +144,14 @@ async function executarLembretesDiariosPf(appUrl: string) {
     console.warn('[CronPF] Erro ao disparar lembretes de agenda:', err);
   }
 
+  // 0b. Disparar Lembretes de Consulta da Clínica (via WhatsApp próprio da clínica com fallback ao servidor)
+  try {
+    const { dispararLembretesClinica } = await import('../../../../lib/financas-pessoais-clinica');
+    await dispararLembretesClinica();
+  } catch (err) {
+    console.warn('[CronPF] Erro ao disparar lembretes da clínica:', err);
+  }
+
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT * FROM financas_pessoais_assinaturas
      WHERE status IN ('ativo', 'trial')
@@ -825,18 +833,30 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: true, modo, ...agroRes });
     }
 
-    // Alertas de preço ("me avisa quando baixar") e alerta de qualidade para a gestão
+    // Alertas de preço ("me avisa quando baixar"), lembretes (agenda + clínica) e alerta de qualidade para a gestão
     if (modo === 'alertas' || modo === 'qualidade' || modo === 'lembretes') {
       const ownerId = await encontrarSessaoAdminPorNumero();
-      if (!ownerId) return NextResponse.json({ ok: false, error: 'Nenhuma sessão WhatsApp conectada.' });
+      if (!ownerId && modo !== 'lembretes') {
+        return NextResponse.json({ ok: false, error: 'Nenhuma sessão WhatsApp conectada.' });
+      }
       const enviar = async (telefone: string, texto: string) =>
-        Boolean((await sendBaileysLiveMessage(telefone, texto, undefined, ownerId).catch(() => null))?.sent);
+        ownerId
+          ? Boolean((await sendBaileysLiveMessage(telefone, texto, undefined, ownerId).catch(() => null))?.sent)
+          : false;
       const resultado =
         modo === 'alertas'
           ? await verificarAlertasPreco(enviar)
           : modo === 'lembretes'
             ? await dispararLembretesAgenda(enviar)
             : await verificarQualidadeLeo(enviar);
+      const clinicaRes =
+        modo === 'lembretes'
+          ? await (await import('../../../../lib/financas-pessoais-clinica')).dispararLembretesClinica().catch(() => ({
+              enviados: 0,
+              viaClinica: 0,
+              viaSistema: 0,
+            }))
+          : undefined;
       // Na rotina de qualidade: pedidos do contador que passaram do prazo prometido vão para a equipe
       const pedidosAtrasadosAvisados =
         modo === 'qualidade' ? await avisarPedidosContadorAtrasados().catch(() => 0) : undefined;
@@ -850,7 +870,7 @@ export async function GET(request: Request) {
         modo === 'qualidade'
           ? await (await import('../../../../lib/saude-plataforma')).verificarEAlertarPlataforma().catch((err) => ({ erro: String(err?.message || err) }))
           : undefined;
-      return NextResponse.json({ ok: true, modo, ...resultado, pedidosAtrasadosAvisados, monitor, sentinela });
+      return NextResponse.json({ ok: true, modo, ...resultado, clinicaRes, pedidosAtrasadosAvisados, monitor, sentinela });
     }
 
     const res = await executarLembretesDiariosPf(url.origin);

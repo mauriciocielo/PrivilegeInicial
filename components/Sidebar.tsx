@@ -11,18 +11,20 @@ import MobileNavShell from './MobileNavShell';
 import EscritorioBrandingModal, { aplicarTemaWhiteLabel, type BrandingState } from './EscritorioBrandingModal';
 import {
   ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_CLINICA,
   ROTA_SOMENTE_OBRAS,
   destinoPosLoginUsuario,
   ehSomenteAgro,
+  ehSomenteClinica,
   ehSomenteObras,
   ehSomenteObrasOuAgro,
 } from '../lib/rotas-modulos';
-export { ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO };
+export { ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, ROTA_SOMENTE_CLINICA };
 import {
   Settings, LayoutDashboard, Lightbulb, BrainCircuit, Radar, CalendarDays, Timer,
   NotebookPen, FolderInput, Scale, Target, Wallet, Users, CreditCard, Banknote,
   ReceiptText, Landmark, ClipboardList, Building2, ListTree, Tag, FileText, Mail,
-  ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText, HardHat, Sprout,
+  ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText, HardHat, Sprout, Stethoscope,
   UserCog, UserSearch, ChevronsLeft, ChevronsRight, Search, Globe, Clock, ChevronDown, ChevronRight,
   PanelLeftClose, PanelLeftOpen,
   Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, MessageSquare, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, Palette, type LucideIcon,
@@ -93,6 +95,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Privilege Léo', href: '/consultor/financas-pessoais', icon: Wallet },
       { label: 'Controle de Obras', href: '/consultor/obras', icon: HardHat },
       { label: 'Agro & LCDPR', href: '/consultor/agro', icon: Sprout },
+      { label: 'Clínicas & Pacientes', href: '/consultor/clinica', icon: Stethoscope },
       { label: 'Relatórios Financeiros', href: '/consultor/relatorios', icon: BarChart3 },
       { label: 'Relatório Mensal (cliente)', href: '/consultor/relatorios/mensal', icon: BarChart3 },
       { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
@@ -164,6 +167,7 @@ const clienteNav: { section: string; items: NavItem[] }[] = [
       { label: 'Privilege Léo', href: '/cliente/financas-pessoais', icon: Wallet },
       { label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat },
       { label: 'Agro & LCDPR', href: '/cliente/agro', icon: Sprout },
+      { label: 'Clínicas & Pacientes', href: '/cliente/clinica', icon: Stethoscope },
       { label: 'Importar OFX', href: '/cliente/importar-ofx', icon: FolderInput },
       { label: 'Contas via ERP', href: '/cliente/contas-erp', icon: Landmark },
       { label: 'Atas de Atendimento', href: '/cliente/atas', icon: FileText },
@@ -599,12 +603,14 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       if (ehSomenteObrasOuAgro(allowedClient)) {
         const podeObra = ehSomenteObras(allowedClient) || allowedClient.includes('/cliente/obras') || allowedClient.includes(ROTA_SOMENTE_OBRAS);
         const podeAgro = ehSomenteAgro(allowedClient) || allowedClient.includes('/cliente/agro') || allowedClient.includes(ROTA_SOMENTE_AGRO);
+        const podeClinica = ehSomenteClinica(allowedClient) || allowedClient.includes('/cliente/clinica') || allowedClient.includes(ROTA_SOMENTE_CLINICA);
         return [
           {
             section: 'Módulos Liberados',
             items: [
               ...(podeObra ? [{ label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat }] : []),
               ...(podeAgro ? [{ label: 'Agro & LCDPR', href: '/cliente/agro', icon: Sprout }] : []),
+              ...(podeClinica ? [{ label: 'Clínicas & Pacientes', href: '/cliente/clinica', icon: Stethoscope }] : []),
             ],
           },
         ];
@@ -612,7 +618,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
 
       const somenteFinancasPf =
         allowedClient.length > 0 &&
-        allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3' || r === '/cliente/obras' || r === '/cliente/agro' || r === '/cliente/logistica');
+        allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3' || r === '/cliente/obras' || r === '/cliente/agro' || r === '/cliente/clinica' || r === '/cliente/logistica');
 
       if (somenteFinancasPf) {
         return [
@@ -626,6 +632,9 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                 : []),
               ...(allowedClient.includes('/cliente/agro')
                 ? [{ label: 'Agro & LCDPR', href: '/cliente/agro', icon: Sprout }]
+                : []),
+              ...(allowedClient.includes('/cliente/clinica')
+                ? [{ label: 'Clínicas & Pacientes', href: '/cliente/clinica', icon: Stethoscope }]
                 : []),
               ...(allowedClient.includes('/cliente/logistica')
                 ? [{ label: 'Dashboard Frota', href: '/cliente/logistica/dashboard', icon: Truck }]
@@ -700,12 +709,14 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     if (ehSomenteObrasOuAgro(allowed)) {
       const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes(ROTA_SOMENTE_OBRAS);
       const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes(ROTA_SOMENTE_AGRO);
+      const podeClinica = ehSomenteClinica(allowed) || allowed.includes('/consultor/clinica') || allowed.includes(ROTA_SOMENTE_CLINICA);
       return [
         {
           section: 'Módulos Liberados',
           items: [
             ...(podeObra ? [{ label: 'Controle de Obras', href: '/consultor/obras', icon: HardHat }] : []),
             ...(podeAgro ? [{ label: 'Controle Agro & LCDPR', href: '/consultor/agro', icon: Sprout }] : []),
+            ...(podeClinica ? [{ label: 'Clínicas & Pacientes', href: '/consultor/clinica', icon: Stethoscope }] : []),
           ],
         },
       ];

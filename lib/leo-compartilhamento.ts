@@ -17,7 +17,7 @@
 import crypto from 'crypto';
 import db from './prisma';
 
-export type EscopoCompartilhamento = 'casal' | 'agro_familia' | 'agenda_conjuge' | 'agenda_cliente' | 'obras' | 'agro' | 'logistica';
+export type EscopoCompartilhamento = 'casal' | 'agro_familia' | 'agenda_conjuge' | 'agenda_cliente' | 'obras' | 'agro' | 'logistica' | 'clinica';
 export type PapelCompartilhamento = 'gestor' | 'operacional';
 
 export const NOME_ESCOPO: Record<EscopoCompartilhamento, string> = {
@@ -28,6 +28,7 @@ export const NOME_ESCOPO: Record<EscopoCompartilhamento, string> = {
   obras: 'controle de obras e orçamentos',
   agro: 'controle agro (fazenda, safras e orçamentos)',
   logistica: 'controle da frota',
+  clinica: 'controle de clínica e pacientes',
 };
 
 const DIAS_VALIDADE_CONVITE = 7;
@@ -106,6 +107,7 @@ function escopoNoTexto(t: string): EscopoCompartilhamento | null {
     return 'agro';
   }
   if (/\b(frota|log[ií]stica|caminh[oõ]es|caminh[aã]o|ve[ií]culos?|gestor\s+da\s+frota)\b/.test(t)) return 'logistica';
+  if (/\b(cl[ií]nica|consult[oó]rio|pacientes?|secret[aá]ria|recepcionista)\b/.test(t)) return 'clinica';
   if (
     /\b(cliente|clientes|visita|atendimento|consultoria)\b/.test(t) &&
     /\b(agenda|compromisso|compromissos|lembrete|lembretes|visita|hor[aá]rio|cronograma|reuni[aã]o)\b/.test(t)
@@ -703,6 +705,25 @@ export async function tratarMensagemMembroEquipe(p: {
       if (!interpretarComandoLogisticaTexto(texto)) continue;
       if (await processarComandoLogisticaWhatsApp({ ownerKey: c.donoOwnerKey, allKeys, userId: c.donoUserId, cleanPhone: p.cleanPhone, sendJid: p.sendJid, texto, mediaUrl: p.mediaUrl || null, enviarMensagem })) return true;
     }
+    if (c.escopo === 'clinica') {
+      if (!texto) continue;
+      const { interpretarComandoClinicaEquipeTexto } = await import('./financas-pessoais-clinica-utils');
+      const { processarComandoClinicaEquipeWhatsApp } = await import('./financas-pessoais-clinica');
+      if (!interpretarComandoClinicaEquipeTexto(texto)) continue;
+      if (
+        await processarComandoClinicaEquipeWhatsApp({
+          ownerKey: c.donoOwnerKey,
+          allKeys,
+          userId: c.donoUserId,
+          cleanPhone: p.cleanPhone,
+          sendJid: p.sendJid,
+          texto,
+          enviarMensagem,
+        })
+      ) {
+        return true;
+      }
+    }
   }
   return false;
 }
@@ -767,7 +788,7 @@ async function resolverTelefoneUsuarioWeb(userId: string): Promise<{ userPhone: 
  */
 export async function resolverChavesModuloWeb(
   userId: string,
-  modulo: 'agenda' | 'obras' | 'agro' | 'logistica'
+  modulo: 'agenda' | 'obras' | 'agro' | 'logistica' | 'clinica'
 ): Promise<{
   primaryKey: string;
   ownKeys: string[];

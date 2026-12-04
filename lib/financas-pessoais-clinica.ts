@@ -1,0 +1,798 @@
+// ============================================================
+// PRIVILEGE LÉO — CLÍNICAS & CONTROLE DE PACIENTES (DB + WHATSAPP)
+// ============================================================
+
+import crypto from 'crypto';
+import db from './prisma';
+import { generateText } from './ai-provider';
+import { sendBaileysLiveMessage } from './baileys-manager';
+import { encontrarSessaoAdminPorNumero } from './nfse/enviar-whatsapp-nfse';
+import { mesmoTelefone, normalizarTelefoneConvite } from './leo-compartilhamento';
+import {
+  calcularResumoClinica,
+  calcularTotalOrcamentoClinica,
+  formatarMoedaClinica,
+  interpretarComandoClinicaEquipeTexto,
+  interpretarRespostaPacienteClinicaTexto,
+  montarMensagemConfirmacaoConsulta,
+  normalizarItensOrcamentoClinica,
+  normalizarTextoClinica,
+  type ConfigClinicaItem,
+  type ConsultaClinicaItem,
+  type EvolucaoClinicaItem,
+  type OrcamentoClinicaItem,
+  type PacienteClinicaItem,
+  type StatusConsultaClinica,
+} from './financas-pessoais-clinica-utils';
+
+export * from './financas-pessoais-clinica-utils';
+
+let tabelasClinicaOk = false;
+
+export async function ensureFinancasClinicaTables() {
+  if (tabelasClinicaOk) return;
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_clinica_config (
+      owner_key TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '',
+      nome_clinica TEXT NOT NULL DEFAULT 'Minha Clínica',
+      especialidade TEXT NOT NULL DEFAULT '',
+      registro_profissional TEXT NOT NULL DEFAULT '',
+      telefone_clinica TEXT NOT NULL DEFAULT '',
+      endereco TEXT NOT NULL DEFAULT '',
+      horario_funcionamento TEXT NOT NULL DEFAULT 'Seg a Sex, 08:00 às 18:00',
+      convenios TEXT NOT NULL DEFAULT '',
+      telefones_equipe TEXT NOT NULL DEFAULT '',
+      whatsapp_owner_id TEXT NOT NULL DEFAULT '',
+      antecedencia_lembrete_horas INTEGER NOT NULL DEFAULT 24,
+      mensagem_boas_vindas TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_clinica_cfg_wa ON financas_pessoais_clinica_config(whatsapp_owner_id)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_clinica_pacientes (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      nome TEXT NOT NULL,
+      telefone TEXT NOT NULL DEFAULT '',
+      cpf TEXT NOT NULL DEFAULT '',
+      data_nascimento TEXT NOT NULL DEFAULT '',
+      convenio TEXT NOT NULL DEFAULT '',
+      numero_carteirinha TEXT NOT NULL DEFAULT '',
+      alergias TEXT NOT NULL DEFAULT '',
+      observacoes_clinicas TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'ativo',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_clinica_pac_owner ON financas_pessoais_clinica_pacientes(owner_key, nome ASC)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_clinica_consultas (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      paciente_id TEXT NOT NULL DEFAULT '',
+      paciente_nome TEXT NOT NULL,
+      paciente_telefone TEXT NOT NULL DEFAULT '',
+      profissional TEXT NOT NULL DEFAULT '',
+      procedimento TEXT NOT NULL DEFAULT 'Consulta',
+      data_hora_iso TEXT NOT NULL,
+      duracao_min INTEGER NOT NULL DEFAULT 40,
+      valor DOUBLE PRECISION NOT NULL DEFAULT 0,
+      convenio TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'agendada',
+      pagamento_status TEXT NOT NULL DEFAULT 'pendente',
+      lembrete_24h_enviado BOOLEAN NOT NULL DEFAULT FALSE,
+      lembrete_2h_enviado BOOLEAN NOT NULL DEFAULT FALSE,
+      observacoes TEXT NOT NULL DEFAULT '',
+      origem TEXT NOT NULL DEFAULT 'painel',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_clinica_cons_owner_dt ON financas_pessoais_clinica_consultas(owner_key, data_hora_iso ASC)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_clinica_orcamentos (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      paciente_id TEXT NOT NULL DEFAULT '',
+      paciente_nome TEXT NOT NULL DEFAULT '',
+      paciente_telefone TEXT NOT NULL DEFAULT '',
+      titulo TEXT NOT NULL,
+      profissional TEXT NOT NULL DEFAULT '',
+      itens_json TEXT NOT NULL DEFAULT '[]',
+      desconto DOUBLE PRECISION NOT NULL DEFAULT 0,
+      valor_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+      validade TEXT NOT NULL DEFAULT '',
+      observacoes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'rascunho',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_clinica_orc_owner ON financas_pessoais_clinica_orcamentos(owner_key, created_at DESC)`
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_clinica_evolucoes (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      paciente_id TEXT NOT NULL,
+      consulta_id TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      profissional TEXT NOT NULL DEFAULT '',
+      queixa_conduta TEXT NOT NULL,
+      receita_ou_orientacao TEXT NOT NULL DEFAULT '',
+      proximo_retorno TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_clinica_evol_pac ON financas_pessoais_clinica_evolucoes(owner_key, paciente_id, data DESC)`
+  );
+
+  tabelasClinicaOk = true;
+}
+
+function hojeBrasiliaClinica(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+
+export function clinicWhatsAppOwnerIdForUser(userId?: string | null): string {
+  const clean = String(userId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return clean ? `clinica_${clean}` : 'default';
+}
+
+export async function carregarDadosClinica(allKeys: string[], fallbackUserId?: string) {
+  await ensureFinancasClinicaTables();
+  const keys = allKeys.length > 0 ? allKeys : ['__none__'];
+
+  const [cfgRows, pacRows, consRows, orcRows, evolRows] = await Promise.all([
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_clinica_config WHERE owner_key = ANY($1::text[]) ORDER BY updated_at DESC LIMIT 1`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_clinica_pacientes WHERE owner_key = ANY($1::text[]) ORDER BY nome ASC LIMIT 400`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_clinica_consultas WHERE owner_key = ANY($1::text[]) ORDER BY data_hora_iso DESC, created_at DESC LIMIT 300`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_clinica_orcamentos WHERE owner_key = ANY($1::text[]) ORDER BY created_at DESC LIMIT 120`,
+      keys
+    ),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_clinica_evolucoes WHERE owner_key = ANY($1::text[]) ORDER BY data DESC, created_at DESC LIMIT 300`,
+      keys
+    ),
+  ]);
+
+  const cRow = cfgRows[0];
+  const config: ConfigClinicaItem = {
+    nomeClinica: String(cRow?.nome_clinica || 'Minha Clínica'),
+    especialidade: String(cRow?.especialidade || ''),
+    registroProfissional: String(cRow?.registro_profissional || ''),
+    telefoneClinica: String(cRow?.telefone_clinica || ''),
+    endereco: String(cRow?.endereco || ''),
+    horarioFuncionamento: String(cRow?.horario_funcionamento || 'Seg a Sex, 08:00 às 18:00'),
+    convenios: String(cRow?.convenios || ''),
+    telefonesEquipe: String(cRow?.telefones_equipe || ''),
+    whatsappOwnerId: String(cRow?.whatsapp_owner_id || clinicWhatsAppOwnerIdForUser(fallbackUserId)),
+    antecedenciaLembreteHoras: Number(cRow?.antecedencia_lembrete_horas || 24),
+    mensagemBoasVindas: String(cRow?.mensagem_boas_vindas || ''),
+  };
+
+  const pacientes: PacienteClinicaItem[] = pacRows.map((p) => ({
+    id: String(p.id),
+    nome: String(p.nome || ''),
+    telefone: String(p.telefone || ''),
+    cpf: String(p.cpf || ''),
+    dataNascimento: String(p.data_nascimento || ''),
+    convenio: String(p.convenio || ''),
+    numeroCarteirinha: String(p.numero_carteirinha || ''),
+    alergias: String(p.alergias || ''),
+    observacoesClinicas: String(p.observacoes_clinicas || ''),
+    status: p.status === 'inativo' ? 'inativo' : 'ativo',
+    createdAt: p.created_at ? new Date(p.created_at).toISOString() : '',
+  }));
+
+  const consultas: ConsultaClinicaItem[] = consRows.map((c) => ({
+    id: String(c.id),
+    pacienteId: String(c.paciente_id || ''),
+    pacienteNome: String(c.paciente_nome || ''),
+    pacienteTelefone: String(c.paciente_telefone || ''),
+    profissional: String(c.profissional || ''),
+    procedimento: String(c.procedimento || 'Consulta'),
+    dataHoraIso: String(c.data_hora_iso || ''),
+    duracaoMin: Number(c.duracao_min || 40),
+    valor: Number(c.valor || 0),
+    convenio: String(c.convenio || ''),
+    status: (['agendada', 'confirmada', 'solicitada', 'em_atendimento', 'realizada', 'faltou', 'cancelada', 'remarcar'].includes(
+      String(c.status)
+    )
+      ? c.status
+      : 'agendada') as StatusConsultaClinica,
+    pagamentoStatus: (['pendente', 'pago', 'convenio'].includes(String(c.pagamento_status))
+      ? c.pagamento_status
+      : 'pendente') as ConsultaClinicaItem['pagamentoStatus'],
+    lembrete24hEnviado: Boolean(c.lembrete_24h_enviado),
+    lembrete2hEnviado: Boolean(c.lembrete_2h_enviado),
+    observacoes: String(c.observacoes || ''),
+    origem: String(c.origem || 'painel'),
+  }));
+
+  const orcamentos: OrcamentoClinicaItem[] = orcRows.map((o) => {
+    let parsed: any[] = [];
+    try {
+      const p = JSON.parse(String(o.itens_json || '[]'));
+      if (Array.isArray(p)) parsed = p;
+    } catch {
+      parsed = [];
+    }
+    const itens = normalizarItensOrcamentoClinica(parsed);
+    const desconto = Number(o.desconto || 0);
+    return {
+      id: String(o.id),
+      pacienteId: String(o.paciente_id || ''),
+      pacienteNome: String(o.paciente_nome || ''),
+      pacienteTelefone: String(o.paciente_telefone || ''),
+      titulo: String(o.titulo || ''),
+      profissional: String(o.profissional || ''),
+      itens,
+      desconto,
+      valorTotal: Number(o.valor_total || 0) || calcularTotalOrcamentoClinica(itens, desconto),
+      validade: String(o.validade || ''),
+      observacoes: String(o.observacoes || ''),
+      status: (['rascunho', 'enviado', 'aprovado', 'revisao'].includes(String(o.status))
+        ? o.status
+        : 'rascunho') as OrcamentoClinicaItem['status'],
+      createdAt: o.created_at ? new Date(o.created_at).toISOString() : '',
+    };
+  });
+
+  const evolucoes: EvolucaoClinicaItem[] = evolRows.map((e) => ({
+    id: String(e.id),
+    pacienteId: String(e.paciente_id || ''),
+    consultaId: String(e.consulta_id || ''),
+    data: String(e.data || ''),
+    profissional: String(e.profissional || ''),
+    queixaConduta: String(e.queixa_conduta || ''),
+    receitaOuOrientacao: String(e.receita_ou_orientacao || ''),
+    proximoRetorno: String(e.proximo_retorno || ''),
+    createdAt: e.created_at ? new Date(e.created_at).toISOString() : '',
+  }));
+
+  const resumo = calcularResumoClinica({
+    pacientes,
+    consultas,
+    dataHojeIso: hojeBrasiliaClinica(),
+  });
+
+  return {
+    config,
+    resumo,
+    pacientes,
+    consultas,
+    orcamentos,
+    evolucoes,
+  };
+}
+
+export async function enviarWhatsAppClinica(params: {
+  telefone: string;
+  mensagem: string;
+  whatsappOwnerId?: string | null;
+}): Promise<{ enviado: boolean; via: 'clinica' | 'sistema' | 'wa_me'; linkWaMe: string }> {
+  const tel = normalizarTelefoneConvite(params.telefone);
+  const linkWaMe = tel
+    ? `https://wa.me/${tel}?text=${encodeURIComponent(params.mensagem)}`
+    : `https://wa.me/?text=${encodeURIComponent(params.mensagem)}`;
+  if (!tel) return { enviado: false, via: 'wa_me', linkWaMe };
+
+  // 1. Prioriza o WhatsApp próprio conectado da clínica
+  const prefOwner = String(params.whatsappOwnerId || '').trim();
+  if (prefOwner && prefOwner !== 'default') {
+    const resCli = await sendBaileysLiveMessage(tel, params.mensagem, undefined, prefOwner).catch(() => null);
+    if (resCli?.sent) return { enviado: true, via: 'clinica', linkWaMe };
+  }
+
+  // 2. Fallback para a sessão conectada padrão do servidor
+  const adminOwner = await encontrarSessaoAdminPorNumero().catch(() => null);
+  if (adminOwner) {
+    const resAdm = await sendBaileysLiveMessage(tel, params.mensagem, undefined, adminOwner).catch(() => null);
+    if (resAdm?.sent) return { enviado: true, via: 'sistema', linkWaMe };
+  }
+
+  return { enviado: false, via: 'wa_me', linkWaMe };
+}
+
+export async function resolverClinicaPorWhatsappOwnerId(waOwnerId: string): Promise<{
+  ownerKey: string;
+  allKeys: string[];
+  config: ConfigClinicaItem;
+} | null> {
+  if (!waOwnerId || waOwnerId === 'default') return null;
+  await ensureFinancasClinicaTables();
+
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT * FROM financas_pessoais_clinica_config WHERE whatsapp_owner_id = $1 LIMIT 1`,
+      waOwnerId
+    )
+    .catch(() => []);
+  let row = rows[0];
+
+  // Fallback se a clínica conectou via clinica_<userId> / user_<userId> mesmo antes de salvar config explícita
+  if (!row && (waOwnerId.startsWith('clinica_') || waOwnerId.startsWith('user_'))) {
+    const uidPart = waOwnerId.replace(/^(clinica_|user_)/, '');
+    const userRow = await db.user.findUnique({ where: { id: uidPart }, select: { id: true, name: true, phone: true } }).catch(() => null);
+    if (userRow) {
+      const ult8 = String(userRow.phone || '').replace(/\D/g, '').slice(-8);
+      const oKey = ult8.length === 8 ? `phone:${ult8}` : `user:${userRow.id}`;
+      const allKeys = Array.from(new Set([oKey, `user:${userRow.id}`]));
+      const cfgExist = await db
+        .$queryRawUnsafe<any[]>(`SELECT * FROM financas_pessoais_clinica_config WHERE owner_key = ANY($1::text[]) LIMIT 1`, allKeys)
+        .catch(() => []);
+      row = cfgExist[0] || {
+        owner_key: oKey,
+        user_id: userRow.id,
+        nome_clinica: userRow.name || 'Clínica',
+        whatsapp_owner_id: waOwnerId,
+      };
+    }
+  }
+
+  if (!row) return null;
+  const oKey = String(row.owner_key);
+  const allKeys = Array.from(new Set([oKey, ...(row.user_id ? [`user:${String(row.user_id)}`] : [])]));
+  return {
+    ownerKey: oKey,
+    allKeys,
+    config: {
+      nomeClinica: String(row.nome_clinica || 'Clínica'),
+      especialidade: String(row.especialidade || ''),
+      registroProfissional: String(row.registro_profissional || ''),
+      telefoneClinica: String(row.telefone_clinica || ''),
+      endereco: String(row.endereco || ''),
+      horarioFuncionamento: String(row.horario_funcionamento || 'Seg a Sex, 08:00 às 18:00'),
+      convenios: String(row.convenios || ''),
+      telefonesEquipe: String(row.telefones_equipe || ''),
+      whatsappOwnerId: String(row.whatsapp_owner_id || waOwnerId),
+      antecedenciaLembreteHoras: Number(row.antecedencia_lembrete_horas || 24),
+      mensagemBoasVindas: String(row.mensagem_boas_vindas || ''),
+    },
+  };
+}
+
+export async function telefoneEhEquipeClinica(cleanPhone: string, cfg: ConfigClinicaItem, donoOwnerKey: string): Promise<boolean> {
+  if (!cleanPhone) return false;
+  if (donoOwnerKey.startsWith('phone:')) {
+    const sufixoDono = donoOwnerKey.slice(6);
+    if (cleanPhone.replace(/\D/g, '').slice(-8) === sufixoDono) return true;
+  }
+  const lista = String(cfg.telefonesEquipe || '')
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return lista.some((tel) => mesmoTelefone(tel, cleanPhone));
+}
+
+/**
+ * Processa comandos da equipe/médico da clínica pelo WhatsApp (do Léo ou da própria clínica):
+ * cadastrar paciente, agendar consulta, consultar agenda de hoje/amanhã, dar baixa ou confirmar.
+ */
+export async function processarComandoClinicaEquipeWhatsApp(params: {
+  ownerKey: string;
+  allKeys: string[];
+  userId?: string | null;
+  cleanPhone: string;
+  sendJid: string;
+  texto: string;
+  enviarMensagem: (jid: string, msg: string) => Promise<any>;
+}): Promise<boolean> {
+  const hojeIso = hojeBrasiliaClinica();
+  const cmd = interpretarComandoClinicaEquipeTexto(params.texto, hojeIso);
+  if (!cmd) return false;
+
+  await ensureFinancasClinicaTables();
+
+  if (cmd.kind === 'resumo_clinica') {
+    const dados = await carregarDadosClinica(params.allKeys, params.userId || undefined);
+    const r = dados.resumo;
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `🩺 *${dados.config.nomeClinica} — Resumo da Clínica*`,
+        `• *Pacientes ativos:* ${r.pacientesAtivos}`,
+        `• *Consultas hoje:* ${r.consultasHojeTotal} (${r.confirmadasHoje} confirmada(s))`,
+        r.solicitacoesPendentes > 0 ? `• *Pendências / Remarcações:* ${r.solicitacoesPendentes}` : '',
+        `• *Faturamento realizado no mês:* ${formatarMoedaClinica(r.faturamentoRealizadoMes)}`,
+        `• *Previsto no mês:* ${formatarMoedaClinica(r.faturamentoPrevistoMes)}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'consultar_agenda') {
+    const alvoBase = new Date(`${hojeIso}T12:00:00Z`);
+    if (cmd.filtroDia === 'amanha') alvoBase.setUTCDate(alvoBase.getUTCDate() + 1);
+    const inicio = alvoBase.toISOString().slice(0, 10);
+    const fimDate = new Date(alvoBase);
+    if (cmd.filtroDia === 'semana') fimDate.setUTCDate(fimDate.getUTCDate() + 7);
+    const fim = fimDate.toISOString().slice(0, 10);
+
+    const rows = await db.$queryRawUnsafe<any[]>(
+      `SELECT paciente_nome, procedimento, data_hora_iso, status, profissional
+       FROM financas_pessoais_clinica_consultas
+       WHERE owner_key = ANY($1::text[])
+         AND SUBSTRING(data_hora_iso, 1, 10) BETWEEN $2 AND $3
+         AND status <> 'cancelada'
+       ORDER BY data_hora_iso ASC LIMIT 20`,
+      params.allKeys,
+      inicio,
+      fim
+    );
+    const rotulo = cmd.filtroDia === 'amanha' ? 'amanhã' : cmd.filtroDia === 'semana' ? 'próximos 7 dias' : 'hoje';
+    if (rows.length === 0) {
+      await params.enviarMensagem(params.sendJid, `📅 Nenhuma consulta agendada para *${rotulo}*.`);
+      return true;
+    }
+    const linhas = rows.map(
+      (r) =>
+        `• *${String(r.data_hora_iso).replace('T', ' às ')}* — ${r.paciente_nome} _(${r.procedimento || 'Consulta'})_ · [${r.status}]`
+    );
+    await params.enviarMensagem(params.sendJid, `🩺 *Agenda da Clínica (${rotulo}):*\n\n${linhas.join('\n')}`);
+    return true;
+  }
+
+  if (cmd.kind === 'cadastrar_paciente') {
+    const id = crypto.randomUUID();
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_clinica_pacientes
+        (id, owner_key, user_id, nome, telefone, convenio, status, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'ativo', NOW(), NOW())`,
+      id,
+      params.ownerKey,
+      String(params.userId || ''),
+      cmd.nome,
+      cmd.telefone,
+      cmd.convenio
+    );
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `✅ *Paciente cadastrado(a)!*`,
+        `• *Nome:* ${cmd.nome}`,
+        cmd.telefone ? `• *WhatsApp:* ${cmd.telefone}` : '',
+        cmd.convenio ? `• *Convênio:* ${cmd.convenio}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'agendar_consulta') {
+    const nomeNorm = normalizarTextoClinica(cmd.nomePaciente);
+    const pacs = await db.$queryRawUnsafe<Array<{ id: string; nome: string; telefone: string; convenio: string }>>(
+      `SELECT id, nome, telefone, convenio FROM financas_pessoais_clinica_pacientes WHERE owner_key = ANY($1::text[])`,
+      params.allKeys
+    );
+    let pacMatch = pacs.find((p) => normalizarTextoClinica(p.nome).includes(nomeNorm) || nomeNorm.includes(normalizarTextoClinica(p.nome)));
+    if (!pacMatch) {
+      const novoPacId = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_clinica_pacientes (id, owner_key, user_id, nome, telefone, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 'ativo', NOW(), NOW())`,
+        novoPacId,
+        params.ownerKey,
+        String(params.userId || ''),
+        cmd.nomePaciente,
+        cmd.telefone
+      );
+      pacMatch = { id: novoPacId, nome: cmd.nomePaciente, telefone: cmd.telefone, convenio: '' };
+    }
+
+    const consId = crypto.randomUUID();
+    const dataHoraIso = `${cmd.dataIso}T${cmd.hora}`;
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_clinica_consultas
+        (id, owner_key, user_id, paciente_id, paciente_nome, paciente_telefone, procedimento, data_hora_iso, valor, convenio, status, origem, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'agendada', 'whatsapp_equipe', NOW(), NOW())`,
+      consId,
+      params.ownerKey,
+      String(params.userId || ''),
+      pacMatch.id,
+      pacMatch.nome,
+      cmd.telefone || pacMatch.telefone,
+      cmd.procedimento,
+      dataHoraIso,
+      cmd.valor,
+      pacMatch.convenio || ''
+    );
+
+    await params.enviarMensagem(
+      params.sendJid,
+      [
+        `📅 *Consulta agendada na clínica!*`,
+        `• *Paciente:* ${pacMatch.nome}`,
+        `• *Data e hora:* ${cmd.dataIso} às ${cmd.hora}`,
+        `• *Procedimento:* ${cmd.procedimento}`,
+        cmd.valor > 0 ? `• *Valor:* ${formatarMoedaClinica(cmd.valor)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    return true;
+  }
+
+  if (cmd.kind === 'atualizar_consulta') {
+    const alvoNorm = normalizarTextoClinica(cmd.nomePaciente);
+    const candidatas = await db.$queryRawUnsafe<Array<{ id: string; paciente_nome: string; data_hora_iso: string; valor: number }>>(
+      `SELECT id, paciente_nome, data_hora_iso, valor
+       FROM financas_pessoais_clinica_consultas
+       WHERE owner_key = ANY($1::text[]) AND status NOT IN ('cancelada', 'realizada', 'faltou')
+       ORDER BY data_hora_iso ASC LIMIT 50`,
+      params.allKeys
+    );
+    const match = candidatas.find((c) => normalizarTextoClinica(c.paciente_nome).includes(alvoNorm));
+    if (!match) {
+      await params.enviarMensagem(params.sendJid, `Não encontrei consulta em aberto para *${cmd.nomePaciente}*.`);
+      return true;
+    }
+
+    const novoStatus: StatusConsultaClinica =
+      cmd.acao === 'confirmar'
+        ? 'confirmada'
+        : cmd.acao === 'cancelar'
+        ? 'cancelada'
+        : cmd.acao === 'faltou'
+        ? 'faltou'
+        : 'realizada';
+
+    const novoPag = novoStatus === 'realizada' && (cmd.valorPago || match.valor > 0) ? 'pago' : undefined;
+    const novoVal = cmd.valorPago && cmd.valorPago > 0 ? cmd.valorPago : match.valor;
+
+    await db.$executeRawUnsafe(
+      `UPDATE financas_pessoais_clinica_consultas
+       SET status = $1, valor = $2 ${novoPag ? `, pagamento_status = '${novoPag}'` : ''}, updated_at = NOW()
+       WHERE id = $3`,
+      novoStatus,
+      novoVal,
+      match.id
+    );
+
+    await params.enviarMensagem(
+      params.sendJid,
+      `✅ Consulta de *${match.paciente_nome}* (${match.data_hora_iso.replace('T', ' às ')}) atualizada para *${novoStatus.toUpperCase()}*${
+        cmd.valorPago ? ` · Valor: ${formatarMoedaClinica(cmd.valorPago)}` : ''
+      }.`
+    );
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Trata mensagens recebidas de PACIENTES no WhatsApp conectado da própria clínica (ownerId = clinica_...).
+ * NUNCA expõe finanças pessoais nem dados de outros pacientes (filtra por DDD + 8 últimos dígitos).
+ */
+export async function processarMensagemPacienteClinicaWhatsApp(params: {
+  waOwnerId: string;
+  cleanPhone: string;
+  pacienteNomeContato?: string;
+  texto: string;
+  responder: (msg: string) => Promise<void>;
+}): Promise<boolean> {
+  const clinica = await resolverClinicaPorWhatsappOwnerId(params.waOwnerId);
+  if (!clinica) return false;
+
+  const { ownerKey, allKeys, config } = clinica;
+  const intencao = interpretarRespostaPacienteClinicaTexto(params.texto);
+  const agoraIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  const sufixo = params.cleanPhone.replace(/\D/g, '').slice(-8);
+
+  const consultasTelRaw =
+    sufixo.length === 8
+      ? await db
+          .$queryRawUnsafe<any[]>(
+            `SELECT * FROM financas_pessoais_clinica_consultas
+             WHERE owner_key = ANY($1::text[])
+               AND RIGHT(REGEXP_REPLACE(COALESCE(paciente_telefone, ''), '[^0-9]', '', 'g'), 8) = $2
+               AND data_hora_iso >= $3
+               AND status NOT IN ('cancelada', 'realizada', 'faltou')
+             ORDER BY data_hora_iso ASC LIMIT 10`,
+            allKeys,
+            sufixo,
+            agoraIso.slice(0, 10)
+          )
+          .catch(() => [])
+      : [];
+
+  // Trava DDD: garante que paciente com final igual e DDD diferente nunca vê consulta alheia
+  const minhasConsultas = consultasTelRaw.filter(
+    (c) => c.paciente_telefone && mesmoTelefone(String(c.paciente_telefone), params.cleanPhone)
+  );
+
+  if (intencao === 'confirmar' || intencao === 'remarcar' || intencao === 'cancelar') {
+    const alvo = minhasConsultas[0];
+    if (alvo) {
+      const novoStatus: StatusConsultaClinica =
+        intencao === 'confirmar' ? 'confirmada' : intencao === 'remarcar' ? 'remarcar' : 'cancelada';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_clinica_consultas SET status = $1, updated_at = NOW() WHERE id = $2`,
+        novoStatus,
+        String(alvo.id)
+      );
+      const dtFmt = String(alvo.data_hora_iso).replace('T', ' às ');
+      if (intencao === 'confirmar') {
+        await params.responder(
+          `✅ *Presença confirmada!* Te aguardamos em *${dtFmt}* na *${config.nomeClinica}*.${
+            config.endereco ? `\n📍 ${config.endereco}` : ''
+          }`
+        );
+      } else if (intencao === 'remarcar') {
+        await params.responder(
+          `🔄 Anotamos seu pedido de *remarcação* da consulta de ${dtFmt}. Me diga qual melhor dia/período você prefere que nossa equipe já confirma por aqui!`
+        );
+      } else {
+        await params.responder(
+          `ℹ️ Consulta de *${dtFmt}* cancelada conforme solicitado. Quando quiser agendar um novo horário na *${config.nomeClinica}*, é só me chamar.`
+        );
+      }
+      return true;
+    }
+  }
+
+  if (intencao === 'minha_consulta') {
+    if (minhasConsultas.length === 0) {
+      await params.responder(
+        `Olá! Não encontrei consultas futuras agendadas para este número na *${config.nomeClinica}*.\nSe quiser marcar um horário, me diga o dia e período de preferência!`
+      );
+    } else {
+      const linhas = minhasConsultas.map(
+        (c) =>
+          `• *${String(c.data_hora_iso).replace('T', ' às ')}* — ${c.procedimento || 'Consulta'}${
+            c.profissional ? ` (${c.profissional})` : ''
+          } · Status: *${c.status}*`
+      );
+      await params.responder(`🩺 *Seus próximos atendimentos — ${config.nomeClinica}:*\n\n${linhas.join('\n')}`);
+    }
+    return true;
+  }
+
+  if (intencao === 'agendar_solicitacao') {
+    const telNorm = normalizarTelefoneConvite(params.cleanPhone);
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_clinica_consultas
+        (id, owner_key, paciente_nome, paciente_telefone, procedimento, data_hora_iso, status, observacoes, origem, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, 'Solicitação via WhatsApp', $5, 'solicitada', $6, 'whatsapp_paciente', NOW(), NOW())`,
+      crypto.randomUUID(),
+      ownerKey,
+      String(params.pacienteNomeContato || `Paciente ${telNorm.slice(2)}`).slice(0, 80),
+      telNorm,
+      agoraIso,
+      String(params.texto || '').slice(0, 240)
+    );
+    await params.responder(
+      `📅 Recebi seu pedido de agendamento na *${config.nomeClinica}*!\nInforme por favor o *procedimento desejado* e sua preferência de *dia/horário* (${config.horarioFuncionamento}) que nossa equipe já confirma por aqui.`
+    );
+    return true;
+  }
+
+  // Recepcionista IA da Clínica no WhatsApp próprio da clínica
+  const contextoClinica = [
+    `Você é o assistente de atendimento no WhatsApp da clínica "${config.nomeClinica}".`,
+    config.especialidade ? `Especialidade(s): ${config.especialidade}.` : '',
+    config.endereco ? `Endereço: ${config.endereco}.` : '',
+    config.horarioFuncionamento ? `Horário: ${config.horarioFuncionamento}.` : '',
+    config.convenios ? `Convênios aceitos: ${config.convenios}.` : '',
+    `Responda em português do Brasil de forma educada, curta e clara. Não invente horários livres nem valores não informados.`,
+    `Se o paciente quiser agendar ou remarcar, peça procedimento + melhor dia/turno e diga que a equipe vai confirmar.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  try {
+    const ai = await generateText({
+      temperature: 0.25,
+      maxTokens: 280,
+      timeoutMs: 10000,
+      system: contextoClinica,
+      prompt: params.texto,
+    });
+    if (ai?.text?.trim()) {
+      await params.responder(ai.text.trim());
+      return true;
+    }
+  } catch {
+    // fallback determinístico cordial abaixo
+  }
+
+  await params.responder(
+    config.mensagemBoasVindas ||
+      [
+        `🩺 Olá! Bem-vindo(a) ao WhatsApp da *${config.nomeClinica}*.`,
+        config.especialidade ? `• *Especialidade:* ${config.especialidade}` : '',
+        config.horarioFuncionamento ? `• *Horário:* ${config.horarioFuncionamento}` : '',
+        config.endereco ? `• *Endereço:* ${config.endereco}` : '',
+        config.convenios ? `• *Convênios:* ${config.convenios}` : '',
+        ``,
+        `Você pode responder *QUERO AGENDAR*, *MINHA CONSULTA* ou falar diretamente sua dúvida que nossa equipe atende você!`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+  );
+  return true;
+}
+
+/**
+ * Cron: envia lembretes automáticos de confirmação de consulta (24h antes) pelo WhatsApp da própria clínica.
+ */
+export async function dispararLembretesClinica(): Promise<{ enviados: number }> {
+  await ensureFinancasClinicaTables();
+  const agora = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const agoraIso = agora.toISOString().slice(0, 16);
+  const limiteIso = new Date(agora.getTime() + 25 * 60 * 60 * 1000).toISOString().slice(0, 16);
+
+  const pendentes = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT c.*, cfg.nome_clinica, cfg.endereco AS clinica_endereco, cfg.whatsapp_owner_id
+       FROM financas_pessoais_clinica_consultas c
+       LEFT JOIN financas_pessoais_clinica_config cfg ON cfg.owner_key = c.owner_key
+       WHERE c.status IN ('agendada')
+         AND c.lembrete_24h_enviado = FALSE
+         AND COALESCE(c.paciente_telefone, '') <> ''
+         AND c.data_hora_iso >= $1
+         AND c.data_hora_iso <= $2
+       ORDER BY c.data_hora_iso ASC LIMIT 60`,
+      agoraIso,
+      limiteIso
+    )
+    .catch(() => []);
+
+  let enviados = 0;
+  for (const row of pendentes) {
+    const msg = montarMensagemConfirmacaoConsulta({
+      nomeClinica: String(row.nome_clinica || 'Clínica'),
+      pacienteNome: String(row.paciente_nome || 'Paciente'),
+      dataHoraIso: String(row.data_hora_iso || ''),
+      profissional: String(row.profissional || ''),
+      procedimento: String(row.procedimento || ''),
+      endereco: String(row.clinica_endereco || ''),
+    });
+    const r = await enviarWhatsAppClinica({
+      telefone: String(row.paciente_telefone),
+      mensagem: msg,
+      whatsappOwnerId: String(row.whatsapp_owner_id || ''),
+    });
+    if (r.enviado) {
+      await db
+        .$executeRawUnsafe(`UPDATE financas_pessoais_clinica_consultas SET lembrete_24h_enviado = TRUE WHERE id = $1`, String(row.id))
+        .catch(() => {});
+      enviados++;
+    }
+  }
+  return { enviados };
+}

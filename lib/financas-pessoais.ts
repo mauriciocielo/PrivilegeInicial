@@ -3658,6 +3658,34 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (tratadoAgro) return true;
   }
 
+  // 0.13c Módulo Clínicas & Pacientes (equipe/profissional mandando direto para o Léo)
+  {
+    const {
+      interpretarComandoClinicaEquipeTexto,
+      processarComandoClinicaEquipeWhatsApp,
+    } = await import('./financas-pessoais-clinica');
+    if (interpretarComandoClinicaEquipeTexto(limpo)) {
+      const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+      const userIds = usuariosMatch.map((u) => u.id);
+      const allKeysClinica = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+      const escopoClinica = await chavesDoModulo(params.cleanPhone, 'clinica', {
+        ownerKey,
+        allKeys: allKeysClinica,
+        userId: userIds[0] || null,
+      });
+      const tratadoClinica = await processarComandoClinicaEquipeWhatsApp({
+        ownerKey: escopoClinica.ownerKey,
+        allKeys: escopoClinica.allKeys,
+        userId: escopoClinica.userId,
+        cleanPhone: params.cleanPhone,
+        sendJid: params.sendJid,
+        texto: limpo,
+        enviarMensagem: params.enviarMensagem,
+      });
+      if (tratadoClinica) return true;
+    }
+  }
+
   // 0.14 Consulta de Orçamento / Gasto por Categoria, Gastos do Dia ou Resumo Rápido
   const pedeGastoDia = /\b(quanto\s+(?:eu\s+)?gastei\s+(?:hoje|ontem)|gastos?\s+de\s+(?:hoje|ontem)|resumo\s+de\s+(?:hoje|ontem))\b/i.test(
     lower

@@ -19,15 +19,19 @@ export function resolveWhatsAppOwnerId(req?: Request): string {
       return explicitScope === 'linha2' ? 'default_linha2' : 'default';
     }
 
+    const cleanUserId = String(session.userId).replace(/[^a-zA-Z0-9_-]/g, '_');
     const baseOwner =
       session.role === 'administrador' ||
       session.whatsappScope === 'default' ||
       (session.role === 'consultor' && session.whatsappScope !== 'individual')
         ? 'default'
-        : `user_${String(session.userId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        : `user_${cleanUserId}`;
 
     if (explicitScope && explicitScope.trim()) {
       const cleanScope = explicitScope.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (cleanScope === 'clinica' || cleanScope === `clinica_${cleanUserId}`) {
+        return `clinica_${cleanUserId}`;
+      }
       if (cleanScope === 'linha2' || cleanScope === `${baseOwner}_linha2`) {
         return `${baseOwner}_linha2`;
       }

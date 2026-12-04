@@ -9,8 +9,10 @@ import { confirmAsync } from '../../../components/ConfirmProvider';
 import { ROTA_SOMENTE_FISCAL, ROTA_SOMENTE_WHATSAPP } from '../../../components/Sidebar';
 import {
   ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_CLINICA,
   ROTA_SOMENTE_OBRAS,
   ehSomenteAgro,
+  ehSomenteClinica,
   ehSomenteObras,
   ehSomenteObrasOuAgro,
   ehUsuarioStandaloneSemEmpresa,
@@ -74,6 +76,7 @@ const AVAILABLE_SCREENS = [
   { label: 'Logística', route: '/consultor/logistica' },
   { label: 'Controle de Obras (Construtores)', route: '/consultor/obras' },
   { label: 'Controle Financeiro Agro & LCDPR', route: '/consultor/agro' },
+  { label: 'Clínicas & Pacientes', route: '/consultor/clinica' },
   { label: 'Painel Condomínio', route: '/consultor/condominio' },
 ];
 
@@ -81,6 +84,7 @@ const AVAILABLE_CLIENT_SCREENS = [
   { label: 'Privilege Léo (Finanças Pessoais)', route: '/cliente/financas-pessoais' },
   { label: 'Controle de Obras (Construtores)', route: '/cliente/obras' },
   { label: 'Controle Financeiro Agro & LCDPR', route: '/cliente/agro' },
+  { label: 'Clínicas & Pacientes', route: '/cliente/clinica' },
   { label: 'Dashboard', route: '/cliente/dashboard' },
   { label: 'Dashboard 2 (Fiscal & CNDs)', route: '/cliente/dashboard2' },
   { label: 'NFS-e / Emissão', route: '/cliente/nfse' },
@@ -127,7 +131,7 @@ interface EmpresaEmissoraInfo {
   } | null;
 }
 
-type ModoCliente = 'nfse' | 'obras' | 'agro' | 'obras_agro' | 'bpo';
+type ModoCliente = 'nfse' | 'obras' | 'agro' | 'clinica' | 'obras_agro' | 'bpo';
 
 function situacaoProcuracao(config: EmpresaEmissoraInfo['nfseConfig']): { texto: string; classe: string } {
   if (emiteViaProcuracao(config)) return { texto: 'Procuração ativa', classe: 'badge-green' };
@@ -230,6 +234,8 @@ export default function UsuariosPage() {
         ? [ROTA_SOMENTE_OBRAS, '/cliente/obras']
         : modoInicial === 'agro'
         ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
+        : modoInicial === 'clinica'
+        ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica']
         : modoInicial === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : ['/cliente/dashboard2'];
@@ -247,8 +253,19 @@ export default function UsuariosPage() {
     const isNfse = ehUsuarioEmissorNfse(u);
     const isObras = u.role === 'cliente' && ehSomenteObras(u.allowedRoutes);
     const isAgro = u.role === 'cliente' && ehSomenteAgro(u.allowedRoutes);
-    const isObrasAgro = u.role === 'cliente' && !isObras && !isAgro && ehSomenteObrasOuAgro(u.allowedRoutes);
-    const modoEdit: ModoCliente = isNfse ? 'nfse' : isObras ? 'obras' : isAgro ? 'agro' : isObrasAgro ? 'obras_agro' : 'bpo';
+    const isClinica = u.role === 'cliente' && ehSomenteClinica(u.allowedRoutes);
+    const isObrasAgro = u.role === 'cliente' && !isObras && !isAgro && !isClinica && ehSomenteObrasOuAgro(u.allowedRoutes);
+    const modoEdit: ModoCliente = isNfse
+      ? 'nfse'
+      : isObras
+      ? 'obras'
+      : isAgro
+      ? 'agro'
+      : isClinica
+      ? 'clinica'
+      : isObrasAgro
+      ? 'obras_agro'
+      : 'bpo';
     setModoCliente(modoEdit);
     setBuscaEmpresa('');
     setFiltroEmpresa(isNfse ? 'procuracao' : 'todas');
@@ -316,13 +333,15 @@ export default function UsuariosPage() {
         ? [ROTA_SOMENTE_OBRAS, '/cliente/obras']
         : form.role === 'cliente' && modoCliente === 'agro'
         ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
+        : form.role === 'cliente' && modoCliente === 'clinica'
+        ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica']
         : form.role === 'cliente' && modoCliente === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : (form.allowedRoutes || []).filter(r => r !== ROTA_CLIENTE_NFSE);
 
     const exigeEmpresa =
       form.role !== 'administrador' &&
-      !(form.role === 'cliente' && ['obras', 'agro', 'obras_agro'].includes(modoCliente)) &&
+      !(form.role === 'cliente' && ['obras', 'agro', 'clinica', 'obras_agro'].includes(modoCliente)) &&
       !ehUsuarioStandaloneSemEmpresa(rotasFinais) &&
       !ehSomenteObrasOuAgro(rotasFinais);
 
@@ -455,6 +474,13 @@ export default function UsuariosPage() {
             onClick={() => openNew('agro')}
           >
             🌱 Novo Usuário Agro
+          </button>
+          <button
+            className="btn btn-secondary"
+            style={{ borderColor: '#600000', color: '#600000', fontWeight: 600 }}
+            onClick={() => openNew('clinica')}
+          >
+            🩺 Novo Usuário Clínica
           </button>
           <button
             className="btn btn-secondary"
@@ -629,6 +655,8 @@ export default function UsuariosPage() {
                     ? 'Novo Usuário — Somente Controle de Obras'
                     : form.role === 'cliente' && modoCliente === 'agro'
                     ? 'Novo Usuário — Somente Controle Agro & LCDPR'
+                    : form.role === 'cliente' && modoCliente === 'clinica'
+                    ? 'Novo Usuário — Somente Clínicas & Pacientes'
                     : form.role === 'cliente' && modoCliente === 'obras_agro'
                     ? 'Novo Usuário — Obras & Agro'
                     : 'Novo Usuário'}
@@ -753,6 +781,32 @@ export default function UsuariosPage() {
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
                       Acesso exclusivo a <strong>Safras, Plantio, Leite, Rebanho, Orçamentos e LCDPR</strong>. Não acessa BPO nem Finanças Pessoais. Empresa opcional.
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() => {
+                      setModoCliente('clinica');
+                      setFiltroEmpresa('todas');
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: [ROTA_SOMENTE_CLINICA, '/cliente/clinica'],
+                        newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
+                      }));
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      border: `2px solid ${modoCliente === 'clinica' ? '#600000' : 'var(--border-light)'}`,
+                      background: modoCliente === 'clinica' ? 'rgba(96,0,0,0.06)' : 'var(--bg-card2)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'clinica' ? '#600000' : 'var(--text-main)' }}>
+                      🩺 Somente Clínicas &amp; Pacientes
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                      Acesso exclusivo a <strong>Pacientes, Consultas, Prontuário, Orçamentos e WhatsApp Próprio da Clínica</strong>. Empresa opcional.
                     </div>
                   </div>
 
@@ -888,8 +942,8 @@ export default function UsuariosPage() {
                   <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
                     {form.role === 'cliente' && modoCliente === 'nfse'
                       ? '1️⃣ Selecione a(s) empresa(s) que este cliente poderá emitir NFS-e *'
-                      : form.role === 'cliente' && ['obras', 'agro', 'obras_agro'].includes(modoCliente)
-                      ? 'Empresas Vinculadas (opcional para usuário exclusivo de Obras / Agro)'
+                      : form.role === 'cliente' && ['obras', 'agro', 'clinica', 'obras_agro'].includes(modoCliente)
+                      ? 'Empresas Vinculadas (opcional para usuário exclusivo de Obras / Agro / Clínica)'
                       : 'Empresas Vinculadas *'}
                   </label>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1120,6 +1174,32 @@ export default function UsuariosPage() {
                     }}
                   />
                   <span>🌱 <strong>Somente Controle Agro &amp; LCDPR</strong> — acesso exclusivo a Safras, Orçamentos Agro, Rebanho, Leite e LCDPR.</span>
+                </label>
+
+                <label
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
+                    border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? '#600000' : 'var(--border-light)'}`,
+                    background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? 'rgba(96, 0, 0, 0.08)' : 'transparent',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? '#600000' : 'var(--text-secondary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={(form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA)}
+                    onChange={() => {
+                      const clinicaRoute = form.role === 'cliente' ? '/cliente/clinica' : '/consultor/clinica';
+                      const has = (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA);
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: has
+                          ? (f.allowedRoutes || []).filter(r => r !== ROTA_SOMENTE_CLINICA)
+                          : [ROTA_SOMENTE_CLINICA, clinicaRoute],
+                      }));
+                    }}
+                  />
+                  <span>🩺 <strong>Somente Clínicas &amp; Pacientes</strong> — acesso exclusivo a Pacientes, Consultas, Prontuário, Orçamentos e WhatsApp da Clínica.</span>
                 </label>
 
                 {((form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ||

@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sprout,
+  Stethoscope,
   Target,
   Trash2,
   TrendingUp,
@@ -62,6 +63,7 @@ import FinancasPessoaisStartupTab from './FinancasPessoaisStartupTab';
 import FinancasPessoaisObrasTab from './FinancasPessoaisObrasTab';
 import FinancasPessoaisLogisticaTab from './FinancasPessoaisLogisticaTab';
 import FinancasPessoaisAgroTab from './FinancasPessoaisAgroTab';
+import FinancasPessoaisClinicaTab from './FinancasPessoaisClinicaTab';
 import FinancasPessoaisConciergeCard from './FinancasPessoaisConciergeCard';
 import OportunidadePrivilegeCard from './OportunidadePrivilegeCard';
 import OpenFinanceModal from './OpenFinanceModal';
@@ -177,6 +179,7 @@ export type AbaPainelPf =
   | 'obras'
   | 'logistica'
   | 'agro'
+  | 'clinica'
   | 'premium'
   | 'cartoes'
   | 'investimentos'
@@ -192,14 +195,15 @@ export type AbaPainelPf =
 export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaInicial?: AbaPainelPf } = {}) {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
   const [aba, setAba] = useState<AbaPainelPf>(abaInicial);
-  const [modoRestrito, setModoRestrito] = useState<'obras' | 'agro' | 'obras_agro' | null>(null);
+  const [modoRestrito, setModoRestrito] = useState<'obras' | 'agro' | 'clinica' | 'obras_agro' | null>(null);
 
   useEffect(() => {
     const m = modoRestritoPainelPf(store.getCurrentUser()?.allowedRoutes);
     setModoRestrito(m);
     if (m === 'obras') setAba('obras');
     else if (m === 'agro') setAba('agro');
-    else if (m === 'obras_agro' && abaInicial !== 'agro') setAba('obras');
+    else if (m === 'clinica') setAba('clinica');
+    else if (m === 'obras_agro' && abaInicial !== 'agro' && abaInicial !== 'clinica') setAba('obras');
   }, [abaInicial]);
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
@@ -400,7 +404,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
     const abaUrl = params.get('aba');
     if (
       abaUrl &&
-      ['geral', 'obras', 'logistica', 'agro', 'premium', 'cartoes', 'investimentos', 'planejamento', 'superpoderes', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
+      ['geral', 'obras', 'logistica', 'agro', 'clinica', 'premium', 'cartoes', 'investimentos', 'planejamento', 'superpoderes', 'relatorios', 'irpf', 'assessor', 'perfil', 'indique', 'startup'].includes(
         abaUrl
       )
     ) {
@@ -1190,8 +1194,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               ? 'Módulo Exclusivo de Gestão de Obras'
               : modoRestrito === 'agro'
               ? 'Módulo Exclusivo de Gestão Agro & LCDPR'
+              : modoRestrito === 'clinica'
+              ? 'Módulo Exclusivo de Clínicas & Pacientes'
               : modoRestrito === 'obras_agro'
-              ? 'Módulos Obras & Agro'
+              ? 'Módulos Operacionais'
               : 'Seu assessor financeiro no WhatsApp'}
           </div>
           <h1 style={{ margin: '4px 0 0', fontSize: 24, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.025em' }}>
@@ -1199,8 +1205,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               ? 'Controle de Obras & Orçamentos'
               : modoRestrito === 'agro'
               ? 'Controle Agro, Safras & Orçamentos'
+              : modoRestrito === 'clinica'
+              ? 'Clínicas, Pacientes & WhatsApp'
               : modoRestrito === 'obras_agro'
-              ? 'Gestão de Obras & Agro'
+              ? 'Gestão de Módulos'
               : 'Privilege Léo'}
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, #6e6c66)' }}>
@@ -1465,7 +1473,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       )}
 
       {/* Abas no celular */}
-      {modoRestrito !== 'obras' && modoRestrito !== 'agro' && (
+      {modoRestrito !== 'obras' && modoRestrito !== 'agro' && modoRestrito !== 'clinica' && (
       <label className="fp-tabs-mobile" style={{ display: 'none' }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Seção
@@ -1480,6 +1488,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           <option value="obras">Controle de Obras & Cotações</option>
           {!modoRestrito && <option value="logistica">Logística & Frota (WhatsApp)</option>}
           <option value="agro">Agro & LCDPR (Produtor Rural)</option>
+          <option value="clinica">Clínicas & Pacientes</option>
           {!modoRestrito && (
             <>
               <option value="cartoes">Cartões & Dívidas</option>
@@ -1500,7 +1509,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       )}
 
       {/* Abas unificadas sem poluição cromática */}
-      {modoRestrito !== 'obras' && modoRestrito !== 'agro' && (
+      {modoRestrito !== 'obras' && modoRestrito !== 'agro' && modoRestrito !== 'clinica' && (
       <div className="fp-tabs">
         {!modoRestrito && (
           <button type="button" onClick={() => setAba('geral')} className={`fp-tab-btn${aba === 'geral' ? ' active' : ''}`}>
@@ -1517,6 +1526,9 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         )}
         <button type="button" onClick={() => setAba('agro')} className={`fp-tab-btn${aba === 'agro' ? ' active' : ''}`}>
           <Sprout size={14} /> Agro & LCDPR
+        </button>
+        <button type="button" onClick={() => setAba('clinica')} className={`fp-tab-btn${aba === 'clinica' ? ' active' : ''}`}>
+          <Stethoscope size={14} /> Clínicas & Pacientes
         </button>
         {!modoRestrito && (
           <>
@@ -2300,6 +2312,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         <FinancasPessoaisLogisticaTab />
       ) : aba === 'agro' ? (
         <FinancasPessoaisAgroTab />
+      ) : aba === 'clinica' ? (
+        <FinancasPessoaisClinicaTab />
       ) : aba === 'premium' ? (
         <FinancasPessoaisPremiumTab
           premium={premiumData}

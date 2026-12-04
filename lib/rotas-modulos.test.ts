@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_CLINICA,
   ROTA_SOMENTE_OBRAS,
   destinoPosLoginUsuario,
   ehSomenteAgro,
+  ehSomenteClinica,
   ehSomenteObras,
   ehSomenteObrasOuAgro,
   ehUsuarioStandaloneSemEmpresa,
@@ -39,6 +41,17 @@ describe('Permissões e roteamento: somente Obras / somente Agro', () => {
     expect(modoRestritoPainelPf(routes)).toBe('obras_agro');
     expect(ehUsuarioStandaloneSemEmpresa(routes)).toBe(true);
     expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: routes })).toBe('/cliente/obras');
+  });
+
+  it('identifica usuário somente Clínica (cliente e consultor)', () => {
+    expect(ehSomenteClinica(['/cliente/clinica'])).toBe(true);
+    expect(ehSomenteClinica([ROTA_SOMENTE_CLINICA, '/consultor/clinica'])).toBe(true);
+    expect(ehSomenteObras(['/cliente/clinica'])).toBe(false);
+    expect(ehSomenteAgro(['/cliente/clinica'])).toBe(false);
+    expect(ehSomenteObrasOuAgro(['/cliente/clinica'])).toBe(true);
+    expect(modoRestritoPainelPf(['/cliente/clinica'])).toBe('clinica');
+    expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: [ROTA_SOMENTE_CLINICA, '/cliente/clinica'] })).toBe('/cliente/clinica');
+    expect(destinoPosLoginUsuario({ role: 'consultor', allowedRoutes: ['/consultor/clinica'] })).toBe('/consultor/clinica');
   });
 
   it('não confunde usuários BPO / NFSe / Administrador com somente Obras/Agro', () => {

@@ -11,6 +11,7 @@ import { idsEmpresasDoCertificado } from '../../../lib/nfse/escopo';
 import { idsEmpresasDoEscritorio, obterEscritorioDoUsuario } from '../../../lib/nfse/escritorios-terceiros';
 import {
   ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_CLINICA,
   ROTA_SOMENTE_OBRAS,
   ehUsuarioStandaloneSemEmpresa,
 } from '../../../lib/rotas-modulos';
@@ -2033,7 +2034,7 @@ const QUERIES: Record<string, CollectionQuery> = {
               role: 'cliente',
               empresaIds: { isEmpty: true },
               allowedRoutes: {
-                hasSome: ['/cliente/obras', '/cliente/agro', '/cliente/financas-pessoais', ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO],
+                hasSome: ['/cliente/obras', '/cliente/agro', '/cliente/clinica', '/cliente/financas-pessoais', ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, ROTA_SOMENTE_CLINICA],
               },
             },
           ],

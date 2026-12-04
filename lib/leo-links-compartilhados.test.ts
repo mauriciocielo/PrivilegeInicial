@@ -228,4 +228,76 @@ describe('Links públicos de compartilhamento (Agenda & Orçamentos Obras/Agro)'
     expect(dados?.orcamentoAgro?.resumoFinanceiro?.resultadoAgro).toBe(53000);
     expect(dados?.orcamentoAgro?.resumoFinanceiro?.saldoFamiliaMes).toBe(11600);
   });
+
+  it('orçamento de tratamento CLÍNICA retorna procedimentos e atualiza status ao aprovar', async () => {
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          id: 'lnk-cli-orc',
+          token: 'tok-cli-orc',
+          tipo: 'orcamento_clinica',
+          recurso_id: 'orc-cli-1',
+          owner_key: 'phone:99048990',
+          user_id: 'u-1',
+          dono_nome: 'Clínica Vida',
+          titulo: 'Plano Odontológico',
+          alvo_tipo: 'cliente',
+          destinatario_nome: 'João Silva',
+          destinatario_telefone: '5546999112233',
+          permite_aprovar: true,
+          incluir_financas: false,
+          aprovado_status: 'pendente',
+          visualizacoes: 0,
+          ativo: true,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'orc-cli-1',
+          titulo: 'Plano Odontológico',
+          paciente_nome: 'João Silva',
+          profissional: 'Dra. Marina',
+          validade: '2026-12-30',
+          observacoes: 'Parcelamento em 3x',
+          status: 'enviado',
+          desconto: 100,
+          valor_total: 900,
+          itens_json: JSON.stringify([
+            { procedimento: 'Limpeza', sessoes: 2, valorUnitario: 180, subtotal: 360, observacao: 'Geral' },
+            { procedimento: 'Clareamento', sessoes: 1, valorUnitario: 640, subtotal: 640, observacao: 'Superior/Inferior' },
+          ]),
+        },
+      ])
+      .mockResolvedValueOnce([{ nome_clinica: 'Clínica Vida Odonto' }]);
+
+    const dados = await carregarDadosPublicosDoLink('tok-cli-orc');
+    expect(dados?.orcamentoClinica?.orcamento.clinicaNome).toBe('Clínica Vida Odonto');
+    expect(dados?.orcamentoClinica?.orcamento.valorTotal).toBe(900);
+    expect(dados?.orcamentoClinica?.orcamento.itens).toHaveLength(2);
+
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          id: 'lnk-cli-orc',
+          token: 'tok-cli-orc',
+          tipo: 'orcamento_clinica',
+          recurso_id: 'orc-cli-1',
+          owner_key: 'user:u-1',
+          titulo: 'Plano Odontológico',
+          destinatario_nome: 'João Silva',
+          permite_aprovar: true,
+        },
+      ]);
+
+    const resp = await registrarRespostaPublicaLink('tok-cli-orc', {
+      status: 'aprovado',
+      nome: 'João Silva',
+    });
+    expect(resp.ok).toBe(true);
+    expect(executeRawMock).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE financas_pessoais_clinica_orcamentos'),
+      'aprovado',
+      'orc-cli-1'
+    );
+  });
 });

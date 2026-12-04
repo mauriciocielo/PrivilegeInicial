@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-export type ModalTipoCompartilhamento = 'agenda' | 'orcamento_obra' | 'orcamento_agro';
+export type ModalTipoCompartilhamento = 'agenda' | 'orcamento_obra' | 'orcamento_agro' | 'orcamento_clinica';
 
 interface LinkItem {
   id: string;
@@ -65,6 +65,7 @@ const NOME_ESCOPO_UI: Record<string, string> = {
   obras: 'Obras & Orçamentos de Produtos',
   agro: 'Somente Agro & Orçamentos (Sem finanças)',
   logistica: 'Frota & Logística',
+  clinica: 'Clínica, Pacientes & Consultas',
 };
 
 export default function CompartilharResourceModal({
@@ -106,6 +107,8 @@ export default function CompartilharResourceModal({
         : 'agenda_cliente'
       : tipo === 'orcamento_obra'
       ? 'obras'
+      : tipo === 'orcamento_clinica'
+      ? 'clinica'
       : alvoPadrao === 'conjuge'
       ? 'agro_familia'
       : 'agro';
@@ -129,6 +132,8 @@ export default function CompartilharResourceModal({
           : 'agenda_cliente'
         : tipo === 'orcamento_obra'
         ? 'obras'
+        : tipo === 'orcamento_clinica'
+        ? 'clinica'
         : alvoPadrao === 'conjuge'
         ? 'agro_familia'
         : 'agro'
@@ -168,6 +173,11 @@ export default function CompartilharResourceModal({
       ? [
           { value: 'obras', label: 'Equipe / Sócio / Cônjuge da Obra (WhatsApp + Painel)' },
           { value: 'casal', label: 'Cônjuge (Finanças, Agenda & Obras)' },
+        ]
+      : tipo === 'orcamento_clinica'
+      ? [
+          { value: 'clinica', label: 'Recepção / Médico / Equipe da Clínica (WhatsApp + Painel)' },
+          { value: 'casal', label: 'Cônjuge / Sócio Geral' },
         ]
       : [
           { value: 'agro_familia', label: 'Casal / Família no Agro (Agro + Finanças compartilhadas)' },
@@ -263,6 +273,8 @@ export default function CompartilharResourceModal({
       ? 'Compartilhe compromissos e lembretes com seu cônjuge ou cliente sem expor suas finanças pessoais.'
       : tipo === 'orcamento_obra'
       ? 'Envie o orçamento de produtos da obra com comparativo de valores ou libere acesso para cônjuge/equipe.'
+      : tipo === 'orcamento_clinica'
+      ? 'Envie o plano de tratamento para aprovação do paciente ou convide recepção/médicos para o controle da clínica.'
       : 'Compartilhe o orçamento de insumos e produtos agro com cliente, sócio ou cônjuge para aprovação online.';
 
   return (
@@ -301,7 +313,14 @@ export default function CompartilharResourceModal({
           <div>
             <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Share2 size={18} color="#600000" />
-              Compartilhar {tipo === 'agenda' ? 'Agenda' : tipo === 'orcamento_obra' ? 'Orçamento da Obra' : 'Orçamento de Produtos Agro'}
+              Compartilhar{' '}
+              {tipo === 'agenda'
+                ? 'Agenda'
+                : tipo === 'orcamento_obra'
+                  ? 'Orçamento da Obra'
+                  : tipo === 'orcamento_clinica'
+                    ? 'Plano / Equipe da Clínica'
+                    : 'Orçamento de Produtos Agro'}
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>{subtitulo}</p>
           </div>

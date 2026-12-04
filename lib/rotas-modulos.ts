@@ -1,16 +1,20 @@
 // Helpers compartilhados de roteamento e restrição para usuários dedicados
-// aos módulos de Obras e Agro (sem expor BPO nem Finanças Pessoais).
+// aos módulos de Obras, Agro e Clínicas (sem expor BPO nem Finanças Pessoais).
 
 export const ROTA_SOMENTE_OBRAS = 'somente-obras';
 export const ROTA_SOMENTE_AGRO = 'somente-agro';
+export const ROTA_SOMENTE_CLINICA = 'somente-clinica';
 
 const ROTAS_MODULO_OBRAS_AGRO = new Set([
   ROTA_SOMENTE_OBRAS,
   ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_CLINICA,
   '/cliente/obras',
   '/cliente/agro',
+  '/cliente/clinica',
   '/consultor/obras',
   '/consultor/agro',
+  '/consultor/clinica',
 ]);
 
 const ROTAS_STANDALONE_SEM_EMPRESA = new Set([
@@ -30,7 +34,8 @@ export function ehSomenteObras(allowedRoutes?: string[] | null): boolean {
   const routes = allowedRoutes || [];
   const temObra = routes.includes(ROTA_SOMENTE_OBRAS) || routes.includes('/cliente/obras') || routes.includes('/consultor/obras');
   const temAgro = routes.includes(ROTA_SOMENTE_AGRO) || routes.includes('/cliente/agro') || routes.includes('/consultor/agro');
-  return temObra && !temAgro;
+  const temClinica = routes.includes(ROTA_SOMENTE_CLINICA) || routes.includes('/cliente/clinica') || routes.includes('/consultor/clinica');
+  return temObra && !temAgro && !temClinica;
 }
 
 export function ehSomenteAgro(allowedRoutes?: string[] | null): boolean {
@@ -38,7 +43,17 @@ export function ehSomenteAgro(allowedRoutes?: string[] | null): boolean {
   const routes = allowedRoutes || [];
   const temObra = routes.includes(ROTA_SOMENTE_OBRAS) || routes.includes('/cliente/obras') || routes.includes('/consultor/obras');
   const temAgro = routes.includes(ROTA_SOMENTE_AGRO) || routes.includes('/cliente/agro') || routes.includes('/consultor/agro');
-  return temAgro && !temObra;
+  const temClinica = routes.includes(ROTA_SOMENTE_CLINICA) || routes.includes('/cliente/clinica') || routes.includes('/consultor/clinica');
+  return temAgro && !temObra && !temClinica;
+}
+
+export function ehSomenteClinica(allowedRoutes?: string[] | null): boolean {
+  if (!ehSomenteObrasOuAgro(allowedRoutes)) return false;
+  const routes = allowedRoutes || [];
+  const temObra = routes.includes(ROTA_SOMENTE_OBRAS) || routes.includes('/cliente/obras') || routes.includes('/consultor/obras');
+  const temAgro = routes.includes(ROTA_SOMENTE_AGRO) || routes.includes('/cliente/agro') || routes.includes('/consultor/agro');
+  const temClinica = routes.includes(ROTA_SOMENTE_CLINICA) || routes.includes('/cliente/clinica') || routes.includes('/consultor/clinica');
+  return temClinica && !temObra && !temAgro;
 }
 
 export function ehUsuarioStandaloneSemEmpresa(allowedRoutes?: string[] | null): boolean {
@@ -49,10 +64,11 @@ export function ehUsuarioStandaloneSemEmpresa(allowedRoutes?: string[] | null): 
 
 export function modoRestritoPainelPf(
   allowedRoutes?: string[] | null
-): 'obras' | 'agro' | 'obras_agro' | null {
+): 'obras' | 'agro' | 'clinica' | 'obras_agro' | null {
   if (!ehSomenteObrasOuAgro(allowedRoutes)) return null;
   if (ehSomenteObras(allowedRoutes)) return 'obras';
   if (ehSomenteAgro(allowedRoutes)) return 'agro';
+  if (ehSomenteClinica(allowedRoutes)) return 'clinica';
   return 'obras_agro';
 }
 
@@ -67,7 +83,11 @@ export function destinoPosLoginUsuario(
     if (routes.includes('somente-whatsapp')) return '/consultor/whatsapp';
     if (ehSomenteObras(routes)) return '/consultor/obras';
     if (ehSomenteAgro(routes)) return '/consultor/agro';
-    if (ehSomenteObrasOuAgro(routes)) return '/consultor/obras';
+    if (ehSomenteClinica(routes)) return '/consultor/clinica';
+    if (ehSomenteObrasOuAgro(routes)) {
+      if (routes.includes('/consultor/clinica') || routes.includes(ROTA_SOMENTE_CLINICA)) return '/consultor/clinica';
+      return '/consultor/obras';
+    }
     if (routes.includes('/consultor/dashboard') && !routes.includes('somente-painel-fiscal')) {
       return '/consultor/dashboard';
     }
@@ -77,7 +97,11 @@ export function destinoPosLoginUsuario(
   if (routes.includes('somente-whatsapp')) return '/cliente/whatsapp';
   if (ehSomenteObras(routes)) return '/cliente/obras';
   if (ehSomenteAgro(routes)) return '/cliente/agro';
-  if (ehSomenteObrasOuAgro(routes)) return '/cliente/obras';
+  if (ehSomenteClinica(routes)) return '/cliente/clinica';
+  if (ehSomenteObrasOuAgro(routes)) {
+    if (routes.includes('/cliente/clinica') || routes.includes(ROTA_SOMENTE_CLINICA)) return '/cliente/clinica';
+    return '/cliente/obras';
+  }
   if (routes.length === 1 && routes[0] === '/cliente/financas-pessoais') return '/cliente/financas-pessoais';
   if (
     routes.length > 0 &&

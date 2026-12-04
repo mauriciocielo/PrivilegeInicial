@@ -28,6 +28,7 @@ const ESCOPOS_VALIDOS: EscopoCompartilhamento[] = [
   'obras',
   'agro',
   'logistica',
+  'clinica',
 ];
 
 export async function GET(request: Request) {
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
       listarCompartilhamentosDoUsuario(auth.session.userId),
       listarLinksCompartilhados(
         allKeys,
-        tipoParam && ['agenda', 'orcamento_obra', 'orcamento_agro'].includes(tipoParam) ? tipoParam : undefined
+        tipoParam && ['agenda', 'orcamento_obra', 'orcamento_agro', 'orcamento_clinica'].includes(tipoParam) ? tipoParam : undefined
       ),
     ]);
 
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
 
     if (acao === 'criar_link') {
       const tipo = String(body?.tipo || '') as TipoLinkCompartilhado;
-      if (!['agenda', 'orcamento_obra', 'orcamento_agro'].includes(tipo)) {
+      if (!['agenda', 'orcamento_obra', 'orcamento_agro', 'orcamento_clinica'].includes(tipo)) {
         return NextResponse.json({ error: 'Tipo de link inválido.' }, { status: 400 });
       }
       const alvoTipo = (['conjuge', 'cliente', 'equipe'].includes(String(body?.alvoTipo))

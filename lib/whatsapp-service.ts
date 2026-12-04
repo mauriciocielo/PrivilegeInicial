@@ -2194,6 +2194,55 @@ export async function processIncomingMessage(params: {
       .catch(() => { });
   }
 
+  // WhatsApp próprio da Clínica (ownerId = clinica_<userId>): atende pacientes e equipe da clínica
+  // sem cair no funil BPO/LGPD de assinantes do Privilege Léo.
+  if (!ehGrupo && params.phone && cleanText && ownerId.startsWith('clinica_')) {
+    try {
+      const {
+        interpretarComandoClinicaEquipeTexto,
+        processarComandoClinicaEquipeWhatsApp,
+        processarMensagemPacienteClinicaWhatsApp,
+        resolverClinicaPorWhatsappOwnerId,
+        telefoneEhEquipeClinica,
+      } = await import('./financas-pessoais-clinica');
+      const clinica = await resolverClinicaPorWhatsappOwnerId(ownerId);
+      if (clinica) {
+        const sendTarget = params.remoteJid || params.phone;
+        const enviarMsgClinica = (jid: string, texto: string) =>
+          dispatchBotReply({
+            chatId: params.chatId || jid,
+            text: texto,
+            config,
+            isIncomingAudio: false,
+            ownerId,
+          });
+        const ehEquipe = await telefoneEhEquipeClinica(params.phone, clinica.config, clinica.ownerKey);
+        if (ehEquipe && interpretarComandoClinicaEquipeTexto(cleanText)) {
+          const okEquipe = await processarComandoClinicaEquipeWhatsApp({
+            ownerKey: clinica.ownerKey,
+            allKeys: clinica.allKeys,
+            cleanPhone: params.phone,
+            sendJid: sendTarget,
+            texto: cleanText,
+            enviarMensagem: enviarMsgClinica,
+          });
+          if (okEquipe) return { source: 'ai' };
+        }
+        const okPaciente = await processarMensagemPacienteClinicaWhatsApp({
+          waOwnerId: ownerId,
+          cleanPhone: params.phone,
+          texto: cleanText,
+          responder: async (msg) => {
+            await enviarMsgClinica(sendTarget, msg);
+          },
+        });
+        if (okPaciente) return { source: 'ai' };
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Falha no atendimento da clínica:', err);
+    }
+  }
+
   // LGPD: assinante do Léo sem aceite da versão vigente do termo não tem os dados tratados.
   // Ele recebe o pedido de aceite (com o link do termo); "ACEITO" registra e libera tudo.
   if (!ehGrupo && params.phone && cleanText) {
