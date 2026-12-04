@@ -67,6 +67,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
       || pathname.startsWith('/consultor/financas-pessoais')
       || pathname.startsWith('/consultor/obras')
       || pathname.startsWith('/consultor/agro')
+      || pathname.startsWith('/consultor/clinica')
       || pathname.startsWith('/consultor/cnd-federal')
       || pathname.startsWith('/consultor/comparador-sped')
       || pathname.startsWith('/consultor/whatsapp')
@@ -93,10 +94,12 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
         const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes('somente-obras');
         const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes('somente-agro');
         const podeClinica = ehSomenteClinica(allowed) || allowed.includes('/consultor/clinica') || allowed.includes('somente-clinica');
+        const somenteModuloClinica = podeClinica && !podeObra && !podeAgro;
         const rotaPermitidaMod =
           (podeObra && pathname.startsWith('/consultor/obras')) ||
           (podeAgro && pathname.startsWith('/consultor/agro')) ||
-          (podeClinica && pathname.startsWith('/consultor/clinica'));
+          (podeClinica && pathname.startsWith('/consultor/clinica')) ||
+          (somenteModuloClinica && (pathname.startsWith('/consultor/whatsapp') || pathname.startsWith('/consultor/nfse')));
         if (!rotaPermitidaMod) {
           router.replace(podeClinica ? '/consultor/clinica' : podeObra ? '/consultor/obras' : '/consultor/agro');
           return;

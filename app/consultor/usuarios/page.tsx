@@ -235,7 +235,7 @@ export default function UsuariosPage() {
         : modoInicial === 'agro'
         ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
         : modoInicial === 'clinica'
-        ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica']
+        ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
         : modoInicial === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : ['/cliente/dashboard2'];
@@ -334,7 +334,7 @@ export default function UsuariosPage() {
         : form.role === 'cliente' && modoCliente === 'agro'
         ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
         : form.role === 'cliente' && modoCliente === 'clinica'
-        ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica']
+        ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
         : form.role === 'cliente' && modoCliente === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : (form.allowedRoutes || []).filter(r => r !== ROTA_CLIENTE_NFSE);
@@ -521,12 +521,15 @@ export default function UsuariosPage() {
                   const initials = u.name.split(' ').map(w => w[0]).slice(0, 2).join('');
                   const emps = todasEmpresasUnificadas.filter(e => u.empresaIds?.includes(e.id));
                   const clienteNfse = ehUsuarioEmissorNfse(u);
-                  const soObras = ehSomenteObras(u.allowedRoutes);
+                    const soObras = ehSomenteObras(u.allowedRoutes);
                   const soAgro = ehSomenteAgro(u.allowedRoutes);
-                  const soObrasAgro = !soObras && !soAgro && ehSomenteObrasOuAgro(u.allowedRoutes);
+                  const soClinica = ehSomenteClinica(u.allowedRoutes);
+                  const soObrasAgro = !soObras && !soAgro && !soClinica && ehSomenteObrasOuAgro(u.allowedRoutes);
 
-                  let roleText = clienteNfse
+                  let roleText = clienteNfse && !soClinica
                     ? '🧾 Cliente — Emissor NFS-e'
+                    : soClinica
+                    ? '🩺 Cliente — Clínica (Whats + NFS-e)'
                     : soObras
                     ? '🧱 Cliente — Somente Obras'
                     : soAgro
@@ -534,12 +537,12 @@ export default function UsuariosPage() {
                     : soObrasAgro
                     ? '🧱🌱 Cliente — Obras & Agro'
                     : '🏢 Cliente — Portal BPO';
-                  let roleBadge = clienteNfse || soAgro ? 'badge-green' : soObras || soObrasAgro ? 'badge-yellow' : 'badge-blue';
+                  let roleBadge = (clienteNfse && !soClinica) || soAgro ? 'badge-green' : soObras || soObrasAgro || soClinica ? 'badge-yellow' : 'badge-blue';
                   if (u.role === 'administrador') {
                     roleText = '💎 Administrador';
                     roleBadge = 'badge-green';
                   } else if (u.role === 'consultor') {
-                    roleText = soObras ? '🧱 Consultor — Obras' : soAgro ? '🌱 Consultor — Agro' : '👔 Consultor';
+                    roleText = soClinica ? '🩺 Consultor — Clínica' : soObras ? '🧱 Consultor — Obras' : soAgro ? '🌱 Consultor — Agro' : '👔 Consultor';
                     roleBadge = 'badge-purple';
                   }
 
@@ -803,10 +806,10 @@ export default function UsuariosPage() {
                     }}
                   >
                     <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'clinica' ? '#600000' : 'var(--text-main)' }}>
-                      🩺 Somente Clínicas &amp; Pacientes
+                      🩺 Clínica (Pacientes, WhatsApp &amp; NFS-e)
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
-                      Acesso exclusivo a <strong>Pacientes, Consultas, Prontuário, Orçamentos e WhatsApp Próprio da Clínica</strong>. Empresa opcional.
+                      Acesso exclusivo a <strong>Clínicas &amp; Pacientes</strong>, <strong>WhatsApp Próprio (Théo)</strong> e <strong>Emissão de NFS-e</strong> — sem Portal BPO ou outros módulos.
                     </div>
                   </div>
 
@@ -1189,17 +1192,20 @@ export default function UsuariosPage() {
                     type="checkbox"
                     checked={(form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA)}
                     onChange={() => {
-                      const clinicaRoute = form.role === 'cliente' ? '/cliente/clinica' : '/consultor/clinica';
                       const has = (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA);
+                      const rotasClinica =
+                        form.role === 'cliente'
+                          ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
+                          : [ROTA_SOMENTE_CLINICA, '/consultor/clinica', '/consultor/whatsapp', '/consultor/nfse'];
                       setForm(f => ({
                         ...f,
                         allowedRoutes: has
                           ? (f.allowedRoutes || []).filter(r => r !== ROTA_SOMENTE_CLINICA)
-                          : [ROTA_SOMENTE_CLINICA, clinicaRoute],
+                          : rotasClinica,
                       }));
                     }}
                   />
-                  <span>🩺 <strong>Somente Clínicas &amp; Pacientes</strong> — acesso exclusivo a Pacientes, Consultas, Prontuário, Orçamentos e WhatsApp da Clínica.</span>
+                  <span>🩺 <strong>Somente Clínicas (Clínicas, WhatsApp e NFS-e)</strong> — acesso exclusivo a Pacientes/Agenda, WhatsApp Próprio (Théo) e Emissão de NFS-e.</span>
                 </label>
 
                 {((form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ||

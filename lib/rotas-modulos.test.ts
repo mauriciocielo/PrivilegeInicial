@@ -43,15 +43,20 @@ describe('Permissões e roteamento: somente Obras / somente Agro', () => {
     expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: routes })).toBe('/cliente/obras');
   });
 
-  it('identifica usuário somente Clínica (cliente e consultor)', () => {
+  it('identifica usuário somente Clínica (cliente e consultor) com acesso exclusivo a Clínicas, WhatsApp e NFS-e', () => {
     expect(ehSomenteClinica(['/cliente/clinica'])).toBe(true);
+    expect(ehSomenteClinica([ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'])).toBe(true);
+    expect(ehSomenteClinica([ROTA_SOMENTE_CLINICA, '/consultor/clinica', '/consultor/whatsapp', '/consultor/nfse'])).toBe(true);
     expect(ehSomenteClinica([ROTA_SOMENTE_CLINICA, '/consultor/clinica'])).toBe(true);
-    expect(ehSomenteObras(['/cliente/clinica'])).toBe(false);
-    expect(ehSomenteAgro(['/cliente/clinica'])).toBe(false);
-    expect(ehSomenteObrasOuAgro(['/cliente/clinica'])).toBe(true);
-    expect(modoRestritoPainelPf(['/cliente/clinica'])).toBe('clinica');
-    expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: [ROTA_SOMENTE_CLINICA, '/cliente/clinica'] })).toBe('/cliente/clinica');
-    expect(destinoPosLoginUsuario({ role: 'consultor', allowedRoutes: ['/consultor/clinica'] })).toBe('/consultor/clinica');
+    expect(ehSomenteObras(['/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'])).toBe(false);
+    expect(ehSomenteAgro(['/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'])).toBe(false);
+    expect(ehSomenteObrasOuAgro(['/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'])).toBe(true);
+    expect(ehUsuarioStandaloneSemEmpresa([ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'])).toBe(true);
+    expect(modoRestritoPainelPf([ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'])).toBe('clinica');
+    expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'] })).toBe('/cliente/clinica');
+    expect(destinoPosLoginUsuario({ role: 'consultor', allowedRoutes: [ROTA_SOMENTE_CLINICA, '/consultor/clinica', '/consultor/whatsapp', '/consultor/nfse'] })).toBe('/consultor/clinica');
+    // Não libera telas BPO ou Financeiro Pessoal
+    expect(ehSomenteClinica([ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/dashboard2'])).toBe(false);
   });
 
   it('não confunde usuários BPO / NFSe / Administrador com somente Obras/Agro', () => {

@@ -5,6 +5,7 @@ import { io } from 'socket.io-client';
 import { toast } from 'sonner';
 import { WHATSAPP_SHARE_STORAGE_KEY, WhatsAppSharePayload } from '@/lib/whatsapp-share';
 import { store } from '@/lib/store';
+import { ehSomenteClinica } from '@/lib/rotas-modulos';
 import './whatsapp.css';
 import {
   MessageSquare,
@@ -197,6 +198,17 @@ function getContactAvatarUrl(chat: WhatsAppChat): string {
 }
 
 export default function WhatsAppPage() {
+  const modoClinicaInicial =
+    typeof window !== 'undefined' ? ehSomenteClinica(store.getCurrentUser()?.allowedRoutes) : false;
+  const [modoClinica, setModoClinica] = useState(modoClinicaInicial);
+  const modoClinicaRef = useRef(modoClinicaInicial);
+
+  useEffect(() => {
+    const cli = ehSomenteClinica(store.getCurrentUser()?.allowedRoutes);
+    modoClinicaRef.current = cli;
+    setModoClinica(cli);
+  }, []);
+
   const [selectedLine, setSelectedLine] = useState<'1' | '2'>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('cf_whatsapp_line') === '2' ? '2' : '1';
@@ -208,7 +220,9 @@ export default function WhatsAppPage() {
 
   function waFetch(input: RequestInfo | URL, init?: RequestInit) {
     const headers = new Headers(init?.headers || {});
-    if (selectedLineRef.current === '2') {
+    if (modoClinicaRef.current) {
+      headers.set('x-whatsapp-owner', 'clinica');
+    } else if (selectedLineRef.current === '2') {
       headers.set('x-whatsapp-owner', 'linha2');
     }
     return fetch(input, { ...init, headers });
@@ -2165,51 +2179,70 @@ export default function WhatsAppPage() {
                   Aguardando Conexão QR Code
                 </span>
               )}
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: 3,
-                  borderRadius: 99,
-                  background: 'var(--bg-card2)',
-                  border: '1px solid var(--border)',
-                }}
-                title="Alterne entre até 2 números de WhatsApp cadastrados na sua conta"
-              >
-                <button
-                  type="button"
-                  onClick={() => switchWhatsAppLine('1')}
+              {modoClinica ? (
+                <span
                   style={{
-                    border: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 12px',
                     borderRadius: 99,
-                    padding: '4px 10px',
                     fontSize: 13.5,
                     fontWeight: 700,
-                    cursor: 'pointer',
-                    background: selectedLine === '1' ? 'var(--accent)' : 'transparent',
-                    color: selectedLine === '1' ? '#ffffff' : 'var(--text-secondary)',
+                    background: 'rgba(96, 0, 0, 0.08)',
+                    border: '1px solid rgba(96, 0, 0, 0.25)',
+                    color: '#600000',
                   }}
                 >
-                  Número 1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchWhatsAppLine('2')}
+                  🩺 WhatsApp Próprio da Clínica (Théo)
+                </span>
+              ) : (
+                <div
                   style={{
-                    border: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: 3,
                     borderRadius: 99,
-                    padding: '4px 10px',
-                    fontSize: 13.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: selectedLine === '2' ? '#16a34a' : 'transparent',
-                    color: selectedLine === '2' ? '#ffffff' : 'var(--text-secondary)',
+                    background: 'var(--bg-card2)',
+                    border: '1px solid var(--border)',
                   }}
+                  title="Alterne entre até 2 números de WhatsApp cadastrados na sua conta"
                 >
-                  Número 2
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => switchWhatsAppLine('1')}
+                    style={{
+                      border: 'none',
+                      borderRadius: 99,
+                      padding: '4px 10px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: selectedLine === '1' ? 'var(--accent)' : 'transparent',
+                      color: selectedLine === '1' ? '#ffffff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    Número 1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchWhatsAppLine('2')}
+                    style={{
+                      border: 'none',
+                      borderRadius: 99,
+                      padding: '4px 10px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: selectedLine === '2' ? '#16a34a' : 'transparent',
+                      color: selectedLine === '2' ? '#ffffff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    Número 2
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {

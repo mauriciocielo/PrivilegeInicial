@@ -8,6 +8,7 @@ import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
 import PedirWhatsAppPf from '../../components/PedirWhatsAppPf';
 import { useAcessoNfse } from '../../lib/nfse/use-acesso-nfse';
+import { ehSomenteAgro, ehSomenteClinica, ehSomenteObras, ehSomenteObrasOuAgro } from '../../lib/rotas-modulos';
 
 const ROTA_NFSE = '/cliente/nfse';
 
@@ -16,12 +17,14 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
+  const [soClinicaUser, setSoClinicaUser] = useState(false);
   const acessoNfse = useAcessoNfse(true);
 
   useEffect(() => {
     const user = store.getCurrentUser();
     if (!user) { router.replace('/login'); return; }
     if (user.role !== 'cliente') { router.replace('/consultor/dashboard'); return; }
+    setSoClinicaUser(ehSomenteClinica(user.allowedRoutes));
 
     // Trava estrita de segurança: garante que o cliente SEMPRE acesse apenas sua empresa autorizada
     const allowedEmpresas = Array.isArray(user.empresaIds) ? user.empresaIds : [];
@@ -51,16 +54,17 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
     }
 
     const allowedRoutesList = user.allowedRoutes || [];
-    const { ehSomenteObras, ehSomenteAgro, ehSomenteClinica, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
 
     if (ehSomenteObrasOuAgro(allowedRoutesList)) {
       const podeObra = ehSomenteObras(allowedRoutesList) || allowedRoutesList.includes('/cliente/obras') || allowedRoutesList.includes('somente-obras');
       const podeAgro = ehSomenteAgro(allowedRoutesList) || allowedRoutesList.includes('/cliente/agro') || allowedRoutesList.includes('somente-agro');
       const podeClinica = ehSomenteClinica(allowedRoutesList) || allowedRoutesList.includes('/cliente/clinica') || allowedRoutesList.includes('somente-clinica');
+      const somenteModuloClinica = podeClinica && !podeObra && !podeAgro;
       const emRotaOk =
         (podeObra && pathname.startsWith('/cliente/obras')) ||
         (podeAgro && pathname.startsWith('/cliente/agro')) ||
-        (podeClinica && pathname.startsWith('/cliente/clinica'));
+        (podeClinica && pathname.startsWith('/cliente/clinica')) ||
+        (somenteModuloClinica && (pathname.startsWith('/cliente/whatsapp') || pathname.startsWith('/cliente/nfse')));
       if (!emRotaOk) {
         router.replace(podeClinica ? '/cliente/clinica' : podeObra ? '/cliente/obras' : '/cliente/agro');
         return;
@@ -146,7 +150,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
       <Sidebar role="cliente" />
       <main className="main-content">
-        {acessoNfse.carregando || (acessoNfse.liberado && !authorized) || (!acessoNfse.liberado && pathname === ROTA_NFSE) ? (
+        {acessoNfse.carregando || (!authorized && acessoNfse.liberado) || (!authorized && !acessoNfse.liberado && pathname === ROTA_NFSE) ? (
           <div className="page-body" style={{ textAlign: 'center', paddingTop: 80, color: 'var(--text-muted)' }}>Carregando...</div>
         ) : authorized ? (
           children
@@ -166,9 +170,9 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
           </div>
         )}
       </main>
-      {!acessoNfse.liberado && !acessoNfse.carregando && <FloatingCopilot />}
+      {!acessoNfse.liberado && !acessoNfse.carregando && !soClinicaUser && <FloatingCopilot />}
       <WhatsAppGlobalNotifier whatsappHref="/cliente/whatsapp" />
-      {authorized && <PedirWhatsAppPf />}
+      {authorized && !soClinicaUser && <PedirWhatsAppPf />}
       <TermoSistemaAceite />
     </div>
   );

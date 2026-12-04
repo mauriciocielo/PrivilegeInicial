@@ -604,6 +604,18 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
         const podeObra = ehSomenteObras(allowedClient) || allowedClient.includes('/cliente/obras') || allowedClient.includes(ROTA_SOMENTE_OBRAS);
         const podeAgro = ehSomenteAgro(allowedClient) || allowedClient.includes('/cliente/agro') || allowedClient.includes(ROTA_SOMENTE_AGRO);
         const podeClinica = ehSomenteClinica(allowedClient) || allowedClient.includes('/cliente/clinica') || allowedClient.includes(ROTA_SOMENTE_CLINICA);
+        if (podeClinica && !podeObra && !podeAgro) {
+          return [
+            {
+              section: 'Módulo Clínicas',
+              items: [
+                { label: 'Clínicas & Pacientes', href: '/cliente/clinica', icon: Stethoscope },
+                { label: 'WhatsApp da Clínica', href: '/cliente/whatsapp', icon: MessageSquare },
+                { label: 'NFS-e / Emissão', href: '/cliente/nfse', icon: ReceiptText },
+              ],
+            },
+          ];
+        }
         return [
           {
             section: 'Módulos Liberados',
@@ -710,6 +722,18 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes(ROTA_SOMENTE_OBRAS);
       const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes(ROTA_SOMENTE_AGRO);
       const podeClinica = ehSomenteClinica(allowed) || allowed.includes('/consultor/clinica') || allowed.includes(ROTA_SOMENTE_CLINICA);
+      if (podeClinica && !podeObra && !podeAgro) {
+        return [
+          {
+            section: 'Módulo Clínicas',
+            items: [
+              { label: 'Clínicas & Pacientes', href: '/consultor/clinica', icon: Stethoscope },
+              { label: 'WhatsApp da Clínica', href: '/consultor/whatsapp', icon: MessageSquare },
+              { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
+            ],
+          },
+        ];
+      }
       return [
         {
           section: 'Módulos Liberados',

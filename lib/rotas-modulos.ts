@@ -17,15 +17,43 @@ const ROTAS_MODULO_OBRAS_AGRO = new Set([
   '/consultor/clinica',
 ]);
 
+// Usuários exclusivos do módulo de Clínicas recebem somente Clínicas, WhatsApp da Clínica e Emissão de NFS-e.
+const ROTAS_MODULO_CLINICA = new Set([
+  ROTA_SOMENTE_CLINICA,
+  '/cliente/clinica',
+  '/cliente/whatsapp',
+  '/cliente/nfse',
+  '/consultor/clinica',
+  '/consultor/whatsapp',
+  '/consultor/nfse',
+]);
+
 const ROTAS_STANDALONE_SEM_EMPRESA = new Set([
   ...Array.from(ROTAS_MODULO_OBRAS_AGRO),
   '/cliente/financas-pessoais',
   '/cliente/dashboard3',
 ]);
 
-export function ehSomenteObrasOuAgro(allowedRoutes?: string[] | null): boolean {
-  const routes = Array.isArray(allowedRoutes) ? allowedRoutes.filter(Boolean) : [];
+function limparWaScopeRoutes(allowedRoutes?: string[] | null): string[] {
+  return (Array.isArray(allowedRoutes) ? allowedRoutes : []).filter(
+    (r) => Boolean(r) && !String(r).startsWith('wa-scope:')
+  );
+}
+
+export function ehSomenteClinica(allowedRoutes?: string[] | null): boolean {
+  const routes = limparWaScopeRoutes(allowedRoutes);
   if (routes.length === 0) return false;
+  const temObra = routes.includes(ROTA_SOMENTE_OBRAS) || routes.includes('/cliente/obras') || routes.includes('/consultor/obras');
+  const temAgro = routes.includes(ROTA_SOMENTE_AGRO) || routes.includes('/cliente/agro') || routes.includes('/consultor/agro');
+  const temClinica = routes.includes(ROTA_SOMENTE_CLINICA) || routes.includes('/cliente/clinica') || routes.includes('/consultor/clinica');
+  if (!temClinica || temObra || temAgro) return false;
+  return routes.every((r) => ROTAS_MODULO_CLINICA.has(r));
+}
+
+export function ehSomenteObrasOuAgro(allowedRoutes?: string[] | null): boolean {
+  const routes = limparWaScopeRoutes(allowedRoutes);
+  if (routes.length === 0) return false;
+  if (ehSomenteClinica(routes)) return true;
   return routes.every((r) => ROTAS_MODULO_OBRAS_AGRO.has(r));
 }
 
@@ -47,18 +75,10 @@ export function ehSomenteAgro(allowedRoutes?: string[] | null): boolean {
   return temAgro && !temObra && !temClinica;
 }
 
-export function ehSomenteClinica(allowedRoutes?: string[] | null): boolean {
-  if (!ehSomenteObrasOuAgro(allowedRoutes)) return false;
-  const routes = allowedRoutes || [];
-  const temObra = routes.includes(ROTA_SOMENTE_OBRAS) || routes.includes('/cliente/obras') || routes.includes('/consultor/obras');
-  const temAgro = routes.includes(ROTA_SOMENTE_AGRO) || routes.includes('/cliente/agro') || routes.includes('/consultor/agro');
-  const temClinica = routes.includes(ROTA_SOMENTE_CLINICA) || routes.includes('/cliente/clinica') || routes.includes('/consultor/clinica');
-  return temClinica && !temObra && !temAgro;
-}
-
 export function ehUsuarioStandaloneSemEmpresa(allowedRoutes?: string[] | null): boolean {
-  const routes = Array.isArray(allowedRoutes) ? allowedRoutes.filter(Boolean) : [];
+  const routes = limparWaScopeRoutes(allowedRoutes);
   if (routes.length === 0) return false;
+  if (ehSomenteClinica(routes)) return true;
   return routes.every((r) => ROTAS_STANDALONE_SEM_EMPRESA.has(r));
 }
 

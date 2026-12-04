@@ -1,10 +1,40 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { MessageSquare, ArrowLeft } from 'lucide-react';
+import { store } from '@/lib/store';
+import { ehSomenteClinica } from '@/lib/rotas-modulos';
+
+const WhatsAppClinicaPainel = dynamic(() => import('../../consultor/whatsapp/page'), {
+  ssr: false,
+  loading: () => (
+    <div className="page-body" style={{ textAlign: 'center', paddingTop: 64, color: 'var(--text-muted)' }}>
+      Carregando WhatsApp da Clínica...
+    </div>
+  ),
+});
 
 export default function ClienteWhatsAppPage() {
   const router = useRouter();
+  const [modoClinica, setModoClinica] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setModoClinica(ehSomenteClinica(store.getCurrentUser()?.allowedRoutes));
+  }, []);
+
+  if (modoClinica === null) {
+    return (
+      <div className="page-body" style={{ textAlign: 'center', paddingTop: 64, color: 'var(--text-muted)' }}>
+        Carregando...
+      </div>
+    );
+  }
+
+  if (modoClinica) {
+    return <WhatsAppClinicaPainel />;
+  }
 
   return (
     <div className="page-body" style={{ display: 'flex', justifyContent: 'center', paddingTop: 48 }}>
