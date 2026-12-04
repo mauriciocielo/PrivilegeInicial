@@ -1055,6 +1055,62 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     setModalMode('novo');
   };
 
+  // Ponte 1-clique vinda do módulo Clínicas: pré-preenche tomador, CPF, WhatsApp, serviço e valor
+  useEffect(() => {
+    if (!empresaId || typeof window === 'undefined') return;
+    const raw = sessionStorage.getItem('cf_nfse_prefill_clinica');
+    if (!raw) return;
+    sessionStorage.removeItem('cf_nfse_prefill_clinica');
+    try {
+      const p = JSON.parse(raw) as {
+        tomadorNome?: string;
+        tomadorCpfCnpj?: string;
+        tomadorTelefone?: string;
+        valorServicos?: number;
+        discriminacao?: string;
+      };
+      setMostrarEndTomador(false);
+      setMostrarCodigos(false);
+      setMostrarOpcoesNota(false);
+      setMostrarExtrasNota(false);
+      setCopiaDeNumero('');
+      setSubstituicaoForm(null);
+      setPapelFiltro('prestadas');
+      setPercentuaisRetencao(SEM_RETENCAO);
+      setRetencaoManual(false);
+      setRegraAplicada('');
+      setForm({
+        empresaId,
+        numero: calcularProximoNumero(),
+        serie: parametros?.serie || '1',
+        status: 'rascunho',
+        dataEmissao: hojeBrasilia(),
+        dataCompetencia: hojeBrasilia().slice(0, 7),
+        prestadorCnpj: empresa?.cnpj || '',
+        prestadorRazaoSocial: empresa?.razaoSocial || '',
+        prestadorInscricaoMunicipal: parametros?.inscricaoMunicipal || '',
+        valorServicos: Number(p.valorServicos || 0),
+        valorDeducoes: 0,
+        aliquotaIss: 0,
+        issRetido: false,
+        codigoServico: parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '',
+        cTribMun: (parametros?.cTribMunPadrao && parametros.cTribMunPadrao.length <= 3 && parametros.cTribMunPadrao !== parametros?.cTribNacPadrao) ? parametros.cTribMunPadrao : '',
+        cNbs: parametros?.cNbsPadrao || parametros?.servicosConhecidos?.[0]?.cNbs || '',
+        municipioPrestacao: parametros?.codigoMunicipio || '',
+        discriminacao: String(p.discriminacao || '').trim() || parametros?.servicosConhecidos?.[0]?.descricao || 'Serviços clínicos / atendimento em saúde',
+        tomadorCnpjCpf: String(p.tomadorCpfCnpj || '').replace(/\D/g, ''),
+        tomadorRazaoSocial: String(p.tomadorNome || '').trim(),
+        tomadorTelefone: String(p.tomadorTelefone || '').trim(),
+        gerarContaReceber: false,
+        vencimento: hojeBrasilia(),
+      });
+      setModalMode('novo');
+      toast.success(`Dados de ${p.tomadorNome || 'paciente'} carregados da Clínica para emissão da NFS-e.`);
+    } catch {
+      // ignora payload inválido
+    }
+  }, [empresaId, empresa?.cnpj, empresa?.razaoSocial, parametros, calcularProximoNumero]);
+
   /** Rascunhos vindos da cópia ou da importação; ficam selecionados para a transmissão em lote. */
   const criarRascunhos = (itens: DadosCopiaveis[], financeiro: FinanceiroNota) => {
     const ids = itens.map(dados => {

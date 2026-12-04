@@ -5,6 +5,8 @@ import { acessoEmissaoNegado } from '../../../../../lib/nfse/servidor';
 import { apenasDigitos } from '../../../../../lib/nfse/dps';
 import { enviarNfsePorWhatsAppAoEmissor } from '../../../../../lib/nfse/enviar-whatsapp-nfse';
 import { registrarEntregaNfse } from '../../../../../lib/nfse/entregas-db';
+import { ehSomenteClinica } from '../../../../../lib/rotas-modulos';
+import { clinicWhatsAppOwnerIdForUser } from '../../../../../lib/financas-pessoais-clinica';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +53,13 @@ export async function POST(
       return NextResponse.json({ error: 'Informe um número de WhatsApp válido (com DDD).' }, { status: 400 });
     }
 
+    const uRow = auth.session.userId
+      ? await db.user.findUnique({ where: { id: auth.session.userId }, select: { allowedRoutes: true } }).catch(() => null)
+      : null;
+    const whatsappOwnerIdPreferencial = ehSomenteClinica(uRow?.allowedRoutes)
+      ? clinicWhatsAppOwnerIdForUser(auth.session.userId)
+      : undefined;
+
     const envio = await enviarNfsePorWhatsAppAoEmissor({
       empresaId: nota.empresaId,
       telefoneDestino: telefone,
@@ -61,6 +70,7 @@ export async function POST(
       valorLiquido: nota.valorLiquido,
       nfseXml: nota.documento.nfseXml,
       ambiente: nota.ambiente || 'producao',
+      whatsappOwnerIdPreferencial,
     });
 
     if (!envio.enviado) {

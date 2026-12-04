@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
+import db from '@/lib/prisma';
+import { ehSomenteClinica } from '@/lib/rotas-modulos';
 import {
   getKnowledgeList,
   teachAssistant,
@@ -11,10 +13,19 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+async function usuarioEhSomenteClinica(userId?: string): Promise<boolean> {
+  if (!userId) return false;
+  const u = await db.user.findUnique({ where: { id: userId }, select: { allowedRoutes: true } }).catch(() => null);
+  return ehSomenteClinica(u?.allowedRoutes);
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
+    if (await usuarioEhSomenteClinica(auth.session.userId)) {
+      return NextResponse.json({ success: true, lessons: [] });
+    }
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || undefined;
     const topic = searchParams.get('topic') || undefined;
@@ -30,6 +41,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
+    if (await usuarioEhSomenteClinica(auth.session.userId)) {
+      return NextResponse.json({ success: false, error: 'Base global indisponível para o perfil Clínicas.' }, { status: 403 });
+    }
     const body = await req.json();
     const action = body.action || 'teach';
 

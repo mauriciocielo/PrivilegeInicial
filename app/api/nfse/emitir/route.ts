@@ -18,6 +18,8 @@ import { enviarEmailNfseEmitida } from '../../../../lib/nfse/enviar-email-nfse';
 import { enviarNfsePorWhatsAppAoEmissor } from '../../../../lib/nfse/enviar-whatsapp-nfse';
 import { registrarEntregaNfse } from '../../../../lib/nfse/entregas-db';
 import { registrarAuditoriaEscritorio } from '../../../../lib/escritorio-recursos';
+import { ehSomenteClinica } from '../../../../lib/rotas-modulos';
+import { clinicWhatsAppOwnerIdForUser } from '../../../../lib/financas-pessoais-clinica';
 
 const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const textoOuNull = (v: unknown) => texto(v) || null;
@@ -409,8 +411,16 @@ export async function POST(request: Request) {
     const digTomador = apenasDigitos(tomadorWhatsapp);
     const digEmissor = apenasDigitos(whatsappEmissor);
     const mesmoNumeroJaEnviado = Boolean(whatsappEnviado.enviado && digEmissor && digTomador.slice(-8) === digEmissor.slice(-8));
+    const uRowClinica = auth.session.userId
+      ? await Promise.resolve(db.user.findUnique({ where: { id: auth.session.userId }, select: { allowedRoutes: true } })).catch(() => null)
+      : null;
+    const whatsappOwnerIdClinica = ehSomenteClinica(uRowClinica?.allowedRoutes)
+      ? clinicWhatsAppOwnerIdForUser(auth.session.userId)
+      : undefined;
+
     const whatsappTomadorEnviado = digTomador.length >= 10 && !mesmoNumeroJaEnviado
       ? await enviarNfsePorWhatsAppAoEmissor({
+        empresaId,
         telefoneDestino: tomadorWhatsapp,
         numero: autorizada.numero || '',
         dataEmissao: autorizada.dataEmissao,
@@ -419,6 +429,7 @@ export async function POST(request: Request) {
         valorLiquido: autorizada.valorLiquido,
         nfseXml: resultado.nfseXml,
         ambiente,
+        whatsappOwnerIdPreferencial: whatsappOwnerIdClinica,
       })
       : { enviado: false };
 

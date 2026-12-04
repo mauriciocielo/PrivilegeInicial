@@ -480,8 +480,10 @@ export default function WhatsAppPage() {
   useEffect(() => {
     loadConfig();
     loadChats();
-    loadLessons();
-    loadCampaigns();
+    if (!modoClinicaRef.current) {
+      loadLessons();
+      loadCampaigns();
+    }
 
     // Escuta eventos WebSocket em tempo real disparados pelo Baileys no servidor
     // Em produção os eventos vêm do servidor contínuo do WhatsApp (NEXT_PUBLIC_WHATSAPP_SOCKET_URL).
@@ -495,7 +497,7 @@ export default function WhatsAppPage() {
       }
     });
     socket.on('whatsapp_campaign_update', () => {
-      loadCampaigns();
+      if (!modoClinicaRef.current) loadCampaigns();
     });
 
     return () => {
@@ -510,7 +512,7 @@ export default function WhatsAppPage() {
       if (selectedChat) {
         loadMessages(selectedChat.id, false);
       }
-      if (activeTab === 'campaigns') {
+      if (activeTab === 'campaigns' && !modoClinicaRef.current) {
         loadCampaigns();
       }
     }, 8000);
@@ -2272,34 +2274,38 @@ export default function WhatsAppPage() {
             className={`wa-tab-btn ${activeTab === 'inbox' ? 'active' : ''}`}
           >
             <MessageSquare size={16} />
-            <span>Conversas ao Vivo</span>
+            <span>{modoClinica ? 'Conversas com Pacientes' : 'Conversas ao Vivo'}</span>
             {totalUnreadCount > 0 && <span className="wa-badge-count">{totalUnreadCount}</span>}
           </button>
 
-          <button
-            onClick={() => setActiveTab('knowledge')}
-            className={`wa-tab-btn ${activeTab === 'knowledge' ? 'active' : ''}`}
-            style={activeTab === 'knowledge' ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
-          >
-            <GraduationCap size={16} />
-            <span>Ensinar Assistente</span>
-            <span className="wa-badge-count" style={{ background: 'var(--gold)' }}>
-              {lessons.length}
-            </span>
-          </button>
+          {!modoClinica && (
+            <>
+              <button
+                onClick={() => setActiveTab('knowledge')}
+                className={`wa-tab-btn ${activeTab === 'knowledge' ? 'active' : ''}`}
+                style={activeTab === 'knowledge' ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+              >
+                <GraduationCap size={16} />
+                <span>Ensinar Assistente</span>
+                <span className="wa-badge-count" style={{ background: 'var(--gold)' }}>
+                  {lessons.length}
+                </span>
+              </button>
 
-          <button
-            onClick={() => setActiveTab('campaigns')}
-            className={`wa-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
-          >
-            <Send size={16} />
-            <span>Transmissão em Massa</span>
-            {campaigns.some(c => c.status === 'em_andamento') && (
-              <span className="wa-badge-count" style={{ background: 'var(--green)' }}>
-                Ao Vivo
-              </span>
-            )}
-          </button>
+              <button
+                onClick={() => setActiveTab('campaigns')}
+                className={`wa-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
+              >
+                <Send size={16} />
+                <span>Transmissão em Massa</span>
+                {campaigns.some(c => c.status === 'em_andamento') && (
+                  <span className="wa-badge-count" style={{ background: 'var(--green)' }}>
+                    Ao Vivo
+                  </span>
+                )}
+              </button>
+            </>
+          )}
 
           <button
             onClick={() => setActiveTab('qrcode')}
@@ -2309,16 +2315,18 @@ export default function WhatsAppPage() {
             <span>Conexão QR Code</span>
           </button>
 
-          <button
-            onClick={() => {
-              setActiveTab('knowledge');
-              setLeoSection('integracoes');
-            }}
-            className={`wa-tab-btn ${activeTab === 'bot' || (activeTab === 'knowledge' && leoSection === 'integracoes') ? 'active' : ''}`}
-          >
-            <Cpu size={16} />
-            <span>Robô & MCP</span>
-          </button>
+          {!modoClinica && (
+            <button
+              onClick={() => {
+                setActiveTab('knowledge');
+                setLeoSection('integracoes');
+              }}
+              className={`wa-tab-btn ${activeTab === 'bot' || (activeTab === 'knowledge' && leoSection === 'integracoes') ? 'active' : ''}`}
+            >
+              <Cpu size={16} />
+              <span>Robô & MCP</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -179,6 +179,27 @@ export async function ensureFinancasClinicaTables() {
   await db
     .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_consultas ADD COLUMN IF NOT EXISTS google_event_id TEXT NOT NULL DEFAULT ''`)
     .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_profissionais ADD COLUMN IF NOT EXISTS dias_atendimento TEXT NOT NULL DEFAULT '1,2,3,4,5'`)
+    .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_profissionais ADD COLUMN IF NOT EXISTS horario_inicio TEXT NOT NULL DEFAULT '08:00'`)
+    .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_profissionais ADD COLUMN IF NOT EXISTS horario_fim TEXT NOT NULL DEFAULT '18:00'`)
+    .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_profissionais ADD COLUMN IF NOT EXISTS almoco_inicio TEXT NOT NULL DEFAULT '12:00'`)
+    .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_profissionais ADD COLUMN IF NOT EXISTS almoco_fim TEXT NOT NULL DEFAULT '13:00'`)
+    .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_profissionais ADD COLUMN IF NOT EXISTS datas_bloqueadas TEXT NOT NULL DEFAULT ''`)
+    .catch(() => {});
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_clinica_evolucoes ADD COLUMN IF NOT EXISTS lembrete_retorno_enviado BOOLEAN NOT NULL DEFAULT FALSE`)
+    .catch(() => {});
 
   tabelasClinicaOk = true;
 }
@@ -353,6 +374,12 @@ export async function carregarDadosClinica(allKeys: string[], fallbackUserId?: s
     corAgenda: String(pr.cor_agenda || '#600000'),
     duracaoPadraoMin: Number(pr.duracao_padrao_min || 40),
     valorPadrao: Number(pr.valor_padrao || 0),
+    diasAtendimento: String(pr.dias_atendimento || '1,2,3,4,5'),
+    horarioInicio: String(pr.horario_inicio || '08:00'),
+    horarioFim: String(pr.horario_fim || '18:00'),
+    almocoInicio: String(pr.almoco_inicio || '12:00'),
+    almocoFim: String(pr.almoco_fim || '13:00'),
+    datasBloqueadas: String(pr.datas_bloqueadas || ''),
     ativo: pr.ativo !== false,
     createdAt: pr.created_at ? new Date(pr.created_at).toISOString() : '',
   }));
@@ -878,7 +905,17 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
     (c) => c.paciente_telefone && mesmoTelefone(String(c.paciente_telefone), params.cleanPhone)
   );
 
-  if (intencao === 'confirmar' || intencao === 'remarcar' || intencao === 'cancelar') {
+  const consultaParaRemarcarPendente = minhasConsultas.find((c) => String(c.status) === 'remarcar');
+  const parseRapidoRemarcacao =
+    intencao === 'remarcar'
+      ? interpretarDadosAgendamentoPacienteTexto({ texto: params.texto, hojeIso: agoraIso.slice(0, 10) })
+      : null;
+
+  if (
+    intencao === 'confirmar' ||
+    intencao === 'cancelar' ||
+    (intencao === 'remarcar' && !(parseRapidoRemarcacao?.temDataExplicita && parseRapidoRemarcacao?.temHoraExplicita))
+  ) {
     const alvo =
       intencao === 'confirmar'
         ? minhasConsultas.find((c) => ['agendada', 'solicitada', 'remarcar'].includes(String(c.status))) || minhasConsultas[0]
@@ -900,7 +937,7 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
         );
       } else if (intencao === 'remarcar') {
         await params.responder(
-          `🔄 Anotamos seu pedido de *remarcação* da consulta de ${dtFmt}. Me diga qual melhor dia e horário você prefere (ex: *"amanhã às 15h"*) que o *Théo* já verifica a agenda por aqui!`
+          `🔄 Anotamos seu pedido de *remarcação* da consulta de ${dtFmt}. Me diga qual melhor dia e horário você prefere (ex: *"amanhã às 15h"*) que o *Théo* já verifica a agenda e remarca por aqui!`
         );
       } else {
         await params.responder(
@@ -958,9 +995,16 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
           google_calendar_id?: string;
           duracao_padrao_min?: number;
           valor_padrao?: number;
+          dias_atendimento?: string;
+          horario_inicio?: string;
+          horario_fim?: string;
+          almoco_inicio?: string;
+          almoco_fim?: string;
+          datas_bloqueadas?: string;
         }>
       >(
-        `SELECT id, nome, especialidade, email, google_calendar_id, duracao_padrao_min, valor_padrao
+        `SELECT id, nome, especialidade, email, google_calendar_id, duracao_padrao_min, valor_padrao,
+                dias_atendimento, horario_inicio, horario_fim, almoco_inicio, almoco_fim, datas_bloqueadas
          FROM financas_pessoais_clinica_profissionais
          WHERE owner_key = ANY($1::text[]) AND ativo = TRUE
          ORDER BY nome ASC LIMIT 20`,
@@ -1003,6 +1047,13 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
     hojeIso: agoraIso.slice(0, 10),
   });
 
+  const alvoRemarcacao =
+    intencao === 'remarcar'
+      ? consultaParaRemarcarPendente || minhasConsultas[0]
+      : dadosAg.temDataExplicita && dadosAg.temHoraExplicita
+        ? consultaParaRemarcarPendente
+        : undefined;
+
   const nomeContatoLimpo = String(params.pacienteNomeContato || '').trim();
   const nomeResolvido =
     String(pacMatch?.nome || '').trim() ||
@@ -1012,11 +1063,17 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
 
   const dataBr = `${dadosAg.dataIso.slice(8, 10)}/${dadosAg.dataIso.slice(5, 7)}/${dadosAg.dataIso.slice(0, 4)}`;
 
-  let disp: { livre: boolean; horariosSugeridos: string[] } | null = null;
-  if (dadosAg.temDataExplicita && (dadosAg.querAgendar || intencao === 'agendar_solicitacao')) {
+  const profMatchedRow = profRowsIa.find(
+    (p) =>
+      (dadosAg.profissionalId && String(p.id || '') === dadosAg.profissionalId) ||
+      (!dadosAg.profissionalId && alvoRemarcacao?.profissional_id && String(p.id || '') === String(alvoRemarcacao.profissional_id))
+  );
+
+  let disp: { livre: boolean; diaBloqueado: boolean; motivoBloqueio?: string; horariosSugeridos: string[] } | null = null;
+  if (dadosAg.temDataExplicita && (dadosAg.querAgendar || intencao === 'agendar_solicitacao' || Boolean(alvoRemarcacao))) {
     const ocupadosDiaRaw = await Promise.resolve(
-      db.$queryRawUnsafe<Array<{ data_hora_iso: string; duracao_min?: number; profissional_id?: string; profissional?: string }>>(
-        `SELECT data_hora_iso, duracao_min, profissional_id, profissional
+      db.$queryRawUnsafe<Array<{ id?: string; data_hora_iso: string; duracao_min?: number; profissional_id?: string; profissional?: string }>>(
+        `SELECT id, data_hora_iso, duracao_min, profissional_id, profissional
          FROM financas_pessoais_clinica_consultas
          WHERE owner_key = ANY($1::text[])
            AND SUBSTRING(data_hora_iso, 1, 10) = $2
@@ -1031,29 +1088,103 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
     disp = verificarDisponibilidadeESugerirHorarios({
       dataIso: dadosAg.dataIso,
       horaAlvo: dadosAg.temHoraExplicita ? dadosAg.hora : undefined,
-      duracaoMin: dadosAg.duracaoMin,
+      duracaoMin: dadosAg.profissionalId ? dadosAg.duracaoMin : Number(alvoRemarcacao?.duracao_min || dadosAg.duracaoMin),
       ocupados: ocupadosDia.map((o) => ({
+        id: o.id ? String(o.id) : undefined,
         dataHoraIso: String(o.data_hora_iso || ''),
         duracaoMin: Number(o.duracao_min || 40),
         profissionalId: o.profissional_id ? String(o.profissional_id) : '',
         profissional: o.profissional ? String(o.profissional) : '',
       })),
-      profissionalId: dadosAg.profissionalId,
-      profissionalNome: dadosAg.profissionalNome,
+      profissionalId: dadosAg.profissionalId || (alvoRemarcacao?.profissional_id ? String(alvoRemarcacao.profissional_id) : ''),
+      profissionalNome: dadosAg.profissionalNome || (alvoRemarcacao?.profissional ? String(alvoRemarcacao.profissional) : ''),
       horarioFuncionamento: config.horarioFuncionamento,
+      diasAtendimento: profMatchedRow?.dias_atendimento,
+      horarioInicio: profMatchedRow?.horario_inicio,
+      horarioFim: profMatchedRow?.horario_fim,
+      almocoInicio: profMatchedRow?.almoco_inicio,
+      almocoFim: profMatchedRow?.almoco_fim,
+      datasBloqueadas: profMatchedRow?.datas_bloqueadas,
+      ignorarConsultaId: alvoRemarcacao ? String(alvoRemarcacao.id) : undefined,
       periodoPreferido: dadosAg.periodo,
     });
   }
 
-  // Agendamento completo conduzido pelo Théo (dia + hora exatos + disponibilidade confirmada)
-  if (dadosAg.querAgendar && dadosAg.temDataExplicita && dadosAg.temHoraExplicita && disp) {
+  // Agendamento ou Remarcação completa conduzida pelo Théo (dia + hora exatos + disponibilidade confirmada)
+  if ((dadosAg.querAgendar || Boolean(alvoRemarcacao)) && dadosAg.temDataExplicita && dadosAg.temHoraExplicita && disp) {
     if (!disp.livre) {
+      const motivoExtra = disp.motivoBloqueio ? ` (${disp.motivoBloqueio})` : ` (${config.horarioFuncionamento})`;
       const sugestoesTxt =
         disp.horariosSugeridos.length > 0
           ? `\n\nHorários livres em *${dataBr}*${dadosAg.profissionalNome ? ` com *${dadosAg.profissionalNome}*` : ''}:\n• *${disp.horariosSugeridos.join('* • *')}*`
           : '\n\nSe quiser, me informe outro dia de preferência que já verifico os horários!';
       await params.responder(
-        `🩺 Aqui é o *Théo*, da *${config.nomeClinica}*.\nO horário de *${dataBr} às ${dadosAg.hora}* não está disponível (${config.horarioFuncionamento}).${sugestoesTxt}\n\nQual horário você prefere?`
+        `🩺 Aqui é o *Théo*, da *${config.nomeClinica}*.\nO horário de *${dataBr} às ${dadosAg.hora}* não está disponível${motivoExtra}.${sugestoesTxt}\n\nQual horário você prefere?`
+      );
+      return true;
+    }
+
+    const dataHoraFinal = `${dadosAg.dataIso}T${dadosAg.hora}`;
+
+    // Se havia consulta aguardando remarcação, atualiza a mesma consulta em vez de duplicar
+    if (alvoRemarcacao) {
+      const remProfId = dadosAg.profissionalId || String(alvoRemarcacao.profissional_id || '');
+      const remProfNome = dadosAg.profissionalNome || String(alvoRemarcacao.profissional || '');
+      const remProc =
+        dadosAg.procedimento && dadosAg.procedimento !== 'Consulta'
+          ? dadosAg.procedimento
+          : String(alvoRemarcacao.procedimento || 'Consulta');
+
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_clinica_consultas
+         SET data_hora_iso = $1,
+             profissional_id = $2,
+             profissional = $3,
+             status = 'agendada',
+             lembrete_24h_enviado = FALSE,
+             lembrete_2h_enviado = FALSE,
+             observacoes = $4,
+             updated_at = NOW()
+         WHERE id = $5`,
+        dataHoraFinal,
+        remProfId,
+        remProfNome,
+        `Remarcado com Théo via WhatsApp: "${String(params.texto || '').slice(0, 140)}"`,
+        String(alvoRemarcacao.id)
+      );
+
+      if (clinica.donoUserId) {
+        await sincronizarConsultaGoogleAgenda({
+          userId: clinica.donoUserId,
+          consultaId: String(alvoRemarcacao.id),
+          nomeClinica: config.nomeClinica,
+          pacienteNome: String(alvoRemarcacao.paciente_nome || nomeResolvido),
+          pacienteTelefone: telNorm || params.cleanPhone,
+          procedimento: remProc,
+          profissional: remProfNome,
+          dataHoraIso: dataHoraFinal,
+          duracaoMin: Number(alvoRemarcacao.duracao_min || dadosAg.duracaoMin),
+          calendarId: profMatchedRow?.google_calendar_id || 'primary',
+          profissionalEmail: profMatchedRow?.email || undefined,
+          observacoes: 'Remarcado pelo paciente com auxílio do Théo via WhatsApp',
+        }).catch(() => null);
+      }
+
+      await params.responder(
+        [
+          `🔄✅ *Consulta remarcada com sucesso pelo Théo!*`,
+          ``,
+          `• *Clínica:* ${config.nomeClinica}`,
+          `• *Paciente:* ${String(alvoRemarcacao.paciente_nome || nomeResolvido)}`,
+          `• *Nova data e hora:* ${dataBr} às *${dadosAg.hora}*`,
+          `• *Atendimento:* ${remProc}`,
+          remProfNome ? `• *Profissional:* ${remProfNome}` : '',
+          config.endereco ? `• *Local:* ${config.endereco}` : '',
+          ``,
+          `O horário anterior foi liberado automaticamente. Te aguardamos!`,
+        ]
+          .filter(Boolean)
+          .join('\n')
       );
       return true;
     }
@@ -1076,7 +1207,6 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
     }
 
     const consultaId = crypto.randomUUID();
-    const dataHoraFinal = `${dadosAg.dataIso}T${dadosAg.hora}`;
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_clinica_consultas
         (id, owner_key, user_id, paciente_id, paciente_nome, paciente_telefone, profissional_id, profissional,
@@ -1324,29 +1454,39 @@ export async function tratarConfirmacaoConsultaClinicaPorTelefone(params: {
 }
 
 /**
- * Cron: envia lembretes automáticos de confirmação de consulta (24h antes) pelo WhatsApp da própria clínica.
+ * Cron: envia lembretes configuráveis (padrão 24h), reforço de 2h antes e convites de retorno clínico
+ * pelo WhatsApp próprio da clínica (ou fallback).
  */
-export async function dispararLembretesClinica(): Promise<{ enviados: number }> {
+export async function dispararLembretesClinica(): Promise<{ enviados: number; enviados2h: number; retornos: number }> {
   await ensureFinancasClinicaTables();
   const agora = new Date(Date.now() - 3 * 60 * 60 * 1000);
   const agoraIso = agora.toISOString().slice(0, 16);
-  const limiteIso = new Date(agora.getTime() + 25 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  const limiteMaxIso = new Date(agora.getTime() + 72 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  const limite2hIso = new Date(agora.getTime() + 135 * 60 * 1000).toISOString().slice(0, 16);
+  const hojeStr = agoraIso.slice(0, 10);
+  const retornoAteStr = new Date(agora.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-  const pendentes = await db
-    .$queryRawUnsafe<any[]>(
-      `SELECT c.*, cfg.nome_clinica, cfg.endereco AS clinica_endereco, cfg.whatsapp_owner_id
+  // 1. Lembrete principal respeitando a antecedência configurada por clínica (padrão 24h, até 72h)
+  const pendentesRaw = await Promise.resolve(
+    db.$queryRawUnsafe<any[]>(
+      `SELECT c.*, cfg.nome_clinica, cfg.endereco AS clinica_endereco, cfg.whatsapp_owner_id,
+              COALESCE(cfg.antecedencia_lembrete_horas, 24) AS antecedencia_lembrete_horas
        FROM financas_pessoais_clinica_consultas c
        LEFT JOIN financas_pessoais_clinica_config cfg ON cfg.owner_key = c.owner_key
        WHERE c.status IN ('agendada')
          AND c.lembrete_24h_enviado = FALSE
          AND COALESCE(c.paciente_telefone, '') <> ''
          AND c.data_hora_iso >= $1
-         AND c.data_hora_iso <= $2
+         AND c.data_hora_iso <= LEAST(
+           $2,
+           TO_CHAR((NOW() AT TIME ZONE 'America/Sao_Paulo') + make_interval(hours => GREATEST(1, LEAST(72, COALESCE(cfg.antecedencia_lembrete_horas, 24)))), 'YYYY-MM-DD"T"HH24:MI')
+         )
        ORDER BY c.data_hora_iso ASC LIMIT 60`,
       agoraIso,
-      limiteIso
+      limiteMaxIso
     )
-    .catch(() => []);
+  ).catch(() => []);
+  const pendentes = Array.isArray(pendentesRaw) ? pendentesRaw : [];
 
   let enviados = 0;
   for (const row of pendentes) {
@@ -1364,11 +1504,109 @@ export async function dispararLembretesClinica(): Promise<{ enviados: number }> 
       whatsappOwnerId: String(row.whatsapp_owner_id || ''),
     });
     if (r.enviado) {
-      await db
-        .$executeRawUnsafe(`UPDATE financas_pessoais_clinica_consultas SET lembrete_24h_enviado = TRUE WHERE id = $1`, String(row.id))
-        .catch(() => {});
+      await Promise.resolve(
+        db.$executeRawUnsafe(`UPDATE financas_pessoais_clinica_consultas SET lembrete_24h_enviado = TRUE WHERE id = $1`, String(row.id))
+      ).catch(() => {});
       enviados++;
     }
   }
-  return { enviados };
+
+  // 2. Reforço de 2 horas antes (consultas agendadas ou já confirmadas)
+  const pendentes2hRaw = await Promise.resolve(
+    db.$queryRawUnsafe<any[]>(
+      `SELECT c.*, cfg.nome_clinica, cfg.endereco AS clinica_endereco, cfg.whatsapp_owner_id
+       FROM financas_pessoais_clinica_consultas c
+       LEFT JOIN financas_pessoais_clinica_config cfg ON cfg.owner_key = c.owner_key
+       WHERE c.status IN ('agendada', 'confirmada')
+         AND COALESCE(c.lembrete_2h_enviado, FALSE) = FALSE
+         AND COALESCE(c.paciente_telefone, '') <> ''
+         AND c.data_hora_iso >= $1
+         AND c.data_hora_iso <= $2
+       ORDER BY c.data_hora_iso ASC LIMIT 60`,
+      agoraIso,
+      limite2hIso
+    )
+  ).catch(() => []);
+  const pendentes2h = Array.isArray(pendentes2hRaw) ? pendentes2hRaw : [];
+
+  let enviados2h = 0;
+  for (const row of pendentes2h) {
+    const hora = String(row.data_hora_iso || '').slice(11, 16) || 'em breve';
+    const msg2h = [
+      `⏰ *Lembrete — Daqui a pouco!*`,
+      ``,
+      `Olá, *${row.paciente_nome || 'Paciente'}*! Seu atendimento na *${row.nome_clinica || 'Clínica'}* acontece hoje às *${hora}*.`,
+      row.profissional ? `• *Profissional:* ${row.profissional}` : '',
+      row.procedimento ? `• *Procedimento:* ${row.procedimento}` : '',
+      row.clinica_endereco ? `• *Local:* ${row.clinica_endereco}` : '',
+      ``,
+      String(row.status) === 'agendada' ? `Responda *CONFIRMO* se ainda não confirmou.` : `Te aguardamos!`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const r = await enviarWhatsAppClinica({
+      telefone: String(row.paciente_telefone),
+      mensagem: msg2h,
+      whatsappOwnerId: String(row.whatsapp_owner_id || ''),
+    });
+    if (r.enviado) {
+      await Promise.resolve(
+        db.$executeRawUnsafe(`UPDATE financas_pessoais_clinica_consultas SET lembrete_2h_enviado = TRUE WHERE id = $1`, String(row.id))
+      ).catch(() => {});
+      enviados2h++;
+    }
+  }
+
+  // 3. Lembretes de retorno clínico sugerido pelo prontuário (até 3 dias antes)
+  const retornosRaw = await Promise.resolve(
+    db.$queryRawUnsafe<any[]>(
+      `SELECT e.id AS evolucao_id, e.proximo_retorno, e.profissional,
+              p.nome AS paciente_nome, p.telefone AS paciente_telefone,
+              cfg.nome_clinica, cfg.whatsapp_owner_id
+       FROM financas_pessoais_clinica_evolucoes e
+       JOIN financas_pessoais_clinica_pacientes p ON p.id = e.paciente_id
+       LEFT JOIN financas_pessoais_clinica_config cfg ON cfg.owner_key = e.owner_key
+       WHERE COALESCE(e.lembrete_retorno_enviado, FALSE) = FALSE
+         AND COALESCE(e.proximo_retorno, '') >= $1
+         AND COALESCE(e.proximo_retorno, '') <= $2
+         AND COALESCE(p.telefone, '') <> ''
+       ORDER BY e.proximo_retorno ASC LIMIT 40`,
+      hojeStr,
+      retornoAteStr
+    )
+  ).catch(() => []);
+  const retornosPendentes = Array.isArray(retornosRaw) ? retornosRaw : [];
+
+  let retornos = 0;
+  for (const row of retornosPendentes) {
+    const dtBr = /^\d{4}-\d{2}-\d{2}$/.test(String(row.proximo_retorno || ''))
+      ? `${String(row.proximo_retorno).slice(8, 10)}/${String(row.proximo_retorno).slice(5, 7)}/${String(row.proximo_retorno).slice(0, 4)}`
+      : String(row.proximo_retorno || '');
+    const msgRet = [
+      `🩺 *Lembrete de Retorno — ${row.nome_clinica || 'Clínica'}*`,
+      ``,
+      `Olá, *${row.paciente_nome || 'Paciente'}*! Aqui é o *Théo*, assistente da clínica.`,
+      `Está chegando o período indicado para o seu *retorno* (${dtBr})${row.profissional ? ` com *${row.profissional}*` : ''}.`,
+      ``,
+      `Se quiser já deixar seu horário reservado, responda aqui com o dia e horário que preferir (ex: *"amanhã às 15h"*)!`,
+    ].join('\n');
+
+    const r = await enviarWhatsAppClinica({
+      telefone: String(row.paciente_telefone),
+      mensagem: msgRet,
+      whatsappOwnerId: String(row.whatsapp_owner_id || ''),
+    });
+    if (r.enviado) {
+      await Promise.resolve(
+        db.$executeRawUnsafe(
+          `UPDATE financas_pessoais_clinica_evolucoes SET lembrete_retorno_enviado = TRUE WHERE id = $1`,
+          String(row.evolucao_id)
+        )
+      ).catch(() => {});
+      retornos++;
+    }
+  }
+
+  return { enviados, enviados2h, retornos };
 }

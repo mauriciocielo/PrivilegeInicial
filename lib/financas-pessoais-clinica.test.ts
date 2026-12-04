@@ -33,6 +33,7 @@ import {
   calcularResumoClinica,
   calcularTotalOrcamentoClinica,
   dispararLembretesClinica,
+  gerarGradeHorariosDiaClinica,
   interpretarComandoClinicaEquipeTexto,
   interpretarDadosAgendamentoPacienteTexto,
   interpretarRespostaPacienteClinicaTexto,
@@ -42,6 +43,7 @@ import {
   resolverClinicaPorWhatsappOwnerId,
   tratarConfirmacaoConsultaClinicaPorTelefone,
 } from './financas-pessoais-clinica';
+import { montarHtmlDocumentoClinicoTimbrado, montarMensagemDocumentoWhatsApp } from './clinica-documentos-pdf';
 
 describe('Módulo Clínicas & Pacientes (Privilege Léo + WhatsApp da Clínica)', () => {
   beforeEach(() => {
@@ -468,5 +470,190 @@ describe('Módulo Clínicas & Pacientes (Privilege Léo + WhatsApp da Clínica)'
     );
     expect(respLivre[0]).toContain('Agendamento confirmado com sucesso pelo Théo');
     expect(respLivre[0]).toContain('Dra. Camila');
+  });
+
+  it('Théo remarca consulta existente sem duplicar quando o paciente responde novo dia e horário', async () => {
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          owner_key: 'phone:99048990',
+          user_id: 'u-cli-1',
+          nome_clinica: 'Clínica Vida',
+          whatsapp_owner_id: 'clinica_u-cli-1',
+          horario_funcionamento: 'Seg a Sex, 08:00 às 18:00',
+        },
+      ]) // config
+      .mockResolvedValueOnce([
+        {
+          id: 'cons-rem-1',
+          paciente_nome: 'Mariana Costa',
+          paciente_telefone: '5546999112233',
+          profissional_id: 'prof-1',
+          profissional: 'Dra. Camila',
+          procedimento: 'Limpeza',
+          data_hora_iso: '2026-12-10T09:00',
+          duracao_min: 40,
+          status: 'remarcar',
+        },
+      ]) // consultas futuras com status remarcar
+      .mockResolvedValueOnce([{ id: 'pac-1', nome: 'Mariana Costa', telefone: '5546999112233' }]) // paciente
+      .mockResolvedValueOnce([
+        {
+          id: 'prof-1',
+          nome: 'Dra. Camila',
+          dias_atendimento: '1,2,3,4,5',
+          horario_inicio: '08:00',
+          horario_fim: '18:00',
+          almoco_inicio: '12:00',
+          almoco_fim: '13:00',
+        },
+      ]) // profissionais
+      .mockResolvedValueOnce([]); // dia livre
+
+    const resp: string[] = [];
+    const ok = await processarMensagemPacienteClinicaWhatsApp({
+      waOwnerId: 'clinica_u-cli-1',
+      cleanPhone: '5546999112233',
+      texto: 'Quero remarcar para dia 18/12 às 16:00',
+      responder: async (m) => {
+        resp.push(m);
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(executeRawMock).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE financas_pessoais_clinica_consultas'),
+      expect.stringMatching(/^\d{4}-12-18T16:00$/),
+      'prof-1',
+      'Dra. Camila',
+      expect.stringContaining('Remarcado com Théo'),
+      'cons-rem-1'
+    );
+    expect(resp[0]).toContain('Consulta remarcada com sucesso pelo Théo');
+  });
+
+  it('respeita turno do especialista, horário de almoço, dias da semana e datas bloqueadas na grade visual', () => {
+    // 2026-12-07 é segunda-feira (dow 1)
+    const gradeSegunda = gerarGradeHorariosDiaClinica({
+      dataIso: '2026-12-07',
+      horaAlvo: '12:00',
+      duracaoMin: 60,
+      ocupados: [{ id: 'c1', dataHoraIso: '2026-12-07T09:00', duracaoMin: 60, pacienteNome: 'Ana' }],
+      diasAtendimento: '1,3,5',
+      horarioInicio: '08:00',
+      horarioFim: '17:00',
+      almocoInicio: '12:00',
+      almocoFim: '13:00',
+      datasBloqueadas: '2026-12-24',
+    });
+    expect(gradeSegunda.livre).toBe(false); // 12:00 colide com almoço
+    expect(gradeSegunda.diaBloqueado).toBe(false);
+    expect(gradeSegunda.slots.find((s) => s.hora === '09:00')?.status).toBe('ocupado');
+    expect(gradeSegunda.slots.find((s) => s.hora === '12:00')?.status).toBe('almoco');
+    expect(gradeSegunda.slots.find((s) => s.hora === '10:00')?.status).toBe('livre');
+
+    // Data bloqueada (ex: feriado / recesso)
+    const gradeFeriado = gerarGradeHorariosDiaClinica({
+      dataIso: '2026-12-24',
+      horaAlvo: '10:00',
+      ocupados: [],
+      diasAtendimento: '1,2,3,4,5',
+      datasBloqueadas: '2026-12-24,2026-12-31',
+    });
+    expect(gradeFeriado.diaBloqueado).toBe(true);
+    expect(gradeFeriado.livre).toBe(false);
+
+    // 2026-12-08 é terça-feira (dow 2) — fora de diasAtendimento '1,3,5'
+    const gradeTerca = gerarGradeHorariosDiaClinica({
+      dataIso: '2026-12-08',
+      horaAlvo: '10:00',
+      ocupados: [],
+      diasAtendimento: '1,3,5',
+    });
+    expect(gradeTerca.diaBloqueado).toBe(true);
+  });
+
+  it('gera documento timbrado seguro contra XSS e resumo WhatsApp para receita/atestado', () => {
+    const html = montarHtmlDocumentoClinicoTimbrado({
+      tipo: 'receita',
+      config: {
+        nomeClinica: 'Clínica Prime',
+        especialidade: 'Odontologia',
+        registroProfissional: 'CRO-PR 1234',
+        telefoneClinica: '(46) 99999-0000',
+        endereco: 'Rua Central, 100',
+        horarioFuncionamento: '08:00-18:00',
+        convenios: '',
+        telefonesEquipe: '',
+        whatsappOwnerId: 'clinica_u1',
+        antecedenciaLembreteHoras: 24,
+        mensagemBoasVindas: '',
+      },
+      paciente: {
+        id: 'p1',
+        nome: '<script>alert(1)</script>João',
+        telefone: '5546999112233',
+        cpf: '12345678900',
+        dataNascimento: '',
+        convenio: 'Particular',
+        numeroCarteirinha: '',
+        alergias: 'Dipirona',
+        observacoesClinicas: '',
+        status: 'ativo',
+        createdAt: '',
+      },
+      evolucao: {
+        id: 'e1',
+        pacienteId: 'p1',
+        consultaId: '',
+        data: '2026-12-04',
+        profissional: 'Dra. Camila',
+        queixaConduta: 'Dor dental leve',
+        receitaOuOrientacao: 'Ibuprofeno 600mg 8/8h por 3 dias',
+        proximoRetorno: '2026-12-11',
+        createdAt: '',
+      },
+    });
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;João');
+    expect(html).toContain('Ibuprofeno 600mg');
+    expect(html).toContain('Clínica Prime');
+
+    const msgWpp = montarMensagemDocumentoWhatsApp({
+      tipo: 'atestado',
+      config: {
+        nomeClinica: 'Clínica Prime',
+        especialidade: '',
+        registroProfissional: '',
+        telefoneClinica: '',
+        endereco: 'Rua Central, 100',
+        horarioFuncionamento: '',
+        convenios: '',
+        telefonesEquipe: '',
+        whatsappOwnerId: '',
+        antecedenciaLembreteHoras: 24,
+        mensagemBoasVindas: '',
+      },
+      consulta: {
+        id: 'c1',
+        pacienteId: 'p1',
+        pacienteNome: 'João Silva',
+        pacienteTelefone: '5546999112233',
+        profissional: 'Dra. Camila',
+        procedimento: 'Limpeza',
+        dataHoraIso: '2026-12-04T14:30',
+        duracaoMin: 40,
+        valor: 200,
+        convenio: 'Particular',
+        status: 'realizada',
+        pagamentoStatus: 'pago',
+        lembrete24hEnviado: true,
+        lembrete2hEnviado: false,
+        observacoes: '',
+        origem: 'painel',
+      },
+    });
+    expect(msgWpp).toContain('Comprovante de Comparecimento');
+    expect(msgWpp).toContain('04/12/2026 às 14:30');
   });
 });

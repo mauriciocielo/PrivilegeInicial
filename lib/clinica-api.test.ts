@@ -315,7 +315,13 @@ describe('API /api/financas-pessoais/clinica & WhatsApp da Clínica', () => {
       'camila.rocha@gmail.com',
       '#0f766e',
       50,
-      280
+      280,
+      '1,2,3,4,5',
+      '08:00',
+      '18:00',
+      '12:00',
+      '13:00',
+      ''
     );
 
     obterTokenGoogleMock.mockResolvedValue('ya29.mock-token');

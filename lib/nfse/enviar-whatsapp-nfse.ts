@@ -127,6 +127,7 @@ export async function enviarNfsePorWhatsAppAoEmissor(params: {
   valorLiquido: number;
   nfseXml: string;
   ambiente: string;
+  whatsappOwnerIdPreferencial?: string;
 }): Promise<ResultadoWhatsappNfse> {
   try {
     const digits = apenasDigitos(params.telefoneDestino);
@@ -135,9 +136,27 @@ export async function enviarNfsePorWhatsAppAoEmissor(params: {
     }
     const telefone = digits.startsWith('55') ? digits : `55${digits}`;
 
-    const ownerId = await encontrarSessaoAdminPorNumero(NUMERO_ADMIN_PADRAO);
+    let ownerId: string | null = null;
+    const pref = String(params.whatsappOwnerIdPreferencial || '').trim();
+    if (pref) {
+      const memPref = listarSessoesBaileysAtivas().find((s) => s.ownerId === pref && (s.connected || s.userId));
+      if (memPref) {
+        ownerId = pref;
+      } else {
+        const dbPref = await db
+          .$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT id FROM whatsapp_config WHERE id = $1 AND status = 'conectado' LIMIT 1`,
+            pref
+          )
+          .catch(() => []);
+        if (Array.isArray(dbPref) && dbPref[0]?.id) ownerId = pref;
+      }
+    }
     if (!ownerId) {
-      return { enviado: false, motivo: 'WhatsApp 46 99980-0010 não está conectado no momento.' };
+      ownerId = await encontrarSessaoAdminPorNumero(NUMERO_ADMIN_PADRAO);
+    }
+    if (!ownerId) {
+      return { enviado: false, motivo: 'WhatsApp não está conectado no momento.' };
     }
 
     const dados = lerDadosDanfse(params.nfseXml);

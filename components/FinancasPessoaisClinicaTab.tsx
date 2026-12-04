@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Activity,
   AlertCircle,
@@ -15,12 +16,15 @@ import {
   ExternalLink,
   FileText,
   Filter,
+  LayoutGrid,
   Mail,
   MapPin,
   MessageSquare,
   Phone,
   Plus,
+  Printer,
   QrCode,
+  ReceiptText,
   RefreshCw,
   Search,
   Send,
@@ -42,17 +46,23 @@ import {
 import { toast } from 'sonner';
 import CompartilharResourceModal from './CompartilharResourceModal';
 import { parseValorBR } from '../lib/valor-br';
-import type {
-  ConfigClinicaItem,
-  ConsultaClinicaItem,
-  EvolucaoClinicaItem,
-  ModoTheoClinica,
-  OrcamentoClinicaItem,
-  PacienteClinicaItem,
-  ProfissionalClinicaItem,
-  ResumoClinica,
-  StatusConsultaClinica,
+import {
+  gerarGradeHorariosDiaClinica,
+  type ConfigClinicaItem,
+  type ConsultaClinicaItem,
+  type EvolucaoClinicaItem,
+  type ModoTheoClinica,
+  type OrcamentoClinicaItem,
+  type PacienteClinicaItem,
+  type ProfissionalClinicaItem,
+  type ResumoClinica,
+  type StatusConsultaClinica,
 } from '../lib/financas-pessoais-clinica-utils';
+import {
+  abrirImpressaoPdfDocumentoClinico,
+  montarMensagemDocumentoWhatsApp,
+  type DocumentoClinicoInput,
+} from '../lib/clinica-documentos-pdf';
 
 interface GoogleEventoResumo {
   id: string;
@@ -203,7 +213,9 @@ function TheoCopilotoBox({
 }
 
 export default function FinancasPessoaisClinicaTab() {
+  const router = useRouter();
   const [subAba, setSubAba] = useState<'agenda' | 'pacientes' | 'profissionais' | 'orcamentos' | 'whatsapp'>('agenda');
+  const [modoVisaoAgenda, setModoVisaoAgenda] = useState<'lista' | 'grade'>('lista');
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
@@ -304,6 +316,13 @@ export default function FinancasPessoaisClinicaTab() {
   const [profCor, setProfCor] = useState('#600000');
   const [profDuracao, setProfDuracao] = useState('40');
   const [profValor, setProfValor] = useState('');
+  const [profDias, setProfDias] = useState('1,2,3,4,5');
+  const [profInicio, setProfInicio] = useState('08:00');
+  const [profFim, setProfFim] = useState('18:00');
+  const [profAlmocoIni, setProfAlmocoIni] = useState('12:00');
+  const [profAlmocoFim, setProfAlmocoFim] = useState('13:00');
+  const [profBloqueadas, setProfBloqueadas] = useState('');
+  const [gradeDataIso, setGradeDataIso] = useState(hojeIso);
 
   // Form Nova Evolução
   const [evProfissional, setEvProfissional] = useState('');
@@ -753,6 +772,12 @@ export default function FinancasPessoaisClinicaTab() {
         corAgenda: profCor,
         duracaoPadraoMin: Number(profDuracao || 40),
         valorPadrao: Math.max(0, parseValorBR(profValor) || 0),
+        diasAtendimento: profDias,
+        horarioInicio: profInicio,
+        horarioFim: profFim,
+        almocoInicio: profAlmocoIni,
+        almocoFim: profAlmocoFim,
+        datasBloqueadas: profBloqueadas,
       };
       const res = await fetch('/api/financas-pessoais/clinica', {
         method: editProfId ? 'PATCH' : 'POST',
@@ -777,10 +802,58 @@ export default function FinancasPessoaisClinicaTab() {
       setProfEmail('');
       setProfGcalId('');
       setProfValor('');
+      setProfDias('1,2,3,4,5');
+      setProfInicio('08:00');
+      setProfFim('18:00');
+      setProfAlmocoIni('12:00');
+      setProfAlmocoFim('13:00');
+      setProfBloqueadas('');
       setMostrarFormProf(false);
       carregar();
     } finally {
       setSalvando(false);
+    }
+  };
+
+  const irParaEmitirNfse = (dados: {
+    tomadorNome: string;
+    tomadorCpfCnpj?: string;
+    tomadorTelefone?: string;
+    valorServicos: number;
+    discriminacao: string;
+  }) => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('cf_nfse_prefill_clinica', JSON.stringify(dados));
+      const destino = window.location.pathname.startsWith('/consultor') ? '/consultor/nfse' : '/cliente/nfse';
+      router.push(destino);
+    }
+  };
+
+  const enviarDocumentoPorWhatsApp = async (telefone: string, doc: DocumentoClinicoInput) => {
+    if (!telefone) {
+      toast.error('Paciente sem telefone/WhatsApp cadastrado.');
+      return;
+    }
+    const textoMensagem = montarMensagemDocumentoWhatsApp(doc);
+    const res = await fetch('/api/financas-pessoais/clinica', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        acao: 'enviar_documento_whatsapp',
+        telefone,
+        textoMensagem,
+      }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao enviar documento no WhatsApp.');
+      return;
+    }
+    if (d.envio?.enviado) {
+      toast.success(`Documento enviado no WhatsApp (${d.envio.via === 'clinica' ? 'WhatsApp da Clínica' : 'Servidor'})!`);
+    } else if (d.envio?.linkWaMe) {
+      window.open(d.envio.linkWaMe, '_blank', 'noopener,noreferrer');
+      toast.info('WhatsApp offline no servidor — aberto link wa.me pronto.');
     }
   };
 
@@ -1454,12 +1527,15 @@ export default function FinancasPessoaisClinicaTab() {
                   { id: 'pendencias', label: `Pendências${resumo.solicitacoesPendentes > 0 ? ` (${resumo.solicitacoesPendentes})` : ''}` },
                   { id: 'todas', label: 'Histórico' },
                 ].map((f) => {
-                  const ativo = filtroAgenda === f.id;
+                  const ativo = modoVisaoAgenda === 'lista' && filtroAgenda === f.id;
                   return (
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setFiltroAgenda(f.id as any)}
+                      onClick={() => {
+                        setModoVisaoAgenda('lista');
+                        setFiltroAgenda(f.id as any);
+                      }}
                       style={{
                         padding: '6px 12px',
                         borderRadius: 99,
@@ -1475,6 +1551,34 @@ export default function FinancasPessoaisClinicaTab() {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => setModoVisaoAgenda((v) => (v === 'grade' ? 'lista' : 'grade'))}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 99,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    border: modoVisaoAgenda === 'grade' ? '1px solid #600000' : '1px solid #e2dfd7',
+                    background: modoVisaoAgenda === 'grade' ? '#600000' : '#f9f8f6',
+                    color: modoVisaoAgenda === 'grade' ? '#ffffff' : '#4a4945',
+                  }}
+                >
+                  <LayoutGrid size={13} /> Grade por Médico
+                </button>
+                {modoVisaoAgenda === 'grade' && (
+                  <input
+                    type="date"
+                    className="form-control"
+                    style={{ maxWidth: 155, fontSize: 12.5, padding: '4px 8px' }}
+                    value={gradeDataIso}
+                    onChange={(e) => setGradeDataIso(e.target.value || hojeIso)}
+                  />
+                )}
               </div>
 
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: '1 1 280px', justifyContent: 'flex-end' }}>
@@ -1712,8 +1816,134 @@ export default function FinancasPessoaisClinicaTab() {
             </form>
           )}
 
-          {/* Lista Cronológica Agrupada por Dia */}
-          {consultasAgrupadas.length === 0 ? (
+          {/* Grade Visual por Médico / Lista Cronológica Agrupada por Dia */}
+          {modoVisaoAgenda === 'grade' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))', gap: 12 }}>
+              {(profissionais.filter((p) => p.ativo).length > 0
+                ? profissionais.filter((p) => p.ativo)
+                : [
+                    {
+                      id: '',
+                      nome: 'Agenda Geral da Clínica',
+                      especialidade: config.especialidade || 'Atendimento',
+                      corAgenda: '#600000',
+                      duracaoPadraoMin: 40,
+                      valorPadrao: 0,
+                      diasAtendimento: '1,2,3,4,5,6',
+                      horarioInicio: '',
+                      horarioFim: '',
+                      almocoInicio: '',
+                      almocoFim: '',
+                      datasBloqueadas: '',
+                    } as ProfissionalClinicaItem,
+                  ]
+              ).map((prof) => {
+                const grade = gerarGradeHorariosDiaClinica({
+                  dataIso: gradeDataIso,
+                  duracaoMin: prof.duracaoPadraoMin || 40,
+                  ocupados: consultas.filter((c) => c.status !== 'cancelada' && c.status !== 'faltou'),
+                  profissionalId: prof.id || undefined,
+                  profissionalNome: prof.id ? prof.nome : undefined,
+                  horarioFuncionamento: config.horarioFuncionamento,
+                  diasAtendimento: prof.diasAtendimento,
+                  horarioInicio: prof.horarioInicio,
+                  horarioFim: prof.horarioFim,
+                  almocoInicio: prof.almocoInicio,
+                  almocoFim: prof.almocoFim,
+                  datasBloqueadas: prof.datasBloqueadas,
+                });
+
+                return (
+                  <div
+                    key={prof.id || 'geral'}
+                    style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+                  >
+                    <div
+                      style={{
+                        padding: '12px 14px',
+                        background: '#faf9f6',
+                        borderBottom: '1px solid #efede8',
+                        borderTop: `3px solid ${prof.corAgenda || '#600000'}`,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 13.5, fontWeight: 700, color: '#141413' }}>{prof.nome}</div>
+                        <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
+                          {prof.especialidade || 'Especialista'} · {prof.horarioInicio || '08:00'}–{prof.horarioFim || '18:00'}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, color: '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+                        {grade.slots.filter((s) => s.status === 'livre').length} livres
+                      </span>
+                    </div>
+
+                    <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 420, overflowY: 'auto' }}>
+                      {grade.diaBloqueado ? (
+                        <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#b45309', background: '#fffbeb', borderRadius: 10 }}>
+                          {grade.motivoBloqueio || 'Sem atendimento nesta data.'}
+                        </div>
+                      ) : grade.slots.length === 0 ? (
+                        <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#6e6c66' }}>
+                          Nenhum horário configurado para esta data.
+                        </div>
+                      ) : (
+                        grade.slots.map((slot) => (
+                          <div
+                            key={`${prof.id}-${slot.hora}`}
+                            onClick={() => {
+                              if (slot.status !== 'livre') return;
+                              setConsProfId(prof.id);
+                              setConsProfissional(prof.id ? prof.nome : '');
+                              setConsDataHora(`${gradeDataIso}T${slot.hora}`);
+                              setConsDuracao(String(prof.duracaoPadraoMin || 40));
+                              if (prof.valorPadrao > 0) setConsValor(String(prof.valorPadrao).replace('.', ','));
+                              setMostrarFormConsulta(true);
+                            }}
+                            style={{
+                              padding: '8px 10px',
+                              borderRadius: 9,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
+                              fontSize: 12.5,
+                              cursor: slot.status === 'livre' ? 'pointer' : 'default',
+                              background:
+                                slot.status === 'livre'
+                                  ? '#f0fdf4'
+                                  : slot.status === 'almoco'
+                                    ? '#f3f2ee'
+                                    : '#fff8f6',
+                              border:
+                                slot.status === 'livre'
+                                  ? '1px dashed #86efac'
+                                  : slot.status === 'almoco'
+                                    ? '1px solid #e2dfd7'
+                                    : '1px solid #fecaca',
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#141413' }}>{slot.hora}</span>
+                            {slot.status === 'livre' ? (
+                              <span style={{ color: '#15803d', fontWeight: 600 }}>Livre · + Agendar</span>
+                            ) : slot.status === 'almoco' ? (
+                              <span style={{ color: '#6e6c66', fontStyle: 'italic' }}>Intervalo / Almoço</span>
+                            ) : (
+                              <span style={{ color: '#991b1b', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {slot.pacienteNome || 'Ocupado'} {slot.procedimento ? `· ${slot.procedimento}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : consultasAgrupadas.length === 0 ? (
             <div style={{ background: '#fff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 32, textAlign: 'center' }}>
               <Calendar size={26} color="#a88948" style={{ margin: '0 auto 8px' }} />
               <div style={{ fontSize: 15, fontWeight: 700, color: '#141413' }}>Nenhuma consulta neste filtro</div>
@@ -1951,6 +2181,46 @@ export default function FinancasPessoaisClinicaTab() {
                                     style={{ fontSize: 12, padding: '5px 9px', color: c.pagamentoStatus === 'pago' ? '#15803d' : '#b45309' }}
                                   >
                                     <DollarSign size={13} /> {c.pagamentoStatus === 'pago' ? 'Pago' : 'Receber'}
+                                  </button>
+                                )}
+                                {c.status !== 'cancelada' && (c.status === 'realizada' || c.pagamentoStatus === 'pago' || Number(c.valor || 0) > 0) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const pac = pacientes.find((p) => p.id === c.pacienteId || (c.pacienteTelefone && p.telefone === c.pacienteTelefone));
+                                      irParaEmitirNfse({
+                                        tomadorNome: pac?.nome || c.pacienteNome,
+                                        tomadorCpfCnpj: pac?.cpf || '',
+                                        tomadorTelefone: pac?.telefone || c.pacienteTelefone,
+                                        valorServicos: Number(c.valor || 0),
+                                        discriminacao: `Atendimento clínico: ${c.procedimento || 'Consulta'}${c.profissional ? ` (${c.profissional})` : ''}`,
+                                      });
+                                    }}
+                                    className="btn btn-secondary"
+                                    style={{ fontSize: 12, padding: '5px 9px', color: '#600000', fontWeight: 600 }}
+                                    title="Emitir NFS-e para este paciente"
+                                  >
+                                    <ReceiptText size={13} /> Emitir NFS-e
+                                  </button>
+                                )}
+                                {c.status !== 'cancelada' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const pac = pacientes.find((p) => p.id === c.pacienteId || (c.pacienteTelefone && p.telefone === c.pacienteTelefone));
+                                      const okPrint = abrirImpressaoPdfDocumentoClinico({
+                                        tipo: 'atestado',
+                                        config,
+                                        paciente: pac,
+                                        consulta: c,
+                                      });
+                                      if (!okPrint) toast.info('Habilite pop-ups do navegador para imprimir/salvar PDF.');
+                                    }}
+                                    className="btn btn-secondary"
+                                    style={{ fontSize: 12, padding: '5px 9px' }}
+                                    title="Gerar Atestado de Comparecimento em PDF"
+                                  >
+                                    <Printer size={13} /> Atestado
                                   </button>
                                 )}
                                 {googleConnected && !c.googleEventId && c.status !== 'cancelada' && (
@@ -2341,11 +2611,48 @@ export default function FinancasPessoaisClinicaTab() {
                       <>
                         {evolucoesDoSelecionado.map((ev) => (
                           <div key={ev.id} style={{ border: '1px solid #e2dfd7', borderRadius: 10, padding: 12, background: '#ffffff' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#6e6c66', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11.5, color: '#6e6c66', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                               <span>{ev.data.split('-').reverse().join('/')} {ev.profissional ? `· ${ev.profissional}` : ''}</span>
-                              <button type="button" onClick={() => excluirRegistro('evolucao', ev.id)} style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 11.5 }}>
-                                Excluir
-                              </button>
+                              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                {pacienteSelecionado && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const okPrint = abrirImpressaoPdfDocumentoClinico({
+                                          tipo: 'receita',
+                                          config,
+                                          paciente: pacienteSelecionado,
+                                          evolucao: ev,
+                                        });
+                                        if (!okPrint) toast.info('Habilite pop-ups para salvar o PDF timbrado.');
+                                      }}
+                                      style={{ background: 'none', border: 'none', color: '#600000', cursor: 'pointer', fontSize: 11.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                                    >
+                                      <Printer size={12} /> PDF Receita
+                                    </button>
+                                    {pacienteSelecionado.telefone && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          enviarDocumentoPorWhatsApp(pacienteSelecionado.telefone, {
+                                            tipo: 'receita',
+                                            config,
+                                            paciente: pacienteSelecionado,
+                                            evolucao: ev,
+                                          })
+                                        }
+                                        style={{ background: 'none', border: 'none', color: '#15803d', cursor: 'pointer', fontSize: 11.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                                      >
+                                        <Send size={12} /> WhatsApp
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                                <button type="button" onClick={() => excluirRegistro('evolucao', ev.id)} style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 11.5 }}>
+                                  Excluir
+                                </button>
+                              </div>
                             </div>
                             <div style={{ fontSize: 13, color: '#141413', marginTop: 4, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{ev.queixaConduta}</div>
                             {ev.receitaOuOrientacao && (
@@ -2411,6 +2718,12 @@ export default function FinancasPessoaisClinicaTab() {
                 setProfEmail('');
                 setProfGcalId('');
                 setProfValor('');
+                setProfDias('1,2,3,4,5');
+                setProfInicio('08:00');
+                setProfFim('18:00');
+                setProfAlmocoIni('12:00');
+                setProfAlmocoFim('13:00');
+                setProfBloqueadas('');
                 setMostrarFormProf((v) => !v);
               }}
               className="btn"
@@ -2435,6 +2748,69 @@ export default function FinancasPessoaisClinicaTab() {
                 <input className="form-control" placeholder="ID Google Calendar (opcional ou 'primary')" value={profGcalId} onChange={(e) => setProfGcalId(e.target.value)} />
                 <input className="form-control" type="number" min={10} max={240} placeholder="Duração padrão (min)" value={profDuracao} onChange={(e) => setProfDuracao(e.target.value)} />
                 <input className="form-control" placeholder="Valor padrão consulta (R$)" value={profValor} onChange={(e) => setProfValor(e.target.value)} />
+              </div>
+
+              {/* Disponibilidade por Especialista (respeitada pela Grade Visual e pelo Théo no WhatsApp) */}
+              <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: '#faf9f6', border: '1px solid #efede8', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#4a4945' }}>Dias de atendimento:</span>
+                  {[
+                    { id: '1', label: 'Seg' },
+                    { id: '2', label: 'Ter' },
+                    { id: '3', label: 'Qua' },
+                    { id: '4', label: 'Qui' },
+                    { id: '5', label: 'Sex' },
+                    { id: '6', label: 'Sáb' },
+                    { id: '0', label: 'Dom' },
+                  ].map((d) => {
+                    const lista = profDias.split(',').map((x) => x.trim()).filter(Boolean);
+                    const ativo = lista.includes(d.id);
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => {
+                          const nova = ativo ? lista.filter((x) => x !== d.id) : [...lista, d.id];
+                          setProfDias(nova.join(','));
+                        }}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 99,
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: ativo ? '1px solid #600000' : '1px solid #d5d1c6',
+                          background: ativo ? '#600000' : '#ffffff',
+                          color: ativo ? '#ffffff' : '#4a4945',
+                        }}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 135px), 1fr))', gap: 8 }}>
+                  <label style={{ fontSize: 11.5, color: '#6e6c66', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    Início turno
+                    <input type="time" className="form-control" value={profInicio} onChange={(e) => setProfInicio(e.target.value)} />
+                  </label>
+                  <label style={{ fontSize: 11.5, color: '#6e6c66', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    Fim turno
+                    <input type="time" className="form-control" value={profFim} onChange={(e) => setProfFim(e.target.value)} />
+                  </label>
+                  <label style={{ fontSize: 11.5, color: '#6e6c66', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    Almoço início
+                    <input type="time" className="form-control" value={profAlmocoIni} onChange={(e) => setProfAlmocoIni(e.target.value)} />
+                  </label>
+                  <label style={{ fontSize: 11.5, color: '#6e6c66', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    Almoço fim
+                    <input type="time" className="form-control" value={profAlmocoFim} onChange={(e) => setProfAlmocoFim(e.target.value)} />
+                  </label>
+                  <label style={{ fontSize: 11.5, color: '#6e6c66', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    Datas bloqueadas (YYYY-MM-DD, vírgula)
+                    <input className="form-control" placeholder="2026-12-24, 2026-12-31" value={profBloqueadas} onChange={(e) => setProfBloqueadas(e.target.value)} />
+                  </label>
+                </div>
               </div>
 
               <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -2558,6 +2934,12 @@ export default function FinancasPessoaisClinicaTab() {
                         setProfCor(pr.corAgenda || '#600000');
                         setProfDuracao(String(pr.duracaoPadraoMin || 40));
                         setProfValor(pr.valorPadrao > 0 ? String(pr.valorPadrao).replace('.', ',') : '');
+                        setProfDias(pr.diasAtendimento || '1,2,3,4,5');
+                        setProfInicio(pr.horarioInicio || '08:00');
+                        setProfFim(pr.horarioFim || '18:00');
+                        setProfAlmocoIni(pr.almocoInicio || '12:00');
+                        setProfAlmocoFim(pr.almocoFim || '13:00');
+                        setProfBloqueadas(pr.datasBloqueadas || '');
                         setMostrarFormProf(true);
                       }}
                       className="btn btn-secondary"
@@ -2839,6 +3221,42 @@ export default function FinancasPessoaisClinicaTab() {
                       >
                         <Share2 size={13} /> Enviar Link ao Paciente
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const okPrint = abrirImpressaoPdfDocumentoClinico({
+                            tipo: 'orcamento',
+                            config,
+                            orcamento: o,
+                          });
+                          if (!okPrint) toast.info('Habilite pop-ups para salvar o orçamento em PDF timbrado.');
+                        }}
+                        className="btn btn-secondary"
+                        style={{ fontSize: 12 }}
+                        title="Imprimir / Salvar PDF timbrado do plano"
+                      >
+                        <Printer size={13} /> PDF
+                      </button>
+                      {o.valorTotal > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const pac = pacientes.find((p) => p.id === o.pacienteId || (o.pacienteTelefone && p.telefone === o.pacienteTelefone));
+                            irParaEmitirNfse({
+                              tomadorNome: pac?.nome || o.pacienteNome || 'Paciente',
+                              tomadorCpfCnpj: pac?.cpf || '',
+                              tomadorTelefone: pac?.telefone || o.pacienteTelefone,
+                              valorServicos: Number(o.valorTotal || 0),
+                              discriminacao: `${o.titulo}: ${o.itens.map((it) => `${it.sessoes}x ${it.procedimento}`).join(', ')}`.slice(0, 400),
+                            });
+                          }}
+                          className="btn btn-secondary"
+                          style={{ fontSize: 12, color: '#600000', fontWeight: 600 }}
+                          title="Abrir NFS-e preenchida com este orçamento"
+                        >
+                          <ReceiptText size={13} /> NFS-e
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => excluirRegistro('orcamento', o.id)}

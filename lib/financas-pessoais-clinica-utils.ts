@@ -74,6 +74,12 @@ export interface ProfissionalClinicaItem {
   corAgenda: string;
   duracaoPadraoMin: number;
   valorPadrao: number;
+  diasAtendimento?: string; // ex: '1,2,3,4,5' (0=Dom..6=Sáb)
+  horarioInicio?: string;   // ex: '08:00'
+  horarioFim?: string;      // ex: '18:00'
+  almocoInicio?: string;    // ex: '12:00'
+  almocoFim?: string;       // ex: '13:00'
+  datasBloqueadas?: string; // YYYY-MM-DD separadas por vírgula
   ativo: boolean;
   createdAt: string;
 }
@@ -805,16 +811,45 @@ export function interpretarDadosAgendamentoPacienteTexto(params: {
   };
 }
 
-export function verificarDisponibilidadeESugerirHorarios(params: {
+export interface SlotGradeClinica {
+  hora: string;
+  status: 'livre' | 'ocupado' | 'almoco';
+  consultaId?: string;
+  pacienteNome?: string;
+  procedimento?: string;
+}
+
+export function gerarGradeHorariosDiaClinica(params: {
   dataIso: string;
   horaAlvo?: string;
   duracaoMin?: number;
-  ocupados: Array<{ dataHoraIso: string; duracaoMin?: number; profissionalId?: string; profissional?: string }>;
+  ocupados: Array<{
+    id?: string;
+    dataHoraIso: string;
+    duracaoMin?: number;
+    profissionalId?: string;
+    profissional?: string;
+    pacienteNome?: string;
+    procedimento?: string;
+  }>;
   profissionalId?: string;
   profissionalNome?: string;
   horarioFuncionamento?: string;
+  diasAtendimento?: string;
+  horarioInicio?: string;
+  horarioFim?: string;
+  almocoInicio?: string;
+  almocoFim?: string;
+  datasBloqueadas?: string;
+  ignorarConsultaId?: string;
   periodoPreferido?: 'manha' | 'tarde' | 'noite' | null;
-}): { livre: boolean; horariosSugeridos: string[] } {
+}): {
+  livre: boolean;
+  diaBloqueado: boolean;
+  motivoBloqueio?: string;
+  horariosSugeridos: string[];
+  slots: SlotGradeClinica[];
+} {
   const dur = Math.max(15, Math.min(180, Number(params.duracaoMin || 40)));
   const toMin = (hhmm: string) => {
     const [h, m] = hhmm.split(':').map((n) => Number(n) || 0);
@@ -822,7 +857,40 @@ export function verificarDisponibilidadeESugerirHorarios(params: {
   };
   const fromMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-  // Extrai faixa de abertura/fechamento de horarioFuncionamento (padrão 08:00 às 18:00)
+  // Verifica bloqueios explícitos de data e dias da semana do profissional
+  const bloqueadas = String(params.datasBloqueadas || '')
+    .split(/[\s,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (bloqueadas.includes(params.dataIso)) {
+    return {
+      livre: false,
+      diaBloqueado: true,
+      motivoBloqueio: 'Data bloqueada na agenda do profissional.',
+      horariosSugeridos: [],
+      slots: [],
+    };
+  }
+  if (params.diasAtendimento && params.diasAtendimento.trim()) {
+    const allowedDow = new Set(
+      params.diasAtendimento
+        .split(/[\s,;]+/)
+        .map((x) => Number(x.trim()))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+    );
+    const dtCheck = new Date(`${params.dataIso}T12:00:00Z`);
+    if (allowedDow.size > 0 && !Number.isNaN(dtCheck.getTime()) && !allowedDow.has(dtCheck.getUTCDay())) {
+      return {
+        livre: false,
+        diaBloqueado: true,
+        motivoBloqueio: 'O profissional não atende neste dia da semana.',
+        horariosSugeridos: [],
+        slots: [],
+      };
+    }
+  }
+
+  // Extrai faixa de abertura/fechamento (prioriza turno do profissional; fallback para horarioFuncionamento da clínica)
   let abreMin = 8 * 60;
   let fechaMin = 18 * 60;
   const mFaixa = String(params.horarioFuncionamento || '').match(/(\d{1,2})(?::(\d{2}))?\s*(?:as|às|a|-)\s*(\d{1,2})(?::(\d{2}))?/i);
@@ -836,10 +904,27 @@ export function verificarDisponibilidadeESugerirHorarios(params: {
       fechaMin = fH * 60 + fM;
     }
   }
+  if (params.horarioInicio && /^\d{1,2}:\d{2}$/.test(params.horarioInicio.trim())) {
+    abreMin = toMin(params.horarioInicio.trim());
+  }
+  if (params.horarioFim && /^\d{1,2}:\d{2}$/.test(params.horarioFim.trim())) {
+    const fimProf = toMin(params.horarioFim.trim());
+    if (fimProf > abreMin) fechaMin = fimProf;
+  }
+
+  const temAlmoco =
+    params.almocoInicio &&
+    params.almocoFim &&
+    /^\d{1,2}:\d{2}$/.test(params.almocoInicio.trim()) &&
+    /^\d{1,2}:\d{2}$/.test(params.almocoFim.trim()) &&
+    toMin(params.almocoFim.trim()) > toMin(params.almocoInicio.trim());
+  const almocoIni = temAlmoco ? toMin(params.almocoInicio!.trim()) : -1;
+  const almocoFim = temAlmoco ? toMin(params.almocoFim!.trim()) : -1;
 
   const profNorm = normalizarTextoClinica(params.profissionalNome || '');
   const intervalosOcupados = (params.ocupados || [])
     .filter((o) => {
+      if (params.ignorarConsultaId && o.id && String(o.id) === String(params.ignorarConsultaId)) return false;
       if (!String(o.dataHoraIso || '').startsWith(params.dataIso)) return false;
       if (params.profissionalId && o.profissionalId) return o.profissionalId === params.profissionalId;
       if (profNorm && o.profissional) {
@@ -852,33 +937,81 @@ export function verificarDisponibilidadeESugerirHorarios(params: {
       const hhmm = String(o.dataHoraIso || '').slice(11, 16) || '09:00';
       const ini = toMin(hhmm);
       const fim = ini + Math.max(15, Number(o.duracaoMin || 40));
-      return { ini, fim };
+      return { ini, fim, id: o.id, pacienteNome: o.pacienteNome, procedimento: o.procedimento };
     });
+
+  const colideAlmoco = (candMin: number) =>
+    temAlmoco && candMin < almocoFim && almocoIni < candMin + dur;
+
+  const achaOcupado = (candMin: number) => {
+    const candFim = candMin + dur;
+    return intervalosOcupados.find((iv) => candMin < iv.fim && iv.ini < candFim);
+  };
 
   const estaLivre = (candMin: number) => {
     const candFim = candMin + dur;
     if (candMin < abreMin || candFim > fechaMin) return false;
-    return !intervalosOcupados.some((iv) => candMin < iv.fim && iv.ini < candFim);
+    if (colideAlmoco(candMin)) return false;
+    return !achaOcupado(candMin);
   };
 
   const livre = params.horaAlvo ? estaLivre(toMin(params.horaAlvo)) : false;
 
-  const passo = dur >= 45 ? 60 : 30;
-  const faixaMin = params.periodoPreferido === 'manha' ? abreMin : params.periodoPreferido === 'tarde' ? Math.max(abreMin, 13 * 60) : params.periodoPreferido === 'noite' ? Math.max(abreMin, 18 * 60) : abreMin;
+  const passo = dur >= 45 ? 60 : dur >= 30 ? 30 : Math.max(15, dur);
+  const slots: SlotGradeClinica[] = [];
+  for (let m = abreMin; m + dur <= fechaMin; m += passo) {
+    const horaStr = fromMin(m);
+    if (colideAlmoco(m)) {
+      slots.push({ hora: horaStr, status: 'almoco' });
+    } else {
+      const oc = achaOcupado(m);
+      if (oc) {
+        slots.push({
+          hora: horaStr,
+          status: 'ocupado',
+          consultaId: oc.id,
+          pacienteNome: oc.pacienteNome,
+          procedimento: oc.procedimento,
+        });
+      } else {
+        slots.push({ hora: horaStr, status: 'livre' });
+      }
+    }
+  }
+
+  const faixaMin =
+    params.periodoPreferido === 'manha'
+      ? abreMin
+      : params.periodoPreferido === 'tarde'
+        ? Math.max(abreMin, 13 * 60)
+        : params.periodoPreferido === 'noite'
+          ? Math.max(abreMin, 18 * 60)
+          : abreMin;
   const faixaMax = params.periodoPreferido === 'manha' ? Math.min(fechaMin, 12 * 60) : fechaMin;
 
-  const livres: string[] = [];
-  for (let m = faixaMin; m + dur <= faixaMax; m += passo) {
-    if (estaLivre(m)) livres.push(fromMin(m));
-  }
-  if (livres.length === 0 && params.periodoPreferido) {
-    for (let m = abreMin; m + dur <= fechaMin; m += passo) {
-      if (estaLivre(m)) livres.push(fromMin(m));
-    }
+  let livresPeriodo = slots
+    .filter((s) => s.status === 'livre' && toMin(s.hora) >= faixaMin && toMin(s.hora) + dur <= faixaMax)
+    .map((s) => s.hora);
+  if (livresPeriodo.length === 0) {
+    livresPeriodo = slots.filter((s) => s.status === 'livre').map((s) => s.hora);
   }
 
   return {
     livre,
-    horariosSugeridos: livres.slice(0, 4),
+    diaBloqueado: false,
+    horariosSugeridos: livresPeriodo.slice(0, 4),
+    slots,
+  };
+}
+
+export function verificarDisponibilidadeESugerirHorarios(
+  params: Parameters<typeof gerarGradeHorariosDiaClinica>[0]
+): { livre: boolean; diaBloqueado: boolean; motivoBloqueio?: string; horariosSugeridos: string[] } {
+  const grade = gerarGradeHorariosDiaClinica(params);
+  return {
+    livre: grade.livre,
+    diaBloqueado: grade.diaBloqueado,
+    motivoBloqueio: grade.motivoBloqueio,
+    horariosSugeridos: grade.horariosSugeridos,
   };
 }

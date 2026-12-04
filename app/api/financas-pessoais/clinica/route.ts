@@ -234,8 +234,9 @@ export async function POST(request: Request) {
       const id = crypto.randomUUID();
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_clinica_profissionais
-          (id, owner_key, user_id, nome, especialidade, registro_profissional, telefone, email, google_calendar_id, cor_agenda, duracao_padrao_min, valor_padrao, ativo, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE, NOW(), NOW())`,
+          (id, owner_key, user_id, nome, especialidade, registro_profissional, telefone, email, google_calendar_id, cor_agenda, duracao_padrao_min, valor_padrao,
+           dias_atendimento, horario_inicio, horario_fim, almoco_inicio, almoco_fim, datas_bloqueadas, ativo, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, TRUE, NOW(), NOW())`,
         id,
         primaryKey,
         auth.session.userId,
@@ -247,9 +248,30 @@ export async function POST(request: Request) {
         String(body?.googleCalendarId || '').trim().slice(0, 160),
         String(body?.corAgenda || '#600000').trim().slice(0, 20) || '#600000',
         Math.min(240, Math.max(10, Math.trunc(Number(body?.duracaoPadraoMin || 40)))),
-        Math.max(0, Number(body?.valorPadrao || 0))
+        Math.max(0, Number(body?.valorPadrao || 0)),
+        String(body?.diasAtendimento ?? '1,2,3,4,5').trim().slice(0, 30),
+        String(body?.horarioInicio ?? '08:00').trim().slice(0, 10),
+        String(body?.horarioFim ?? '18:00').trim().slice(0, 10),
+        String(body?.almocoInicio ?? '12:00').trim().slice(0, 10),
+        String(body?.almocoFim ?? '13:00').trim().slice(0, 10),
+        String(body?.datasBloqueadas ?? '').trim().slice(0, 500)
       );
       return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'enviar_documento_whatsapp') {
+      const telefone = String(body?.telefone || '').trim();
+      const textoMensagem = String(body?.textoMensagem || '').trim();
+      if (!telefone || !textoMensagem) {
+        return NextResponse.json({ error: 'Telefone do paciente e conteúdo do documento são obrigatórios.' }, { status: 400 });
+      }
+      const dadosDoc = await carregarDadosClinica(allKeys, ctx.donoUserId);
+      const rEnvio = await enviarWhatsAppClinica({
+        telefone,
+        mensagem: textoMensagem,
+        whatsappOwnerId: dadosDoc.config.whatsappOwnerId,
+      });
+      return NextResponse.json({ ok: true, envio: rEnvio });
     }
 
     if (acao === 'sincronizar_google_consulta') {
@@ -484,7 +506,9 @@ export async function PATCH(request: Request) {
       await db.$executeRawUnsafe(
         `UPDATE financas_pessoais_clinica_profissionais
          SET nome = $3, especialidade = $4, registro_profissional = $5, telefone = $6, email = $7,
-             google_calendar_id = $8, cor_agenda = $9, duracao_padrao_min = $10, valor_padrao = $11, ativo = $12, updated_at = NOW()
+             google_calendar_id = $8, cor_agenda = $9, duracao_padrao_min = $10, valor_padrao = $11, ativo = $12,
+             dias_atendimento = $13, horario_inicio = $14, horario_fim = $15, almoco_inicio = $16, almoco_fim = $17, datas_bloqueadas = $18,
+             updated_at = NOW()
          WHERE id = $1 AND owner_key = ANY($2::text[])`,
         id,
         allKeys,
@@ -497,7 +521,13 @@ export async function PATCH(request: Request) {
         String(body?.corAgenda || '#600000').trim().slice(0, 20) || '#600000',
         Math.min(240, Math.max(10, Math.trunc(Number(body?.duracaoPadraoMin || 40)))),
         Math.max(0, Number(body?.valorPadrao || 0)),
-        body?.ativo !== false
+        body?.ativo !== false,
+        String(body?.diasAtendimento ?? '1,2,3,4,5').trim().slice(0, 30),
+        String(body?.horarioInicio ?? '08:00').trim().slice(0, 10),
+        String(body?.horarioFim ?? '18:00').trim().slice(0, 10),
+        String(body?.almocoInicio ?? '12:00').trim().slice(0, 10),
+        String(body?.almocoFim ?? '13:00').trim().slice(0, 10),
+        String(body?.datasBloqueadas ?? '').trim().slice(0, 500)
       );
       return NextResponse.json({ ok: true });
     }
