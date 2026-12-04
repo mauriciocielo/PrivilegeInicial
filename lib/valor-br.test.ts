@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { extrairValorDoTexto, numeroPorExtenso, parseNumeroFlexivel, parseValorBR } from './valor-br';
-import { parseValor } from './financas-pessoais';
+import { limparDescricaoLancamento, parseValor } from './financas-pessoais';
 import { detectarValorMoedaEstrangeira } from './financas-pessoais-limite-moeda';
+
+describe('Caso Yasmin (04/12/2026): mesmo separador no milhar e no decimal', () => {
+  it('"1.499.43" é R$ 1.499,43, nunca R$ 149.943', () => {
+    expect(parseNumeroFlexivel('1.499.43')).toBe(1499.43);
+    expect(parseNumeroFlexivel('1,499,43')).toBe(1499.43);
+    expect(parseNumeroFlexivel('12.345.6')).toBe(12345.6);
+    expect(parseNumeroFlexivel('1.234.567')).toBe(1234567);
+    expect(parseValor('Recebi 1.499.43 de salário')).toBe(1499.43);
+  });
+  it('descrição não fica com pedaço do valor', () => {
+    expect(limparDescricaoLancamento('Recebi 1.499.43 de salário')).toBe('Salário');
+    expect(limparDescricaoLancamento('Recebi 1.499,43 de salário')).toBe('Salário');
+  });
+  it('renda "1.621" é R$ 1.621', () => {
+    expect(parseValorBR('1.621')).toBe(1621);
+  });
+});
 
 describe('Número escrito (padrão Real)', () => {
   it('1.000,50 é mil reais e cinquenta centavos, nunca 1,50', () => {

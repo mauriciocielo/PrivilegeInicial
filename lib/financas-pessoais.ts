@@ -570,7 +570,7 @@ export function resolverDataLancamentoTexto(
  */
 export function limparDescricaoLancamento(texto: string): string {
   const semValor = String(texto || '')
-    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|contos?|pilas?|d[oó]lares|euros))?/i, ' ')
+    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|contos?|pilas?|d[oó]lares|euros))?/i, ' ')
     .replace(/\b(?:dez[aã]o|vint[aã]o|trint[aã]o|quarent[aã]o|cinquent(?:[aã]o|inha)|sessent[aã]o|setent[aã]o|oitent[aã]o|novent[aã]o|cenz[aã]o|duzent[aã]o|trezent[aã]o|quatrocent[aã]o|quinhent[aã]o|mil[aã]o)\b/gi, ' ')
     .replace(/\b(?:antes\s+de\s+ontem|anteontem|ontem|hoje)\b/gi, ' ')
     .replace(/\b(?:dia|em|no\s+dia)\s+\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/gi, ' ')
@@ -4872,7 +4872,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   // 4.2 Múltiplos gastos na mesma mensagem ("Paguei hoje: 50 mercado, 30 farmácia e 20 de uber")
   const numerosEncontrados = limpo.match(/\b\d+(?:[.,]\d{1,2})?\b/g) || [];
-  if (numerosEncontrados.length >= 2 && (limpo.includes(',') || /\be\b/i.test(limpo)) && !ehFotoComprovante) {
+  if (numerosEncontrados.length >= 2 && (limpo.includes(',') || /\be\b/i.test(limpo) || /\n/.test(limpo)) && !ehFotoComprovante) {
+    // Depois de gravar o 1º item, nunca cai no lançamento único: antes, uma falha no envio da
+    // confirmação gravava a mensagem inteira de novo como um gasto só (caso Yasmin, 04/12/2026)
+    let gravouMulti = 0;
     try {
       const aiMulti = await generateText({
         jsonMode: true,
@@ -4918,23 +4921,34 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               hojeMulti,
               irpfIt
             );
+            gravouMulti++;
             totalMulti += vIt;
             resumoLinhas.push(`• *${dIt}:* ${fmtBRL(vIt)} (${cIt})${irpfIt ? ' · IRPF' : ''}`);
           }
-          if (resumoLinhas.length >= 2) {
-            await params.enviarMensagem(
-              params.sendJid,
-              `✅ *${resumoLinhas.length} lançamentos anotados de uma vez!*\n\n${resumoLinhas.join('\n')}\n\n💰 *Total:* ${fmtBRL(totalMulti)}` +
-                (pedidosNotaMulti.length > 0
-                  ? `\n\n📋 *Dedutíveis no IRPF:* para garantir a dedução, me envie (PDF ou foto, um por vez):\n${pedidosNotaMulti.join('\n')}`
-                  : '')
-            );
+          if (resumoLinhas.length > 0) {
+            const textoMulti =
+              `✅ *${resumoLinhas.length === 1 ? '1 lançamento anotado' : `${resumoLinhas.length} lançamentos anotados de uma vez`}!*\n\n${resumoLinhas.join('\n')}\n\n💰 *Total:* ${fmtBRL(totalMulti)}` +
+              (pedidosNotaMulti.length > 0
+                ? `\n\n📋 *Dedutíveis no IRPF:* para garantir a dedução, me envie (PDF ou foto, um por vez):\n${pedidosNotaMulti.join('\n')}`
+                : '');
+            try {
+              await params.enviarMensagem(params.sendJid, textoMulti);
+            } catch {
+              await new Promise((r) => setTimeout(r, 1500));
+              await params.enviarMensagem(params.sendJid, textoMulti).catch(() => null);
+            }
             return true;
           }
         }
       }
     } catch {
-      // segue para lançamento único
+      if (gravouMulti > 0) {
+        await params
+          .enviarMensagem(params.sendJid, `✅ Anotei *${gravouMulti}* lançamento(s) da sua lista. Confira no resumo e me avise se faltou algum.`)
+          .catch(() => null);
+        return true;
+      }
+      // nada gravado: segue para lançamento único
     }
   }
 

@@ -28,7 +28,11 @@ export function parseNumeroFlexivel(raw: string): number {
     const sep = ultVirgula >= 0 ? ',' : '.';
     const partes = t.split(sep);
     const ultima = partes[partes.length - 1];
-    if (partes.length > 2 || (ultima.length === 3 && partes[0].length <= 3)) {
+    const meioMilhar = partes.slice(1, -1).every((p) => p.length === 3) && partes[0].length <= 3;
+    if (partes.length > 2 && ultima.length <= 2 && meioMilhar) {
+      // Mesmo separador para milhar e decimal: "1.499.43" → 1499,43 (nunca 149.943)
+      t = `${partes.slice(0, -1).join('')}.${ultima}`;
+    } else if (partes.length > 2 || (ultima.length === 3 && partes[0].length <= 3)) {
       t = partes.join(''); // milhar: "1.000", "1,000", "1.234.567"
     } else {
       t = partes.join('.'); // decimal: "1,50", "1.5", "1000,50"

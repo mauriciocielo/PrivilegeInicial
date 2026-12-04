@@ -4,6 +4,7 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { hashPassword } from '../../../../lib/auth-hash';
 import { captureError } from '../../../../lib/sentry-helper';
+import { parseValorBR } from '../../../../lib/valor-br';
 import {
   ensureFinancasAssinaturasTable,
   enviarBoasVindasPfWhatsApp,
@@ -142,7 +143,8 @@ export async function PUT(request: Request) {
     const empregoEmpresa = String(body?.empregoEmpresa || '').trim().slice(0, 120);
     const empregoCargo = String(body?.empregoCargo || '').trim().slice(0, 100);
     const empregoTipo = String(body?.empregoTipo || 'clt').trim().slice(0, 30);
-    const rendaMensal = Math.max(0, Number(body?.rendaMensal || 0));
+    // "1.621" em texto é R$ 1.621, não R$ 1,62 (Number() lia ponto como decimal)
+    const rendaMensal = Math.max(0, parseValorBR(body?.rendaMensal ?? 0));
     const diaPagamento = Math.min(31, Math.max(1, Number(body?.diaPagamento || 5)));
     const compartilharFinancas = body?.compartilharFinancas !== false;
 

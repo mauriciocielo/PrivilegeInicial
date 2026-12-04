@@ -1266,7 +1266,9 @@ export async function calcularInsightsDia(keys: string[], hojeIso: string): Prom
   });
   if (alertaSal) insights.push(alertaSal);
   if (saiuOntem > 0) insights.push(`Ontem você gastou *${fmtBRL(saiuOntem)}*.`);
-  const renda = Math.max(entrou, Number(perfil[0]?.renda_mensal || 0));
+  // Renda cadastrada abaixo de R$ 100 é erro de digitação ("1.621" gravado como 1,62): ignora
+  const rendaPerfil = Number(perfil[0]?.renda_mensal || 0);
+  const renda = Math.max(entrou, rendaPerfil >= 100 ? rendaPerfil : 0);
   const diaDoMes = Number(hojeIso.slice(8, 10));
   const diasNoMes = new Date(Number(hojeIso.slice(0, 4)), Number(hojeIso.slice(5, 7)), 0).getDate();
   if (renda > 0 && saiu > 0) {
