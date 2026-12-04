@@ -233,7 +233,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Topo Obsidian + Bento KPIs */}
-      <div className="saas-bento-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+      <div className="saas-bento-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
         <div className="saas-obsidian-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a88948' }}>
@@ -241,7 +241,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
             </span>
             <Compass size={16} color="#a88948" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
             {fmt.currency(projecao12m.saldoFinal12m)}
           </div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.72)', marginTop: 4 }}>
@@ -260,7 +260,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
             </span>
             <Scale size={16} color="#600000" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
             {regra503020.taxaPoupancaReal}%
           </div>
           <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
@@ -275,7 +275,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
             </span>
             <CreditCard size={16} color="#600000" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: simulacaoDividas.totalSaldoDevedor > 0 ? '#b91c1c' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: simulacaoDividas.totalSaldoDevedor > 0 ? '#b91c1c' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
             {fmt.currency(simulacaoDividas.totalSaldoDevedor)}
           </div>
           <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
@@ -292,7 +292,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
             </span>
             <Flame size={16} color="#a88948" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
             {fire.progressoPct}%
           </div>
           <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
@@ -363,6 +363,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill="url(#fpGoldGrad)"
+                isAnimationActive={false}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -436,7 +437,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
           {regra503020.buckets.map((b) => {
             const corStatus =
               b.status === 'saudavel' ? '#15803d' : b.status === 'atencao' ? '#b45309' : '#b91c1c';
@@ -541,7 +542,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
             <CheckCircle2 size={18} /> Nenhuma dívida ativa com saldo devedor encontrada! Cadastre financiamentos ou cartões em &quot;Cartões & Dívidas&quot; para simular quitação acelerada.
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: 14 }}>
             {[simulacaoDividas.avalanche, simulacaoDividas.bolaDeNeve].map((est) => {
               const ehRec = simulacaoDividas.estrategiaRecomendada === est.nome;
               return (
@@ -597,36 +598,36 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
               Calcula o patrimônio necessário para viver de renda passiva real (regra dos 4% ao ano acima da inflação).
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', width: '100%' }}>
+            <div style={{ flex: '1 1 130px', minWidth: 0 }}>
               <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Gasto Alvo (R$/mês)</label>
               <input
                 type="number"
                 className="form-control"
                 value={gastoAlvoFire}
                 onChange={(e) => setGastoAlvoFire(e.target.value)}
-                style={{ width: 125 }}
+                style={{ width: '100%' }}
               />
             </div>
-            <div>
+            <div style={{ flex: '1 1 130px', minWidth: 0 }}>
               <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Aporte (R$/mês)</label>
               <input
                 type="number"
                 className="form-control"
                 value={aporteFire}
                 onChange={(e) => setAporteFire(e.target.value)}
-                style={{ width: 125 }}
+                style={{ width: '100%' }}
               />
             </div>
-            <div>
-              <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Juro Real (% a.a.)</label>
+            <div style={{ flex: '0 1 100px', minWidth: 80 }}>
+              <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Juro Real (%)</label>
               <input
                 type="number"
                 step="0.5"
                 className="form-control"
                 value={taxaRealFire}
                 onChange={(e) => setTaxaRealFire(e.target.value)}
-                style={{ width: 95 }}
+                style={{ width: '100%' }}
               />
             </div>
             <button
@@ -640,7 +641,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))', gap: 10, marginBottom: 14 }}>
           <div style={subCardStyle}>
             <div style={{ fontSize: 11, color: '#6e6c66', fontWeight: 700 }}>NÚMERO DA LIBERDADE</div>
             <div style={{ fontSize: 18, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
@@ -686,7 +687,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                 ]}
               />
               <ReferenceLine y={fire.numeroLiberdade} stroke="#a88948" strokeDasharray="4 4" />
-              <Area type="monotone" dataKey="patrimonioProjetado" stroke="#141413" strokeWidth={2.2} fill="#a88948" fillOpacity={0.18} />
+              <Area type="monotone" dataKey="patrimonioProjetado" stroke="#141413" strokeWidth={2.2} fill="#a88948" fillOpacity={0.18} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -856,7 +857,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Bento Resumo */}
-      <div className="saas-bento-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+      <div className="saas-bento-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
         <div className="saas-obsidian-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a88948' }}>
@@ -864,7 +865,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
             </span>
             <Sparkles size={16} color="#a88948" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>
             {fmt.currency(dados.assinaturas.totalMensal)}/mês
           </div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.72)', marginTop: 4 }}>
@@ -880,7 +881,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
             </span>
             <ShoppingCart size={16} color="#600000" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: dados.inflacaoPessoal.mediaVariacaoPct > 0 ? '#b91c1c' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: dados.inflacaoPessoal.mediaVariacaoPct > 0 ? '#b91c1c' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
             {dados.inflacaoPessoal.comparativos.length > 0
               ? `${dados.inflacaoPessoal.mediaVariacaoPct >= 0 ? '+' : ''}${dados.inflacaoPessoal.mediaVariacaoPct}%`
               : `${dados.inflacaoPessoal.totalRegistros} itens`}
@@ -897,7 +898,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
             </span>
             <Users size={16} color="#600000" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
             {fmt.currency(dados.acertoCasal.diferencaPix)}
           </div>
           <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
@@ -939,7 +940,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
             value={codigoAuditoria}
             onChange={(e) => setCodigoAuditoria(e.target.value)}
             placeholder="Cole 000201... (Pix), linha digitável (47 dígitos) ou CNPJ..."
-            style={{ flex: '1 1 340px' }}
+            style={{ flex: '1 1 220px', minWidth: 0, width: '100%' }}
           />
           <button
             type="submit"
@@ -1055,7 +1056,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
       </div>
 
       {/* 3. Acerto Casal & Modo Viagem */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 18 }}>
         {/* Modo Casal / Sócios */}
         <div style={{ ...cardStyle, marginBottom: 0 }}>
           <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -1204,27 +1205,27 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
               Compare quanto você pagava em cada item básico versus a última compra. Também aceita foto de cupom no WhatsApp!
             </p>
           </div>
-          <form onSubmit={handleAdicionarMercado} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <form onSubmit={handleAdicionarMercado} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%' }}>
             <input
               className="form-control"
               value={novoProduto}
               onChange={(e) => setNovoProduto(e.target.value)}
               placeholder="Produto (ex.: Café 500g)"
-              style={{ width: 170 }}
+              style={{ flex: '2 1 150px', minWidth: 0 }}
             />
             <input
               className="form-control"
               value={novoPreco}
               onChange={(e) => setNovoPreco(e.target.value)}
               placeholder="Preço R$"
-              style={{ width: 100 }}
+              style={{ flex: '1 1 90px', minWidth: 0 }}
             />
             <input
               className="form-control"
               value={novoLocal}
               onChange={(e) => setNovoLocal(e.target.value)}
               placeholder="Mercado"
-              style={{ width: 130 }}
+              style={{ flex: '1 1 110px', minWidth: 0 }}
             />
             <button type="submit" className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>
               Registrar Item

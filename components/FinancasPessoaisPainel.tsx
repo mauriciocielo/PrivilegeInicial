@@ -1063,6 +1063,9 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             grid-row: 2;
           }
           /* Rede de segurança: nada dentro do painel pode passar da largura da tela */
+          .fp-shell {
+            overflow-x: clip;
+          }
           .fp-shell,
           .fp-shell * {
             max-width: 100%;
@@ -1907,7 +1910,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   <div style={{ width: '100%', height: 180 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={porCategoria} dataKey="total" nameKey="categoria" innerRadius={48} outerRadius={78} paddingAngle={3}>
+                        <Pie data={porCategoria} dataKey="total" nameKey="categoria" innerRadius={48} outerRadius={78} paddingAngle={3} isAnimationActive={false}>
                           {porCategoria.map((_, idx) => (
                             <Cell key={idx} fill={CORES_PIZZA[idx % CORES_PIZZA.length]} />
                           ))}
@@ -2709,7 +2712,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                         ))}
                       </select>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(120px, 1fr))', gap: 8, flex: '2 1 480px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))', gap: 8, flex: '1 1 240px', minWidth: 0 }}>
                       <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 10px' }}>
                         <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b' }}>Saldo Atual Conta</div>
                         <div style={{ fontSize: 14, fontWeight: 900, color: saldoContaAtual >= 0 ? '#0f172a' : '#b91c1c' }}>

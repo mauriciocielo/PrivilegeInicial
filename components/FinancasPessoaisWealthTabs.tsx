@@ -1470,8 +1470,8 @@ export function RelatoriosConsultorIaTab({
                 <YAxis fontSize={11} />
                 <Tooltip formatter={(v: any) => fmt.currency(Number(v || 0))} />
                 <Legend />
-                <Bar dataKey="receitas" name="Entrou" fill="#16a34a" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="despesas" name="Saiu" fill="#dc2626" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="receitas" name="Entrou" fill="#16a34a" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="despesas" name="Saiu" fill="#dc2626" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

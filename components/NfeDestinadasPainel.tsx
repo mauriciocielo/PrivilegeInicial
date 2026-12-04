@@ -2133,7 +2133,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             </div>
 
             {/* 4 Cards de Métricas de Certificados */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 22 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 12, marginBottom: 22 }}>
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>Com Certificado A1 no Cofre</span>

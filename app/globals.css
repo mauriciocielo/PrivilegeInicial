@@ -2372,10 +2372,8 @@ table th {
   position: fixed;
   inset: 0;
   z-index: 2000;
-  background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.52);
   display: flex;
-  animation: fadeIn 0.16s ease;
 }
 
 .mobile-drawer-panel {
@@ -2386,8 +2384,7 @@ table th {
   color: var(--text-primary, #171717);
   display: flex;
   flex-direction: column;
-  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.22);
-  animation: slideInLeft 0.2s ease-out;
+  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.18);
 }
 
 .mobile-bottom-bar {
@@ -2399,6 +2396,10 @@ table th {
 }
 
 @media (max-width: 1024px) {
+  html, body {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
   html, body, .app-layout, .main-content {
     overflow-x: clip;
     max-width: 100vw;
@@ -2479,16 +2480,17 @@ table th {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 2px;
     padding: 5px 2px;
     border: none;
     background: transparent;
     color: var(--text-muted, #737373);
-    font-size: 13px;
+    font-size: 11px;
+    line-height: 1.15;
     font-weight: 600;
     cursor: pointer;
     border-radius: 10px;
-    transition: color 0.15s, background 0.15s;
+    touch-action: manipulation;
   }
   .mobile-bottom-tab.active {
     color: #600000;
@@ -2887,24 +2889,63 @@ textarea:focus-visible {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .app-layout > .main-content,
+  .app-layout .page-body,
+  .app-layout .card,
+  .app-layout .table-wrap,
+  .saas-bento-main > *,
+  .saas-bento-lower > *,
+  .saas-bento-kpi-grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-layout > .main-content {
+    width: 100%;
+    overflow-x: clip;
   }
 
   .app-layout > .saas-sidebar {
     display: none !important;
   }
 
-  .app-layout > .saas-topbar {
+  .app-layout > .saas-topbar,
+  .app-layout .saas-topbar {
     position: sticky;
     top: 0;
-    height: 60px;
-    padding: 0 14px;
+    height: 56px;
+    padding: 0 12px !important;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    background: var(--bg-card);
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-bottom: 1px solid var(--border);
     z-index: 120;
+  }
+
+  /* Desliga blurs e animações pesadas em telas touch para resposta imediata */
+  .glass-box,
+  .sidebar-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .saas-topbar .saas-breadcrumb {
@@ -3406,7 +3447,7 @@ textarea:focus-visible {
 /* Componentes Bento Grid e Assinatura Obsidian/Gold reutilizáveis */
 .saas-bento-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
@@ -3565,19 +3606,79 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
   .saas-bento-lower {
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
   }
 }
 
 @media (max-width: 768px) {
   .app-layout .page-header {
-    padding: 14px 16px !important;
+    padding: 12px 14px !important;
+    gap: 8px !important;
+  }
+  .app-layout .page-title {
+    font-size: 18.5px !important;
+    line-height: 1.25 !important;
+  }
+  .app-layout .page-subtitle {
+    font-size: 12.5px !important;
   }
   .app-layout .page-body {
-    padding: 14px 14px 28px !important;
+    padding: 10px 10px calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .app-layout .card,
+  .app-layout .glass-card {
+    padding: 13px !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 3px rgba(20, 20, 19, 0.045) !important;
+    transition: none !important;
+  }
+  .app-layout .saas-bento-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+  .app-layout .saas-bento-kpi-card,
+  .app-layout .saas-obsidian-card,
+  .app-layout .stat-card,
+  .app-layout .kpi-card {
+    padding: 11px 12px !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 3px rgba(20, 20, 19, 0.05) !important;
+    transition: none !important;
+  }
+  .app-layout .saas-bento-kpi-label {
+    font-size: 10.5px !important;
+  }
+  .app-layout .saas-bento-kpi-val,
+  .app-layout .saas-kpi-big,
+  .app-layout .stat-value {
+    font-size: 17px !important;
+    line-height: 1.2 !important;
+  }
+  .app-layout .saas-icon-box {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
   }
   .saas-bento-lower {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .floating-copilot-root {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 10px !important;
+  }
+  .floating-copilot-box {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 140px) !important;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .app-layout .saas-bento-kpi-grid {
+    grid-template-columns: 1fr !important;
   }
 }
 

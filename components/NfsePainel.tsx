@@ -3570,7 +3570,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 <p style={{ margin: '0 0 10px', fontSize: 13, color: '#78350f' }}>
                   Ao transmitir, o SEFIN emitirá esta nova nota e cancelará automaticamente a nota nº {substituicaoForm.numeroSubstituida}.
                 </p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 10 }}>
                   <div>
                     <label style={{ fontSize: 12.5, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Motivo da Substituição *</label>
                     <select
