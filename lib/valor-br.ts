@@ -142,7 +142,8 @@ export interface ValorEncontrado {
   trecho: string;
 }
 
-const NUM_FRASE = /(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?(?![\d])|(?<![\d.,])\d+(?:[.,]\d{1,2})?(?![\d.,]?\d)/g;
+// Número grudado em letra ("Boa tard3", "abc123") é erro de digitação ou código, não dinheiro
+const NUM_FRASE = /(?<![\d.,a-zà-ÿ])\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?(?![\d])|(?<![\d.,a-zà-ÿ])\d+(?:[.,]\d{1,2})?(?![\d.,]?\d)/gi;
 
 /**
  * Acha o valor em dinheiro numa frase. Padrão: Real. Com mais de um número, escolhe o que tem cara de

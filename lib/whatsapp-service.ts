@@ -10,6 +10,7 @@ import {
   ehClientePrivilegeLeo,
   responderComAprendizadoContinuoPf,
   telefoneConfereComAssinaturaPf,
+  numeroTemAcessoFinancasPf,
   pedidoPareceBuscaNaWeb,
 } from './financas-pessoais-aprendizado';
 import { buildWhatsAppAiContext } from './whatsapp-ai-context';
@@ -2356,7 +2357,8 @@ export async function processIncomingMessage(params: {
 
       // Controle Financeiro Pessoal (PF) no WhatsApp — texto, áudio ou foto de comprovante (apenas privado).
       // Trava de privacidade: número com o mesmo final de um assinante, mas de outro DDD, não acessa os dados dele.
-      if (!ehGrupo && (await telefoneConfereComAssinaturaPf(params.phone))) {
+      // E só para quem é do Léo: contato do escritório (ex.: quem recebeu uma NFS-e) não vira "assinante" ao mandar um número.
+      if (!ehGrupo && (await telefoneConfereComAssinaturaPf(params.phone)) && (await numeroTemAcessoFinancasPf(params.phone))) {
         const { processarComandoFinancasPessoaisWhatsApp } = await import('./financas-pessoais');
         const tratadoPf = await processarComandoFinancasPessoaisWhatsApp({
           chatId: params.chatId,

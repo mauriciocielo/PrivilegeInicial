@@ -112,6 +112,38 @@ export async function telefoneConfereComAssinaturaPf(cleanPhone: string): Promis
 }
 
 /**
+ * O número pode usar as finanças pessoais do Léo? Só assinante (ou cônjuge cadastrado na assinatura) e
+ * quem aceitou compartilhar com um assinante (casal). Contato do escritório — cliente que recebe NFS-e,
+ * fornecedor, lead — NÃO entra: antes "Boa tard3" de quem recebeu uma nota virou gasto de R$ 3 (04/12/2026).
+ * Erro no banco = não entra (o contato cai no atendimento normal do escritório).
+ */
+export async function numeroTemAcessoFinancasPf(cleanPhone: string): Promise<boolean> {
+  const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
+  if (sufixo.length !== 8) return false;
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT id FROM financas_pessoais_assinaturas
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+          OR RIGHT(REGEXP_REPLACE(COALESCE(conjuge_phone, ''), '[^0-9]', '', 'g'), 8) = $1
+       LIMIT 1`,
+      sufixo
+    );
+    if (rows[0]) return true;
+  } catch {
+    // coluna conjuge_phone ausente em ambiente antigo: tenta só pelo telefone
+    const rows = await db
+      .$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id FROM financas_pessoais_assinaturas WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+        sufixo
+      )
+      .catch(() => []);
+    if (rows[0]) return true;
+  }
+  const { telefoneDoParceiro } = await import('./leo-compartilhamento');
+  return Boolean(await telefoneDoParceiro(cleanPhone).catch(() => null));
+}
+
+/**
  * Todos os usuários do painel com o mesmo final de 8 dígitos E mesmo DDD (quando os dois
  * números têm DDD). Útil quando a mesma pessoa tem usuário consultor/admin e usuário cliente.
  */

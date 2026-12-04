@@ -92,6 +92,14 @@ describe('Caso Yasmin (04/12): explicação e reclamação não viram lançament
     expect(interpretarRespostaCategoria('8')).toBe('Contas Fixas');
     expect(interpretarRespostaCategoria('161,00 contas fixas')).toBeNull();
   });
+  it('caso Falkoski (04/12): "Boa tard3" não é R$ 3; "10" é Outros', () => {
+    expect(extrairNumeroValor('Boa tard3')).toBe(0);
+    expect(extrairNumeroValor('codigo abc123')).toBe(0);
+    expect(extrairNumeroValor('R$50 no mercado')).toBe(50);
+    expect(extrairNumeroValor('Uber 23,50')).toBe(23.5);
+    expect(interpretarRespostaCategoria('10')).toBe('Outros');
+    expect(interpretarRespostaCategoria('9')).toBe('Juros');
+  });
   it('"duas vezes" não é R$ 2', () => {
     expect(extrairNumeroValor('Vc somou duas vezes o meu salário')).toBe(0);
     expect(extrairNumeroValor('paguei duas parcelas')).toBe(0);

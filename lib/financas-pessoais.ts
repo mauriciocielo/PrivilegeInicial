@@ -4255,19 +4255,12 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   }
 
   // 3.4 Responder categoria de um lançamento recém-anotado que ficou sem categoria ("1" / "Alimentação" / "Pets")
-  const MENU_CATEGORIAS_RAPIDAS = [
-    'Alimentação',
-    'Moradia',
-    'Transporte',
-    'Saúde',
-    'Educação',
-    'Lazer',
-    'Compras',
-    'Contas Fixas',
-    'Outros',
-  ];
+  // Mesmo menu mostrado ao cliente (TEXTO_MENU_CATEGORIAS: 9 = Juros, 10 = Outros). Antes esta lista era a
+  // antiga (9 = Outros) e só aceitava 1 a 9: "10" virava um gasto de R$ 10 (caso Falkoski, 04/12/2026).
+  const MENU_CATEGORIAS_RAPIDAS = MENU_CATEGORIAS_LEO;
   const ehRespostaCategoria =
-    /^[1-9]$/.test(lower) ||
+    /^(?:10|[1-9])$/.test(lower) ||
+    /^(?:10|[1-9])\s*[-–.)]?\s+[a-zà-ÿ\s/]{2,30}$/i.test(lower) ||
     MENU_CATEGORIAS_RAPIDAS.some((c) => c.toLowerCase() === lower) ||
     /^categoria[:\s]+(.+)$/i.test(lower);
 
@@ -4284,8 +4277,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     );
     if (pendCat[0]) {
       let novaCat = '';
-      if (/^[1-9]$/.test(lower)) {
-        novaCat = MENU_CATEGORIAS_RAPIDAS[Number(lower) - 1] || 'Outros';
+      const mNum = lower.match(/^(10|[1-9])(?![\d.,])/);
+      if (mNum) {
+        novaCat = MENU_CATEGORIAS_RAPIDAS[Number(mNum[1]) - 1] || 'Outros';
       } else {
         const mCat = limpo.match(/^categoria[:\s]+(.+)$/i);
         const rawCat = (mCat ? mCat[1] : limpo).trim();
