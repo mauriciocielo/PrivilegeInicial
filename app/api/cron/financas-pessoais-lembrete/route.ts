@@ -517,9 +517,13 @@ async function executarResumoMatinalPf() {
   const diaAmanha = new Date(agoraBrt.getTime() + 86400000).getUTCDate();
 
   await garantirColunaModulo();
+  // Pergunta da cidade vai uma vez só: depois disso o bom dia usa a cidade padrão sem insistir
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS cidade_perguntada_em TIMESTAMP`)
+    .catch(() => {});
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio,
-            cidade, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em,
+            cidade, uf, cidade_perguntada_em, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em,
             renda_mensal, dia_pagamento, onboarding_etapa,
             versiculo_ativo, meditacao_ativa, versiculo_perguntado_em
      FROM financas_pessoais_assinaturas
@@ -622,8 +626,16 @@ async function executarResumoMatinalPf() {
     }
 
     // Clima e notícias com pesquisa real (cache por cidade no dia) + insights do bolso
-    const cidadeCliente = String(a.cidade || '').trim();
+    // Cidade salva no perfil, com o estado ("Francisco Beltrão" + "PR" → "Francisco Beltrão-PR")
+    const cidadeSalva = String(a.cidade || '').trim();
+    const ufSalva = String(a.uf || '').trim().toUpperCase();
+    const cidadeCliente =
+      cidadeSalva && /^[A-Z]{2}$/.test(ufSalva) && !new RegExp(`[-\\s,/]${ufSalva}$`, 'i').test(cidadeSalva)
+        ? `${cidadeSalva}-${ufSalva}`
+        : cidadeSalva;
     const cidadeBusca = cidadeCliente || 'Francisco Beltrão-PR';
+    // Sem cidade: pede uma vez só (a primeira vez); nos outros dias usa a padrão sem insistir
+    const perguntarCidade = !cidadeCliente && !a.cidade_perguntada_em;
     const [clima, noticias, insights] = await Promise.all([
       climaDeHoje(cidadeBusca, hoje).catch(() => ''),
       noticiasDoDia(cidadeBusca, hoje).catch(() => [] as string[]),
@@ -643,7 +655,7 @@ async function executarResumoMatinalPf() {
     const mensagem = montarMensagemBomDia({
       primeiroNome,
       cidade: cidadeBusca,
-      cidadeInformada: Boolean(cidadeCliente),
+      cidadeInformada: !perguntarCidade,
       hojeIso: hoje,
       diaSemana: new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date()),
       compromissos,
@@ -663,7 +675,7 @@ async function executarResumoMatinalPf() {
     const resWa = await sendBaileysLiveMessage(phoneNorm, mensagem, undefined, ownerId).catch(() => null);
     if (resWa?.sent) {
       await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_assinaturas SET ultimo_resumo_matinal_data = $1${perguntouVersiculo ? ', versiculo_perguntado_em = NOW()' : ''} WHERE id = $2`,
+        `UPDATE financas_pessoais_assinaturas SET ultimo_resumo_matinal_data = $1${perguntouVersiculo ? ', versiculo_perguntado_em = NOW()' : ''}${perguntarCidade ? ', cidade_perguntada_em = NOW()' : ''} WHERE id = $2`,
         hoje,
         String(a.id)
       );

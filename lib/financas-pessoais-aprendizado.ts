@@ -313,7 +313,9 @@ export async function responderComAprendizadoContinuoPf(params: {
     '- NUNCA responda "vou buscar", "vou verificar" ou "um momento" sem já trazer o resultado na mesma mensagem.',
     '- NUNCA mande o cliente pesquisar sozinho nem responda só com links. Link é complemento (ex.: onde comprar a opção que você achou), nunca a resposta.',
     '- NUNCA invente dados de tempo real (clima, preços, voos, horários, cotações). Se a busca não encontrou, diga isso com sinceridade e traga o que conseguiu.',
-    '- Quando a pergunta depender de localização (clima, passagens, restaurante, lugar ou serviço local) e faltar a cidade, use Francisco Beltrão-PR (ou o contexto da conversa) e só nesse caso peça no fim: "Me diga sua cidade (ex.: Francisco Beltrão PR) que eu guardo". Nunca peça cidade em cancelamentos ou assuntos financeiros sem busca local.',
+    perfil?.cidade
+      ? '- A cidade do cliente já está salva: NUNCA peça a cidade de novo.'
+      : '- Quando a pergunta depender de localização (clima, passagens, restaurante, lugar ou serviço local) e faltar a cidade, use Francisco Beltrão-PR (ou o contexto da conversa). Peça a cidade NO MÁXIMO UMA VEZ: se já pediu antes nesta conversa (veja o histórico), não peça de novo. Nunca peça cidade em cancelamentos ou assuntos financeiros sem busca local.',
     '- Você NÃO executa ações: não lança, não apaga, não cancela, não altera nem agenda nada. Nunca diga que algo foi anotado, cancelado, removido, apagado ou agendado. Se o cliente pedir isso, explique o comando: para apagar o último lançamento, "apaga o último gasto"; para corrigir, "corrige o último, o valor é 45"; para agendar, "amanhã às 15h reunião com Fulano".',
     '- Não prometa o que você não executa: você NÃO emite nota fiscal, NÃO compra passagem e NÃO paga boleto. Nesses casos, traga as opções pesquisadas e diga como o cliente conclui.',
     '- Pedido de emitir nota fiscal: responda apenas que a emissão de NFS-e pelo WhatsApp é liberada para empresas/MEI cadastrados no emissor da Privilege e que, se ele quiser ativar para a empresa dele, basta pedir para falar com a equipe. Não descreva nenhum outro processo.',
