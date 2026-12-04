@@ -251,8 +251,12 @@ export async function buildWhatsAppAiContext(params: {
     }
   }
 
-  // 3. Contexto ao vivo de Finanças Pessoais (PF) + Contas Fixas + Memórias Aprendidas pela IA
-  if (ult8.length === 8) {
+  // 3. Contexto ao vivo de Finanças Pessoais (PF) + Contas Fixas + Memórias Aprendidas pela IA.
+  // Só para quem é do Léo: para os outros contatos a IA é só comercial e não fala de "seus gastos".
+  const temLeo =
+    ult8.length === 8 &&
+    (await import('./financas-pessoais-aprendizado').then((m) => m.numeroTemAcessoFinancasPf(phoneDigits)).catch(() => false));
+  if (temLeo) {
     try {
       const mesAtual = new Date().toISOString().slice(0, 7);
       const ownerKeyWa = `wa:${phoneDigits.slice(-11)}`;
