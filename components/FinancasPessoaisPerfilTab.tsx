@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Briefcase, Download, Heart, MapPin, Save, ShieldCheck, Trash2, UserCheck, Users } from 'lucide-react';
+import { Briefcase, Calendar, Download, HardHat, Heart, MapPin, Save, Share2, ShieldCheck, Sprout, Trash2, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAsync } from './ConfirmProvider';
+import CompartilharResourceModal, { type ModalTipoCompartilhamento } from './CompartilharResourceModal';
 import { parseValorBR } from '../lib/valor-br';
 
 export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualizado: () => void }) {
   const [carregando, setCarregando] = useState(true);
   const [salvandoPerfil, setSalvandoPerfil] = useState(false);
+  const [modalSharePerfil, setModalSharePerfil] = useState<ModalTipoCompartilhamento | null>(null);
   const [salvandoConjuge, setSalvandoConjuge] = useState(false);
 
   // Dados pessoais + endereço + emprego
@@ -301,6 +303,42 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
         </div>
       </form>
 
+      {/* Central Rápida de Compartilhamento (Agenda Cônjuge/Cliente, Orçamentos Obras & Agro) */}
+      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Share2 size={17} color="#600000" /> Compartilhamento Inteligente (Agenda & Orçamentos)
+        </h3>
+        <p style={{ margin: '0 0 14px', fontSize: 13, color: '#6e6c66' }}>
+          Compartilhe somente o que quiser: agenda com cônjuge ou cliente (sem finanças pessoais), ou orçamentos de produtos em Obras e no Agro.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setModalSharePerfil('agenda')}
+            style={{ justifyContent: 'flex-start', padding: '10px 14px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+          >
+            <Calendar size={15} color="#600000" /> Agenda (Cônjuge / Cliente)
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setModalSharePerfil('orcamento_obra')}
+            style={{ justifyContent: 'flex-start', padding: '10px 14px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+          >
+            <HardHat size={15} color="#b45309" /> Orçamentos de Obras
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setModalSharePerfil('orcamento_agro')}
+            style={{ justifyContent: 'flex-start', padding: '10px 14px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+          >
+            <Sprout size={15} color="#15803d" /> Orçamentos Agro
+          </button>
+        </div>
+      </div>
+
       {/* Conformidade LGPD & Portabilidade de Dados (Startup Governance) */}
       <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
@@ -335,6 +373,22 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
           <Download size={14} /> Baixar Meus Dados (Portabilidade LGPD)
         </button>
       </div>
+
+      <CompartilharResourceModal
+        aberto={Boolean(modalSharePerfil)}
+        onFechar={() => setModalSharePerfil(null)}
+        tipo={modalSharePerfil || 'agenda'}
+        recursoId={modalSharePerfil === 'agenda' ? 'agenda' : ''}
+        tituloInicial={
+          modalSharePerfil === 'agenda'
+            ? 'Agenda de Compromissos & Visitas'
+            : modalSharePerfil === 'orcamento_obra'
+            ? 'Orçamento de Produtos da Obra'
+            : 'Orçamento de Produtos Agro'
+        }
+        alvoPadrao={modalSharePerfil === 'agenda' ? 'conjuge' : 'cliente'}
+        onAtualizado={carregar}
+      />
     </div>
   );
 }

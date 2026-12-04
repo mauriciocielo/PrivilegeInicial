@@ -12,7 +12,12 @@ import { normalizarOwnerKeyTelefone } from './financas-pessoais';
 import { pareceCompromissoAgenda } from './leo-premium-dia';
 import { hojeBrasilia } from './nfse/dps';
 import { parseNumeroFlexivel } from './valor-br';
-import { chavesDoParceiro } from './leo-compartilhamento';
+import {
+  chavesAgendaCompartilhada,
+  chavesDoParceiro,
+  normalizarTelefoneConvite,
+  telefonesAgendaCompartilhada,
+} from './leo-compartilhamento';
 
 let tabelasAssessorGarantidas = false;
 
@@ -39,6 +44,11 @@ export async function ensureFinancasAssessorTables() {
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_fp_lemb_owner_dt ON financas_pessoais_lembretes(owner_key, data_hora_iso ASC)`
   );
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS compartilhar_com TEXT DEFAULT 'conjuge'`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS cliente_nome TEXT DEFAULT ''`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS cliente_phone TEXT DEFAULT ''`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS local TEXT`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS observacoes TEXT`).catch(() => {});
 
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_documentos (
@@ -713,19 +723,23 @@ export async function processarComandoAssessorPfWhatsApp(params: {
     const agoraIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
 
-    const [lembs, eventosGoogle] = await Promise.all([
-      db.$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; recorrencia: string; google_event_id: string | null; local: string | null }>>(
-        // Casal que compartilha a agenda: mostra os compromissos dos dois
-        `SELECT titulo, data_hora_iso, recorrencia, google_event_id, local
+    const parceiroKeys = await chavesAgendaCompartilhada(params.cleanPhone).catch(() => [] as string[]);
+    const allAgendaKeys = Array.from(new Set([ownerKey, ...parceiroKeys]));
+
+    const [lembsRaw, eventosGoogle] = await Promise.all([
+      db.$queryRawUnsafe<Array<{ owner_key: string; titulo: string; data_hora_iso: string; recorrencia: string; google_event_id: string | null; local: string | null; compartilhar_com: string | null; cliente_nome: string | null }>>(
+        // Casal / agenda compartilhada: mostra compromissos próprios e os compartilhados (exclui privados do parceiro)
+        `SELECT owner_key, titulo, data_hora_iso, recorrencia, google_event_id, local, compartilhar_com, cliente_nome
          FROM financas_pessoais_lembretes
          WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso >= $2
          ORDER BY data_hora_iso ASC
-         LIMIT 15`,
-        [ownerKey, ...(await chavesDoParceiro(params.cleanPhone).catch(() => [] as string[]))],
+         LIMIT 20`,
+        allAgendaKeys,
         agoraIso
       ),
       userId && conectado ? listarEventosGoogleCalendarUsuario({ userId, dias: 14, maxResults: 15 }) : Promise.resolve([]),
     ]);
+    const lembs = lembsRaw.filter((l) => l.owner_key === ownerKey || String(l.compartilhar_com || 'conjuge') !== 'privado').slice(0, 15);
 
     if (pedeConectarGoogle && !conectado) {
       await params.enviarMensagem(
@@ -850,11 +864,23 @@ export async function processarComandoAssessorPfWhatsApp(params: {
 
           const { ensureLeoPremiumDiaTables } = await import('./leo-premium-dia');
           await ensureLeoPremiumDiaTables();
+
+          const telMatchCli = limpo.match(/(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-.\s]?\d{4}/);
+          const cliPhoneExtraido = telMatchCli ? normalizarTelefoneConvite(telMatchCli[0]) : '';
+          const mCliNome = limpo.match(/\b(?:cliente|para\s+o\s+cliente|com\s+(?:o\s+|a\s+)?cliente)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s'.]{1,35})/i);
+          const cliNomeExtraido = mCliNome ? mCliNome[1].replace(/(?:\+?55\s*)?\(?\d{2}\)?.*$/, '').trim() : '';
+          const compartilharCom =
+            /\b(privad[oa]|s[oó]\s+meu|n[aã]o\s+compartilh\w*)\b/i.test(lower)
+              ? 'privado'
+              : /\b(cliente|visita|atendimento)\b/i.test(lower) || Boolean(cliPhoneExtraido)
+              ? 'cliente'
+              : 'conjuge';
+
           await db.$executeRawUnsafe(
             `INSERT INTO financas_pessoais_lembretes
               (id, owner_key, user_id, phone, titulo, data_hora_iso, recorrencia, enviado, concluido, google_event_id,
-               local, observacoes, aguardando_info, aguardando_desde, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8, $9, $10, $11, $12, NOW())`,
+               local, observacoes, aguardando_info, aguardando_desde, compartilhar_com, cliente_nome, cliente_phone, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8, $9, $10, $11, $12, $13, $14, $15, NOW())`,
             crypto.randomUUID(),
             ownerKey,
             userId,
@@ -866,8 +892,17 @@ export async function processarComandoAssessorPfWhatsApp(params: {
             local || null,
             observacoes || null,
             aguardando || null,
-            aguardando ? new Date() : null
+            aguardando ? new Date() : null,
+            compartilharCom,
+            cliNomeExtraido || null,
+            cliPhoneExtraido || null
           );
+
+          const destinatarios = await telefonesAgendaCompartilhada(
+            params.cleanPhone,
+            compartilharCom,
+            cliPhoneExtraido
+          ).catch(() => []);
 
           const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://privilegecontabilidade.cnt.br').replace(/\/$/, '');
           await params.enviarMensagem(
@@ -878,6 +913,9 @@ export async function processarComandoAssessorPfWhatsApp(params: {
               `• *Quando:* ${horarioInformado ? formatarDataBr(dataHoraIso) : `${formatarDataBr(dataHoraIso).split(' ')[0]} _(horário a confirmar)_`}${recorrencia !== 'nenhuma' ? ` (repete: ${recorrencia})` : ''}`,
               local ? `• *Onde:* ${local}` : '',
               observacoes ? `• *Detalhes:* ${observacoes}` : '',
+              cliNomeExtraido || destinatarios.length > 0
+                ? `• *Compartilhamento:* ${compartilharCom === 'cliente' ? `Cliente${cliNomeExtraido ? ` (${cliNomeExtraido})` : ''}` : 'Cônjuge / Agenda do casal'}`
+                : '',
               `⏰ Te aviso aqui *30, 15, 10 e 5 min antes* e ele aparece no seu *bom dia*.`,
               googleEventId
                 ? `✅ Também coloquei no seu *Google Agenda*.`

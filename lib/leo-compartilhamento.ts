@@ -1,12 +1,13 @@
 // ============================================================
-// PRIVILEGE LÉO — COMPARTILHAMENTO (CASAL E EQUIPES)
+// PRIVILEGE LÉO — COMPARTILHAMENTO (CASAL, AGENDA COM CLIENTE E EQUIPES)
 // ============================================================
 // Escopos:
-//  • casal      → finanças e agenda em comum: os dois veem os lançamentos, contas, lista de compras
-//                 e compromissos um do outro, e os dois recebem os lembretes.
-//  • obras/agro/logistica → equipe: o membro trabalha no espaço do DONO. O que ele manda (gasto
-//                 da obra, custeio, abastecimento) é gravado no controle do dono. Ele não vê as
-//                 finanças pessoais do dono, só o módulo compartilhado.
+//  • casal          → finanças e agenda em comum: os dois veem os lançamentos, contas, lista de compras
+//                     e compromissos um do outro, e os dois recebem os lembretes.
+//  • agenda_conjuge → SOMENTE agenda do casal: compromissos e lembretes compartilhados sem misturar contas/gastos.
+//  • agenda_cliente → agenda com cliente: visitas, reuniões e compromissos marcados para o cliente (nunca vê finanças).
+//  • obras/agro/logistica → equipe: o membro trabalha no espaço do DONO (inclusive orçamentos de produtos/cotações).
+//                     Ele não vê as finanças pessoais do dono, só o módulo compartilhado.
 // Consentimento: quem é convidado recebe o convite no WhatsApp e só entra respondendo
 // "ACEITO COMPARTILHAR". Qualquer um dos dois pode sair quando quiser.
 // Regra de ouro: telefone confere com DDD; ninguém entra sem aceitar; dado só passa entre quem aceitou.
@@ -14,13 +15,15 @@
 import crypto from 'crypto';
 import db from './prisma';
 
-export type EscopoCompartilhamento = 'casal' | 'obras' | 'agro' | 'logistica';
+export type EscopoCompartilhamento = 'casal' | 'agenda_conjuge' | 'agenda_cliente' | 'obras' | 'agro' | 'logistica';
 export type PapelCompartilhamento = 'gestor' | 'operacional';
 
 export const NOME_ESCOPO: Record<EscopoCompartilhamento, string> = {
   casal: 'finanças e agenda do casal',
-  obras: 'controle de obras',
-  agro: 'controle agro (fazenda e safras)',
+  agenda_conjuge: 'agenda de compromissos (cônjuge)',
+  agenda_cliente: 'agenda de visitas e compromissos (cliente)',
+  obras: 'controle de obras e orçamentos',
+  agro: 'controle agro (fazenda, safras e orçamentos)',
   logistica: 'controle da frota',
 };
 
@@ -89,9 +92,21 @@ export type ComandoCompartilhar =
   | { kind: 'recusar' };
 
 function escopoNoTexto(t: string): EscopoCompartilhamento | null {
-  if (/\b(obras?|constru[cç][aã]o|pedreiro|empreiteiro)\b/.test(t)) return 'obras';
-  if (/\b(agro|fazenda|s[ií]tio|safras?|lavoura|lcdpr|propriedade\s+rural)\b/.test(t)) return 'agro';
+  if (/\b(obras?|constru[cç][aã]o|pedreiro|empreiteiro|or[cç]amentos?\s+d[ae]\s+obras?)\b/.test(t)) return 'obras';
+  if (/\b(agro|fazenda|s[ií]tio|safras?|lavoura|lcdpr|propriedade\s+rural|or[cç]amentos?\s+(?:do\s+)?agro|insumos?)\b/.test(t)) return 'agro';
   if (/\b(frota|log[ií]stica|caminh[oõ]es|caminh[aã]o|ve[ií]culos?|gestor\s+da\s+frota)\b/.test(t)) return 'logistica';
+  if (
+    /\b(cliente|clientes|visita|atendimento|consultoria)\b/.test(t) &&
+    /\b(agenda|compromisso|compromissos|lembrete|lembretes|visita|hor[aá]rio|cronograma|reuni[aã]o)\b/.test(t)
+  ) {
+    return 'agenda_cliente';
+  }
+  if (
+    /\b(?:s[oó]|apenas|somente)\s+(?:a\s+|minha\s+)?agenda\b/.test(t) &&
+    !/\bfinan[cç]as\b|\bgastos?\b|\bcontas?\b/.test(t)
+  ) {
+    return 'agenda_conjuge';
+  }
   if (/\b(finan[cç]as|agenda|gastos?|contas?|casal|c[oô]njuge|esposa|esposo|marido|mulher|namorad[oa]|tudo|minha\s+vida\s+financeira)\b/.test(t)) return 'casal';
   return null;
 }
@@ -106,7 +121,7 @@ function nomeNoTexto(texto: string, telefone: string): string {
   const resto = (m ? texto.slice((m.index ?? 0) + m[0].length) : '').trim();
   const n = resto
     .replace(/^[,;:\-–(]+/, '')
-    .replace(/\b(?:como\s+(?:pe[aã]o|capataz|vaqueiro|campeiro|operador|operacional|funcion[aá]rio|gestor|gerente)|(?:na|da|do|[àa]|pra|para)\s+(?:equipe|obra|fazenda|frota)).*$/i, '')
+    .replace(/\b(?:como\s+(?:pe[aã]o|capataz|vaqueiro|campeiro|operador|operacional|funcion[aá]rio|gestor|gerente|cliente)|(?:na|da|do|[àa]|pra|para|com)\s+(?:equipe|obra|fazenda|frota|agenda|cliente))\b.*$/i, '')
     .replace(/[)().,;:]+$/g, '')
     .trim();
   return telefone && n && /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s'.-]{1,40}$/.test(n) ? n : '';
@@ -122,8 +137,8 @@ export function interpretarComandoCompartilhar(texto: string): ComandoCompartilh
   if (/^(meus\s+compartilhamentos|com\s+quem\s+(eu\s+)?compartilho|quem\s+v[eê]\s+(os\s+)?meus\s+dados|minha\s+equipe|minhas\s+equipes)[?.!]*$/.test(t)) {
     return { kind: 'listar' };
   }
-  if (/^(sair|quero\s+sair|parar\s+de\s+participar)\s+(do|da|de)\s+(compartilhamento|equipe)/.test(t) && !telefoneNoTexto(bruto)) {
-    return { kind: 'sair', escopo: escopoNoTexto(t.replace(/^(sair|quero\s+sair|parar\s+de\s+participar)\s+(do|da|de)\s+(compartilhamento|equipe)/, '')) };
+  if (/^(sair|quero\s+sair|parar\s+de\s+participar)\s+(do|da|de)\s+(compartilhamento|equipe|agenda)/.test(t) && !telefoneNoTexto(bruto)) {
+    return { kind: 'sair', escopo: escopoNoTexto(t.replace(/^(sair|quero\s+sair|parar\s+de\s+participar)\s+(do|da|de)\s+(compartilhamento|equipe|agenda)/, '')) };
   }
 
   const telefone = telefoneNoTexto(bruto);
@@ -132,9 +147,12 @@ export function interpretarComandoCompartilhar(texto: string): ComandoCompartilh
   if (/^(parar\s+de\s+compartilhar|descompartilhar|remover|tirar|excluir)\b/.test(t)) {
     return { kind: 'remover', escopo: escopoNoTexto(t), telefone };
   }
-  if (/^(compartilh\w*|adicion\w*|incluir|inclui|convid\w*|coloca\w*|cadastra\w*)\b/.test(t) && /\b(compartilh\w*|equipe|c[oô]njuge|casal|esposa|esposo|marido|mulher)\b/.test(t)) {
+  if (
+    /^(compartilh\w*|adicion\w*|incluir|inclui|convid\w*|coloca\w*|cadastra\w*)\b/.test(t) &&
+    /\b(compartilh\w*|equipe|c[oô]njuge|casal|esposa|esposo|marido|mulher|cliente|agenda)\b/.test(t)
+  ) {
     const escopo = escopoNoTexto(t) || 'casal';
-    const papelExplicit: PapelCompartilhamento | undefined = /\b(pe[aã]o|capataz|vaqueiro|campeiro|operador|operacional|funcion[aá]rio)\b/.test(t)
+    const papelExplicit: PapelCompartilhamento | undefined = /\b(pe[aã]o|capataz|vaqueiro|campeiro|operador|operacional|funcion[aá]rio|cliente)\b/.test(t)
       ? 'operacional'
       : /\b(gestor|gerente|administrador)\b/.test(t)
       ? 'gestor'
@@ -217,10 +235,74 @@ export async function chavesDoParceiro(cleanPhone: string): Promise<string[]> {
 /** Telefone do parceiro do casal (para mandar o lembrete aos dois). '' se não houver. */
 export async function telefoneDoParceiro(cleanPhone: string): Promise<{ telefone: string; nome: string } | null> {
   const [c] = await compartilhamentosAtivosDoTelefone(cleanPhone, 'casal').catch(() => []);
-  if (!c) return null;
-  return mesmoTelefone(c.donoPhone, cleanPhone)
-    ? { telefone: c.membroPhone, nome: c.membroNome }
-    : { telefone: c.donoPhone, nome: c.donoNome };
+  if (c) {
+    return mesmoTelefone(c.donoPhone, cleanPhone)
+      ? { telefone: c.membroPhone, nome: c.membroNome }
+      : { telefone: c.donoPhone, nome: c.donoNome };
+  }
+  const [ac] = await compartilhamentosAtivosDoTelefone(cleanPhone, 'agenda_conjuge').catch(() => []);
+  if (!ac) return null;
+  return mesmoTelefone(ac.donoPhone, cleanPhone)
+    ? { telefone: ac.membroPhone, nome: ac.membroNome }
+    : { telefone: ac.donoPhone, nome: ac.donoNome };
+}
+
+/**
+ * Chaves extras de agenda (casal OU agenda_conjuge) para consultas de agenda no WhatsApp e painel.
+ * Nunca retorna finanças pessoais para agenda_conjuge.
+ */
+export async function chavesAgendaCompartilhada(cleanPhone: string): Promise<string[]> {
+  const chaves = new Set<string>(await chavesDoParceiro(cleanPhone).catch(() => []));
+  const lista = await compartilhamentosAtivosDoTelefone(cleanPhone, 'agenda_conjuge').catch(() => []);
+  for (const c of lista) {
+    const souDono = mesmoTelefone(c.donoPhone, cleanPhone);
+    const outroPhone = souDono ? c.membroPhone : c.donoPhone;
+    chaves.add(chaveDoTelefone(outroPhone));
+    if (!souDono && c.donoUserId) chaves.add(`user:${c.donoUserId}`);
+  }
+  return Array.from(chaves);
+}
+
+/**
+ * Destinatários para disparo de lembrete de agenda no WhatsApp (cônjuge + cliente vinculado),
+ * respeitando o campo `compartilhar_com` ('privado' | 'conjuge' | 'cliente' | 'todos').
+ */
+export async function telefonesAgendaCompartilhada(
+  cleanPhone: string,
+  compartilharCom?: string | null,
+  clientePhone?: string | null
+): Promise<Array<{ telefone: string; nome: string; perfil: 'conjuge' | 'cliente' }>> {
+  const alvo = String(compartilharCom || 'conjuge').toLowerCase();
+  if (alvo === 'privado') return [];
+
+  const saida: Array<{ telefone: string; nome: string; perfil: 'conjuge' | 'cliente' }> = [];
+  const jaAdicionado = (tel: string) =>
+    mesmoTelefone(tel, cleanPhone) || saida.some((s) => mesmoTelefone(s.telefone, tel));
+
+  if (alvo === 'conjuge' || alvo === 'todos' || alvo === 'proprio') {
+    const parceiro = await telefoneDoParceiro(cleanPhone).catch(() => null);
+    if (parceiro?.telefone && !jaAdicionado(parceiro.telefone)) {
+      saida.push({ telefone: parceiro.telefone, nome: parceiro.nome, perfil: 'conjuge' });
+    }
+  }
+
+  if (alvo === 'cliente' || alvo === 'todos') {
+    const cliTel = normalizarTelefoneConvite(String(clientePhone || ''));
+    if (cliTel && !jaAdicionado(cliTel)) {
+      saida.push({ telefone: cliTel, nome: '', perfil: 'cliente' });
+    }
+    const ativosCli = await compartilhamentosAtivosDoTelefone(cleanPhone, 'agenda_cliente').catch(() => []);
+    for (const c of ativosCli) {
+      if (!mesmoTelefone(c.donoPhone, cleanPhone)) continue;
+      // Se o compromisso foi marcado para um telefone específico de cliente, só notifica outros clientes se não tiver filtro ou se bater
+      if (cliTel && !mesmoTelefone(c.membroPhone, cliTel)) continue;
+      if (c.membroPhone && !jaAdicionado(c.membroPhone)) {
+        saida.push({ telefone: c.membroPhone, nome: c.membroNome, perfil: 'cliente' });
+      }
+    }
+  }
+
+  return saida;
 }
 
 /**
@@ -258,10 +340,16 @@ async function dadosDoDono(cleanPhone: string): Promise<{ nome: string; userId: 
 
 export function mensagemConvite(p: { donoNome: string; escopo: EscopoCompartilhamento }): string {
   const primeiro = p.donoNome.split(/\s+/)[0];
-  const oQue =
-    p.escopo === 'casal'
-      ? `as *finanças e a agenda* com você: vocês dois vão ver os gastos, contas, lista de compras e compromissos um do outro, e os dois recebem os lembretes.`
-      : `o *${NOME_ESCOPO[p.escopo]}* com você: o que você mandar aqui sobre isso vai direto para o controle dele(a). Você *não* vê as finanças pessoais de ${primeiro}.`;
+  let oQue: string;
+  if (p.escopo === 'casal') {
+    oQue = `as *finanças e a agenda* com você: vocês dois vão ver os gastos, contas, lista de compras e compromissos um do outro, e os dois recebem os lembretes.`;
+  } else if (p.escopo === 'agenda_conjuge') {
+    oQue = `a *agenda de compromissos (cônjuge)* com você: os compromissos compartilhados aparecem para os dois e os dois recebem os lembretes. As finanças pessoais de cada um continuam privadas.`;
+  } else if (p.escopo === 'agenda_cliente') {
+    oQue = `a *agenda de visitas e compromissos (cliente)* com você: quando houver horário marcado ou atualização pra você, você recebe os lembretes e pode consultar por aqui. Você *não* vê finanças de ${primeiro}.`;
+  } else {
+    oQue = `o *${NOME_ESCOPO[p.escopo]}* com você: o que você mandar aqui sobre isso vai direto para o controle dele(a). Você *não* vê as finanças pessoais de ${primeiro}.`;
+  }
   return [
     `🤝 *${p.donoNome} quer compartilhar* ${oQue}`,
     ``,
@@ -303,15 +391,15 @@ export async function convidar(p: {
   const dono = await dadosDoDono(p.donoPhone);
   if (!dono.assinante) return `Para compartilhar, você precisa ter o Privilege Léo ativo.`;
 
-  if (p.escopo === 'casal') {
-    const meus = await compartilhamentosAtivosDoTelefone(p.donoPhone, 'casal');
+  if (p.escopo === 'casal' || p.escopo === 'agenda_conjuge') {
+    const meus = await compartilhamentosAtivosDoTelefone(p.donoPhone, p.escopo);
     if (meus.length) {
       const outro = mesmoTelefone(meus[0].donoPhone, p.donoPhone) ? meus[0].membroPhone : meus[0].donoPhone;
-      return `Você já compartilha as finanças com outra pessoa. Para trocar, mande primeiro _parar de compartilhar com ${outro.slice(2)}_.`;
+      return `Você já compartilha ${p.escopo === 'casal' ? 'as finanças' : 'a agenda do casal'} com outra pessoa. Para trocar, mande primeiro _parar de compartilhar com ${outro.slice(2)}_.`;
     }
-    const dele = await compartilhamentosAtivosDoTelefone(membro, 'casal');
-    if (dele.length) return `Esse número já compartilha as finanças com outra pessoa.`;
-  } else {
+    const dele = await compartilhamentosAtivosDoTelefone(membro, p.escopo);
+    if (dele.length) return `Esse número já compartilha ${p.escopo === 'casal' ? 'as finanças' : 'a agenda do casal'} com outra pessoa.`;
+  } else if (p.escopo !== 'agenda_cliente') {
     const outraEquipe = (await compartilhamentosAtivosDoTelefone(membro, p.escopo)).find(
       (c) => mesmoTelefone(c.membroPhone, membro) && c.donoOwnerKey !== donoChave
     );
@@ -392,9 +480,16 @@ export async function responderConvite(p: {
   ).catch(() => false);
   if (!p.aceita) return `👍 Tudo bem, recusei o convite. Nada foi compartilhado.`;
   const donoPrimeiro = c.donoNome.split(/\s+/)[0];
-  return c.escopo === 'casal'
-    ? `🤝 *Pronto! Você e ${donoPrimeiro} agora compartilham finanças e agenda.* O resumo do mês, a agenda e a lista de compras mostram os dois, e os lembretes chegam para os dois.`
-    : `🤝 *Pronto! Você entrou no ${NOME_ESCOPO[c.escopo]} de ${donoPrimeiro}.* É só me mandar os lançamentos normalmente que eu registro no controle dele(a).`;
+  if (c.escopo === 'casal') {
+    return `🤝 *Pronto! Você e ${donoPrimeiro} agora compartilham finanças e agenda.* O resumo do mês, a agenda e a lista de compras mostram os dois, e os lembretes chegam para os dois.`;
+  }
+  if (c.escopo === 'agenda_conjuge') {
+    return `📅 *Pronto! Você e ${donoPrimeiro} agora compartilham a agenda.* Compromissos compartilhados aparecem para os dois e ambos recebem os lembretes.`;
+  }
+  if (c.escopo === 'agenda_cliente') {
+    return `📅 *Pronto! Você agora acompanha a agenda de visitas e compromissos com ${donoPrimeiro}.* Sempre que precisar conferir seus horários, me mande _"minha agenda"_.`;
+  }
+  return `🤝 *Pronto! Você entrou no ${NOME_ESCOPO[c.escopo]} de ${donoPrimeiro}.* É só me mandar os lançamentos normalmente que eu registro no controle dele(a).`;
 }
 
 /** Encerra um compartilhamento (o dono remove alguém, ou o membro sai). */
@@ -423,6 +518,8 @@ export async function listar(cleanPhone: string): Promise<string> {
     return [
       `Você não compartilha nada ainda. Exemplos:`,
       `• _compartilhar finanças e agenda com 46 99999-8888 Ana_ (casal)`,
+      `• _compartilhar só a agenda com 46 99999-8888 Ana_ (somente agenda do casal)`,
+      `• _compartilhar agenda com cliente 46 99999-1111 Marcos_`,
       `• _adicionar 46 99999-7777 João na equipe da obra_`,
       `• _compartilhar fazenda com 46 99999-6666 Pedro_`,
       `• _compartilhar frota com 46 99999-5555 Carla_`,
@@ -452,8 +549,8 @@ export async function chavesDoModulo(
 }
 
 /**
- * Mensagem de quem NÃO é assinante mas é membro de uma equipe (obras, agro, frota): roda o módulo
- * no espaço do dono. true se tratou.
+ * Mensagem de quem NÃO é assinante mas é membro/cliente/cônjuge de agenda ou equipe (obras, agro, frota):
+ * roda SOMENTE o módulo autorizado no espaço do dono, sem expor finanças pessoais.
  */
 export async function tratarMensagemMembroEquipe(p: {
   cleanPhone: string;
@@ -477,6 +574,56 @@ export async function tratarMensagemMembroEquipe(p: {
     msg: string,
     media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
   ) => p.enviar(msg, media);
+
+  const lower = texto.toLowerCase();
+  const pedeAgendaCompartilhada =
+    /\b(?:minha\s+agenda|meus\s+compromissos|meus\s+hor[aá]rios|meus\s+lembretes|agenda\s+(?:de\s+)?(?:hoje|amanh[aã]|essa\s+semana)|o\s+que\s+tenho\s+(?:hoje|amanh[aã]|essa\s+semana))\b/i.test(
+      lower
+    );
+
+  if (pedeAgendaCompartilhada) {
+    const agendaShares = comoMembro.filter((c) => c.escopo === 'agenda_conjuge' || c.escopo === 'agenda_cliente');
+    if (agendaShares.length > 0) {
+      const agoraIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
+      const { ensureFinancasAssessorTables } = await import('./financas-pessoais-assessor');
+      await ensureFinancasAssessorTables();
+      const itens: Array<{ dataHoraIso: string; linha: string }> = [];
+      for (const s of agendaShares) {
+        const sKeys = [s.donoOwnerKey, ...(s.donoUserId ? [`user:${s.donoUserId}`] : [])];
+        const rows = await db
+          .$queryRawUnsafe<Array<{ titulo: string; data_hora_iso: string; local: string | null; compartilhar_com: string | null; cliente_phone: string | null }>>(
+            `SELECT titulo, data_hora_iso, local, compartilhar_com, cliente_phone
+             FROM financas_pessoais_lembretes
+             WHERE owner_key = ANY($1::text[]) AND concluido = FALSE AND data_hora_iso >= $2
+             ORDER BY data_hora_iso ASC LIMIT 15`,
+            sKeys,
+            agoraIso
+          )
+          .catch(() => []);
+        for (const r of rows) {
+          const scope = String(r.compartilhar_com || 'conjuge').toLowerCase();
+          if (scope === 'privado') continue;
+          if (s.escopo === 'agenda_cliente') {
+            if (scope !== 'cliente' && scope !== 'todos') continue;
+            if (r.cliente_phone && !mesmoTelefone(r.cliente_phone, p.cleanPhone)) continue;
+          }
+          const dt = String(r.data_hora_iso).replace('T', ' às ');
+          const donoPrimeiro = s.donoNome.split(/\s+/)[0] || 'Agenda';
+          itens.push({
+            dataHoraIso: String(r.data_hora_iso),
+            linha: `• *${dt}* — ${r.titulo}${r.local ? ` _(${r.local})_` : ''} _(${donoPrimeiro})_`,
+          });
+        }
+      }
+      itens.sort((a, b) => a.dataHoraIso.localeCompare(b.dataHoraIso));
+      await p.enviar(
+        itens.length > 0
+          ? `📅 *Agenda compartilhada com você:*\n\n${itens.slice(0, 15).map((i) => i.linha).join('\n')}`
+          : `📅 Nenhum compromisso compartilhado futuro encontrado no momento.`
+      );
+      return true;
+    }
+  }
 
   for (const c of comoMembro) {
     const allKeys = [c.donoOwnerKey, ...(c.donoUserId ? [`user:${c.donoUserId}`] : [])];
@@ -524,7 +671,7 @@ export async function tratarComandoCompartilhar(cleanPhone: string, texto: strin
   // Mesmo final com DDD diferente de um assinante não é ele: não mexe no compartilhamento de ninguém
   const { telefoneConfereComAssinaturaPf } = await import('./financas-pessoais-aprendizado');
   if (!(await telefoneConfereComAssinaturaPf(cleanPhone))) return null;
-  // Quem não é assinante (pedreiro, motorista) só aceita, recusa, lista ou sai; convidar é do dono
+  // Quem não é assinante (pedreiro, motorista, cliente) só aceita, recusa, lista ou sai; convidar é do dono
   if (cmd.kind === 'convidar' || cmd.kind === 'remover') {
     const dono = await dadosDoDono(cleanPhone);
     if (!dono.assinante) return null;
@@ -548,4 +695,227 @@ export async function tratarComandoCompartilhar(cleanPhone: string, texto: strin
         papel: cmd.papel,
       });
   }
+}
+
+// ------------------------------------------------------------
+// Painel Web: Resolução de chaves por módulo & gestão de convites
+// ------------------------------------------------------------
+
+async function resolverTelefoneUsuarioWeb(userId: string): Promise<{ userPhone: string; userName: string }> {
+  const user = await db.user
+    .findUnique({ where: { id: userId }, select: { name: true, phone: true } })
+    .catch(() => null);
+  let userPhone = String(user?.phone || '').trim();
+  if (!userPhone) {
+    const ass = await db
+      .$queryRawUnsafe<Array<{ phone: string | null; nome: string | null }>>(
+        `SELECT phone, nome FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+        userId
+      )
+      .catch(() => []);
+    userPhone = String(ass[0]?.phone || '').trim();
+  }
+  return { userPhone, userName: String(user?.name || 'Usuário').trim() };
+}
+
+/**
+ * Resolve chaves para as rotas web de Agenda, Obras, Agro e Logística considerando
+ * compartilhamentos ativos de `leo_compartilhamentos`, SEM vazar finanças pessoais.
+ */
+export async function resolverChavesModuloWeb(
+  userId: string,
+  modulo: 'agenda' | 'obras' | 'agro' | 'logistica'
+): Promise<{
+  primaryKey: string;
+  ownKeys: string[];
+  allKeys: string[];
+  clientAgendaKeys: string[];
+  phone: string | null;
+  compartilhamentos: Compartilhamento[];
+}> {
+  const { resolverChavesFinancasUsuario } = await import('./financas-pessoais');
+  const base = await resolverChavesFinancasUsuario(userId);
+  const { userPhone } = await resolverTelefoneUsuarioWeb(userId);
+  const tel = base.phone || userPhone;
+  const ownSet = new Set<string>([base.primaryKey, `user:${userId}`, ...(tel ? [chaveDoTelefone(tel)] : [])]);
+  const allSet = new Set<string>(base.allKeys);
+  const clientSet = new Set<string>();
+
+  if (!tel) {
+    return {
+      primaryKey: base.primaryKey,
+      ownKeys: Array.from(ownSet),
+      allKeys: Array.from(allSet),
+      clientAgendaKeys: [],
+      phone: base.phone,
+      compartilhamentos: [],
+    };
+  }
+
+  const ativos = await compartilhamentosAtivosDoTelefone(tel).catch(() => [] as Compartilhamento[]);
+  const escoposModulo: EscopoCompartilhamento[] =
+    modulo === 'agenda' ? ['casal', 'agenda_conjuge', 'agenda_cliente'] : [modulo];
+  const relevantes = ativos.filter((c) => escoposModulo.includes(c.escopo));
+
+  for (const c of relevantes) {
+    const souDono = mesmoTelefone(c.donoPhone, tel);
+    const outroPhone = souDono ? c.membroPhone : c.donoPhone;
+    const outroKeys = new Set<string>([chaveDoTelefone(outroPhone)]);
+    if (!souDono && c.donoUserId) outroKeys.add(`user:${c.donoUserId}`);
+
+    if (modulo === 'agenda') {
+      if (c.escopo === 'casal' || c.escopo === 'agenda_conjuge') {
+        for (const k of outroKeys) allSet.add(k);
+      } else if (c.escopo === 'agenda_cliente' && !souDono) {
+        // Cliente nunca entra em allSet: fica isolado em clientAgendaKeys (só vê eventos marcados para cliente)
+        for (const k of outroKeys) clientSet.add(k);
+      }
+    } else if (!souDono) {
+      for (const k of outroKeys) allSet.add(k);
+    }
+  }
+
+  return {
+    primaryKey: base.primaryKey,
+    ownKeys: Array.from(ownSet),
+    allKeys: Array.from(allSet),
+    clientAgendaKeys: Array.from(clientSet),
+    phone: tel,
+    compartilhamentos: relevantes,
+  };
+}
+
+/** Lista compartilhamentos ativos e pendentes (enviados e recebidos) para exibir no painel. */
+export async function listarCompartilhamentosDoUsuario(userId: string): Promise<Array<Compartilhamento & { convidadoEm: string; respondidoEm: string | null; souDono: boolean }>> {
+  await ensureCompartilhamentoTable();
+  const { userPhone } = await resolverTelefoneUsuarioWeb(userId);
+  const chaves = new Set<string>([`user:${userId}`]);
+  const chaveTel = userPhone ? chaveDoTelefone(userPhone) : '';
+  if (chaveTel) chaves.add(chaveTel);
+
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT * FROM leo_compartilhamentos
+       WHERE status IN ('ativo', 'pendente')
+         AND (dono_user_id = $1 OR dono_owner_key = ANY($2::text[]) OR membro_owner_key = ANY($2::text[]))
+       ORDER BY convidado_em DESC LIMIT 50`,
+      userId,
+      Array.from(chaves)
+    )
+    .catch(() => []);
+
+  return rows
+    .filter((r) => {
+      if (String(r.dono_user_id || '') === userId) return true;
+      if (!userPhone) return false;
+      return mesmoTelefone(String(r.dono_phone || ''), userPhone) || mesmoTelefone(String(r.membro_phone || ''), userPhone);
+    })
+    .map((r) => ({
+      ...mapear(r),
+      convidadoEm: r.convidado_em ? new Date(r.convidado_em).toISOString() : '',
+      respondidoEm: r.respondido_em ? new Date(r.respondido_em).toISOString() : null,
+      souDono: String(r.dono_user_id || '') === userId || (Boolean(userPhone) && mesmoTelefone(String(r.dono_phone || ''), userPhone)),
+    }));
+}
+
+/** Convida cônjuge, cliente ou membro de equipe a partir do painel Web (opcionalmente já enviando WhatsApp). */
+export async function convidarPeloPainel(p: {
+  userId: string;
+  membroPhone: string;
+  membroNome: string;
+  escopo: EscopoCompartilhamento;
+  papel?: PapelCompartilhamento;
+  enviarWhatsAppAgora?: boolean;
+}): Promise<{ ok: boolean; id?: string; status?: 'pendente' | 'ativo'; mensagem: string; whatsappEnviado: boolean }> {
+  await ensureCompartilhamentoTable();
+  const membro = normalizarTelefoneConvite(p.membroPhone);
+  if (!membro) return { ok: false, mensagem: 'Informe um WhatsApp válido com DDD (ex.: 46 99999-8888).', whatsappEnviado: false };
+
+  const { userPhone, userName } = await resolverTelefoneUsuarioWeb(p.userId);
+  if (userPhone && mesmoTelefone(membro, userPhone)) {
+    return { ok: false, mensagem: 'Informe o WhatsApp de outra pessoa (não o seu próprio).', whatsappEnviado: false };
+  }
+
+  const donoOwnerKey = userPhone ? chaveDoTelefone(userPhone) : `user:${p.userId}`;
+  const donoPhoneNorm = userPhone ? normalizarTelefoneConvite(userPhone) : '';
+  const membroKey = chaveDoTelefone(membro);
+  const nomeMembro = String(p.membroNome || '').trim().slice(0, 60);
+  const papelFinal: PapelCompartilhamento = p.papel === 'operacional' ? 'operacional' : 'gestor';
+
+  const existentes = await db.$queryRawUnsafe<Array<{ id: string; status: string }>>(
+    `SELECT id, status FROM leo_compartilhamentos
+     WHERE (dono_user_id = $1 OR dono_owner_key = $2) AND membro_owner_key = $3 AND escopo = $4 AND status IN ('pendente', 'ativo')
+     LIMIT 1`,
+    p.userId,
+    donoOwnerKey,
+    membroKey,
+    p.escopo
+  );
+
+  let id = existentes[0]?.id || '';
+  if (existentes[0]?.status === 'ativo') {
+    return { ok: true, id, status: 'ativo', mensagem: `Esse contato já compartilha ${NOME_ESCOPO[p.escopo]} com você.`, whatsappEnviado: false };
+  }
+
+  if (existentes[0]) {
+    await db.$executeRawUnsafe(
+      `UPDATE leo_compartilhamentos SET convidado_em = NOW(), membro_nome = COALESCE(NULLIF($2, ''), membro_nome), papel = $3 WHERE id = $1`,
+      id,
+      nomeMembro,
+      papelFinal
+    );
+  } else {
+    id = crypto.randomUUID();
+    await db.$executeRawUnsafe(
+      `INSERT INTO leo_compartilhamentos (id, escopo, dono_owner_key, dono_phone, dono_nome, dono_user_id, membro_phone, membro_owner_key, membro_nome, status, papel, convidado_em)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pendente', $10, NOW())`,
+      id,
+      p.escopo,
+      donoOwnerKey,
+      donoPhoneNorm,
+      userName,
+      p.userId,
+      membro,
+      membroKey,
+      nomeMembro,
+      papelFinal
+    );
+  }
+
+  let whatsappEnviado = false;
+  if (p.enviarWhatsAppAgora !== false) {
+    whatsappEnviado = await enviarWhatsApp(membro, mensagemConvite({ donoNome: userName, escopo: p.escopo }));
+  }
+
+  return {
+    ok: true,
+    id,
+    status: 'pendente',
+    whatsappEnviado,
+    mensagem: whatsappEnviado
+      ? `Convite enviado pelo WhatsApp para ${nomeMembro || membro}!`
+      : `Convite registrado! Peça para ${nomeMembro || 'o convidado'} responder "ACEITO COMPARTILHAR" ao Léo ou envie o link de visualização.`,
+  };
+}
+
+export async function encerrarCompartilhamentoPorId(id: string, userId: string): Promise<boolean> {
+  await ensureCompartilhamentoTable();
+  const { userPhone } = await resolverTelefoneUsuarioWeb(userId);
+  const rows = await db.$queryRawUnsafe<any[]>(`SELECT * FROM leo_compartilhamentos WHERE id = $1 LIMIT 1`, id);
+  const r = rows[0];
+  if (!r) return false;
+
+  const autorizado =
+    String(r.dono_user_id || '') === userId ||
+    String(r.dono_owner_key || '') === `user:${userId}` ||
+    (Boolean(userPhone) &&
+      (mesmoTelefone(String(r.dono_phone || ''), userPhone) || mesmoTelefone(String(r.membro_phone || ''), userPhone)));
+  if (!autorizado) return false;
+
+  await db.$executeRawUnsafe(
+    `UPDATE leo_compartilhamentos SET status = 'encerrado', encerrado_em = NOW(), encerrado_por = $2 WHERE id = $1`,
+    id,
+    userPhone || userId
+  );
+  return true;
 }

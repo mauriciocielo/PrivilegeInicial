@@ -3,13 +3,12 @@ import crypto from 'crypto';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import {
-  ensureFinancasPessoaisTables,
-  resolverChavesFinancasUsuario,
-} from '../../../../lib/financas-pessoais';
+import { ensureFinancasPessoaisTables } from '../../../../lib/financas-pessoais';
+import { resolverChavesModuloWeb } from '../../../../lib/leo-compartilhamento';
 import {
   ETAPAS_PADRAO_PECUARIA_LEITE,
   cadastrarAnimalRebanho,
+  calcularTotalOrcamentoAgro,
   carregarDadosAgro,
   consultarClimaPulverizacaoFazenda,
   criarEtapasPadraoParaSafra,
@@ -23,6 +22,7 @@ import {
   inferirCategoriaELcdprAgro,
   lerExtratoLaticinioPorImagem,
   moverArrendamentoParaCarneLeao,
+  normalizarItensOrcamentoAgro,
   parseXmlNfeAgro,
   registrarCreditoRural,
   registrarEventoRebanho,
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     if (auth.error) return auth.error;
 
     await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasAgroTables()]);
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'agro');
     const url = new URL(request.url);
     const acao = String(url.searchParams.get('acao') || '').trim();
     const anoFiscal = String(url.searchParams.get('ano') || new Date().getFullYear()).slice(0, 4);
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
     if (auth.error) return auth.error;
 
     await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasAgroTables()]);
-    const { primaryKey, allKeys, phone } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { primaryKey, allKeys, phone } = await resolverChavesModuloWeb(auth.session.userId, 'agro');
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
 
@@ -743,6 +743,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...res });
     }
 
+    if (acao === 'criar_orcamento_agro') {
+      const titulo = String(body?.titulo || '').trim().slice(0, 120);
+      const itens = normalizarItensOrcamentoAgro(body?.itens);
+      if (!titulo || itens.length === 0) {
+        return NextResponse.json({ error: 'Informe o título e ao menos 1 produto no orçamento.' }, { status: 400 });
+      }
+      const id = crypto.randomUUID();
+      const valorTotal = calcularTotalOrcamentoAgro(itens);
+      const alvoTipo = ['cliente', 'conjuge', 'equipe'].includes(String(body?.alvoTipo)) ? String(body.alvoTipo) : 'cliente';
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_agro_orcamentos
+          (id, owner_key, user_id, propriedade_id, safra_id, titulo, categoria, destinatario_nome, destinatario_telefone, alvo_tipo, itens_json, valor_total, validade, observacoes, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'rascunho', NOW(), NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        String(body?.propriedadeId || '').trim(),
+        String(body?.safraId || '').trim(),
+        titulo,
+        String(body?.categoria || 'Insumos').trim().slice(0, 60),
+        String(body?.destinatarioNome || '').trim().slice(0, 80),
+        String(body?.destinatarioTelefone || '').trim().slice(0, 30),
+        alvoTipo,
+        JSON.stringify(itens),
+        valorTotal,
+        String(body?.validade || '').trim().slice(0, 20),
+        String(body?.observacoes || '').trim().slice(0, 300)
+      );
+
+      return NextResponse.json({ ok: true, id, valorTotal });
+    }
+
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em POST /api/financas-pessoais/agro:', error);
@@ -757,7 +790,7 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasAgroTables();
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'agro');
     const body = await request.json().catch(() => ({}));
     const tipo = String(body?.tipo || '').trim();
     const id = String(body?.id || '').trim();
@@ -869,6 +902,19 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (tipo === 'atualizar_status_orcamento_agro') {
+      const novoStatus = ['rascunho', 'enviado', 'aprovado', 'revisao'].includes(String(body?.status))
+        ? String(body.status)
+        : 'enviado';
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_agro_orcamentos SET status = $1, updated_at = NOW() WHERE id = $2 AND owner_key = ANY($3)`,
+        novoStatus,
+        id,
+        allKeys
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Tipo de atualização inválido.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais/agro:', error);
@@ -883,7 +929,7 @@ export async function DELETE(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasAgroTables();
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'agro');
     const url = new URL(request.url);
     const tipo = String(url.searchParams.get('tipo') || '').trim();
     const id = String(url.searchParams.get('id') || '').trim();
@@ -902,6 +948,7 @@ export async function DELETE(request: Request) {
       credito: 'financas_pessoais_agro_credito',
       animal: 'financas_pessoais_agro_animais',
       pesagem: 'financas_pessoais_agro_pesagens',
+      orcamento_agro: 'financas_pessoais_agro_orcamentos',
     };
     const tabela = tabelasPermitidas[tipo];
     if (!tabela || !id) {

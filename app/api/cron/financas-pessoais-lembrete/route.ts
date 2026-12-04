@@ -99,14 +99,28 @@ async function executarLembretesDiariosPf(appUrl: string) {
     for (const lb of pendentesAgenda) {
       const pNorm = normalizarTelefoneBr(String(lb.phone || ''));
       if (!pNorm || pNorm.length < 10) continue;
+      const textoLemb = `⏰ *Lembrete do seu Assessor Pessoal:*\n\n*${lb.titulo}*\n_(Agendado para ${String(lb.data_hora_iso).replace('T', ' às ')})_`;
       const resWa = await sendBaileysLiveMessage(
         pNorm,
-        `⏰ *Lembrete do seu Assessor Pessoal:*\n\n*${lb.titulo}*\n_(Agendado para ${String(lb.data_hora_iso).replace('T', ' às ')})_`,
+        textoLemb,
         undefined,
         ownerId
       ).catch(() => null);
 
       if (resWa?.sent) {
+        try {
+          const { telefonesAgendaCompartilhada } = await import('../../../../lib/leo-compartilhamento');
+          const extras = await telefonesAgendaCompartilhada(pNorm, lb.compartilhar_com, lb.cliente_phone);
+          for (const dest of extras) {
+            const prefixo =
+              dest.perfil === 'cliente'
+                ? `📅 *Lembrete de compromisso / visita*`
+                : `👥 *Agenda compartilhada (cônjuge)*`;
+            await sendBaileysLiveMessage(dest.telefone, `${prefixo}\n${textoLemb}`, undefined, ownerId).catch(() => null);
+          }
+        } catch {
+          // segue normal
+        }
         lembretesAgendaEnviados++;
         if (lb.recorrencia === 'mensal' || lb.recorrencia === 'semanal' || lb.recorrencia === 'diaria') {
           const dt = new Date(`${String(lb.data_hora_iso).slice(0, 16)}:00Z`);

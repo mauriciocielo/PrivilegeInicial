@@ -3227,3 +3227,96 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
 
   return null;
 }
+
+// ============================================================
+// ORÇAMENTOS DE PRODUTOS / INSUMOS AGRO (COMPARTILHÁVEIS)
+// ============================================================
+
+export interface ItemOrcamentoAgro {
+  produto: string;
+  categoria: string;
+  quantidade: number;
+  unidade: string;
+  valorUnitario: number;
+  subtotal: number;
+  fornecedor: string;
+}
+
+export interface OrcamentoProdutosAgroItem {
+  id: string;
+  propriedadeId: string;
+  safraId: string;
+  titulo: string;
+  categoria: string;
+  destinatarioNome: string;
+  destinatarioTelefone: string;
+  alvoTipo: 'cliente' | 'conjuge' | 'equipe';
+  itens: ItemOrcamentoAgro[];
+  valorTotal: number;
+  validade: string;
+  observacoes: string;
+  status: 'rascunho' | 'enviado' | 'aprovado' | 'revisao';
+  createdAt: string;
+}
+
+export function normalizarItensOrcamentoAgro(raw: unknown): ItemOrcamentoAgro[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ItemOrcamentoAgro[] = [];
+  for (const r of raw) {
+    const produto = String((r as any)?.produto || '').trim().slice(0, 120);
+    if (!produto) continue;
+    const quantidade = Math.max(0, Number((r as any)?.quantidade || 0));
+    const valorUnitario = Math.max(0, Number((r as any)?.valorUnitario || 0));
+    const subtotalRaw = Number((r as any)?.subtotal);
+    const subtotal =
+      Number.isFinite(subtotalRaw) && subtotalRaw >= 0 && (valorUnitario === 0 || quantidade === 0)
+        ? Math.round(subtotalRaw * 100) / 100
+        : Math.round(quantidade * valorUnitario * 100) / 100;
+    out.push({
+      produto,
+      categoria: String((r as any)?.categoria || 'Insumos').trim().slice(0, 50) || 'Insumos',
+      quantidade: quantidade || 1,
+      unidade: String((r as any)?.unidade || 'un').trim().slice(0, 20) || 'un',
+      valorUnitario: Math.round(valorUnitario * 100) / 100,
+      subtotal,
+      fornecedor: String((r as any)?.fornecedor || '').trim().slice(0, 80),
+    });
+  }
+  return out;
+}
+
+export function calcularTotalOrcamentoAgro(itens: ItemOrcamentoAgro[]): number {
+  const soma = (itens || []).reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+  return Math.round(soma * 100) / 100;
+}
+
+export function montarMensagemOrcamentoAgroWhatsApp(p: {
+  titulo: string;
+  destinatarioNome?: string;
+  fazendaNome?: string;
+  safraNome?: string;
+  itens: ItemOrcamentoAgro[];
+  valorTotal: number;
+  validade?: string;
+  linkPublico?: string;
+}): string {
+  const linhasItens = p.itens.slice(0, 25).map(
+    (it) =>
+      `• *${it.produto}* — ${it.quantidade} ${it.unidade} × ${formatarMoedaAgro(it.valorUnitario)} = *${formatarMoedaAgro(it.subtotal)}*${it.fornecedor ? ` _(${it.fornecedor})_` : ''}`
+  );
+  return [
+    `🌱 *Orçamento de Produtos / Insumos Agro*`,
+    p.destinatarioNome ? `Para: *${p.destinatarioNome}*` : '',
+    `*Descrição:* ${p.titulo}`,
+    p.fazendaNome ? `*Propriedade:* ${p.fazendaNome}` : '',
+    p.safraNome ? `*Safra / Lote:* ${p.safraNome}` : '',
+    ``,
+    ...linhasItens,
+    ``,
+    `💰 *Total Geral:* ${formatarMoedaAgro(p.valorTotal)}`,
+    p.validade ? `📅 *Validade:* ${p.validade}` : '',
+    p.linkPublico ? `\n🔗 *Acompanhar e aprovar online:* ${p.linkPublico}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

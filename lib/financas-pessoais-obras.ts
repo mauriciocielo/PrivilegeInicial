@@ -106,6 +106,9 @@ export async function ensureFinancasObrasTables() {
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_fp_cot_owner ON financas_pessoais_cotacoes(owner_key, created_at DESC)`
   );
+  await db
+    .$executeRawUnsafe(`ALTER TABLE financas_pessoais_cotacoes ADD COLUMN IF NOT EXISTS valor_orcamento_cliente DOUBLE PRECISION NOT NULL DEFAULT 0`)
+    .catch(() => {});
 
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_cotacoes_propostas (
@@ -476,6 +479,7 @@ export async function carregarDadosObras(allKeys: string[]) {
       status: String(c.status || 'enviada'),
       fornecedorAprovadoId: String(c.fornecedor_aprovado_id || ''),
       valorAprovado: Number(c.valor_aprovado || 0),
+      valorOrcamentoCliente: Number(c.valor_orcamento_cliente || 0),
       createdAt: c.created_at ? new Date(c.created_at).toISOString() : '',
       comparativo,
     };

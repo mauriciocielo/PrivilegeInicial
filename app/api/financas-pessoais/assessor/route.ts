@@ -5,6 +5,13 @@ import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { resolverChavesFinancasUsuario } from '../../../../lib/financas-pessoais';
 import {
+  listarCompartilhamentosDoUsuario,
+  mesmoTelefone,
+  normalizarTelefoneConvite,
+  resolverChavesModuloWeb,
+  telefonesAgendaCompartilhada,
+} from '../../../../lib/leo-compartilhamento';
+import {
   criarEventoGoogleCalendarUsuario,
   ensureFinancasAssessorTables,
   obterGoogleCalendarAccessToken,
@@ -22,12 +29,19 @@ export async function GET(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasAssessorTables();
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const [baseKeys, agendaMod, compartilhamentos] = await Promise.all([
+      resolverChavesFinancasUsuario(auth.session.userId),
+      resolverChavesModuloWeb(auth.session.userId, 'agenda'),
+      listarCompartilhamentosDoUsuario(auth.session.userId),
+    ]);
+
+    const { allKeys } = baseKeys;
+    const allAgendaReadKeys = Array.from(new Set([...agendaMod.allKeys, ...agendaMod.clientAgendaKeys]));
 
     const [lembsRaw, docsRaw, comprasRaw, gToken] = await Promise.all([
       db.$queryRawUnsafe<any[]>(
-        `SELECT * FROM financas_pessoais_lembretes WHERE owner_key = ANY($1::text[]) ORDER BY concluido ASC, data_hora_iso ASC LIMIT 120`,
-        allKeys
+        `SELECT * FROM financas_pessoais_lembretes WHERE owner_key = ANY($1::text[]) ORDER BY concluido ASC, data_hora_iso ASC LIMIT 160`,
+        allAgendaReadKeys
       ),
       db.$queryRawUnsafe<any[]>(
         `SELECT id, pasta, titulo, arquivo_nome, (arquivo_data IS NOT NULL) AS tem_arquivo, created_at
@@ -43,10 +57,27 @@ export async function GET(request: Request) {
       obterGoogleCalendarAccessToken(auth.session.userId),
     ]);
 
+    const ownSet = new Set(agendaMod.ownKeys);
+    const clientOnlySet = new Set(agendaMod.clientAgendaKeys);
+    const lembsFiltrados = lembsRaw.filter((l) => {
+      const okKey = String(l.owner_key || '');
+      const ehMeu = ownSet.has(okKey);
+      if (ehMeu) return true;
+      const esc = String(l.compartilhar_com || 'conjuge').toLowerCase();
+      if (esc === 'privado') return false;
+      if (clientOnlySet.has(okKey)) {
+        if (esc !== 'cliente' && esc !== 'todos') return false;
+        if (l.cliente_phone && agendaMod.phone && !mesmoTelefone(String(l.cliente_phone), agendaMod.phone)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
     return NextResponse.json({
       googleCalendarConnected: Boolean(gToken),
       googleClientId: (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim(),
-      lembretes: lembsRaw.map((l) => ({
+      lembretes: lembsFiltrados.map((l) => ({
         id: String(l.id),
         titulo: String(l.titulo),
         dataHoraIso: String(l.data_hora_iso),
@@ -54,7 +85,16 @@ export async function GET(request: Request) {
         enviado: Boolean(l.enviado),
         concluido: Boolean(l.concluido),
         googleEventId: l.google_event_id ? String(l.google_event_id) : null,
+        local: l.local ? String(l.local) : '',
+        observacoes: l.observacoes ? String(l.observacoes) : '',
+        compartilharCom: String(l.compartilhar_com || 'conjuge'),
+        clienteNome: l.cliente_nome ? String(l.cliente_nome) : '',
+        clientePhone: l.cliente_phone ? String(l.cliente_phone) : '',
+        ehCompartilhadoDeOutro: !ownSet.has(String(l.owner_key || '')),
       })),
+      compartilhamentosAgenda: compartilhamentos.filter((c) =>
+        ['casal', 'agenda_conjuge', 'agenda_cliente'].includes(c.escopo)
+      ),
       documentos: docsRaw.map((d) => ({
         id: String(d.id),
         pasta: String(d.pasta || 'Pessoais'),
@@ -99,6 +139,13 @@ export async function POST(request: Request) {
         ? String(body.recorrencia)
         : 'nenhuma';
       const sincronizarGoogle = body?.sincronizarGoogle !== false;
+      const compartilharCom = ['privado', 'conjuge', 'cliente', 'todos'].includes(String(body?.compartilharCom))
+        ? String(body.compartilharCom)
+        : 'conjuge';
+      const clienteNome = String(body?.clienteNome || '').trim().slice(0, 80);
+      const clientePhone = normalizarTelefoneConvite(String(body?.clientePhone || ''));
+      const local = String(body?.local || '').trim().slice(0, 160);
+      const observacoes = String(body?.observacoes || '').trim().slice(0, 240);
 
       if (!titulo || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(dataHoraIso)) {
         return NextResponse.json({ error: 'Informe o título e a data/hora do lembrete.' }, { status: 400 });
@@ -110,8 +157,9 @@ export async function POST(request: Request) {
 
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lembretes
-          (id, owner_key, user_id, phone, titulo, data_hora_iso, recorrencia, enviado, concluido, google_event_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8, NOW())`,
+          (id, owner_key, user_id, phone, titulo, data_hora_iso, recorrencia, enviado, concluido, google_event_id,
+           local, observacoes, compartilhar_com, cliente_nome, cliente_phone, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8, $9, $10, $11, $12, $13, NOW())`,
         id,
         primaryKey,
         auth.session.userId,
@@ -119,10 +167,50 @@ export async function POST(request: Request) {
         titulo,
         dataHoraIso,
         recorrencia,
-        googleEventId
+        googleEventId,
+        local || null,
+        observacoes || null,
+        compartilharCom,
+        clienteNome,
+        clientePhone
       );
 
-      return NextResponse.json({ ok: true, id, sincronizadoGoogle: Boolean(googleEventId) });
+      let notificadosWhatsapp = 0;
+      if (body?.notificarWhatsapp && phone) {
+        const destinatarios = await telefonesAgendaCompartilhada(phone, compartilharCom, clientePhone).catch(() => []);
+        if (destinatarios.length > 0) {
+          const { encontrarSessaoAdminPorNumero } = await import('../../../../lib/nfse/enviar-whatsapp-nfse');
+          const { sendBaileysLiveMessage } = await import('../../../../lib/baileys-manager');
+          const ownerId = await encontrarSessaoAdminPorNumero().catch(() => null);
+          if (ownerId) {
+            const quandoFmt = dataHoraIso.replace('T', ' às ');
+            for (const dest of destinatarios) {
+              const cabecalho =
+                dest.perfil === 'cliente'
+                  ? `📅 *Novo compromisso agendado com você*`
+                  : `👥 *Compromisso adicionado à agenda do casal*`;
+              const msg = [
+                cabecalho,
+                `• *Compromisso:* ${titulo}`,
+                `• *Quando:* ${quandoFmt}`,
+                local ? `• *Local:* ${local}` : '',
+                observacoes ? `• *Obs.:* ${observacoes}` : '',
+              ]
+                .filter(Boolean)
+                .join('\n');
+              const r = await sendBaileysLiveMessage(dest.telefone, msg, undefined, ownerId).catch(() => null);
+              if (r?.sent) notificadosWhatsapp++;
+            }
+          }
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        id,
+        sincronizadoGoogle: Boolean(googleEventId),
+        notificadosWhatsapp,
+      });
     }
 
     if (recurso === 'documento') {
@@ -181,7 +269,7 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasAssessorTables();
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'agenda');
     const body = await request.json().catch(() => ({}));
     const recurso = String(body?.recurso || '');
     const id = String(body?.id || '').trim();

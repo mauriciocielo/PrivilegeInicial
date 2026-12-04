@@ -28,6 +28,7 @@ export function ehRotaPublica(pathname: string | null | undefined): boolean {
     pathname.startsWith('/financas-pessoais') ||
     pathname.startsWith('/novo-layout') ||
     pathname.startsWith('/perfil/') ||
+    pathname.startsWith('/compartilhar/') ||
     pathname.startsWith('/planejamento-tributario') ||
     pathname.startsWith('/bpo-financeiro-francisco-beltrao') ||
     pathname.startsWith('/abertura-de-empresa-francisco-beltrao') ||

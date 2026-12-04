@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   Send,
+  Share2,
   ShoppingCart,
   Trash2,
   Truck,
@@ -23,6 +24,7 @@ import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
 import { confirmAsync } from './ConfirmProvider';
 import { parseValorBR } from '../lib/valor-br';
+import CompartilharResourceModal from './CompartilharResourceModal';
 import {
   CATEGORIAS_FORNECEDOR_OBRA,
   gerarLinkWaMe,
@@ -106,6 +108,7 @@ export interface CotacaoObraItem {
   status: string;
   fornecedorAprovadoId: string;
   valorAprovado: number;
+  valorOrcamentoCliente?: number;
   createdAt: string;
   comparativo: {
     propostasOrdenadas: PropostaCotacaoItem[];
@@ -228,6 +231,13 @@ export default function FinancasPessoaisObrasTab({
   const [cotFornIds, setCotFornIds] = useState<string[]>([]);
   const [salvandoCot, setSalvandoCot] = useState(false);
   const [linksGerados, setLinksGerados] = useState<Array<{ fornecedorNome: string; linkWaMe: string; enviado: boolean }>>([]);
+  const [modalShareObra, setModalShareObra] = useState<{
+    recursoId: string;
+    titulo: string;
+    valorTotal?: number;
+    destinatarioNome?: string;
+  } | null>(null);
+  const [valorClienteInput, setValorClienteInput] = useState<Record<string, string>>({});
 
   // Registro inline de proposta recebida de fornecedor
   const [editPropId, setEditPropId] = useState<string | null>(null);
@@ -621,6 +631,20 @@ export default function FinancasPessoaisObrasTab({
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() =>
+                setModalShareObra({
+                  recursoId: obras[0] ? `obra:${obras[0].id}` : 'obra:geral',
+                  titulo: obras[0] ? `Orçamentos de Produtos — ${obras[0].nome}` : 'Equipe & Orçamentos da Obra',
+                  destinatarioNome: obras[0]?.clienteNome || '',
+                })
+              }
+              style={{ fontWeight: 700, borderColor: '#600000', color: '#600000', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Share2 size={14} /> Compartilhar Obra / Equipe
+            </button>
             <button
               type="button"
               className="btn btn-secondary"
@@ -1145,7 +1169,27 @@ export default function FinancasPessoaisObrasTab({
                       {cot.itensTexto}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: '#600000', color: '#600000', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      onClick={() =>
+                        setModalShareObra({
+                          recursoId: cot.id,
+                          titulo: cot.titulo,
+                          valorTotal:
+                            (cot.valorOrcamentoCliente && cot.valorOrcamentoCliente > 0
+                              ? cot.valorOrcamentoCliente
+                              : cot.valorAprovado > 0
+                              ? cot.valorAprovado
+                              : comp.menorValor) || undefined,
+                          destinatarioNome: obraObj?.clienteNome || '',
+                        })
+                      }
+                    >
+                      <Share2 size={12} /> Compartilhar Orçamento (Cliente / Cônjuge)
+                    </button>
                     {cot.status !== 'aprovada' && (
                       <button
                         type="button"
@@ -1153,7 +1197,7 @@ export default function FinancasPessoaisObrasTab({
                         style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, color: '#15803d' }}
                         onClick={() => handleDispararCotacao(cot.id, undefined, 'sistema')}
                       >
-                        <Send size={12} /> Disparar p/ todos
+                        <Send size={12} /> Disparar p/ fornecedores
                       </button>
                     )}
                     <button
@@ -1163,6 +1207,49 @@ export default function FinancasPessoaisObrasTab({
                       onClick={() => handleExcluir('cotacao', cot.id, cot.titulo)}
                     >
                       <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Valor para o Cliente (repasse / orçamento fechado do cliente) */}
+                <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#f6f5f2', border: '1px solid #e6e4de', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ fontSize: 12.5, color: '#4a4945' }}>
+                    <strong>Orçamento para o Cliente / Cônjuge:</strong>{' '}
+                    {cot.valorOrcamentoCliente && cot.valorOrcamentoCliente > 0 ? (
+                      <span style={{ color: '#600000', fontWeight: 800 }}>{fmt.currency(cot.valorOrcamentoCliente)}</span>
+                    ) : (
+                      <span>Usa melhor cotação ({melhorProp ? fmt.currency(melhorProp.valorTotal) : 'a definir'})</span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input
+                      className="form-control"
+                      style={{ width: 130, padding: '4px 8px', fontSize: 12.5 }}
+                      placeholder="Valor cliente R$"
+                      value={
+                        valorClienteInput[cot.id] ??
+                        (cot.valorOrcamentoCliente && cot.valorOrcamentoCliente > 0 ? String(cot.valorOrcamentoCliente) : '')
+                      }
+                      onChange={(e) => setValorClienteInput((prev) => ({ ...prev, [cot.id]: e.target.value }))}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '4px 10px', fontSize: 12, fontWeight: 700 }}
+                      onClick={async () => {
+                        const v = parseValorBR(valorClienteInput[cot.id] || '') || 0;
+                        const r = await fetch('/api/financas-pessoais/obras', {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ acao: 'definir_orcamento_cliente', id: cot.id, valorOrcamentoCliente: v }),
+                        });
+                        if (r.ok) {
+                          toast.success('Valor do orçamento para o cliente salvo!');
+                          carregar();
+                        }
+                      }}
+                    >
+                      Salvar Valor
                     </button>
                   </div>
                 </div>
@@ -1649,6 +1736,17 @@ export default function FinancasPessoaisObrasTab({
           </div>
         </div>
       )}
+      <CompartilharResourceModal
+        aberto={Boolean(modalShareObra)}
+        onFechar={() => setModalShareObra(null)}
+        tipo="orcamento_obra"
+        recursoId={modalShareObra?.recursoId || ''}
+        tituloInicial={modalShareObra?.titulo || 'Orçamento de Produtos da Obra'}
+        valorTotal={modalShareObra?.valorTotal}
+        alvoPadrao="cliente"
+        destinatarioNomeInicial={modalShareObra?.destinatarioNome || ''}
+        onAtualizado={carregar}
+      />
     </div>
   );
 }

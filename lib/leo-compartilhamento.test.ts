@@ -1,13 +1,28 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-vi.mock('./prisma', () => ({ default: {} }));
+const queryRawMock = vi.fn();
+const executeRawMock = vi.fn();
+
+vi.mock('./prisma', () => ({
+  default: {
+    $queryRawUnsafe: (...args: any[]) => queryRawMock(...args),
+    $executeRawUnsafe: (...args: any[]) => executeRawMock(...args),
+    user: { findUnique: vi.fn() },
+  },
+}));
 
 import {
   interpretarComandoCompartilhar,
   mensagemConvite,
   mesmoTelefone,
   normalizarTelefoneConvite,
+  telefonesAgendaCompartilhada,
 } from './leo-compartilhamento';
+import {
+  calcularTotalOrcamentoAgro,
+  montarMensagemOrcamentoAgroWhatsApp,
+  normalizarItensOrcamentoAgro,
+} from './financas-pessoais-agro-utils';
 
 describe('Compartilhamento: comandos no WhatsApp', () => {
   it('casal: finanças e agenda', () => {
@@ -87,5 +102,98 @@ describe('Compartilhamento: telefone e segurança', () => {
     const obra = mensagemConvite({ donoNome: 'Maurício Cielo', escopo: 'obras' });
     expect(obra).toMatch(/não\* vê as finanças pessoais/);
     expect(obra).toContain('controle de obras');
+    const cli = mensagemConvite({ donoNome: 'Maurício Cielo', escopo: 'agenda_cliente' });
+    expect(cli).toMatch(/não\* vê finanças/);
+    expect(cli).toContain('agenda de visitas e compromissos');
+  });
+});
+
+describe('Agenda compartilhada (cônjuge & cliente) + Orçamentos Agro', () => {
+  beforeEach(() => {
+    queryRawMock.mockReset();
+    executeRawMock.mockReset().mockResolvedValue(1);
+  });
+
+  it('interpreta convites de agenda só para cônjuge, agenda com cliente e orçamentos de obra/agro', () => {
+    expect(interpretarComandoCompartilhar('compartilhar só a agenda com 46 99999-8888 Ana')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agenda_conjuge',
+      telefone: '5546999998888',
+      nome: 'Ana',
+    });
+    expect(interpretarComandoCompartilhar('compartilhar agenda com cliente 46 99999-1111 Marcos')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agenda_cliente',
+      telefone: '5546999991111',
+      nome: 'Marcos',
+    });
+    expect(interpretarComandoCompartilhar('compartilhar orçamento da obra com 46 99999-2222 Lucas')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'obras',
+      telefone: '5546999992222',
+      nome: 'Lucas',
+    });
+    expect(interpretarComandoCompartilhar('compartilhar orçamento agro com 46 99999-3333 Pedro')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agro',
+      telefone: '5546999993333',
+      nome: 'Pedro',
+    });
+  });
+
+  it('telefonesAgendaCompartilhada respeita privado, cônjuge e cliente com DDD', async () => {
+    // Privado nunca dispara para terceiros nem consulta compartilhamentos
+    expect(await telefonesAgendaCompartilhada('5546999048990', 'privado', '5546999112233')).toEqual([]);
+
+    // Retorna compartilhamento casal para 'conjuge'
+    queryRawMock.mockResolvedValue([
+      {
+        id: '1',
+        escopo: 'casal',
+        dono_owner_key: 'phone:99048990',
+        dono_phone: '5546999048990',
+        dono_nome: 'Maurício',
+        dono_user_id: 'u1',
+        membro_phone: '5546999887766',
+        membro_owner_key: 'phone:99887766',
+        membro_nome: 'Ana',
+        status: 'ativo',
+        papel: 'gestor',
+      },
+    ]);
+    const destConjuge = await telefonesAgendaCompartilhada('5546999048990', 'conjuge');
+    expect(destConjuge).toEqual([{ telefone: '5546999887766', nome: 'Ana', perfil: 'conjuge' }]);
+
+    // Para 'cliente' com telefone específico, notifica somente o cliente (não mistura cônjuge!)
+    queryRawMock.mockResolvedValue([]);
+    const destCliente = await telefonesAgendaCompartilhada('5546999048990', 'cliente', '(46) 99911-2233');
+    expect(destCliente).toEqual([{ telefone: '5546999112233', nome: '', perfil: 'cliente' }]);
+  });
+
+  it('normaliza itens de orçamento de produtos agro e formata WhatsApp', () => {
+    const itens = normalizarItensOrcamentoAgro([
+      { produto: 'Semente Soja BMX', quantidade: 20, unidade: 'sc', valorUnitario: 480, fornecedor: 'Coasul' },
+      { produto: 'Glifosato 480', quantidade: 10, unidade: 'gal', valorUnitario: 310 },
+      { produto: '   ', quantidade: 5, valorUnitario: 100 },
+    ]);
+    expect(itens).toHaveLength(2);
+    expect(itens[0].subtotal).toBe(9600);
+    expect(itens[1].subtotal).toBe(3100);
+    expect(calcularTotalOrcamentoAgro(itens)).toBe(12700);
+
+    const msg = montarMensagemOrcamentoAgroWhatsApp({
+      titulo: 'Insumos Plantio 26/27',
+      destinatarioNome: 'Fazenda Boa Vista',
+      fazendaNome: 'Fazenda Boa Vista',
+      safraNome: 'Soja 26/27',
+      itens,
+      valorTotal: 12700,
+      validade: '2026-12-20',
+      linkPublico: 'https://exemplo.com/compartilhar/tok123',
+    });
+    expect(msg).toContain('Insumos Plantio 26/27');
+    expect(msg).toContain('Semente Soja BMX');
+    expect(msg).toContain('12.700,00');
+    expect(msg).toContain('https://exemplo.com/compartilhar/tok123');
   });
 });

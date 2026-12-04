@@ -3,10 +3,8 @@ import crypto from 'crypto';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
-import {
-  ensureFinancasPessoaisTables,
-  resolverChavesFinancasUsuario,
-} from '../../../../lib/financas-pessoais';
+import { ensureFinancasPessoaisTables } from '../../../../lib/financas-pessoais';
+import { resolverChavesModuloWeb } from '../../../../lib/leo-compartilhamento';
 import {
   carregarDadosObras,
   criarEtapasPadraoParaObra,
@@ -27,7 +25,7 @@ export async function GET(request: Request) {
     if (auth.error) return auth.error;
 
     await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasObrasTables()]);
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'obras');
     const [dados, construtorNome] = await Promise.all([
       carregarDadosObras(allKeys),
       obterNomeConstrutor({ userId: auth.session.userId, allKeys }),
@@ -51,7 +49,7 @@ export async function POST(request: Request) {
     if (auth.error) return auth.error;
 
     await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasObrasTables()]);
-    const { primaryKey, allKeys, phone } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { primaryKey, allKeys, phone } = await resolverChavesModuloWeb(auth.session.userId, 'obras');
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
 
@@ -224,10 +222,11 @@ export async function POST(request: Request) {
       ]);
 
       const cotacaoId = crypto.randomUUID();
+      const valorOrcamentoCliente = Math.max(0, Number(body?.valorOrcamentoCliente || 0));
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_cotacoes
-          (id, owner_key, user_id, obra_id, etapa_id, titulo, categoria, itens_texto, prazo_desejado, status, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'enviada', NOW(), NOW())`,
+          (id, owner_key, user_id, obra_id, etapa_id, titulo, categoria, itens_texto, prazo_desejado, valor_orcamento_cliente, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'enviada', NOW(), NOW())`,
         cotacaoId,
         primaryKey,
         auth.session.userId,
@@ -236,7 +235,8 @@ export async function POST(request: Request) {
         titulo,
         categoria,
         itensTexto,
-        prazoDesejado
+        prazoDesejado,
+        valorOrcamentoCliente
       );
 
       const enviarAgora = Boolean(body?.enviarAgora);
@@ -577,9 +577,20 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
 
     await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasObrasTables()]);
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'obras');
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
+
+    if (acao === 'definir_orcamento_cliente' && body?.id) {
+      const valorCliente = Math.round(Math.max(0, Number(body?.valorOrcamentoCliente || 0)) * 100) / 100;
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_cotacoes SET valor_orcamento_cliente = $1, updated_at = NOW() WHERE id = $2 AND owner_key = ANY($3::text[])`,
+        valorCliente,
+        String(body.id),
+        allKeys
+      );
+      return NextResponse.json({ ok: true, valorOrcamentoCliente: valorCliente });
+    }
 
     if (acao === 'editar_obra' && body?.id) {
       await db.$executeRawUnsafe(
@@ -719,7 +730,7 @@ export async function DELETE(request: Request) {
     if (auth.error) return auth.error;
 
     await Promise.all([ensureFinancasPessoaisTables(), ensureFinancasObrasTables()]);
-    const { allKeys } = await resolverChavesFinancasUsuario(auth.session.userId);
+    const { allKeys } = await resolverChavesModuloWeb(auth.session.userId, 'obras');
     const url = new URL(request.url);
     const tipo = (url.searchParams.get('tipo') || '').trim();
     const id = (url.searchParams.get('id') || '').trim();

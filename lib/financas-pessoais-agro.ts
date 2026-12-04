@@ -33,6 +33,8 @@ import {
   inferirBaixaEstoquePorTexto,
   inferirCategoriaELcdprAgro,
   interpretarComandoAgroTexto,
+  calcularTotalOrcamentoAgro,
+  normalizarItensOrcamentoAgro,
   normalizarTextoAgro,
   pareceMensagemAgroLivre,
   parseDocumentoAgroPorImagemJson,
@@ -50,7 +52,9 @@ import {
   type EtapaPlantioItem,
   type EventoRebanhoItem,
   type ExtratoLaticinioDados,
+  type ItemOrcamentoAgro,
   type LancamentoAgroItem,
+  type OrcamentoProdutosAgroItem,
   type PesagemAnimalItem,
   type ProducaoLeiteItem,
   type PropriedadeAgroItem,
@@ -433,6 +437,31 @@ export async function ensureFinancasAgroTables() {
     `CREATE INDEX IF NOT EXISTS idx_fp_agro_pesagens_animal ON financas_pessoais_agro_pesagens(owner_key, animal_id, data_pesagem DESC)`
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS financas_pessoais_agro_orcamentos (
+      id TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      propriedade_id TEXT NOT NULL DEFAULT '',
+      safra_id TEXT NOT NULL DEFAULT '',
+      titulo TEXT NOT NULL,
+      categoria TEXT NOT NULL DEFAULT 'Insumos',
+      destinatario_nome TEXT NOT NULL DEFAULT '',
+      destinatario_telefone TEXT NOT NULL DEFAULT '',
+      alvo_tipo TEXT NOT NULL DEFAULT 'cliente',
+      itens_json TEXT NOT NULL DEFAULT '[]',
+      valor_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+      validade TEXT NOT NULL DEFAULT '',
+      observacoes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'rascunho',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS idx_fp_agro_orc_owner ON financas_pessoais_agro_orcamentos(owner_key, created_at DESC)`
+  );
+
   tabelasAgroGarantidas = true;
 }
 
@@ -504,6 +533,7 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     creditoRows,
     animalRows,
     pesagemRows,
+    orcamentoRows,
   ] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM financas_pessoais_agro_propriedades WHERE owner_key = ANY($1) ORDER BY nome ASC`,
@@ -574,6 +604,12 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
       `SELECT * FROM financas_pessoais_agro_pesagens WHERE owner_key = ANY($1) ORDER BY data_pesagem DESC, created_at DESC LIMIT 600`,
       keys
     ),
+    db
+      .$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_agro_orcamentos WHERE owner_key = ANY($1) ORDER BY created_at DESC LIMIT 80`,
+        keys
+      )
+      .catch(() => [] as any[]),
   ]);
 
   const propriedades: PropriedadeAgroItem[] = propRows.map((p) => ({
@@ -843,6 +879,34 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     createdAt: p.created_at ? new Date(p.created_at).toISOString() : '',
   }));
 
+  const orcamentos: OrcamentoProdutosAgroItem[] = orcamentoRows.map((o) => {
+    let parsedItens: any[] = [];
+    try {
+      const p = JSON.parse(String(o.itens_json || '[]'));
+      if (Array.isArray(p)) parsedItens = p;
+    } catch {
+      parsedItens = [];
+    }
+    const itens = normalizarItensOrcamentoAgro(parsedItens);
+    const totalCalc = Number(o.valor_total || 0) || calcularTotalOrcamentoAgro(itens);
+    return {
+      id: String(o.id),
+      propriedadeId: String(o.propriedade_id || ''),
+      safraId: String(o.safra_id || ''),
+      titulo: String(o.titulo || ''),
+      categoria: String(o.categoria || 'Insumos'),
+      destinatarioNome: String(o.destinatario_nome || ''),
+      destinatarioTelefone: String(o.destinatario_telefone || ''),
+      alvoTipo: (o.alvo_tipo === 'conjuge' || o.alvo_tipo === 'equipe' ? o.alvo_tipo : 'cliente'),
+      itens,
+      valorTotal: totalCalc,
+      validade: String(o.validade || ''),
+      observacoes: String(o.observacoes || ''),
+      status: (['rascunho', 'enviado', 'aprovado', 'revisao'].includes(String(o.status)) ? o.status : 'rascunho') as OrcamentoProdutosAgroItem['status'],
+      createdAt: o.created_at ? new Date(o.created_at).toISOString() : '',
+    };
+  });
+
   const resumo = calcularResumoAgro({
     propriedades,
     safras,
@@ -876,6 +940,7 @@ export async function carregarDadosAgro(allKeys: string[], anoFiscal?: string) {
     creditosRurais,
     animais,
     pesagens,
+    orcamentos,
     configFiscal,
     resumo,
     resumoLeite,

@@ -7,12 +7,15 @@ import {
   Download,
   FolderLock,
   Plus,
+  Share2,
   ShoppingCart,
   Trash2,
   Upload,
+  Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAsync } from './ConfirmProvider';
+import CompartilharResourceModal from './CompartilharResourceModal';
 
 const PASTAS = ['IRPF', 'Contratos', 'Garantias', 'Veículos', 'Saúde', 'Pessoais'];
 
@@ -24,6 +27,12 @@ interface LembreteItem {
   enviado: boolean;
   concluido: boolean;
   googleEventId: string | null;
+  local?: string;
+  observacoes?: string;
+  compartilharCom?: 'privado' | 'conjuge' | 'cliente' | 'todos';
+  clienteNome?: string;
+  clientePhone?: string;
+  ehCompartilhadoDeOutro?: boolean;
 }
 
 interface DocumentoItem {
@@ -60,6 +69,13 @@ export default function FinancasPessoaisAssessorTab() {
   });
   const [lembRecorrencia, setLembRecorrencia] = useState('nenhuma');
   const [lembSyncGoogle, setLembSyncGoogle] = useState(true);
+  const [lembCompartilharCom, setLembCompartilharCom] = useState<'privado' | 'conjuge' | 'cliente' | 'todos'>('conjuge');
+  const [lembClienteNome, setLembClienteNome] = useState('');
+  const [lembClientePhone, setLembClientePhone] = useState('');
+  const [lembLocal, setLembLocal] = useState('');
+  const [lembNotificarWhats, setLembNotificarWhats] = useState(true);
+  const [compartilhamentosAgenda, setCompartilhamentosAgenda] = useState<Array<{ id: string; escopo: string; membroNome: string; membroPhone: string; donoNome: string; status: string; souDono: boolean }>>([]);
+  const [modalShareAberto, setModalShareAberto] = useState(false);
 
   // Form Cofre Documentos
   const [filtroPasta, setFiltroPasta] = useState('Todos');
@@ -83,6 +99,7 @@ export default function FinancasPessoaisAssessorTab() {
         setLembretes(Array.isArray(d.lembretes) ? d.lembretes : []);
         setDocumentos(Array.isArray(d.documentos) ? d.documentos : []);
         setListaCompras(Array.isArray(d.listaCompras) ? d.listaCompras : []);
+        setCompartilhamentosAgenda(Array.isArray(d.compartilhamentosAgenda) ? d.compartilhamentosAgenda : []);
       }
     } finally {
       setCarregando(false);
@@ -165,6 +182,11 @@ export default function FinancasPessoaisAssessorTab() {
         dataHoraIso: lembDataHora,
         recorrencia: lembRecorrencia,
         sincronizarGoogle: lembSyncGoogle,
+        compartilharCom: lembCompartilharCom,
+        clienteNome: lembClienteNome,
+        clientePhone: lembClientePhone,
+        local: lembLocal,
+        notificarWhatsapp: lembNotificarWhats,
       }),
     });
     const d = await res.json().catch(() => ({}));
@@ -172,12 +194,16 @@ export default function FinancasPessoaisAssessorTab() {
       toast.error(d.error || 'Erro ao criar lembrete.');
       return;
     }
+    const extraNotif = d.notificadosWhatsapp ? ` (${d.notificadosWhatsapp} notificado(s) no WhatsApp)` : '';
     toast.success(
-      d.sincronizadoGoogle
+      (d.sincronizadoGoogle
         ? 'Lembrete criado e sincronizado com o seu Google Agenda!'
-        : 'Lembrete agendado! Você será avisado no WhatsApp.'
+        : 'Lembrete agendado! Você será avisado no WhatsApp.') + extraNotif
     );
     setLembTitulo('');
+    setLembClienteNome('');
+    setLembClientePhone('');
+    setLembLocal('');
     carregar();
   };
 
@@ -249,26 +275,48 @@ export default function FinancasPessoaisAssessorTab() {
               Diga no WhatsApp: <em>&ldquo;Me lembra amanhã às 9h de pagar a escola&rdquo;</em> ou agende aqui abaixo.
             </p>
           </div>
-          {googleConnected ? (
-            <span style={{ padding: '6px 12px', borderRadius: 99, background: '#dcfce7', color: '#166534', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <CheckCircle2 size={14} /> Google Agenda Conectado
-            </span>
-          ) : (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               type="button"
-              disabled={conectandoGoogle}
-              onClick={conectarGoogleAgenda}
-              className="btn"
-              style={{ background: '#1d4ed8', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              onClick={() => setModalShareAberto(true)}
+              className="btn btn-secondary"
+              style={{ borderColor: '#600000', color: '#600000', background: '#fff', borderRadius: 10, fontWeight: 700, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <Calendar size={14} /> {conectandoGoogle ? 'Conectando...' : 'Conectar meu Google Agenda'}
+              <Share2 size={14} /> Compartilhar Agenda (Cônjuge / Cliente)
             </button>
-          )}
+            {googleConnected ? (
+              <span style={{ padding: '6px 12px', borderRadius: 99, background: '#dcfce7', color: '#166534', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <CheckCircle2 size={14} /> Google Agenda Conectado
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={conectandoGoogle}
+                onClick={conectarGoogleAgenda}
+                className="btn"
+                style={{ background: '#1d4ed8', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Calendar size={14} /> {conectandoGoogle ? 'Conectando...' : 'Conectar meu Google Agenda'}
+              </button>
+            )}
+          </div>
         </div>
 
+        {compartilhamentosAgenda.length > 0 && (
+          <div style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 12, background: '#f6f5f2', border: '1px solid #e6e4de', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
+            <Users size={14} color="#600000" />
+            <strong style={{ color: '#141413' }}>Compartilhamento ativo:</strong>
+            {compartilhamentosAgenda.map((c) => (
+              <span key={c.id} style={{ padding: '2px 9px', borderRadius: 99, background: '#fff', border: '1px solid #e6e4de', color: '#3e3d38', fontWeight: 600 }}>
+                {c.souDono ? (c.membroNome || c.membroPhone) : c.donoNome} ({c.escopo === 'agenda_cliente' ? 'Cliente' : 'Cônjuge'} · {c.status})
+              </span>
+            ))}
+          </div>
+        )}
+
         <form onSubmit={handleAddLembrete} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
-            <input className="form-control" required placeholder="O que lembrar? (ex.: Pagar escola, Dentista)" value={lembTitulo} onChange={(e) => setLembTitulo(e.target.value)} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 8 }}>
+            <input className="form-control" required placeholder="O que lembrar? (ex.: Pagar escola, Visita cliente)" value={lembTitulo} onChange={(e) => setLembTitulo(e.target.value)} />
             <input type="datetime-local" className="form-control" required value={lembDataHora} onChange={(e) => setLembDataHora(e.target.value)} />
             <select className="form-control" value={lembRecorrencia} onChange={(e) => setLembRecorrencia(e.target.value)}>
               <option value="nenhuma">Uma única vez</option>
@@ -276,16 +324,39 @@ export default function FinancasPessoaisAssessorTab() {
               <option value="semanal">Toda semana</option>
               <option value="diaria">Todo dia</option>
             </select>
+            <select className="form-control" value={lembCompartilharCom} onChange={(e) => setLembCompartilharCom(e.target.value as any)}>
+              <option value="conjuge">Compartilhar com Cônjuge</option>
+              <option value="cliente">Compartilhar com Cliente</option>
+              <option value="todos">Cônjuge e Cliente</option>
+              <option value="privado">Privado (só meu)</option>
+            </select>
             <button type="submit" className="btn" style={{ background: 'var(--accent, #600000)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700 }}>
               <Plus size={14} /> Agendar
             </button>
           </div>
-          {googleConnected && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#1d4ed8', cursor: 'pointer' }}>
-              <input type="checkbox" checked={lembSyncGoogle} onChange={(e) => setLembSyncGoogle(e.target.checked)} />
-              Criar evento automaticamente no meu Google Agenda
-            </label>
-          )}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 8 }}>
+            <input className="form-control" placeholder="Local / endereço (opcional)" value={lembLocal} onChange={(e) => setLembLocal(e.target.value)} />
+            {(lembCompartilharCom === 'cliente' || lembCompartilharCom === 'todos') && (
+              <>
+                <input className="form-control" placeholder="Nome do cliente (opcional)" value={lembClienteNome} onChange={(e) => setLembClienteNome(e.target.value)} />
+                <input className="form-control" placeholder="WhatsApp do cliente c/ DDD" value={lembClientePhone} onChange={(e) => setLembClientePhone(e.target.value)} />
+              </>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {googleConnected && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#1d4ed8', cursor: 'pointer' }}>
+                <input type="checkbox" checked={lembSyncGoogle} onChange={(e) => setLembSyncGoogle(e.target.checked)} />
+                Criar evento no Google Agenda
+              </label>
+            )}
+            {lembCompartilharCom !== 'privado' && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+                <input type="checkbox" checked={lembNotificarWhats} onChange={(e) => setLembNotificarWhats(e.target.checked)} />
+                Avisar cônjuge/cliente agora no WhatsApp
+              </label>
+            )}
+          </div>
         </form>
 
         {lembretes.length === 0 ? (
@@ -322,10 +393,31 @@ export default function FinancasPessoaisAssessorTab() {
                   />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, textDecoration: l.concluido ? 'line-through' : 'none' }}>{l.titulo}</div>
-                    <div style={{ fontSize: 12, color: '#6e6c66', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 12, color: '#6e6c66', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span>{l.dataHoraIso.replace('T', ' às ')}</span>
+                      {l.local && <span>· {l.local}</span>}
                       {l.recorrencia !== 'nenhuma' && <span>· Repete: {l.recorrencia}</span>}
                       {l.googleEventId && <span style={{ color: '#1d4ed8', fontWeight: 700 }}>· ✓ No Google Agenda</span>}
+                      {l.compartilharCom === 'cliente' && (
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#eff6ff', color: '#1d4ed8', fontWeight: 700 }}>
+                          Cliente{l.clienteNome ? `: ${l.clienteNome}` : ''}
+                        </span>
+                      )}
+                      {l.compartilharCom === 'todos' && (
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#f0fdf4', color: '#15803d', fontWeight: 700 }}>
+                          Cônjuge + Cliente{l.clienteNome ? ` (${l.clienteNome})` : ''}
+                        </span>
+                      )}
+                      {l.compartilharCom === 'privado' && (
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#f3f2ee', color: '#6e6c66', fontWeight: 700 }}>
+                          Privado
+                        </span>
+                      )}
+                      {l.ehCompartilhadoDeOutro && (
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>
+                          Compartilhado com você
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -533,6 +625,16 @@ export default function FinancasPessoaisAssessorTab() {
           </div>
         )}
       </div>
+
+      <CompartilharResourceModal
+        aberto={modalShareAberto}
+        onFechar={() => setModalShareAberto(false)}
+        tipo="agenda"
+        recursoId="agenda"
+        tituloInicial="Agenda de Compromissos & Visitas"
+        alvoPadrao="conjuge"
+        onAtualizado={carregar}
+      />
     </div>
   );
 }

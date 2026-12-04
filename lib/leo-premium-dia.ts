@@ -44,6 +44,9 @@ export async function ensureLeoPremiumDiaTables() {
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS aguardando_info TEXT`).catch(() => {});
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS aguardando_desde TIMESTAMP`).catch(() => {});
   await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS lembretes_enviados TEXT`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS compartilhar_com TEXT DEFAULT 'conjuge'`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS cliente_nome TEXT DEFAULT ''`).catch(() => {});
+  await db.$executeRawUnsafe(`ALTER TABLE financas_pessoais_lembretes ADD COLUMN IF NOT EXISTS cliente_phone TEXT DEFAULT ''`).catch(() => {});
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS financas_pessoais_alertas_preco (
       id TEXT PRIMARY KEY,
@@ -1533,9 +1536,11 @@ export async function dispararLembretesAgenda(
         local: string | null;
         observacoes: string | null;
         lembretes_enviados: string | null;
+        compartilhar_com: string | null;
+        cliente_phone: string | null;
       }>
     >(
-      `SELECT id, phone, titulo, data_hora_iso, recorrencia, local, observacoes, lembretes_enviados
+      `SELECT id, phone, titulo, data_hora_iso, recorrencia, local, observacoes, lembretes_enviados, compartilhar_com, cliente_phone
        FROM financas_pessoais_lembretes
        WHERE concluido = FALSE AND enviado = FALSE AND data_hora_iso <= $1 AND COALESCE(phone, '') <> ''
        ORDER BY data_hora_iso ASC LIMIT 80`,
@@ -1584,13 +1589,19 @@ export async function dispararLembretesAgenda(
     const ok = await enviar(telefone.length <= 11 ? `55${telefone}` : telefone, texto).catch(() => false);
     if (!ok) continue;
 
-    // Casal que compartilha a agenda: o parceiro recebe o mesmo lembrete
+    // Agenda compartilhada (cônjuge e/ou cliente vinculado ao compromisso)
     try {
-      const { telefoneDoParceiro } = await import('./leo-compartilhamento');
-      const parceiro = await telefoneDoParceiro(telefone);
-      if (parceiro?.telefone) await enviar(parceiro.telefone, `👥 *Agenda do casal*\n${texto}`).catch(() => false);
+      const { telefonesAgendaCompartilhada } = await import('./leo-compartilhamento');
+      const extras = await telefonesAgendaCompartilhada(telefone, lb.compartilhar_com, lb.cliente_phone);
+      for (const dest of extras) {
+        const prefixo =
+          dest.perfil === 'cliente'
+            ? `📅 *Lembrete de compromisso / visita*`
+            : `👥 *Agenda compartilhada (cônjuge)*`;
+        await enviar(dest.telefone, `${prefixo}\n${texto}`).catch(() => false);
+      }
     } catch {
-      // sem casal: segue normal
+      // sem compartilhamento: segue normal
     }
 
     enviados++;

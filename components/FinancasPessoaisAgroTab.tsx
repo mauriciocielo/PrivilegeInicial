@@ -18,6 +18,7 @@ import {
   Package,
   Plus,
   Scale,
+  Share2,
   ShieldAlert,
   Sprout,
   Tractor,
@@ -25,6 +26,7 @@ import {
   TrendingUp,
   Upload,
 } from 'lucide-react';
+import CompartilharResourceModal from './CompartilharResourceModal';
 import {
   CATEGORIAS_ANIMAL_AGRO,
   CATEGORIAS_CUSTEIO_AGRO,
@@ -34,6 +36,7 @@ import {
   calcularArrobasGado,
   calcularFunruralEstimado,
   calcularProgressoPlantioSafra,
+  calcularTotalOrcamentoAgro,
   formatarMoedaAgro,
   simularMargemSafra,
   type AnimalRebanhoItem,
@@ -45,7 +48,9 @@ import {
   type EstoqueAgroItem,
   type EtapaPlantioItem,
   type EventoRebanhoItem,
+  type ItemOrcamentoAgro,
   type LancamentoAgroItem,
+  type OrcamentoProdutosAgroItem,
   type PendenciaLegalAgro,
   type PesagemAnimalItem,
   type ProducaoLeiteItem,
@@ -53,7 +58,7 @@ import {
   type SafraAgroItem,
 } from '../lib/financas-pessoais-agro-utils';
 
-type SubAbaAgro = 'plantio' | 'leite' | 'rebanho' | 'safras' | 'lcdpr' | 'estoque_barter' | 'simulador_whats';
+type SubAbaAgro = 'plantio' | 'leite' | 'rebanho' | 'safras' | 'lcdpr' | 'estoque_barter' | 'orcamentos' | 'simulador_whats';
 
 interface ResumoAgroPayload {
   totalPropriedades: number;
@@ -133,6 +138,7 @@ export default function FinancasPessoaisAgroTab() {
   const [creditosRurais, setCreditosRurais] = useState<CreditoRuralItem[]>([]);
   const [animais, setAnimais] = useState<AnimalRebanhoItem[]>([]);
   const [pesagens, setPesagens] = useState<PesagemAnimalItem[]>([]);
+  const [orcamentosAgro, setOrcamentosAgro] = useState<OrcamentoProdutosAgroItem[]>([]);
   const [resumoCredito, setResumoCredito] = useState<any>(null);
   const [resumoRebanho, setResumoRebanho] = useState<any>(null);
   const [climaPulverizacao, setClimaPulverizacao] = useState<any>(null);
@@ -266,6 +272,27 @@ export default function FinancasPessoaisAgroTab() {
   const [simPreco, setSimPreco] = useState('128');
   const [simCustoHa, setSimCustoHa] = useState('4500');
 
+  // Orçamentos de Produtos / Insumos Agro & Compartilhamento
+  const [orcTitulo, setOrcTitulo] = useState('');
+  const [orcPropId, setOrcPropId] = useState('');
+  const [orcSafraId, setOrcSafraId] = useState('');
+  const [orcDestNome, setOrcDestNome] = useState('');
+  const [orcDestTel, setOrcDestTel] = useState('');
+  const [orcAlvoTipo, setOrcAlvoTipo] = useState<'cliente' | 'conjuge' | 'equipe'>('cliente');
+  const [orcValidade, setOrcValidade] = useState('');
+  const [orcObs, setOrcObs] = useState('');
+  const [orcItens, setOrcItens] = useState<ItemOrcamentoAgro[]>([
+    { produto: '', categoria: 'Insumos', quantidade: 1, unidade: 'sc', valorUnitario: 0, subtotal: 0, fornecedor: '' },
+  ]);
+  const [modalShareAgro, setModalShareAgro] = useState<{
+    recursoId: string;
+    titulo: string;
+    valorTotal?: number;
+    alvoPadrao?: 'cliente' | 'conjuge' | 'equipe';
+    destNome?: string;
+    destTel?: string;
+  } | null>(null);
+
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
@@ -285,6 +312,7 @@ export default function FinancasPessoaisAgroTab() {
         setCreditosRurais(j.creditosRurais || []);
         setAnimais(j.animais || []);
         setPesagens(j.pesagens || []);
+        setOrcamentosAgro(j.orcamentos || []);
         setResumoCredito(j.resumoCredito || null);
         setResumoRebanho(j.resumoRebanho || null);
         if (j.configFiscal) {
@@ -441,6 +469,7 @@ export default function FinancasPessoaisAgroTab() {
             { id: 'safras', label: `🌱 Propriedades & Safras (${safras.length})` },
             { id: 'lcdpr', label: `📘 Livro Caixa & LCDPR (${lancamentos.length})` },
             { id: 'estoque_barter', label: `📦 Estoque (${estoques.length}) & 🤝 Barter (${barterList.length})` },
+            { id: 'orcamentos', label: `🧾 Orçamentos Produtos (${orcamentosAgro.length})` },
             { id: 'simulador_whats', label: '💬 WhatsApp Agro & Simulador' },
           ] as const).map((t) => (
             <button
@@ -464,6 +493,32 @@ export default function FinancasPessoaisAgroTab() {
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() =>
+              setModalShareAgro({
+                recursoId: orcamentosAgro[0]?.id || '',
+                titulo: orcamentosAgro[0]?.titulo || 'Orçamento & Gestão Agro',
+                valorTotal: orcamentosAgro[0]?.valorTotal,
+                alvoPadrao: 'equipe',
+              })
+            }
+            style={{
+              padding: '8px 14px',
+              borderRadius: 10,
+              border: '1px solid #600000',
+              background: '#fff',
+              color: '#600000',
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              cursor: 'pointer',
+            }}
+          >
+            <Share2 size={14} /> Compartilhar Fazenda / Equipe
+          </button>
           <a
             href={`/api/financas-pessoais/agro?acao=exportar_dossie_zip&ano=${encodeURIComponent(anoFiscal)}`}
             style={{
@@ -2336,6 +2391,287 @@ export default function FinancasPessoaisAgroTab() {
         </div>
       )}
 
+      {subAba === 'orcamentos' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 18 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FileText size={17} color="#15803d" /> Novo Orçamento de Produtos / Insumos Agro
+            </h3>
+            <p style={{ margin: '0 0 12px', fontSize: 12.5, color: '#6e6c66' }}>
+              Monte orçamentos de sementes, fertilizantes, defensivos, ração ou peças e compartilhe via link ou WhatsApp com cliente, cônjuge ou sócio.
+            </p>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const validos = orcItens
+                  .filter((it) => it.produto.trim())
+                  .map((it) => ({
+                    ...it,
+                    subtotal: Math.round((Number(it.quantidade) || 0) * (Number(it.valorUnitario) || 0) * 100) / 100,
+                  }));
+                if (!orcTitulo.trim() || validos.length === 0) {
+                  toast.error('Informe o título e ao menos 1 produto.');
+                  return;
+                }
+                try {
+                  await postAcao({
+                    acao: 'criar_orcamento_agro',
+                    titulo: orcTitulo,
+                    propriedadeId: orcPropId,
+                    safraId: orcSafraId,
+                    destinatarioNome: orcDestNome,
+                    destinatarioTelefone: orcDestTel,
+                    alvoTipo: orcAlvoTipo,
+                    validade: orcValidade,
+                    observacoes: orcObs,
+                    itens: validos,
+                  });
+                  toast.success('Orçamento de produtos Agro salvo!');
+                  setOrcTitulo('');
+                  setOrcDestNome('');
+                  setOrcDestTel('');
+                  setOrcValidade('');
+                  setOrcObs('');
+                  setOrcItens([
+                    { produto: '', categoria: 'Insumos', quantidade: 1, unidade: 'sc', valorUnitario: 0, subtotal: 0, fornecedor: '' },
+                  ]);
+                } catch (err: any) {
+                  toast.error(err?.message || 'Erro ao salvar orçamento.');
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: 8 }}>
+                <input className="form-control" required placeholder="Título (ex.: Insumos Soja 26/27)*" value={orcTitulo} onChange={(e) => setOrcTitulo(e.target.value)} />
+                <select className="form-control" value={orcPropId} onChange={(e) => setOrcPropId(e.target.value)}>
+                  <option value="">Propriedade (opcional)</option>
+                  {propriedades.map((p) => (
+                    <option key={p.id} value={p.id}>{p.nome}</option>
+                  ))}
+                </select>
+                <select className="form-control" value={orcSafraId} onChange={(e) => setOrcSafraId(e.target.value)}>
+                  <option value="">Safra / Lote (opcional)</option>
+                  {safras.map((s) => (
+                    <option key={s.id} value={s.id}>{s.nome}</option>
+                  ))}
+                </select>
+                <select className="form-control" value={orcAlvoTipo} onChange={(e) => setOrcAlvoTipo(e.target.value as any)}>
+                  <option value="cliente">Para Cliente</option>
+                  <option value="conjuge">Para Cônjuge</option>
+                  <option value="equipe">Para Equipe / Sócio</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: 8 }}>
+                <input className="form-control" placeholder="Nome destinatário" value={orcDestNome} onChange={(e) => setOrcDestNome(e.target.value)} />
+                <input className="form-control" placeholder="WhatsApp destinatário c/ DDD" value={orcDestTel} onChange={(e) => setOrcDestTel(e.target.value)} />
+                <input type="date" className="form-control" title="Validade" value={orcValidade} onChange={(e) => setOrcValidade(e.target.value)} />
+                <input className="form-control" placeholder="Observações (frete, prazo)" value={orcObs} onChange={(e) => setOrcObs(e.target.value)} />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#4a4945' }}>Produtos / Insumos:</div>
+                {orcItens.map((it, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 110px), 1fr))',
+                      gap: 6,
+                      padding: 8,
+                      borderRadius: 10,
+                      background: '#f6f5f2',
+                      border: '1px solid #e6e4de',
+                    }}
+                  >
+                    <input
+                      className="form-control"
+                      placeholder="Produto*"
+                      value={it.produto}
+                      onChange={(e) =>
+                        setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, produto: e.target.value } : x)))
+                      }
+                    />
+                    <input
+                      className="form-control"
+                      type="number"
+                      step="0.01"
+                      placeholder="Qtd"
+                      value={it.quantidade || ''}
+                      onChange={(e) =>
+                        setOrcItens((prev) =>
+                          prev.map((x, i) => {
+                            const q = Number(e.target.value) || 0;
+                            return i === idx ? { ...x, quantidade: q, subtotal: Math.round(q * x.valorUnitario * 100) / 100 } : x;
+                          })
+                        )
+                      }
+                    />
+                    <input
+                      className="form-control"
+                      placeholder="Un (sc, L, kg)"
+                      value={it.unidade}
+                      onChange={(e) =>
+                        setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, unidade: e.target.value } : x)))
+                      }
+                    />
+                    <input
+                      className="form-control"
+                      type="number"
+                      step="0.01"
+                      placeholder="Valor unit. R$"
+                      value={it.valorUnitario || ''}
+                      onChange={(e) =>
+                        setOrcItens((prev) =>
+                          prev.map((x, i) => {
+                            const vu = Number(e.target.value) || 0;
+                            return i === idx ? { ...x, valorUnitario: vu, subtotal: Math.round(x.quantidade * vu * 100) / 100 } : x;
+                          })
+                        )
+                      }
+                    />
+                    <input
+                      className="form-control"
+                      placeholder="Fornecedor"
+                      value={it.fornecedor}
+                      onChange={(e) =>
+                        setOrcItens((prev) => prev.map((x, i) => (i === idx ? { ...x, fornecedor: e.target.value } : x)))
+                      }
+                    />
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12.5, fontWeight: 800 }}>
+                      <span>{formatarMoedaAgro(Math.round((Number(it.quantidade) || 0) * (Number(it.valorUnitario) || 0) * 100) / 100)}</span>
+                      {orcItens.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setOrcItens((prev) => prev.filter((_, i) => i !== idx))}
+                          style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: 12.5, fontWeight: 700 }}
+                    onClick={() =>
+                      setOrcItens((prev) => [
+                        ...prev,
+                        { produto: '', categoria: 'Insumos', quantidade: 1, unidade: 'sc', valorUnitario: 0, subtotal: 0, fornecedor: '' },
+                      ])
+                    }
+                  >
+                    + Adicionar Produto
+                  </button>
+                  <div style={{ fontSize: 15, fontWeight: 900, color: '#15803d' }}>
+                    Total Estimado:{' '}
+                    {formatarMoedaAgro(
+                      calcularTotalOrcamentoAgro(
+                        orcItens.map((it) => ({
+                          ...it,
+                          subtotal: Math.round((Number(it.quantidade) || 0) * (Number(it.valorUnitario) || 0) * 100) / 100,
+                        }))
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={salvando}
+                  className="btn"
+                  style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, padding: '9px 18px' }}
+                >
+                  {salvando ? 'Salvando...' : 'Salvar Orçamento de Produtos Agro'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {orcamentosAgro.length === 0 ? (
+              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 24, textAlign: 'center', fontSize: 13, color: '#6e6c66' }}>
+                Nenhum orçamento de produtos Agro criado ainda.
+              </div>
+            ) : (
+              orcamentosAgro.map((orc) => (
+                <div key={orc.id} style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: 15.5, color: '#141413' }}>🧾 {orc.titulo}</strong>
+                        <span
+                          style={{
+                            padding: '2px 9px',
+                            borderRadius: 99,
+                            fontSize: 11.5,
+                            fontWeight: 800,
+                            background: orc.status === 'aprovado' ? '#dcfce7' : orc.status === 'revisao' ? '#fef3c7' : '#f3f2ee',
+                            color: orc.status === 'aprovado' ? '#166534' : orc.status === 'revisao' ? '#92400e' : '#4a4945',
+                          }}
+                        >
+                          {orc.status === 'aprovado' ? 'Aprovado' : orc.status === 'revisao' ? 'Revisão solicitada' : 'Rascunho / Enviado'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: '#6e6c66', marginTop: 3 }}>
+                        {orc.destinatarioNome ? `Destinatário: ${orc.destinatarioNome} · ` : ''}
+                        Total: <strong style={{ color: '#15803d' }}>{formatarMoedaAgro(orc.valorTotal)}</strong>
+                        {orc.validade ? ` · Validade: ${orc.validade}` : ''}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ fontSize: 12, fontWeight: 700, borderColor: '#600000', color: '#600000', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        onClick={() =>
+                          setModalShareAgro({
+                            recursoId: orc.id,
+                            titulo: orc.titulo,
+                            valorTotal: orc.valorTotal,
+                            alvoPadrao: orc.alvoTipo,
+                            destNome: orc.destinatarioNome,
+                            destTel: orc.destinatarioTelefone,
+                          })
+                        }
+                      >
+                        <Share2 size={13} /> Compartilhar (Cliente / Cônjuge / WhatsApp)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => excluir('orcamento_agro', orc.id)}
+                        style={{ background: 'transparent', border: '1px solid #e6e4de', borderRadius: 8, padding: '5px 8px', color: '#b91c1c', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {orc.itens.map((it, i) => (
+                      <div key={i} style={{ fontSize: 12.5, color: '#3e3d38', display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: '#f6f5f2', borderRadius: 6 }}>
+                        <span>
+                          <strong>{it.produto}</strong> · {it.quantidade} {it.unidade} × {formatarMoedaAgro(it.valorUnitario)}
+                          {it.fornecedor ? ` (${it.fornecedor})` : ''}
+                        </span>
+                        <strong>{formatarMoedaAgro(it.subtotal)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
       {fotoModal && (
         <div
           onClick={() => setFotoModal(null)}
@@ -2377,6 +2713,19 @@ export default function FinancasPessoaisAgroTab() {
           </div>
         </div>
       )}
+
+      <CompartilharResourceModal
+        aberto={Boolean(modalShareAgro)}
+        onFechar={() => setModalShareAgro(null)}
+        tipo="orcamento_agro"
+        recursoId={modalShareAgro?.recursoId || ''}
+        tituloInicial={modalShareAgro?.titulo || 'Orçamento de Produtos Agro'}
+        valorTotal={modalShareAgro?.valorTotal}
+        alvoPadrao={modalShareAgro?.alvoPadrao || 'cliente'}
+        destinatarioNomeInicial={modalShareAgro?.destNome || ''}
+        destinatarioTelefoneInicial={modalShareAgro?.destTel || ''}
+        onAtualizado={carregar}
+      />
     </div>
   );
 }
