@@ -353,25 +353,29 @@ function fmtBRL(v: number): string {
 }
 
 export function inferirCategoria(texto: string, tipo: 'despesa' | 'receita'): string {
-  const t = texto.toLowerCase();
+  // Remove acentos para que \b funcione perfeitamente em palavras terminadas em vogal acentuada (ex.: "café", "chá", "metrô")
+  const t = String(texto || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   if (tipo === 'receita') {
-    if (/\b(sal[aá]rio|pr[oó]-?labore|holerite|pagamento\s+mensal)\b/i.test(t)) return 'Salário / Pró-labore';
+    if (/\b(salario|pro-?labore|holerite|pagamento\s+mensal)\b/i.test(t)) return 'Salário / Pró-labore';
     if (/\b(dividendo|rendimento|jcp|provento|fii|cdb|tesouro)\b/i.test(t)) return 'Investimentos';
     return 'Renda Extra';
   }
   // 1. Nome explícito da categoria tem prioridade máxima
-  if (/\b(alimenta[cç][aã]o|comida|mercado|supermercado|a[cç]ougue|padaria|restaurante|lanche|ifood|pizza|almo[cç]o|jantar|caf[eé]|hortifruti|feira|bebida)\b/i.test(t)) return 'Alimentação';
-  if (/\b(moradia|aluguel|condom[ií]nio|iptu|energia|luz|[aá]gua|g[aá]s\s+de\s+cozinha|botij[aã]o|\bg[aá]s\b|internet|apartamento|casa)\b/i.test(t)) return 'Moradia';
-  if (/\b(transporte|gasolina|etanol|diesel|combust[ií]vel|posto|abasteci|uber|\b99\b|estacionamento|ped[aá]gio|oficina|mec[aâ]nico|ipva|carro|moto|[oô]nibus)\b/i.test(t)) return 'Transporte';
-  if (/\b(sa[uú]de|m[eé]dic[oa]?|consulta|dentista|cl[ií]nica|hospital|exame|farm[aá]cia|drogaria|rem[eé]dio|plano\s+de\s+sa[uú]de|unimed|psic[oó]log[oa]?|fisio|laborat[oó]rio)\b/i.test(t)) return 'Saúde';
-  if (/\b(educa[cç][aã]o|escola|faculdade|universidade|curso|mensalidade\s+escolar|col[eé]gio|p[oó]s-?grad|ingl[eê]s|livro|material\s+escolar)\b/i.test(t)) return 'Educação';
-  if (/\b(previd[eê]ncia|pgbl|vgbl)\b/i.test(t)) return 'Previdência';
+  if (/\b(alimentacao|comida|mercado|supermercado|acougue|padaria|restaurante|lanche|ifood|pizza|almoco|jantar|cafe|cha|hortifruti|feira|bebida)\b/i.test(t)) return 'Alimentação';
+  if (/\b(moradia|aluguel|condominio|iptu|energia|luz|agua|gas\s+de\s+cozinha|botijao|\bgas\b|internet|apartamento|casa)\b/i.test(t)) return 'Moradia';
+  if (/\b(transporte|gasolina|etanol|diesel|combustivel|posto|abasteci|uber|\b99\b|metro|estacionamento|pedagio|oficina|mecanico|ipva|carro|moto|onibus)\b/i.test(t)) return 'Transporte';
+  if (/\b(saude|medic[oa]?|consulta|dentista|clinica|hospital|exame|farmacia|drogaria|remedio|plano\s+de\s+saude|unimed|psicolog[oa]?|fisio|laboratorio)\b/i.test(t)) return 'Saúde';
+  if (/\b(educacao|escola|faculdade|universidade|curso|mensalidade\s+escolar|colegio|pos-?grad|ingles|livro|material\s+escolar)\b/i.test(t)) return 'Educação';
+  if (/\b(previdencia|pgbl|vgbl)\b/i.test(t)) return 'Previdência';
   if (/\b(lazer|cinema|viagem|hotel|\bbar\b|festa|show|netflix|spotify|disney|passeio|streaming|academia)\b/i.test(t)) return 'Lazer';
-  if (/\b(juros|cobran[cç]a\s+de\s+juros|\biof\b|encargos|multa\s+por\s+atraso|\bmora\b|cheque\s+especial|rotativo|tarifa\s+banc[aá]ria)\b/i.test(t)) return 'Juros';
+  if (/\b(juros|cobranca\s+de\s+juros|\biof\b|encargos|multa\s+por\s+atraso|\bmora\b|cheque\s+especial|rotativo|tarifa\s+bancaria)\b/i.test(t)) return 'Juros';
   if (/\b(contas?\s+fixas?|celular|telefone|vivo|claro|tim)\b/i.test(t)) return 'Contas Fixas';
-  if (/\b(fatura|cart[aã]o\s+de\s+cr[eé]dito)\b/i.test(t) && !/\bno\s+cart[aã]o\b/i.test(t)) return 'Cartão de Crédito';
-  if (/\b(investimento|investi|aporte|cdb|tesouro|a[cç][oõ]es|fii|poupan[cç]a)\b/i.test(t)) return 'Investimentos';
-  if (/\b(compras|roupa|sapato|t[eê]nis|shopping|amazon|mercado\s+livre|loja|presente)\b/i.test(t)) return 'Compras';
+  if (/\b(fatura|cartao\s+de\s+credito)\b/i.test(t) && !/\bno\s+cartao\b/i.test(t)) return 'Cartão de Crédito';
+  if (/\b(investimento|investi|aporte|cdb|tesouro|acoes|fii|poupanca)\b/i.test(t)) return 'Investimentos';
+  if (/\b(compras|roupa|sapato|tenis|shopping|amazon|mercado\s+livre|loja|presente)\b/i.test(t)) return 'Compras';
   return 'Outros';
 }
 
@@ -3326,171 +3330,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
-  // 0.13B Controle de Obras (Construtor): gastos na obra, diárias, fornecedores e cotações por WhatsApp
-  if (!params.mediaUrl && interpretarComandoObrasTexto(limpo)) {
-    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
-    const userIds = usuariosMatch.map((u) => u.id);
-    const allKeysObra = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
-    // Membro da equipe de obras de alguém: trabalha no espaço do dono (lib/leo-compartilhamento.ts)
-    const escopoObra = await chavesDoModulo(params.cleanPhone, 'obras', { ownerKey, allKeys: allKeysObra, userId: userIds[0] || null });
-    const tratadoObra = await processarComandoObrasWhatsApp({
-      ownerKey: escopoObra.ownerKey,
-      allKeys: escopoObra.allKeys,
-      userId: escopoObra.userId,
-      cleanPhone: params.cleanPhone,
-      sendJid: params.sendJid,
-      texto: limpo,
-      formaPagamento: inferirFormaPagamento(limpo),
-      contaOuCartao: detectarContaOuCartaoNoTexto(limpo) || '',
-      enviarMensagem: params.enviarMensagem,
-    });
-    if (tratadoObra) return true;
-  }
-
-  // 0.13C Controle Logístico & Frota (abastecimento com km/L, pedágio, manutenção, frete e CNH)
-  if (interpretarComandoLogisticaTexto(limpo)) {
-    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
-    const userIds = usuariosMatch.map((u) => u.id);
-    const allKeysLog = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
-    let empresaIdsCliente: string[] = [];
-    if (userIds[0]) {
-      const uInfo = await db.user
-        .findUnique({ where: { id: userIds[0] }, select: { role: true, empresaIds: true } })
-        .catch(() => null);
-      if (uInfo?.role === 'cliente' && Array.isArray(uInfo.empresaIds)) {
-        empresaIdsCliente = uInfo.empresaIds;
-      }
-    }
-    // Gestor que participa da frota de alguém: trabalha na frota do dono
-    const escopoLog = await chavesDoModulo(params.cleanPhone, 'logistica', { ownerKey, allKeys: allKeysLog, userId: userIds[0] || null });
-    const tratadoLog = await processarComandoLogisticaWhatsApp({
-      ownerKey: escopoLog.ownerKey,
-      allKeys: escopoLog.allKeys,
-      empresaIdsCliente: escopoLog.membroDe ? [] : empresaIdsCliente,
-      userId: escopoLog.userId,
-      cleanPhone: params.cleanPhone,
-      sendJid: params.sendJid,
-      texto: limpo,
-      mediaUrl: params.mediaUrl || null,
-      enviarMensagem: params.enviarMensagem,
-    });
-    if (tratadoLog) return true;
-  }
-
-  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, XML NF-e, extrato leite, GTA/balança OCR, fallback IA e crédito rural)
-  if (
-    pareceAnexoOuComandoAgro({ texto: limpo, mediaUrl: params.mediaUrl, fileName: params.fileName }) ||
-    interpretarComandoAgroTexto(limpo) ||
-    pareceMensagemAgroLivre(limpo)
-  ) {
-    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
-    const userIds = usuariosMatch.map((u) => u.id);
-    const allKeysAgro = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
-    // Membro da equipe da fazenda de alguém: trabalha no espaço do dono
-    const escopoAgro = await chavesDoModulo(params.cleanPhone, 'agro', { ownerKey, allKeys: allKeysAgro, userId: userIds[0] || null });
-    const tratadoAgro = await processarComandoAgroWhatsApp({
-      ownerKey: escopoAgro.ownerKey,
-      allKeys: escopoAgro.allKeys,
-      chatId: params.chatId,
-      userId: escopoAgro.userId,
-      cleanPhone: params.cleanPhone,
-      sendJid: params.sendJid,
-      texto: limpo,
-      formaPagamento: inferirFormaPagamento(limpo),
-      mediaUrl: params.mediaUrl || null,
-      fileName: params.fileName || null,
-      apenasOperacional: escopoAgro.papel === 'operacional',
-      enviarMensagem: params.enviarMensagem,
-    });
-    if (tratadoAgro) return true;
-  }
-
-  // 0.14 Consulta de Orçamento / Gasto por Categoria ("Quanto sobrou do orçamento de alimentação?", "Quanto gastei de mercado?", "Quanto sobrou pra fechar o mês?")
-  const pedeQuantoSobrouMes = /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(
-    lower
-  );
-  const mCatConsulta = lower.match(
-    /\b(?:quanto\s+sobrou\s+(?:do\s+or[cç]amento\s+de|da\s+meta\s+de|de)|quanto\s+(?:eu\s+)?gastei\s+(?:de|em|com|no|na)|quanto\s+foi\s+(?:de|em|com))\s+([a-zA-ZÀ-ÿ\s]{3,28})/i
-  );
-
-  if (pedeQuantoSobrouMes || mCatConsulta) {
-    await ensureFinancasPessoaisTables();
-    const mesAtual = new Date().toISOString().slice(0, 7);
-
-    if (mCatConsulta && !pedeQuantoSobrouMes) {
-      const termoCat = mCatConsulta[1].trim().replace(/[?!.]+$/, '').replace(/\s+(esse|este|no)\s+m[eê]s.*$/i, '').trim();
-      const catAlvo =
-        CATEGORIAS_PF.find((c) => c.toLowerCase() === termoCat.toLowerCase()) ||
-        inferirCategoria(termoCat, 'despesa');
-
-      const [gastosCat, metaCat] = await Promise.all([
-        db.$queryRawUnsafe<Array<{ total: number; qtd: number }>>(
-          `SELECT COALESCE(SUM(valor), 0)::float AS total, COUNT(*)::int AS qtd
-           FROM financas_pessoais_lancamentos
-           WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2
-             AND (LOWER(categoria) = LOWER($3) OR LOWER(descricao) LIKE $4)`,
-          ownerKey,
-          `${mesAtual}%`,
-          catAlvo,
-          `%${termoCat.toLowerCase()}%`
-        ),
-        db.$queryRawUnsafe<Array<{ limite_mensal: number }>>(
-          `SELECT limite_mensal FROM financas_pessoais_metas
-           WHERE owner_key = $1 AND LOWER(categoria) = LOWER($2) LIMIT 1`,
-          ownerKey,
-          catAlvo
-        ),
-      ]);
-
-      const totalGasto = Number(gastosCat[0]?.total || 0);
-      const qtd = Number(gastosCat[0]?.qtd || 0);
-      const limite = Number(metaCat[0]?.limite_mensal || 0);
-
-      const linhas = [
-        `📊 *${catAlvo} em ${mesAtual}:*`,
-        `• *Total gasto:* ${fmtBRL(totalGasto)} (${qtd} lançamento${qtd === 1 ? '' : 's'})`,
-      ];
-      if (limite > 0) {
-        const sobrou = limite - totalGasto;
-        const pct = Math.round((totalGasto / limite) * 100);
-        linhas.push(`• *Orçamento mensal:* ${fmtBRL(limite)} (${pct}% usado)`);
-        linhas.push(
-          sobrou >= 0
-            ? `• 🟢 *Ainda sobra:* ${fmtBRL(sobrou)}`
-            : `• 🚨 *Estourou em:* ${fmtBRL(Math.abs(sobrou))}`
-        );
-      } else {
-        linhas.push(`_Dica: defina um orçamento mandando "Meta de ${catAlvo} 800"._`);
-      }
-
-      await params.enviarMensagem(params.sendJid, linhas.join('\n'));
-      return true;
-    }
-
-    if (pedeQuantoSobrouMes) {
-      const rowsMes = await db.$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
-        `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total
-         FROM financas_pessoais_lancamentos
-         WHERE owner_key = $1 AND data LIKE $2 GROUP BY tipo`,
-        ownerKey,
-        `${mesAtual}%`
-      );
-      let ent = 0;
-      let sai = 0;
-      for (const r of rowsMes) {
-        if (r.tipo === 'receita') ent += Number(r.total || 0);
-        else sai += Number(r.total || 0);
-      }
-      const saldo = ent - sai;
-      await params.enviarMensagem(
-        params.sendJid,
-        `💵 *Fechamento parcial de ${mesAtual}:*\n• 🟢 Entrou: ${fmtBRL(ent)}\n• 🔴 Saiu: ${fmtBRL(sai)}\n• ${saldo >= 0 ? '✅ *Sobrou:*' : '🚨 *Saldo negativo:*'} *${fmtBRL(saldo)}*`
-      );
-      return true;
-    }
-  }
-
-  // 0.14B SUPERPODERES FORA DA CAIXA:
+  // 0.14B SUPERPODERES FORA DA CAIXA (antes dos módulos verticais para evitar colisões como "boleto da cooperativa é golpe?" ou "itens do mercado: café"):
   // Escudo Anti-Golpe | Caçador de Assinaturas | Acerto do Casal | Radar de Inflação Pessoal
   if (detectarPedidoAntiGolpe(limpo)) {
     const respAntiGolpe = await executarEscudoAntiGolpe(limpo);
@@ -3682,6 +3522,170 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
     await params.enviarMensagem(params.sendJid, respostaPl);
     return true;
+  }
+
+  // 0.13B Controle de Obras (Construtor): gastos na obra, diárias, fornecedores e cotações por WhatsApp
+  if (!params.mediaUrl && interpretarComandoObrasTexto(limpo)) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysObra = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    // Membro da equipe de obras de alguém: trabalha no espaço do dono (lib/leo-compartilhamento.ts)
+    const escopoObra = await chavesDoModulo(params.cleanPhone, 'obras', { ownerKey, allKeys: allKeysObra, userId: userIds[0] || null });
+    const tratadoObra = await processarComandoObrasWhatsApp({
+      ownerKey: escopoObra.ownerKey,
+      allKeys: escopoObra.allKeys,
+      userId: escopoObra.userId,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: limpo,
+      formaPagamento: inferirFormaPagamento(limpo),
+      contaOuCartao: detectarContaOuCartaoNoTexto(limpo) || '',
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoObra) return true;
+  }
+
+  // 0.13C Controle Logístico & Frota (abastecimento com km/L, pedágio, manutenção, frete e CNH)
+  if (interpretarComandoLogisticaTexto(limpo)) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysLog = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    let empresaIdsCliente: string[] = [];
+    if (userIds[0]) {
+      const uInfo = await db.user
+        .findUnique({ where: { id: userIds[0] }, select: { role: true, empresaIds: true } })
+        .catch(() => null);
+      if (uInfo?.role === 'cliente' && Array.isArray(uInfo.empresaIds)) {
+        empresaIdsCliente = uInfo.empresaIds;
+      }
+    }
+    // Gestor que participa da frota de alguém: trabalha na frota do dono
+    const escopoLog = await chavesDoModulo(params.cleanPhone, 'logistica', { ownerKey, allKeys: allKeysLog, userId: userIds[0] || null });
+    const tratadoLog = await processarComandoLogisticaWhatsApp({
+      ownerKey: escopoLog.ownerKey,
+      allKeys: escopoLog.allKeys,
+      empresaIdsCliente: escopoLog.membroDe ? [] : empresaIdsCliente,
+      userId: escopoLog.userId,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: limpo,
+      mediaUrl: params.mediaUrl || null,
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoLog) return true;
+  }
+
+  // 0.13D Controle Financeiro Agro & LCDPR (safras, custeio, vendas, XML NF-e, extrato leite, GTA/balança OCR, fallback IA e crédito rural)
+  if (
+    pareceAnexoOuComandoAgro({ texto: limpo, mediaUrl: params.mediaUrl, fileName: params.fileName }) ||
+    interpretarComandoAgroTexto(limpo) ||
+    pareceMensagemAgroLivre(limpo)
+  ) {
+    const usuariosMatch = await buscarUsuariosPorTelefonePf(params.cleanPhone).catch(() => []);
+    const userIds = usuariosMatch.map((u) => u.id);
+    const allKeysAgro = Array.from(new Set([ownerKey, ...userIds.map((id) => `user:${id}`)]));
+    // Membro da equipe da fazenda de alguém: trabalha no espaço do dono
+    const escopoAgro = await chavesDoModulo(params.cleanPhone, 'agro', { ownerKey, allKeys: allKeysAgro, userId: userIds[0] || null });
+    const tratadoAgro = await processarComandoAgroWhatsApp({
+      ownerKey: escopoAgro.ownerKey,
+      allKeys: escopoAgro.allKeys,
+      chatId: params.chatId,
+      userId: escopoAgro.userId,
+      cleanPhone: params.cleanPhone,
+      sendJid: params.sendJid,
+      texto: limpo,
+      formaPagamento: inferirFormaPagamento(limpo),
+      mediaUrl: params.mediaUrl || null,
+      fileName: params.fileName || null,
+      apenasOperacional: escopoAgro.papel === 'operacional',
+      enviarMensagem: params.enviarMensagem,
+    });
+    if (tratadoAgro) return true;
+  }
+
+  // 0.14 Consulta de Orçamento / Gasto por Categoria ("Quanto sobrou do orçamento de alimentação?", "Quanto gastei de mercado?", "Quanto sobrou pra fechar o mês?")
+  const pedeQuantoSobrouMes = /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(
+    lower
+  );
+  const mCatConsulta = lower.match(
+    /\b(?:quanto\s+sobrou\s+(?:do\s+or[cç]amento\s+de|da\s+meta\s+de|de)|quanto\s+(?:eu\s+)?gastei\s+(?:de|em|com|no|na)|quanto\s+foi\s+(?:de|em|com))\s+([a-zA-ZÀ-ÿ\s]{3,28})/i
+  );
+
+  if (pedeQuantoSobrouMes || mCatConsulta) {
+    await ensureFinancasPessoaisTables();
+    const mesAtual = new Date().toISOString().slice(0, 7);
+
+    if (mCatConsulta && !pedeQuantoSobrouMes) {
+      const termoCat = mCatConsulta[1].trim().replace(/[?!.]+$/, '').replace(/\s+(esse|este|no)\s+m[eê]s.*$/i, '').trim();
+      const catAlvo =
+        CATEGORIAS_PF.find((c) => c.toLowerCase() === termoCat.toLowerCase()) ||
+        inferirCategoria(termoCat, 'despesa');
+
+      const [gastosCat, metaCat] = await Promise.all([
+        db.$queryRawUnsafe<Array<{ total: number; qtd: number }>>(
+          `SELECT COALESCE(SUM(valor), 0)::float AS total, COUNT(*)::int AS qtd
+           FROM financas_pessoais_lancamentos
+           WHERE owner_key = $1 AND tipo = 'despesa' AND data LIKE $2
+             AND (LOWER(categoria) = LOWER($3) OR LOWER(descricao) LIKE $4)`,
+          ownerKey,
+          `${mesAtual}%`,
+          catAlvo,
+          `%${termoCat.toLowerCase()}%`
+        ),
+        db.$queryRawUnsafe<Array<{ limite_mensal: number }>>(
+          `SELECT limite_mensal FROM financas_pessoais_metas
+           WHERE owner_key = $1 AND LOWER(categoria) = LOWER($2) LIMIT 1`,
+          ownerKey,
+          catAlvo
+        ),
+      ]);
+
+      const totalGasto = Number(gastosCat[0]?.total || 0);
+      const qtd = Number(gastosCat[0]?.qtd || 0);
+      const limite = Number(metaCat[0]?.limite_mensal || 0);
+
+      const linhas = [
+        `📊 *${catAlvo} em ${mesAtual}:*`,
+        `• *Total gasto:* ${fmtBRL(totalGasto)} (${qtd} lançamento${qtd === 1 ? '' : 's'})`,
+      ];
+      if (limite > 0) {
+        const sobrou = limite - totalGasto;
+        const pct = Math.round((totalGasto / limite) * 100);
+        linhas.push(`• *Orçamento mensal:* ${fmtBRL(limite)} (${pct}% usado)`);
+        linhas.push(
+          sobrou >= 0
+            ? `• 🟢 *Ainda sobra:* ${fmtBRL(sobrou)}`
+            : `• 🚨 *Estourou em:* ${fmtBRL(Math.abs(sobrou))}`
+        );
+      } else {
+        linhas.push(`_Dica: defina um orçamento mandando "Meta de ${catAlvo} 800"._`);
+      }
+
+      await params.enviarMensagem(params.sendJid, linhas.join('\n'));
+      return true;
+    }
+
+    if (pedeQuantoSobrouMes) {
+      const rowsMes = await db.$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
+        `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total
+         FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND data LIKE $2 GROUP BY tipo`,
+        ownerKey,
+        `${mesAtual}%`
+      );
+      let ent = 0;
+      let sai = 0;
+      for (const r of rowsMes) {
+        if (r.tipo === 'receita') ent += Number(r.total || 0);
+        else sai += Number(r.total || 0);
+      }
+      const saldo = ent - sai;
+      await params.enviarMensagem(
+        params.sendJid,
+        `💵 *Fechamento parcial de ${mesAtual}:*\n• 🟢 Entrou: ${fmtBRL(ent)}\n• 🔴 Saiu: ${fmtBRL(sai)}\n• ${saldo >= 0 ? '✅ *Sobrou:*' : '🚨 *Saldo negativo:*'} *${fmtBRL(saldo)}*`
+      );
+      return true;
+    }
   }
 
   // 0.15 MODO CONCIERGE 360° (Pesquisa Web ao vivo + Bolso Real + Ações em 1 mensagem!)

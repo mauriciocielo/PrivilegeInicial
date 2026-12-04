@@ -408,15 +408,18 @@ export function interpretarComandoObrasTexto(texto: string): IntencaoObraWhatsAp
   }
 
   // 2. Pedir cotação ("Cota 50 sacos de cimento e 5m de areia pra obra Casa Silva")
+  // Exclui cotações agro, viagem, câmbio e frete para não haver colisão cross-domain
   if (
-    /\b(?:cot[ae]r?|cota[cç][aã]o|pe[cç]a\s+or[cç]amento|pedir\s+(?:or[cç]amento|cota[cç][aã]o)|manda(?:r)?\s+cota[cç][aã]o|enviar\s+cota[cç][aã]o)\b/i.test(
+    /\b(?:cota[cç][aã]o|cot[ae]r?|pe[cç]a\s+or[cç]amento|pedir\s+(?:or[cç]amento|cota[cç][aã]o)|manda(?:r)?\s+cota[cç][aã]o|enviar\s+cota[cç][aã]o)\b/i.test(
       lower
     ) &&
-    !/\b(viage[mn]|passagem|voo|hotel|d[oó]lar|euro|moeda)\b/i.test(lower)
+    !/\b(viage[mn]|passagem|voo|hotel|d[oó]lar|euro|moeda|soja|milho|trigo|caf[eé]|feij[aã]o|boi(?:\s+gordo)?|arroba|leite|fertilizante|ureia|adubo|frete|diesel|seguro|financiamento|cons[oó]rcio)\b/i.test(
+      lower
+    )
   ) {
     const itens = limpo
       .replace(
-        /^(?:l[eé]o[,:\s]*)?(?:por\s+favor\s+)?(?:faz\s+uma\s+|me\s+)?(?:cot[ae]r?|manda(?:r)?\s+cota[cç][aã]o|enviar\s+cota[cç][aã]o|pedir\s+(?:or[cç]amento|cota[cç][aã]o)|pe[cç]a\s+or[cç]amento|cota[cç][aã]o)(?:\s+de)?\s*/i,
+        /^(?:l[eé]o[,:\s]*)?(?:por\s+favor\s+)?(?:faz\s+uma\s+|me\s+)?(?:manda(?:r)?\s+cota[cç][aã]o|enviar\s+cota[cç][aã]o|pedir\s+(?:or[cç]amento|cota[cç][aã]o)|pe[cç]a\s+or[cç]amento|cota[cç][aã]o|cot[ae]r?)(?:\s+d[aeo])?\s*/i,
         ''
       )
       .replace(/\b(?:nos|aos|para\s+os|pros)\s+fornecedores(?:\s+d[aeo]\s+[a-zA-ZÀ-ÿ\s]{2,25})?\b/gi, '')
@@ -431,14 +434,23 @@ export function interpretarComandoObrasTexto(texto: string): IntencaoObraWhatsAp
     }
   }
 
-  // 3. Gasto ou diária citando explicitamente obra ("Gastei 850 de areia na Obra Casa Silva" / "Diária pedreiro 250 obra Centro")
-  const citaObra = /\b(?:n[ao]|d[ao]|pra|para(?:\s+a)?)\s+obra\b|\bobra\s+[a-zA-ZÀ-ÿ0-9]{2,}/i.test(lower);
+  // 3. Gasto ou diária de obra ("Gastei 850 de areia na Obra Casa Silva" / "Paguei 250 diária do pedreiro" / "40 sacos de cimento por 1.320")
+  // Nunca captura "mão de obra" em contexto rural/fazenda/safra
+  const ehMaoDeObraRural =
+    /\bm[aã]o\s+de\s+obra\b/i.test(lower) &&
+    /\b(rural|fazenda|s[ií]tio|ch[aá]cara|safra|lavoura|plantio|colheita|gado|leite|lcdpr|agro)\b/i.test(lower);
+  const citaObra = /\b(?:n[ao]|d[ao]|pra|para(?:\s+a)?)\s+obra\b|(?<!m[aã]o\s+de\s+)\bobra\s+[a-zA-ZÀ-ÿ0-9]{2,}/i.test(lower);
+  const itemExclusivoConstrucao =
+    /\b(di[aá]ria\s+(?:d[aeo]\s+)?(?:pedreiro|servente|eletricista|encanador|pintor|azulejista|gesseiro)|sacos?\s+de\s+cimento|m[³3]?\s+de\s+(?:areia|brita)|betoneira)\b/i.test(
+      lower
+    );
   const temSinalGasto =
-    /\b(?:gastei|paguei|comprei|di[aá]ria|lan[cç][ae]r?|anot[ae]r?|material|cimento|areia|brita|ferro|tijolo|pedreiro|servente|eletricista|encanador|pintor|pix)\b|r\$/i.test(
+    /\b(?:gastei|paguei|comprei|di[aá]ria|lan[cç][ae]r?|anot[ae]r?|material|cimento|areia|brita|ferro|tijolo|pedreiro|servente|eletricista|encanador|pintor|azulejista|gesseiro|betoneira|pix)\b|r\$/i.test(
       lower
     );
   if (
-    citaObra &&
+    !ehMaoDeObraRural &&
+    (citaObra || itemExclusivoConstrucao) &&
     temSinalGasto &&
     // Pergunta ("quanto custa...?") e negação ("não paguei 500 ainda") não viram gasto
     !mensagemNaoEhLancamento(limpo) &&
@@ -459,13 +471,16 @@ export function interpretarComandoObrasTexto(texto: string): IntencaoObraWhatsAp
     }
   }
 
-  // 4. Consulta de resumo / status da(s) obra(s)
+  // 4. Consulta de resumo / status da(s) obra(s) — aceita números no nome da obra ("Casa 2", "Obra 2026")
+  const tNormObra = normalizarTextoObra(limpo);
   if (
-    /\b(obras?|constru[cç][oõ]es?)\b/i.test(lower) &&
-    /\b(resumo|status|como\s+(?:t[aá]|est[aá]|andam?)|quanto\s+(?:j[aá]\s+)?gastei|gastos?|or[cç]amento|minhas?\s+obras?|andamento)\b/i.test(
-      lower
+    /\b(obras?|construcoes?)\b/.test(tNormObra) &&
+    !/\bmao\s+de\s+obra\b/.test(tNormObra) &&
+    /\b(resumo|status|como\s+(?:ta|esta|andam?)|quanto\s+(?:ja\s+)?gastei|gastos?|orcamento|minhas?\s+obras?|andamento)\b/.test(
+      tNormObra
     ) &&
-    !/\b(?:r\$\s*)?\d+[.,]?\d*\b/.test(lower)
+    !/\b(gastei|paguei|comprei|di[aá]ria)\s+(?:de\s+|r\$\s*)?\d+/i.test(lower) &&
+    !/\br\$\s*\d+/i.test(lower)
   ) {
     return { kind: 'resumo_obra', texto: limpo };
   }

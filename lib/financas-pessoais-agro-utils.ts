@@ -1954,12 +1954,46 @@ export function parseDocumentoAgroPorImagemJson(rawText: string): DocumentoCampo
   }
 }
 
+/** Impede que compras cotidianas de mercado, padaria ou restaurante sejam tratadas como produção rural (Agro). */
+export function ehMensagemDomesticaNaoAgro(texto: string): boolean {
+  const t = normalizarTextoAgro(texto);
+  if (!t) return false;
+  const sinalRuralForte =
+    /\b(agro|fazenda|sitio|chacara|lavoura|safra|safrinha|talhao|hectare|ha\b|sacas?|sc\b|toneladas?|arroba|ordenha|vacas?|boi\s+gordo|rebanho|gado|laticinio|tanque de leite|cooperativa|custeio|lcdpr|funrural|adubo|fertilizante|ureia|sementes?|defensivo|herbicida|fungicida|inseticida|calcario|silagem|racao|sal mineral|plantio|colheita|pasto|piquete|curral|bezerro|novilha|touro|brinco|sisbov|gmd|prenhez|iatf|gta|barter|pronaf|pronamp|produtor rural|trator|colheitadeira|plantadeira|pulverizador|armazem|silo|mao de obra rural)\b/.test(
+      t
+    );
+  if (sinalRuralForte) return false;
+
+  if (
+    /\b(itens do (?:mercado|supermercado|cupom)|supermercado|mercado|padaria|cafeteria|lanchonete|restaurante|acougue|cafe da manha|cafe da tarde|cafezinho|ifood|delivery|marmita|almoco|jantar|lanche)\b/.test(
+      t
+    )
+  ) {
+    return true;
+  }
+
+  // Substantivos alimentícios ambíguos ("café", "arroz", "feijão", "leite", "frango") sem contexto rural forte pertencem ao PF
+  const alimentoAmbiguo = /\b(cafe|arroz|feijao|leite|frango|milho|suino|ovino)\b/.test(t);
+  const consultaOuGastoDomestico =
+    /\b(gastei|paguei|comprei|quanto gastei|quanto sobrou|orcamento)\b/.test(t) &&
+    !/\b(leite|ordenha|ccs|cbt|vacas?|cotacao|preco d[oa])\b/.test(t);
+  if (alimentoAmbiguo && (consultaOuGastoDomestico || /\b\d+(?:[.,]\d+)?\s*(?:g|kg|ml|pct|un)\b/.test(t))) {
+    return true;
+  }
+  // Mesmo em pergunta simples: "quanto gastei de café?" nunca é agro
+  if (/\bquanto\s+(?:eu\s+)?gastei\s+de\s+(?:cafe|arroz|feijao|frango|leite)\b/.test(t)) {
+    return true;
+  }
+  return false;
+}
+
 export function pareceMensagemAgroLivre(texto: string): boolean {
   const limpo = String(texto || '').trim();
   if (limpo.length < 8) return false;
   if (/\b(obra\s+[a-z]|cimento|pedreiro|reboco|alvenaria|nfs-e|emitir nota)\b/i.test(limpo)) return false;
+  if (ehMensagemDomesticaNaoAgro(limpo)) return false;
   const t = normalizarTextoAgro(limpo);
-  return /\b(agro|fazenda|sitio|chacara|lavoura|safra|safrinha|talhao|hectare|soja|milho|trigo|feijao|algodao|arroz|cafe|pastagem|pasto|piquete|curral|rebanho|gado|bois?|boi|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|prenha|insemin\w*|leite|ordenha|laticinio|ccs|cbt|mastite|iatf|aftosa|brucelose|suino|ovino|cooperativa|armazem|silo|adubo|semente|defensivo|herbicida|fungicida|racao|sal mineral|silagem|trator|colheitadeira|lcdpr|funrural|arrendamento|parceria rural|gta|barter|pronaf|pronamp)\b/.test(
+  return /\b(agro|fazenda|sitio|chacara|lavoura|safra|safrinha|talhao|hectare|soja|milho|trigo|feijao|algodao|arroz|cafe|pastagem|pasto|piquete|curral|rebanho|gado|bois?|boi|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|prenha|insemin\w*|leite|ordenha|laticinio|ccs|cbt|mastite|iatf|aftosa|brucelose|suino|ovino|cooperativa|armazem|silo|adubo|semente|defensivo|herbicida|fungicida|racao|sal mineral|silagem|calcario|ureia|trator|colheitadeira|lcdpr|funrural|arrendamento|parceria rural|gta|barter|pronaf|pronamp|mao de obra rural)\b/.test(
     t
   );
 }
@@ -2292,12 +2326,13 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   const lower = limpo.toLowerCase();
   if (!limpo) return null;
 
-  // Não conflita com obras nem frota específica por placa
-  if (/\b(obra\s+[a-z]|cimento|pedreiro|reboco|alvenaria)\b/i.test(lower)) return null;
+  // Não conflita com obras de construção nem cotidiano doméstico (mercado, padaria, café da manhã)
+  if (/(?<!m[aã]o\s+de\s+)\bobra\s+[a-z]|\b(cimento|pedreiro|reboco|alvenaria)\b/i.test(lower)) return null;
+  if (ehMensagemDomesticaNaoAgro(limpo)) return null;
 
   const tNormLei = normalizarTextoAgro(limpo);
   const termosAgro =
-    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|rebanho|gado|bois?|boi\s+gordo|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|inseminad\w*|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|ovino|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor|pronaf|pronamp|plano\s+safra)(?![a-zà-ÿ])/i;
+    /\b(agro|fazenda|sitio|s[ií]tio|ch[aá]cara|lavoura|safra|safrinha|talh[aã]o|hectare|ha\b|soja|milho|trigo|feij[aã]o|algod[aã]o|arroz|caf[eé]|cana|pastagem|pasto|rebanho|gado|bois?|boi\s+gordo|arroba|bezerros?|bezerras?|vacas?|novilhas?|touros?|brinco|sisbov|gmd|pesagem|pesei|prenhez|inseminad\w*|leite|ordenha|ordenhadeira|latic[ií]nio|tanque\s+de\s+leite|ccs|cbt|mastite|iatf|aftosa|brucelose|verm[ií]fug\w*|su[ií]no|ovino|granja|frango|cooperativa|armaz[eé]m|silo|adubo|fertilizante|ureia|calc[aá]rio|semente|defensivo|herbicida|fungicida|inseticida|ra[cç][aã]o|sal\s+mineral|silagem|trator|colheitadeira|plantadeira|pulverizador|lcdpr|livro\s+caixa\s+(?:rural|do\s+produtor)|funrural|senar|arrendamento|parceria\s+rural|gta|nr-?31|in\s*76|in\s*77|barter|troca\s+de\s+(?:soja|milho|insumo)|nota\s+do\s+produtor|pronaf|pronamp|plano\s+safra|m[aã]o\s+de\s+obra\s+rural)(?![a-zà-ÿ])/i;
 
   // 0.0-A Ajuda / Menu completo Agro no WhatsApp
   if (
@@ -3036,7 +3071,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
           ? 'tarde'
           : 'dia';
       const ehEntrega = /\b(entreguei|entrega|laticinio|cooperativa|vendi|recebi)\b/.test(tNormPre);
-      const mPreco = limpo.match(/(?:\ba|\bpor)\s*(?:r\$\s*)?(\d+(?:[.,]\d{1,2}))\b/i);
+      const mPreco = limpo.match(/(?:\ba|\bpor)\s*(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)\b/i);
       const precoLitro = mPreco && parseValorAgro(mPreco[1]) <= 30 ? parseValorAgro(mPreco[1]) : 0;
       const mLat = limpo.match(/\b(?:n[ao]|d[ao]|pela|pro)\s+([A-ZÀ-ÿa-z0-9\s]{3,35}?)(?:\s+(?:a\s+\d|r\$|com|$))/i);
       const semLitrosEVacas = limpo
@@ -3073,8 +3108,8 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
 
   // 4. Venda / Receita Rural ("Vendi 600 sacas de soja a 128 reais na Coasul" / "Recebi 42000 de venda de leite")
   if (!naoLancar && /\b(vendi|venda|entreguei|recebi|faturei|liquidei)\b/i.test(lower)) {
-    // Detecta "600 sacas a 128" -> calcula total automaticamente!
-    const mPorUnid = limpo.match(/(?:\ba|\bpor|\bcada)\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    // Detecta "600 sacas a 128" ou "300 sacas a 1450" -> usa + em (?:\.\d{3})+ para não truncar 1450 em 145!
+    const mPorUnid = limpo.match(/(?:\ba|\bpor|\bcada)\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
     if (quantidade > 0 && mPorUnid && !/\btotal\b/i.test(lower)) {
       const unit = parseValorAgro(mPorUnid[1]);
       if (unit > 0) {
@@ -3155,7 +3190,7 @@ export function interpretarComandoAgroTexto(texto: string): IntencaoAgroWhatsApp
   if (
     !naoLancar &&
     (temVerboFinanceiro || !(sinalPlantioCampo && acaoCampo)) &&
-    /\b(gastei|paguei|comprei|lan[cç]a(?:r)?|anota(?:r)?|nota\s+fiscal|nf-?e?|custeio|investimento|adubo|semente|defensivo|herbicida|fungicida|ra[cç][aã]o|vacina|diesel|arrendamento|trator)\b/i.test(
+    /\b(gastei|paguei|comprei|lan[cç]a(?:r)?|anota(?:r)?|nota\s+fiscal|nf-?e?|custeio|investimento|adubo|ureia|calc[aá]rio|semente|defensivo|herbicida|fungicida|ra[cç][aã]o|sal\s+mineral|silagem|vacina|veterin[aá]ri\w*|diesel|arrendamento|trator|frete|armazenagem|m[aã]o\s+de\s+obra)\b/i.test(
       lower
     )
   ) {

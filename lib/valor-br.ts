@@ -174,8 +174,8 @@ export function extrairValorDoTexto(texto: string): ValorEncontrado | null {
     if (/[.,]\d{1,2}$/.test(raw) || /\d[.,]\d{3}/.test(raw)) pontos += 2;
     if (/\b(de|por|valor|total|custou|custa|deu|foi|paguei|gastei|pagar|recebi|ganhei|pix|r\$)\s*$/i.test(antes)) pontos += 2;
     if (mMil) pontos += 1;
-    // Quantidade, não dinheiro: "3 parcelas", "2 pizzas", "10x", "4 vezes", "3 dias"
-    if (!explicita && /^\s*(x\b|vezes|parcelas?|presta[cç][oõ]es|unidades?|itens?|un\b|pe[cç]as?|pessoas?|dias?|meses|m[eê]s|anos?|horas?|minutos?|km|kg|litros?|l\b|garrafas?|caixas?|pacotes?|pizzas?|lanches?|cervejas?|refrigerantes?|p[aã]es|sacos?|metros?|m2|m²)/i.test(depois)) pontos -= 4;
+    // Quantidade, não dinheiro: "3 parcelas", "2 pizzas", "10x", "4 vezes", "12 vacas", "20 sacas"
+    if (!explicita && /^\s*(x\b|vezes|parcelas?|presta[cç][oõ]es|unidades?|itens?|un\b|pe[cç]as?|pessoas?|dias?|meses|m[eê]s|anos?|horas?|minutos?|km|kg|litros?|l\b|garrafas?|caixas?|pacotes?|pizzas?|lanches?|cervejas?|refrigerantes?|p[aã]es|sacos?|sacas?|toneladas?|ton\b|hectares?|ha\b|cabe[cç]as?|bois?|vacas?|arrobas?|metros?|m2|m²)/i.test(depois)) pontos -= 4;
     if (!explicita && /^(x)\s*$/i.test(antes.slice(-2))) pontos -= 2;
     candidatos.push({ valor, moeda, moedaExplicita: explicita, trecho: raw, pontos, pos });
   }
