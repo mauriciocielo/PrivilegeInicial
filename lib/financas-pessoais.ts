@@ -24,6 +24,7 @@ import { registrarInteresseOportunidade } from './oportunidades-privilege';
 import { buscarTodosUsuariosPorTelefonePf, buscarUsuariosPorTelefonePf } from './financas-pessoais-aprendizado';
 import { hojeBrasilia } from './nfse/dps';
 import { extrairNumeroValor } from './valor-br';
+import { extrairListaLancamentos } from './leo-lista-lancamentos';
 import { chavesDoModulo, chavesDoParceiro } from './leo-compartilhamento';
 import { parseNumeroFlexivel } from './valor-br';
 import {
@@ -4871,32 +4872,53 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   }
 
   // 4.2 Múltiplos gastos na mesma mensagem ("Paguei hoje: 50 mercado, 30 farmácia e 20 de uber")
+  // Primeiro o leitor de listas sem IA (uma linha por item, "Item - valor", "50 mercado, 30 farmácia"):
+  // a lista do cliente é anotada mesmo com a IA fora do ar ou sem cota. A IA fica para texto corrido.
+  const listaDet = ehFotoComprovante ? null : extrairListaLancamentos(limpo);
   const numerosEncontrados = limpo.match(/\b\d+(?:[.,]\d{1,2})?\b/g) || [];
-  if (numerosEncontrados.length >= 2 && (limpo.includes(',') || /\be\b/i.test(limpo) || /\n/.test(limpo)) && !ehFotoComprovante) {
+  if (listaDet || (numerosEncontrados.length >= 2 && (limpo.includes(',') || /\be\b/i.test(limpo) || /\n/.test(limpo)) && !ehFotoComprovante)) {
     // Depois de gravar o 1º item, nunca cai no lançamento único: antes, uma falha no envio da
     // confirmação gravava a mensagem inteira de novo como um gasto só (caso Yasmin, 04/12/2026)
     let gravouMulti = 0;
     try {
-      const aiMulti = await generateText({
-        jsonMode: true,
-        maxTokens: 450,
-        temperature: 0.1,
-        timeoutMs: 12000,
-        system:
-          `Se a mensagem listar 2 ou mais gastos/receitas separados, extraia todos em JSON:\n` +
-          `{"multiplos": true, "itens": [{"tipo": "despesa"|"receita", "valor": 50.0, "categoria": uma de [${CATEGORIAS_PF.join(', ')}], "formaPagamento": "PIX"|"Cartão de Crédito"|"Débito"|"Dinheiro"|"Boleto", "descricao": "Mercado"}]}\n` +
-          `Se for apenas 1 lançamento único, retorne {"multiplos": false}.`,
-        prompt: limpo,
-      });
-      if (aiMulti.text) {
-        const parsedMulti = JSON.parse(stripJsonFences(aiMulti.text));
-        if (parsedMulti?.multiplos && Array.isArray(parsedMulti.itens) && parsedMulti.itens.length >= 2) {
+      let itensMulti: any[] = [];
+      if (listaDet) {
+        for (const it of listaDet.itens) {
+          const aprendida =
+            it.tipo === 'despesa' ? await aplicarRegrasPersonalizadasCategoria([ownerKey], it.trecho).catch(() => null) : null;
+          itensMulti.push({
+            tipo: it.tipo,
+            valor: it.valor,
+            categoria: aprendida || inferirCategoria(it.descricao || it.trecho, it.tipo),
+            formaPagamento: inferirFormaPagamento(it.trecho),
+            descricao: it.descricao,
+          });
+        }
+      } else {
+        const aiMulti = await generateText({
+          jsonMode: true,
+          maxTokens: 450,
+          temperature: 0.1,
+          timeoutMs: 12000,
+          system:
+            `Se a mensagem listar 2 ou mais gastos/receitas separados, extraia todos em JSON:\n` +
+            `{"multiplos": true, "itens": [{"tipo": "despesa"|"receita", "valor": 50.0, "categoria": uma de [${CATEGORIAS_PF.join(', ')}], "formaPagamento": "PIX"|"Cartão de Crédito"|"Débito"|"Dinheiro"|"Boleto", "descricao": "Mercado"}]}\n` +
+            `Se for apenas 1 lançamento único, retorne {"multiplos": false}.`,
+          prompt: limpo,
+        });
+        const parsedMulti = aiMulti.text ? JSON.parse(stripJsonFences(aiMulti.text)) : null;
+        if (parsedMulti?.multiplos && Array.isArray(parsedMulti.itens)) itensMulti = parsedMulti.itens;
+      }
+      {
+        if (itensMulti.length >= 2) {
           await ensureFinancasPessoaisTables();
-          const hojeMulti = hojeBrasilia();
+          // "Gastos de ontem:" vale para a lista toda
+          const hojeMulti = resolverDataLancamentoTexto(limpo).dataIso;
           const resumoLinhas: string[] = [];
           const pedidosNotaMulti: string[] = [];
           let totalMulti = 0;
-          for (const it of parsedMulti.itens.slice(0, 10)) {
+          let totalReceitasMulti = 0;
+          for (const it of itensMulti.slice(0, 30)) {
             const vIt = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
             if (vIt <= 0) continue;
             const tIt: 'despesa' | 'receita' = it?.tipo === 'receita' ? 'receita' : 'despesa';
@@ -4922,12 +4944,22 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               irpfIt
             );
             gravouMulti++;
-            totalMulti += vIt;
-            resumoLinhas.push(`• *${dIt}:* ${fmtBRL(vIt)} (${cIt})${irpfIt ? ' · IRPF' : ''}`);
+            if (tIt === 'receita') totalReceitasMulti += vIt;
+            else totalMulti += vIt;
+            resumoLinhas.push(`• ${tIt === 'receita' ? '🟢' : '🔴'} *${dIt}:* ${fmtBRL(vIt)} (${cIt})${irpfIt ? ' · IRPF' : ''}`);
           }
           if (resumoLinhas.length > 0) {
+            const semValorMulti = listaDet?.semValor || [];
+            const totais = [
+              totalMulti > 0 ? `💸 *Gastos:* ${fmtBRL(totalMulti)}` : '',
+              totalReceitasMulti > 0 ? `💰 *Receitas:* ${fmtBRL(totalReceitasMulti)}` : '',
+            ].filter(Boolean);
+            const dataRotulo = hojeMulti !== hojeBrasilia() ? ` _(data: ${hojeMulti.split('-').reverse().join('/')})_` : '';
             const textoMulti =
-              `✅ *${resumoLinhas.length === 1 ? '1 lançamento anotado' : `${resumoLinhas.length} lançamentos anotados de uma vez`}!*\n\n${resumoLinhas.join('\n')}\n\n💰 *Total:* ${fmtBRL(totalMulti)}` +
+              `✅ *${resumoLinhas.length === 1 ? '1 lançamento anotado' : `${resumoLinhas.length} lançamentos anotados de uma vez`}!*${dataRotulo}\n\n${resumoLinhas.join('\n')}\n\n${totais.join('\n')}` +
+              (semValorMulti.length > 0
+                ? `\n\n⚠️ *Ficou sem valor:* ${semValorMulti.join(', ')}. Me manda o valor (ex.: _"${semValorMulti[0]} 50"_) que eu anoto.`
+                : '') +
               (pedidosNotaMulti.length > 0
                 ? `\n\n📋 *Dedutíveis no IRPF:* para garantir a dedução, me envie (PDF ou foto, um por vez):\n${pedidosNotaMulti.join('\n')}`
                 : '');

@@ -6,6 +6,7 @@
 
 import crypto from 'crypto';
 import db from './prisma';
+import { parseNumeroFlexivel } from './valor-br';
 import { ensureFinancasPessoaisTables } from './financas-pessoais';
 import { ensureFinancasAssinaturasTable } from './financas-pessoais-assinaturas';
 import {
@@ -637,7 +638,7 @@ export function parseListaContasFixasTexto(texto: string): {
       const rawVal = mTraco[2];
       const resto = mTraco[3] || '';
       const mDiaLinha = resto.match(/\bdia\s+(\d{1,2})\b/i);
-      const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
+      const val = parseNumeroFlexivel(rawVal.replace(/[.,]+$/, '')); // "1.200" é 1200, não 1,20
       const dia = mDiaLinha ? Math.min(31, Math.max(1, Number(mDiaLinha[1]))) : diaPadrao || 10;
       const contaOuCartao = detectarContaOuCartaoNoTexto(`${desc} ${resto}`);
       let formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
@@ -674,7 +675,7 @@ export function parseListaContasFixasTexto(texto: string): {
       const desc = mEspaco[1].trim();
       const rawVal = mEspaco[2];
       const resto = `${mEspaco[3] || ''} ${mEspaco[5] || ''}`;
-      const val = rawVal.includes(',') ? parseFloat(rawVal.replace(/\./g, '').replace(',', '.')) : parseFloat(rawVal);
+      const val = parseNumeroFlexivel(rawVal.replace(/[.,]+$/, ''));
       const dia = Math.min(31, Math.max(1, Number(mEspaco[4])));
       const contaOuCartao = detectarContaOuCartaoNoTexto(`${desc} ${resto}`);
       let formaPagamento = detectarFormaPagamentoLinha(`${desc} ${resto}`, formaGlobal);
