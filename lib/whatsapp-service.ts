@@ -2216,7 +2216,7 @@ export async function processIncomingMessage(params: {
             isIncomingAudio: false,
             ownerId,
           });
-        const ehEquipe = await telefoneEhEquipeClinica(params.phone, clinica.config, clinica.ownerKey);
+        const ehEquipe = await telefoneEhEquipeClinica(params.phone, clinica.config, clinica.ownerKey, clinica.allKeys);
         if (ehEquipe && interpretarComandoClinicaEquipeTexto(cleanText)) {
           const okEquipe = await processarComandoClinicaEquipeWhatsApp({
             ownerKey: clinica.ownerKey,

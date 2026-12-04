@@ -11,7 +11,12 @@ import {
   montarMensagemConfirmacaoConsulta,
   normalizarItensOrcamentoClinica,
   resolverContextoClinicaWeb,
+  sincronizarConsultaGoogleAgenda,
 } from '../../../../lib/financas-pessoais-clinica';
+import {
+  listarEventosGoogleCalendarUsuario,
+  obterGoogleCalendarAccessToken,
+} from '../../../../lib/financas-pessoais-assessor';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,10 +28,17 @@ export async function GET(request: Request) {
     await ensureFinancasClinicaTables();
     const ctx = await resolverContextoClinicaWeb(auth.session.userId);
     const dados = await carregarDadosClinica(ctx.allKeys, ctx.donoUserId);
+    const gToken = await obterGoogleCalendarAccessToken(ctx.donoUserId).catch(() => null);
+    const googleEventos = gToken
+      ? await listarEventosGoogleCalendarUsuario({ userId: ctx.donoUserId, dias: 14, maxResults: 15 }).catch(() => [])
+      : [];
 
     return NextResponse.json({
       ok: true,
       whatsappOwnerIdSugerido: ctx.whatsappOwnerIdSugerido,
+      googleCalendarConnected: Boolean(gToken),
+      googleClientId: (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim(),
+      googleEventos,
       ...dados,
     });
   } catch (error) {
@@ -123,6 +135,7 @@ export async function POST(request: Request) {
 
       const id = crypto.randomUUID();
       const pacienteTelefone = String(body?.pacienteTelefone || '').trim().slice(0, 30);
+      const profissionalId = String(body?.profissionalId || '').trim().slice(0, 80);
       const profissional = String(body?.profissional || '').trim().slice(0, 100);
       const procedimento = String(body?.procedimento || 'Consulta').trim().slice(0, 120);
       const duracaoMin = Math.min(240, Math.max(10, Math.trunc(Number(body?.duracaoMin || 40))));
@@ -138,15 +151,16 @@ export async function POST(request: Request) {
 
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_clinica_consultas
-          (id, owner_key, user_id, paciente_id, paciente_nome, paciente_telefone, profissional, procedimento,
+          (id, owner_key, user_id, paciente_id, paciente_nome, paciente_telefone, profissional_id, profissional, procedimento,
            data_hora_iso, duracao_min, valor, convenio, status, pagamento_status, observacoes, origem, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'painel', NOW(), NOW())`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'painel', NOW(), NOW())`,
         id,
         primaryKey,
         auth.session.userId,
         String(body?.pacienteId || '').trim(),
         pacienteNome,
         pacienteTelefone,
+        profissionalId,
         profissional,
         procedimento,
         dataHoraIso,
@@ -159,20 +173,23 @@ export async function POST(request: Request) {
       );
 
       let envioConfirmacao: { enviado: boolean; via: string; linkWaMe: string } | null = null;
-      if (body?.enviarConfirmacaoWhatsapp && pacienteTelefone) {
-        const dados = await carregarDadosClinica(allKeys, auth.session.userId);
+      let googleEventId: string | null = null;
+      const precisaDadosExtras = Boolean(body?.enviarConfirmacaoWhatsapp && pacienteTelefone) || Boolean(body?.sincronizarGoogle);
+      const dadosExtras = precisaDadosExtras ? await carregarDadosClinica(allKeys, ctx.donoUserId) : null;
+
+      if (body?.enviarConfirmacaoWhatsapp && pacienteTelefone && dadosExtras) {
         const msg = montarMensagemConfirmacaoConsulta({
-          nomeClinica: dados.config.nomeClinica,
+          nomeClinica: dadosExtras.config.nomeClinica,
           pacienteNome,
           profissional: profissional || undefined,
           procedimento,
           dataHoraIso,
-          endereco: dados.config.endereco || undefined,
+          endereco: dadosExtras.config.endereco || undefined,
         });
         envioConfirmacao = await enviarWhatsAppClinica({
           telefone: pacienteTelefone,
           mensagem: msg,
-          whatsappOwnerId: dados.config.whatsappOwnerId || waOwnerSugerido,
+          whatsappOwnerId: dadosExtras.config.whatsappOwnerId || waOwnerSugerido,
         });
         if (envioConfirmacao.enviado) {
           await db.$executeRawUnsafe(
@@ -182,7 +199,96 @@ export async function POST(request: Request) {
         }
       }
 
-      return NextResponse.json({ ok: true, id, envioConfirmacao });
+      if (body?.sincronizarGoogle !== false) {
+        const gTok = await obterGoogleCalendarAccessToken(ctx.donoUserId).catch(() => null);
+        if (gTok) {
+          const dadosCal = dadosExtras || (await carregarDadosClinica(allKeys, ctx.donoUserId));
+          const profMatch = dadosCal.profissionais?.find(
+            (pr) => (profissionalId && pr.id === profissionalId) || (profissional && pr.nome === profissional)
+          );
+          googleEventId = await sincronizarConsultaGoogleAgenda({
+            consultaId: id,
+            userId: ctx.donoUserId,
+            nomeClinica: dadosCal.config.nomeClinica,
+            pacienteNome,
+            pacienteTelefone,
+            procedimento,
+            profissional: profissional || profMatch?.nome,
+            dataHoraIso,
+            duracaoMin,
+            calendarId: profMatch?.googleCalendarId || 'primary',
+            profissionalEmail: profMatch?.email || undefined,
+            observacoes: String(body?.observacoes || '').trim(),
+          });
+        }
+      }
+
+      return NextResponse.json({ ok: true, id, envioConfirmacao, googleEventId });
+    }
+
+    if (acao === 'criar_profissional') {
+      const nome = String(body?.nome || '').trim().slice(0, 120);
+      if (!nome) {
+        return NextResponse.json({ error: 'Informe o nome do médico ou especialista.' }, { status: 400 });
+      }
+      const id = crypto.randomUUID();
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_clinica_profissionais
+          (id, owner_key, user_id, nome, especialidade, registro_profissional, telefone, email, google_calendar_id, cor_agenda, duracao_padrao_min, valor_padrao, ativo, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE, NOW(), NOW())`,
+        id,
+        primaryKey,
+        auth.session.userId,
+        nome,
+        String(body?.especialidade || '').trim().slice(0, 100),
+        String(body?.registroProfissional || '').trim().slice(0, 60),
+        String(body?.telefone || '').trim().slice(0, 30),
+        String(body?.email || '').trim().slice(0, 120),
+        String(body?.googleCalendarId || '').trim().slice(0, 160),
+        String(body?.corAgenda || '#600000').trim().slice(0, 20) || '#600000',
+        Math.min(240, Math.max(10, Math.trunc(Number(body?.duracaoPadraoMin || 40)))),
+        Math.max(0, Number(body?.valorPadrao || 0))
+      );
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'sincronizar_google_consulta') {
+      const consultaId = String(body?.consultaId || '').trim();
+      if (!consultaId) return NextResponse.json({ error: 'Consulta obrigatória.' }, { status: 400 });
+
+      const rows = await db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM financas_pessoais_clinica_consultas WHERE id = $1 AND owner_key = ANY($2::text[]) LIMIT 1`,
+        consultaId,
+        allKeys
+      );
+      const c = rows[0];
+      if (!c) return NextResponse.json({ error: 'Consulta não encontrada.' }, { status: 404 });
+
+      const dados = await carregarDadosClinica(allKeys, ctx.donoUserId);
+      const profMatch = dados.profissionais?.find(
+        (pr) => (c.profissional_id && pr.id === String(c.profissional_id)) || (c.profissional && pr.nome === String(c.profissional))
+      );
+      const eventId = await sincronizarConsultaGoogleAgenda({
+        consultaId,
+        userId: ctx.donoUserId,
+        nomeClinica: dados.config.nomeClinica,
+        pacienteNome: String(c.paciente_nome || 'Paciente'),
+        pacienteTelefone: String(c.paciente_telefone || ''),
+        procedimento: String(c.procedimento || 'Consulta'),
+        profissional: String(c.profissional || profMatch?.nome || ''),
+        dataHoraIso: String(c.data_hora_iso || ''),
+        duracaoMin: Number(c.duracao_min || 40),
+        calendarId: profMatch?.googleCalendarId || 'primary',
+        profissionalEmail: profMatch?.email || undefined,
+        observacoes: String(c.observacoes || ''),
+      });
+      if (!eventId) {
+        return NextResponse.json(
+          { error: 'Google Agenda não conectado ou falha ao criar evento. Conecte sua conta Google na aba Integrações.' },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ ok: true, googleEventId: eventId });
     }
 
     if (acao === 'enviar_confirmacao_consulta') {
@@ -372,6 +478,30 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (entidade === 'profissional') {
+      const nome = String(body?.nome || '').trim().slice(0, 120);
+      if (!nome) return NextResponse.json({ error: 'Nome do profissional obrigatório.' }, { status: 400 });
+      await db.$executeRawUnsafe(
+        `UPDATE financas_pessoais_clinica_profissionais
+         SET nome = $3, especialidade = $4, registro_profissional = $5, telefone = $6, email = $7,
+             google_calendar_id = $8, cor_agenda = $9, duracao_padrao_min = $10, valor_padrao = $11, ativo = $12, updated_at = NOW()
+         WHERE id = $1 AND owner_key = ANY($2::text[])`,
+        id,
+        allKeys,
+        nome,
+        String(body?.especialidade || '').trim().slice(0, 100),
+        String(body?.registroProfissional || '').trim().slice(0, 60),
+        String(body?.telefone || '').trim().slice(0, 30),
+        String(body?.email || '').trim().slice(0, 120),
+        String(body?.googleCalendarId || '').trim().slice(0, 160),
+        String(body?.corAgenda || '#600000').trim().slice(0, 20) || '#600000',
+        Math.min(240, Math.max(10, Math.trunc(Number(body?.duracaoPadraoMin || 40)))),
+        Math.max(0, Number(body?.valorPadrao || 0)),
+        body?.ativo !== false
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Entidade inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/financas-pessoais/clinica:', error);
@@ -401,7 +531,9 @@ export async function DELETE(request: Request) {
             ? 'financas_pessoais_clinica_orcamentos'
             : entidade === 'evolucao'
               ? 'financas_pessoais_clinica_evolucoes'
-              : null;
+              : entidade === 'profissional'
+                ? 'financas_pessoais_clinica_profissionais'
+                : null;
 
     if (!tabela) return NextResponse.json({ error: 'Entidade inválida.' }, { status: 400 });
 

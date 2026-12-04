@@ -63,8 +63,20 @@ vi.mock('./leo-compartilhamento', async () => {
   };
 });
 
+const criarEventoGoogleMock = vi.fn();
+const obterTokenGoogleMock = vi.fn();
+const listarEventosGoogleMock = vi.fn();
+
+vi.mock('./financas-pessoais-assessor', () => ({
+  criarEventoGoogleCalendarUsuario: (...args: any[]) => criarEventoGoogleMock(...args),
+  obterGoogleCalendarAccessToken: (...args: any[]) => obterTokenGoogleMock(...args),
+  listarEventosGoogleCalendarUsuario: (...args: any[]) => listarEventosGoogleMock(...args),
+}));
+
 import { DELETE, GET, PATCH, POST } from '../app/api/financas-pessoais/clinica/route';
+import { POST as THEO_POST } from '../app/api/financas-pessoais/clinica/theo/route';
 import { GET as QRCODE_GET } from '../app/api/whatsapp/qrcode/route';
+import { telefoneEhEquipeClinica } from './financas-pessoais-clinica';
 
 describe('API /api/financas-pessoais/clinica & WhatsApp da Clínica', () => {
   beforeEach(() => {
@@ -76,6 +88,9 @@ describe('API /api/financas-pessoais/clinica & WhatsApp da Clínica', () => {
     });
     sendBaileysMock.mockReset();
     adminSessionMock.mockReset().mockResolvedValue(null);
+    criarEventoGoogleMock.mockReset().mockResolvedValue(null);
+    obterTokenGoogleMock.mockReset().mockResolvedValue(null);
+    listarEventosGoogleMock.mockReset().mockResolvedValue([]);
     getWhatsAppConfigMock.mockReset().mockResolvedValue({
       id: 'clinica_u-med',
       status: 'desconectado',
@@ -265,5 +280,164 @@ describe('API /api/financas-pessoais/clinica & WhatsApp da Clínica', () => {
     const bodyRecep = await resRecep.json();
     expect(resRecep.status).toBe(200);
     expect(bodyRecep.ownerId).toBe('clinica_u-dono-clinica');
+  });
+
+  it('vincula médicos/especialistas, sincroniza consulta com Google Calendar e autoriza médico no WhatsApp', async () => {
+    const resProf = await POST(
+      new Request('http://localhost/api/financas-pessoais/clinica', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'criar_profissional',
+          nome: 'Dra. Camila Rocha',
+          especialidade: 'Ortodontia',
+          registroProfissional: 'CRO-PR 8842',
+          telefone: '46999334455',
+          email: 'camila@clinica.br',
+          googleCalendarId: 'camila.rocha@gmail.com',
+          corAgenda: '#0f766e',
+          duracaoPadraoMin: 50,
+          valorPadrao: 280,
+        }),
+      })
+    );
+    expect(resProf.status).toBe(200);
+    expect(executeRawMock).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO financas_pessoais_clinica_profissionais'),
+      expect.any(String),
+      'user:u-med',
+      'u-med',
+      'Dra. Camila Rocha',
+      'Ortodontia',
+      'CRO-PR 8842',
+      '46999334455',
+      'camila@clinica.br',
+      'camila.rocha@gmail.com',
+      '#0f766e',
+      50,
+      280
+    );
+
+    obterTokenGoogleMock.mockResolvedValue('ya29.mock-token');
+    criarEventoGoogleMock.mockResolvedValue('gcal-evt-123');
+    queryRawMock
+      .mockResolvedValueOnce([{ nome_clinica: 'Clínica Vida' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'prof-camila',
+          nome: 'Dra. Camila Rocha',
+          especialidade: 'Ortodontia',
+          email: 'camila@clinica.br',
+          google_calendar_id: 'camila.rocha@gmail.com',
+        },
+      ]);
+
+    const resCons = await POST(
+      new Request('http://localhost/api/financas-pessoais/clinica', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'criar_consulta',
+          pacienteNome: 'Mariana Alves',
+          pacienteTelefone: '46999112233',
+          profissionalId: 'prof-camila',
+          profissional: 'Dra. Camila Rocha',
+          procedimento: 'Avaliação Ortodôntica',
+          dataHoraIso: '2026-12-12T15:00',
+          duracaoMin: 50,
+          valor: 280,
+          enviarConfirmacaoWhatsapp: false,
+          sincronizarGoogle: true,
+        }),
+      })
+    );
+    const dataCons = await resCons.json();
+    expect(resCons.status).toBe(200);
+    expect(dataCons.googleEventId).toBe('gcal-evt-123');
+    expect(criarEventoGoogleMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u-med',
+        duracaoMin: 50,
+        calendarId: 'camila.rocha@gmail.com',
+        attendeesEmails: ['camila@clinica.br'],
+      })
+    );
+
+    queryRawMock.mockResolvedValueOnce([{ telefone: '46999334455' }]);
+    const autorizada = await telefoneEhEquipeClinica(
+      '5546999334455',
+      {
+        nomeClinica: 'Clínica Vida',
+        especialidade: '',
+        registroProfissional: '',
+        telefoneClinica: '',
+        endereco: '',
+        horarioFuncionamento: '',
+        convenios: '',
+        telefonesEquipe: '',
+        whatsappOwnerId: 'clinica_u-med',
+        antecedenciaLembreteHoras: 24,
+        mensagemBoasVindas: '',
+      },
+      'phone:99001122'
+    );
+    expect(autorizada).toBe(true);
+  });
+
+  it('POST /api/financas-pessoais/clinica/theo auxilia preenchimento em todos os módulos clínicos', async () => {
+    queryRawMock.mockResolvedValue([]);
+
+    const resCons = await THEO_POST(
+      new Request('http://localhost/api/financas-pessoais/clinica/theo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          modo: 'consulta',
+          texto: 'Mariana Silva 46999887766 amanhã 15:30 com Dra. Camila R$ 280 Unimed',
+        }),
+      })
+    );
+    const bodyCons = await resCons.json();
+    expect(resCons.status).toBe(200);
+    expect(bodyCons.assistente).toBe('Théo');
+    expect(bodyCons.campos.pacienteTelefone).toBe('5546999887766');
+    expect(bodyCons.campos.profissional).toContain('Camila');
+    expect(bodyCons.campos.convenio).toBe('Unimed');
+
+    const resPac = await THEO_POST(
+      new Request('http://localhost/api/financas-pessoais/clinica/theo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          modo: 'paciente',
+          texto: 'Ana Paula Ferreira, 46 99876-5432, convenio Unimed, nasc 12/05/1990, alergia a dipirona',
+        }),
+      })
+    );
+    const bodyPac = await resPac.json();
+    expect(resPac.status).toBe(200);
+    expect(bodyPac.campos.nome).toContain('Ana Paula Ferreira');
+    expect(bodyPac.campos.telefone).toBe('5546998765432');
+    expect(bodyPac.campos.alergias).toContain('dipirona');
+    expect(bodyPac.campos.dataNascimento).toBe('1990-05-12');
+
+    const resOrc = await THEO_POST(
+      new Request('http://localhost/api/financas-pessoais/clinica/theo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          modo: 'orcamento',
+          texto: '2 sessões fisioterapia 180 cada + avaliação inicial 220 desconto 50',
+        }),
+      })
+    );
+    const bodyOrc = await resOrc.json();
+    expect(resOrc.status).toBe(200);
+    expect(bodyOrc.campos.desconto).toBe('50');
+    expect(bodyOrc.campos.itens.length).toBeGreaterThanOrEqual(2);
   });
 });

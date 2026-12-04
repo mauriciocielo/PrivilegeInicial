@@ -47,6 +47,7 @@ export interface ConsultaClinicaItem {
   pacienteId: string;
   pacienteNome: string;
   pacienteTelefone: string;
+  profissionalId?: string;
   profissional: string;
   procedimento: string;
   dataHoraIso: string;
@@ -57,8 +58,24 @@ export interface ConsultaClinicaItem {
   pagamentoStatus: 'pendente' | 'pago' | 'convenio';
   lembrete24hEnviado: boolean;
   lembrete2hEnviado: boolean;
+  googleEventId?: string;
   observacoes: string;
   origem: string;
+}
+
+export interface ProfissionalClinicaItem {
+  id: string;
+  nome: string;
+  especialidade: string;
+  registroProfissional: string;
+  telefone: string;
+  email: string;
+  googleCalendarId: string;
+  corAgenda: string;
+  duracaoPadraoMin: number;
+  valorPadrao: number;
+  ativo: boolean;
+  createdAt: string;
 }
 
 export interface ItemOrcamentoClinica {
@@ -409,4 +426,176 @@ export function montarMensagemConfirmacaoConsulta(p: {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export type ModoTheoClinica = 'consulta' | 'paciente' | 'evolucao' | 'orcamento';
+
+/**
+ * Fallback determinístico do copiloto Théo (para funcionar com ou sem chave de IA configurada).
+ * Extrai dados estruturados de texto livre para consultas, pacientes, evoluções e orçamentos.
+ */
+export function auxiliarTheoPreenchimentoClinicaLocal(params: {
+  modo: ModoTheoClinica;
+  texto: string;
+  hojeIso?: string;
+  profissionaisNomes?: string[];
+}): Record<string, any> {
+  const bruto = String(params.texto || '').trim();
+  const hoje = params.hojeIso || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const t = normalizarTextoClinica(bruto);
+  const tel = extrairTelefoneTexto(bruto);
+
+  if (params.modo === 'consulta') {
+    const { dataIso, hora } = resolverDataEHorarioClinica(bruto, hoje);
+    const mVal =
+      bruto.match(/(?:r\$\s*|valor\s+)(\d+(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i) ||
+      bruto.match(/\b(\d{2,5}(?:,\d{1,2})?)\s*(?:reais)?$/i);
+    const valorNum = mVal ? Math.max(0, parseNumeroFlexivel(mVal[1]) || 0) : 0;
+
+    let profissionalMatched = '';
+    const mProfExplicito = bruto.match(/\b(?:com\s+(?:o|a)?\s*)?((?:dr|dra)\.?\s+[A-ZÀ-Ÿa-zà-ÿ]+(?:\s+[A-ZÀ-Ÿa-zà-ÿ]+)?)/i);
+    if (mProfExplicito) {
+      profissionalMatched = mProfExplicito[1].trim();
+    } else if (Array.isArray(params.profissionaisNomes)) {
+      for (const pn of params.profissionaisNomes) {
+        const pnNorm = normalizarTextoClinica(pn);
+        const primeiro = pnNorm.replace(/^(dr\.?|dra\.?)\s+/, '').split(' ')[0];
+        if (primeiro && primeiro.length >= 3 && t.includes(primeiro)) {
+          profissionalMatched = pn;
+          break;
+        }
+      }
+    }
+
+    const limpo = bruto
+      .replace(/(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-.\s]?\d{4}/g, ' ')
+      .replace(/\b(?:com\s+(?:o|a)?\s*)?(?:dr|dra)\.?\s+[A-ZÀ-Ÿa-zà-ÿ]+(?:\s+[A-ZÀ-Ÿa-zà-ÿ]+)?/gi, ' ')
+      .replace(/\b(?:hoje|amanh[aã]|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/gi, ' ')
+      .replace(/\b(?:[àa]s?\s*)?\d{1,2}\s*(?::|h)\s*\d{0,2}\b/gi, ' ')
+      .replace(/(?:r\$\s*|valor\s+)\d+(?:\.\d{3})*(?:,\d{1,2})?/gi, ' ')
+      .replace(/\b(agendar|marcar|nova|consulta|paciente|para|com|o|a)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const partes = limpo.split(/[,;\-–]/).map((s) => s.trim()).filter(Boolean);
+    const pacienteNome = (partes[0] || '').slice(0, 80);
+    const procedimento = partes[1] ? partes[1].slice(0, 80) : 'Consulta';
+
+    return {
+      pacienteNome,
+      pacienteTelefone: tel,
+      profissional: profissionalMatched,
+      procedimento,
+      dataHoraIso: `${dataIso}T${hora}`,
+      valor: valorNum > 0 ? String(valorNum) : '',
+      convenio: /\bunimed\b/i.test(bruto)
+        ? 'Unimed'
+        : /\bbradesco\b/i.test(bruto)
+          ? 'Bradesco Saúde'
+          : /\bsus\b/i.test(bruto)
+            ? 'SUS'
+            : 'Particular',
+    };
+  }
+
+  if (params.modo === 'paciente') {
+    const mCpf = bruto.match(/\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b/);
+    const mNasc = bruto.match(/\bnasc(?:imento)?[:\s]*(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    let dataNascimento = '';
+    if (mNasc) {
+      const [dd, mm, yy] = mNasc[1].split('/');
+      const yyyy = yy.length === 2 ? (Number(yy) > 30 ? `19${yy}` : `20${yy}`) : yy;
+      dataNascimento = `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+    }
+    const mAlerg = bruto.match(/\balergi(?:a|as|co|ca)?(?:\s+a)?[:\s]+([^,.;\n]+)/i);
+    const mConv = bruto.match(/\b(?:convenio|convênio|plano)[:\s]+([^,.;\n]+)/i);
+    const convenio = mConv
+      ? mConv[1].trim()
+      : /\bunimed\b/i.test(bruto)
+        ? 'Unimed'
+        : /\bbradesco\b/i.test(bruto)
+          ? 'Bradesco Saúde'
+          : /\bamil\b/i.test(bruto)
+            ? 'Amil'
+            : 'Particular';
+
+    const semMarcadores = bruto
+      .replace(/(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-.\s]?\d{4}/g, ' ')
+      .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, ' ')
+      .replace(/\bnasc(?:imento)?[:\s]*\d{1,2}\/\d{1,2}\/\d{2,4}/gi, ' ')
+      .replace(/\balergi(?:a|as|co|ca)?(?:\s+a)?[:\s]+[^,.;\n]+/gi, ' ')
+      .replace(/\b(?:convenio|convênio|plano)[:\s]+[^,.;\n]+/gi, ' ')
+      .replace(/\b(paciente|nome|tel|telefone|whatsapp|cpf)[:\s]*/gi, ' ')
+      .split(/[,;\n]/)[0]
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80);
+
+    return {
+      nome: semMarcadores,
+      telefone: tel,
+      cpf: mCpf ? mCpf[1] : '',
+      dataNascimento,
+      convenio,
+      alergias: mAlerg ? mAlerg[1].trim().slice(0, 120) : '',
+      observacoesClinicas: '',
+    };
+  }
+
+  if (params.modo === 'evolucao') {
+    const mRet = bruto.match(/\bretorno\s+(?:em|para)?\s*(\d+)\s*(dias?|semanas?|mes(?:es)?)/i);
+    let proximoRetorno = '';
+    if (mRet) {
+      const dt = new Date(`${hoje}T12:00:00Z`);
+      const qtd = Math.max(1, parseInt(mRet[1], 10) || 1);
+      if (/semana/i.test(mRet[2])) dt.setUTCDate(dt.getUTCDate() + qtd * 7);
+      else if (/mes/i.test(mRet[2])) dt.setUTCMonth(dt.getUTCMonth() + qtd);
+      else dt.setUTCDate(dt.getUTCDate() + qtd);
+      proximoRetorno = dt.toISOString().slice(0, 10);
+    }
+    const mPresc = bruto.match(/\b(?:prescrev\w*|receit\w*|orienta\w*)[:\s]+([^.\n]+(?:\.[^.\n]+)?)/i);
+    return {
+      queixaConduta: `Evolução clínica organizada pelo Théo:\n${bruto}`,
+      receitaOuOrientacao: mPresc ? mPresc[1].trim() : '',
+      proximoRetorno,
+    };
+  }
+
+  // modo === 'orcamento'
+  const mDesc = bruto.match(/\bdesconto\s+(?:de\s*)?(?:r\$\s*)?(\d+(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+  const desconto = mDesc ? String(Math.max(0, parseNumeroFlexivel(mDesc[1]) || 0)) : '';
+  const segmentos = bruto
+    .replace(/\bdesconto\s+(?:de\s*)?(?:r\$\s*)?\d+(?:\.\d{3})*(?:,\d{1,2})?/gi, '')
+    .split(/[,;\n+]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const itens = segmentos
+    .map((seg) => {
+      const mQtd = seg.match(/^(\d+)\s*[xX]?\s+(.+)$/);
+      const qtd = mQtd ? Math.max(1, parseInt(mQtd[1], 10) || 1) : 1;
+      const corpo = mQtd ? mQtd[2] : seg;
+      const mVal = corpo.match(/(?:r\$\s*)?(\d+(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:cada|un)?$/i);
+      const valNum = mVal ? Math.max(0, parseNumeroFlexivel(mVal[1]) || 0) : 0;
+      const proc = corpo
+        .replace(/(?:r\$\s*)?\d+(?:\.\d{3})*(?:,\d{1,2})?\s*(?:cada|un)?$/i, '')
+        .replace(/\b(sess[oõ]es?|sess[aã]o|de|cada|valor)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 100);
+      if (!proc) return null;
+      return {
+        procedimento: proc,
+        denteOuRegiao: '',
+        quantidade: String(qtd),
+        valorUnitario: valNum > 0 ? String(valNum) : '',
+      };
+    })
+    .filter(Boolean);
+
+  return {
+    titulo: itens.length > 0 ? `Plano: ${(itens[0] as any).procedimento}` : 'Plano de Tratamento',
+    itens: itens.length > 0 ? itens : [{ procedimento: bruto.slice(0, 80), denteOuRegiao: '', quantidade: '1', valorUnitario: '' }],
+    desconto,
+  };
 }

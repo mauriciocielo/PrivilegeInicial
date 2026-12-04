@@ -157,6 +157,9 @@ export async function criarEventoGoogleCalendarUsuario(params: {
   titulo: string;
   dataHoraIso: string; // YYYY-MM-DDTHH:mm
   descricao?: string;
+  duracaoMin?: number;
+  calendarId?: string;
+  attendeesEmails?: string[];
   recurrence?: string[];
   lembreteMinutos?: number;
 }): Promise<string | null> {
@@ -166,7 +169,8 @@ export async function criarEventoGoogleCalendarUsuario(params: {
   try {
     const startClean = params.dataHoraIso.length === 16 ? `${params.dataHoraIso}:00-03:00` : params.dataHoraIso;
     const startMs = Date.parse(startClean);
-    const endDate = Number.isFinite(startMs) ? new Date(startMs + 30 * 60 * 1000) : new Date(Date.now() + 30 * 60 * 1000);
+    const duracaoMs = Math.max(10, Math.min(480, Number(params.duracaoMin || 30))) * 60 * 1000;
+    const endDate = Number.isFinite(startMs) ? new Date(startMs + duracaoMs) : new Date(Date.now() + duracaoMs);
     const endIso = endDate.toISOString();
 
     const eventBody: Record<string, any> = {
@@ -196,8 +200,15 @@ export async function criarEventoGoogleCalendarUsuario(params: {
     if (Array.isArray(params.recurrence) && params.recurrence.length > 0) {
       eventBody.recurrence = params.recurrence;
     }
+    if (Array.isArray(params.attendeesEmails) && params.attendeesEmails.length > 0) {
+      const validos = params.attendeesEmails.map((e) => e.trim()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+      if (validos.length > 0) {
+        eventBody.attendees = validos.map((email) => ({ email }));
+      }
+    }
 
-    const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+    const calId = encodeURIComponent(String(params.calendarId || '').trim() || 'primary');
+    const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${calId}/events`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,

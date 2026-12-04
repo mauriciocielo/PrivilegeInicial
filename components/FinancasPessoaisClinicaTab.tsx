@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  Bot,
   Calendar,
+  CalendarCheck2,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -13,6 +15,7 @@ import {
   ExternalLink,
   FileText,
   Filter,
+  Mail,
   MapPin,
   MessageSquare,
   Phone,
@@ -31,6 +34,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Wand2,
   Wifi,
   WifiOff,
   X,
@@ -42,19 +46,29 @@ import type {
   ConfigClinicaItem,
   ConsultaClinicaItem,
   EvolucaoClinicaItem,
+  ModoTheoClinica,
   OrcamentoClinicaItem,
   PacienteClinicaItem,
+  ProfissionalClinicaItem,
   ResumoClinica,
   StatusConsultaClinica,
 } from '../lib/financas-pessoais-clinica-utils';
+
+interface GoogleEventoResumo {
+  id: string;
+  titulo: string;
+  dataHoraIso: string;
+  diaInteiro: boolean;
+  local?: string;
+}
 
 function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 }
 
-function iniciaisPaciente(nome: string): string {
+function iniciaisNome(nome: string): string {
   const parts = String(nome || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'P';
+  if (parts.length === 0) return 'CL';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
 }
@@ -74,6 +88,8 @@ function formatarDiaGrupo(isoDia: string, hojeIso: string): string {
   }).format(dt);
   return fmtDia.charAt(0).toUpperCase() + fmtDia.slice(1);
 }
+
+const CORES_ESPECIALISTAS = ['#600000', '#0f766e', '#1d4ed8', '#8f6f2d', '#6d28d9', '#374151'];
 
 const STATUS_CONSULTA_META: Record<
   StatusConsultaClinica,
@@ -99,8 +115,95 @@ const STATUS_ORCAMENTO_META: Record<
   revisao: { label: 'Revisão solicitada', bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' },
 };
 
+function TheoCopilotoBox({
+  modo,
+  placeholder,
+  texto,
+  onTextoChange,
+  carregando,
+  onExecutar,
+}: {
+  modo: ModoTheoClinica;
+  placeholder: string;
+  texto: string;
+  onTextoChange: (v: string) => void;
+  carregando: boolean;
+  onExecutar: () => void;
+}) {
+  return (
+    <div
+      style={{
+        background: 'linear-gradient(135deg, #fbf9f4 0%, #f5f0e4 100%)',
+        border: '1px solid #dfd0ad',
+        borderRadius: 12,
+        padding: '10px 12px',
+        marginBottom: 12,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#600000' }}>
+          <span
+            style={{
+              width: 22,
+              height: 22,
+              borderRadius: 7,
+              background: '#171715',
+              color: '#dfd0ad',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Bot size={13} />
+          </span>
+          Théo · Assistente IA para preenchimento rápido ({modo})
+        </div>
+        <span style={{ fontSize: 11, color: '#6e6c66' }}>Cole texto do WhatsApp ou descreva em linguagem natural</span>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input
+          className="form-control"
+          style={{ flex: '1 1 240px', background: '#ffffff' }}
+          placeholder={placeholder}
+          value={texto}
+          onChange={(e) => onTextoChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onExecutar();
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={carregando || texto.trim().length < 3}
+          onClick={onExecutar}
+          className="btn"
+          style={{
+            background: '#171715',
+            color: '#dfd0ad',
+            border: '1px solid #2d2b26',
+            borderRadius: 9,
+            fontSize: 12.5,
+            fontWeight: 600,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <Wand2 size={13} /> {carregando ? 'Théo analisando...' : 'Preencher com Théo'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function FinancasPessoaisClinicaTab() {
-  const [subAba, setSubAba] = useState<'agenda' | 'pacientes' | 'orcamentos' | 'whatsapp'>('agenda');
+  const [subAba, setSubAba] = useState<'agenda' | 'pacientes' | 'profissionais' | 'orcamentos' | 'whatsapp'>('agenda');
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
@@ -131,6 +234,13 @@ export default function FinancasPessoaisClinicaTab() {
   const [consultas, setConsultas] = useState<ConsultaClinicaItem[]>([]);
   const [orcamentos, setOrcamentos] = useState<OrcamentoClinicaItem[]>([]);
   const [evolucoes, setEvolucoes] = useState<EvolucaoClinicaItem[]>([]);
+  const [profissionais, setProfissionais] = useState<ProfissionalClinicaItem[]>([]);
+
+  // Google Calendar
+  const [googleConnected, setGoogleConnected] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState('');
+  const [googleEventos, setGoogleEventos] = useState<GoogleEventoResumo[]>([]);
+  const [conectandoGoogle, setConectandoGoogle] = useState(false);
 
   // WhatsApp QR Code próprio da clínica
   const [waStatus, setWaStatus] = useState<'desconectado' | 'conectando' | 'qrcode' | 'conectado'>('desconectado');
@@ -143,17 +253,27 @@ export default function FinancasPessoaisClinicaTab() {
   const [mostrarFormConsulta, setMostrarFormConsulta] = useState(false);
   const [mostrarFormPaciente, setMostrarFormPaciente] = useState(false);
   const [mostrarFormOrcamento, setMostrarFormOrcamento] = useState(false);
+  const [mostrarFormProf, setMostrarFormProf] = useState(false);
   const [filtroAgenda, setFiltroAgenda] = useState<'hoje' | 'proximas' | 'pendencias' | 'todas'>('proximas');
+  const [filtroProfissional, setFiltroProfissional] = useState<string>('todos');
   const [buscaAgenda, setBuscaAgenda] = useState('');
   const [buscaPaciente, setBuscaPaciente] = useState('');
   const [somenteAlergias, setSomenteAlergias] = useState(false);
   const [pacienteSelecionadoId, setPacienteSelecionadoId] = useState<string>('');
+
+  // Copiloto Théo IA states
+  const [theoConsultaTxt, setTheoConsultaTxt] = useState('');
+  const [theoPacienteTxt, setTheoPacienteTxt] = useState('');
+  const [theoEvolucaoTxt, setTheoEvolucaoTxt] = useState('');
+  const [theoOrcamentoTxt, setTheoOrcamentoTxt] = useState('');
+  const [theoLoadingModo, setTheoLoadingModo] = useState<ModoTheoClinica | null>(null);
 
   // Form Nova Consulta
   const hojeIso = useMemo(() => new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10), []);
   const [consPacId, setConsPacId] = useState('');
   const [consPacNome, setConsPacNome] = useState('');
   const [consPacTel, setConsPacTel] = useState('');
+  const [consProfId, setConsProfId] = useState('');
   const [consProfissional, setConsProfissional] = useState('');
   const [consProc, setConsProc] = useState('Consulta');
   const [consDataHora, setConsDataHora] = useState(`${hojeIso}T09:00`);
@@ -162,6 +282,7 @@ export default function FinancasPessoaisClinicaTab() {
   const [consConvenio, setConsConvenio] = useState('Particular');
   const [consObs, setConsObs] = useState('');
   const [consEnviarWpp, setConsEnviarWpp] = useState(true);
+  const [consSyncGoogle, setConsSyncGoogle] = useState(true);
 
   // Form Novo Paciente
   const [pacNome, setPacNome] = useState('');
@@ -171,6 +292,18 @@ export default function FinancasPessoaisClinicaTab() {
   const [pacNasc, setPacNasc] = useState('');
   const [pacAlergias, setPacAlergias] = useState('');
   const [pacObs, setPacObs] = useState('');
+
+  // Form Médico / Especialista
+  const [editProfId, setEditProfId] = useState('');
+  const [profNome, setProfNome] = useState('');
+  const [profEspec, setProfEspec] = useState('');
+  const [profReg, setProfReg] = useState('');
+  const [profTel, setProfTel] = useState('');
+  const [profEmail, setProfEmail] = useState('');
+  const [profGcalId, setProfGcalId] = useState('');
+  const [profCor, setProfCor] = useState('#600000');
+  const [profDuracao, setProfDuracao] = useState('40');
+  const [profValor, setProfValor] = useState('');
 
   // Form Nova Evolução
   const [evProfissional, setEvProfissional] = useState('');
@@ -226,19 +359,26 @@ export default function FinancasPessoaisClinicaTab() {
       }
       if (d.config) setConfig(d.config);
       if (d.resumo) setResumo(d.resumo);
+      setGoogleConnected(Boolean(d.googleCalendarConnected));
+      if (typeof d.googleClientId === 'string') setGoogleClientId(d.googleClientId);
+      setGoogleEventos(Array.isArray(d.googleEventos) ? d.googleEventos : []);
+
       const pacs: PacienteClinicaItem[] = Array.isArray(d.pacientes) ? d.pacientes : [];
       const cons: ConsultaClinicaItem[] = Array.isArray(d.consultas) ? d.consultas : [];
       const orcs: OrcamentoClinicaItem[] = Array.isArray(d.orcamentos) ? d.orcamentos : [];
+      const profs: ProfissionalClinicaItem[] = Array.isArray(d.profissionais) ? d.profissionais : [];
       setPacientes(pacs);
       setConsultas(cons);
       setOrcamentos(orcs);
       setEvolucoes(Array.isArray(d.evolucoes) ? d.evolucoes : []);
+      setProfissionais(profs);
       if (pacs.length > 0) {
         setPacienteSelecionadoId((prev) => (prev && pacs.some((x) => x.id === prev) ? prev : pacs[0].id));
       }
       if (cons.length === 0) setMostrarFormConsulta(true);
       if (pacs.length === 0) setMostrarFormPaciente(true);
       if (orcs.length === 0) setMostrarFormOrcamento(true);
+      if (profs.length === 0) setMostrarFormProf(true);
     } finally {
       setCarregando(false);
     }
@@ -272,6 +412,148 @@ export default function FinancasPessoaisClinicaTab() {
     }, 3500);
     return () => clearInterval(t);
   }, [subAba, waStatus, consultarStatusWhatsAppClinica]);
+
+  const conectarGoogleAgenda = () => {
+    const cid = googleClientId || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
+    if (!cid) {
+      toast.error('Integração Google Agenda não configurada no servidor (NEXT_PUBLIC_GOOGLE_CLIENT_ID).');
+      return;
+    }
+    setConectandoGoogle(true);
+
+    const iniciarOAuth = () => {
+      const googleObj = (window as any).google;
+      if (!googleObj?.accounts?.oauth2) {
+        setConectandoGoogle(false);
+        toast.error('Não foi possível carregar o conector do Google. Tente novamente.');
+        return;
+      }
+      const client = googleObj.accounts.oauth2.initCodeClient({
+        client_id: cid,
+        scope: 'https://www.googleapis.com/auth/calendar.events',
+        ux_mode: 'popup',
+        callback: async (resp: any) => {
+          try {
+            if (!resp?.code) {
+              setConectandoGoogle(false);
+              return;
+            }
+            const res = await fetch('/api/google-calendar/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: resp.code }),
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              toast.error(d.error || 'Erro ao conectar Google Agenda.');
+            } else {
+              toast.success('Google Agenda conectado à clínica! Novas consultas sincronizam automaticamente.');
+              setGoogleConnected(true);
+              carregar();
+            }
+          } finally {
+            setConectandoGoogle(false);
+          }
+        },
+        error_callback: () => setConectandoGoogle(false),
+      });
+      client.requestCode();
+    };
+
+    if ((window as any).google?.accounts?.oauth2) {
+      iniciarOAuth();
+    } else {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.onload = iniciarOAuth;
+      script.onerror = () => {
+        setConectandoGoogle(false);
+        toast.error('Falha ao carregar conector Google OAuth.');
+      };
+      document.body.appendChild(script);
+    }
+  };
+
+  const executarTheoPreenchimento = async (modo: ModoTheoClinica, texto: string) => {
+    if (texto.trim().length < 3) {
+      toast.info('Descreva ou cole um texto para o Théo preencher os campos.');
+      return;
+    }
+    setTheoLoadingModo(modo);
+    try {
+      const res = await fetch('/api/financas-pessoais/clinica/theo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modo, texto }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d?.campos) {
+        toast.error(d?.error || 'Não foi possível acionar o Théo.');
+        return;
+      }
+      const c = d.campos;
+      if (modo === 'consulta') {
+        if (c.pacienteNome) setConsPacNome(String(c.pacienteNome));
+        if (c.pacienteTelefone) setConsPacTel(String(c.pacienteTelefone));
+        if (c.procedimento) setConsProc(String(c.procedimento));
+        if (c.dataHoraIso && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(c.dataHoraIso))) {
+          setConsDataHora(String(c.dataHoraIso).slice(0, 16));
+        }
+        if (c.valor) setConsValor(String(c.valor));
+        if (c.convenio) setConsConvenio(String(c.convenio));
+        if (c.observacoes) setConsObs(String(c.observacoes));
+        if (c.profissional) {
+          setConsProfissional(String(c.profissional));
+          const matchProf = profissionais.find((pr) =>
+            pr.nome.toLowerCase().includes(String(c.profissional).toLowerCase()) ||
+            String(c.profissional).toLowerCase().includes(pr.nome.toLowerCase())
+          );
+          if (matchProf) {
+            setConsProfId(matchProf.id);
+            setConsProfissional(matchProf.nome);
+            if (!c.duracaoMin && matchProf.duracaoPadraoMin) setConsDuracao(String(matchProf.duracaoPadraoMin));
+            if (!c.valor && matchProf.valorPadrao > 0) setConsValor(String(matchProf.valorPadrao));
+          }
+        }
+        if (c.duracaoMin) setConsDuracao(String(c.duracaoMin));
+        toast.success('Théo preencheu os dados da consulta!');
+      } else if (modo === 'paciente') {
+        if (c.nome) setPacNome(String(c.nome));
+        if (c.telefone) setPacTel(String(c.telefone));
+        if (c.cpf) setPacCpf(String(c.cpf));
+        if (c.dataNascimento) setPacNasc(String(c.dataNascimento));
+        if (c.convenio) setPacConvenio(String(c.convenio));
+        if (c.alergias) setPacAlergias(String(c.alergias));
+        if (c.observacoesClinicas) setPacObs(String(c.observacoesClinicas));
+        toast.success('Théo estruturou a ficha do paciente!');
+      } else if (modo === 'evolucao') {
+        if (c.queixaConduta) setEvConduta(String(c.queixaConduta));
+        if (c.receitaOuOrientacao) setEvReceita(String(c.receitaOuOrientacao));
+        if (c.proximoRetorno) setEvRetorno(String(c.proximoRetorno));
+        if (c.profissional) setEvProfissional(String(c.profissional));
+        toast.success('Théo organizou a evolução clínica!');
+      } else if (modo === 'orcamento') {
+        if (c.titulo) setOrcTitulo(String(c.titulo));
+        if (c.profissional) setOrcProfissional(String(c.profissional));
+        if (c.desconto) setOrcDesconto(String(c.desconto));
+        if (c.observacoes) setOrcObs(String(c.observacoes));
+        if (Array.isArray(c.itens) && c.itens.length > 0) {
+          setOrcItens(
+            c.itens.map((it: any) => ({
+              procedimento: String(it.procedimento || ''),
+              denteOuRegiao: String(it.denteOuRegiao || it.observacao || ''),
+              quantidade: String(it.quantidade || it.sessoes || '1'),
+              valorUnitario: it.valorUnitario !== undefined ? String(it.valorUnitario) : '',
+            }))
+          );
+        }
+        toast.success('Théo estruturou os itens do orçamento!');
+      }
+    } finally {
+      setTheoLoadingModo(null);
+    }
+  };
 
   const gerarQrClinica = async () => {
     setWaCarregando(true);
@@ -352,6 +634,17 @@ export default function FinancasPessoaisClinicaTab() {
     }
   };
 
+  const handleSelecionarProfissionalConsulta = (profId: string) => {
+    setConsProfId(profId);
+    if (!profId) return;
+    const pr = profissionais.find((x) => x.id === profId);
+    if (pr) {
+      setConsProfissional(pr.nome);
+      if (pr.duracaoPadraoMin) setConsDuracao(String(pr.duracaoPadraoMin));
+      if (pr.valorPadrao > 0 && !consValor) setConsValor(String(pr.valorPadrao).replace('.', ','));
+    }
+  };
+
   const criarConsulta = async (e: React.FormEvent) => {
     e.preventDefault();
     setSalvando(true);
@@ -365,6 +658,7 @@ export default function FinancasPessoaisClinicaTab() {
           pacienteId: consPacId,
           pacienteNome: consPacNome,
           pacienteTelefone: consPacTel,
+          profissionalId: consProfId,
           profissional: consProfissional,
           procedimento: consProc,
           dataHoraIso: consDataHora,
@@ -373,6 +667,7 @@ export default function FinancasPessoaisClinicaTab() {
           convenio: consConvenio,
           observacoes: consObs,
           enviarConfirmacaoWhatsapp: consEnviarWpp,
+          sincronizarGoogle: consSyncGoogle,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -380,24 +675,41 @@ export default function FinancasPessoaisClinicaTab() {
         toast.error(d.error || 'Erro ao agendar consulta.');
         return;
       }
+      const msgGcal = d?.googleEventId ? ' + sincronizada no Google Agenda' : '';
       if (consEnviarWpp && d?.envioConfirmacao?.enviado) {
-        toast.success(`Consulta agendada e confirmação enviada (${d.envioConfirmacao.via === 'clinica' ? 'WhatsApp da Clínica' : 'Sistema'})!`);
+        toast.success(`Consulta agendada${msgGcal} e confirmação enviada (${d.envioConfirmacao.via === 'clinica' ? 'WhatsApp da Clínica' : 'Sistema'})!`);
       } else if (consEnviarWpp && d?.envioConfirmacao?.linkWaMe) {
         setUltimoWaMePendente({ paciente: consPacNome, url: d.envioConfirmacao.linkWaMe });
-        toast.warning('Consulta agendada, mas o WhatsApp está desconectado. Use o atalho abaixo para enviar via WhatsApp Web.');
+        toast.warning(`Consulta agendada${msgGcal}. WhatsApp offline — use o botão wa.me acima.`);
       } else {
-        toast.success('Consulta agendada com sucesso!');
+        toast.success(`Consulta agendada com sucesso${msgGcal}!`);
       }
       setConsPacId('');
       setConsPacNome('');
       setConsPacTel('');
       setConsValor('');
       setConsObs('');
+      setTheoConsultaTxt('');
       setMostrarFormConsulta(false);
       carregar();
     } finally {
       setSalvando(false);
     }
+  };
+
+  const sincronizarConsultaNoGoogle = async (consultaId: string) => {
+    const res = await fetch('/api/financas-pessoais/clinica', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'sincronizar_google_consulta', consultaId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao sincronizar com o Google Agenda.');
+      return;
+    }
+    toast.success('Consulta adicionada ao Google Agenda!');
+    carregar();
   };
 
   const atualizarConsulta = async (id: string, patch: Record<string, any>) => {
@@ -414,6 +726,51 @@ export default function FinancasPessoaisClinicaTab() {
     toast.success('Consulta atualizada.');
     setRemarcandoId('');
     carregar();
+  };
+
+  const salvarProfissional = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvando(true);
+    try {
+      const payload = {
+        nome: profNome,
+        especialidade: profEspec,
+        registroProfissional: profReg,
+        telefone: profTel,
+        email: profEmail,
+        googleCalendarId: profGcalId,
+        corAgenda: profCor,
+        duracaoPadraoMin: Number(profDuracao || 40),
+        valorPadrao: Math.max(0, parseValorBR(profValor) || 0),
+      };
+      const res = await fetch('/api/financas-pessoais/clinica', {
+        method: editProfId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          editProfId
+            ? { entidade: 'profissional', id: editProfId, ...payload }
+            : { acao: 'criar_profissional', ...payload }
+        ),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar médico/especialista.');
+        return;
+      }
+      toast.success(editProfId ? 'Especialista atualizado!' : 'Médico / Especialista vinculado à clínica!');
+      setEditProfId('');
+      setProfNome('');
+      setProfEspec('');
+      setProfReg('');
+      setProfTel('');
+      setProfEmail('');
+      setProfGcalId('');
+      setProfValor('');
+      setMostrarFormProf(false);
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const salvarEdicaoPaciente = async (e: React.FormEvent) => {
@@ -509,6 +866,7 @@ export default function FinancasPessoaisClinicaTab() {
       setPacNasc('');
       setPacAlergias('');
       setPacObs('');
+      setTheoPacienteTxt('');
       setMostrarFormPaciente(false);
       if (d.id) setPacienteSelecionadoId(d.id);
       carregar();
@@ -544,6 +902,7 @@ export default function FinancasPessoaisClinicaTab() {
       setEvConduta('');
       setEvReceita('');
       setEvRetorno('');
+      setTheoEvolucaoTxt('');
       carregar();
     } finally {
       setSalvando(false);
@@ -587,6 +946,7 @@ export default function FinancasPessoaisClinicaTab() {
       setOrcTitulo('');
       setOrcDesconto('');
       setOrcObs('');
+      setTheoOrcamentoTxt('');
       setOrcItens([{ procedimento: '', denteOuRegiao: '', quantidade: '1', valorUnitario: '' }]);
       setMostrarFormOrcamento(false);
       carregar();
@@ -595,7 +955,7 @@ export default function FinancasPessoaisClinicaTab() {
     }
   };
 
-  const excluirRegistro = async (entidade: 'paciente' | 'consulta' | 'orcamento' | 'evolucao', id: string) => {
+  const excluirRegistro = async (entidade: 'paciente' | 'consulta' | 'orcamento' | 'evolucao' | 'profissional', id: string) => {
     const res = await fetch(`/api/financas-pessoais/clinica?entidade=${entidade}&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
@@ -641,12 +1001,26 @@ export default function FinancasPessoaisClinicaTab() {
     return m;
   }, [pacientes]);
 
+  const profCorPorNome = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const pr of profissionais) {
+      if (pr.nome) m.set(pr.nome, pr.corAgenda || '#600000');
+    }
+    return m;
+  }, [profissionais]);
+
   const consultasFiltradas = useMemo(() => {
     const q = buscaAgenda.trim().toLowerCase();
     return consultas.filter((c) => {
       if (filtroAgenda === 'hoje' && !c.dataHoraIso.startsWith(hojeIso)) return false;
       if (filtroAgenda === 'proximas' && (c.dataHoraIso.slice(0, 10) < hojeIso || c.status === 'cancelada')) return false;
       if (filtroAgenda === 'pendencias' && !['remarcar', 'solicitada', 'agendada'].includes(c.status)) return false;
+      if (filtroProfissional !== 'todos') {
+        const matchId = c.profissionalId && c.profissionalId === filtroProfissional;
+        const profSel = profissionais.find((p) => p.id === filtroProfissional);
+        const matchNome = profSel && c.profissional === profSel.nome;
+        if (!matchId && !matchNome) return false;
+      }
       if (q) {
         const hit =
           c.pacienteNome.toLowerCase().includes(q) ||
@@ -657,7 +1031,7 @@ export default function FinancasPessoaisClinicaTab() {
       }
       return true;
     });
-  }, [consultas, filtroAgenda, hojeIso, buscaAgenda]);
+  }, [consultas, filtroAgenda, hojeIso, buscaAgenda, filtroProfissional, profissionais]);
 
   const consultasAgrupadas = useMemo(() => {
     const grupos: Array<{ dia: string; label: string; itens: ConsultaClinicaItem[] }> = [];
@@ -712,7 +1086,7 @@ export default function FinancasPessoaisClinicaTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Executive Obsidian Header — Private Banking & Clinical Concierge */}
+      {/* Executive Obsidian Header — Private Banking & Théo Clinical Concierge */}
       <div
         style={{
           background: 'linear-gradient(145deg, #171715 0%, #241313 58%, #10100f 100%)',
@@ -728,13 +1102,10 @@ export default function FinancasPessoaisClinicaTab() {
           boxShadow: '0 8px 24px rgba(20, 20, 19, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
         }}
       >
-        <div style={{ minWidth: 240, flex: '1 1 340px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span
-              className="saas-icon-box obsidian"
-              style={{ width: 38, height: 38, borderRadius: 11 }}
-            >
-              <Stethoscope size={19} />
+        <div style={{ minWidth: 240, flex: '1 1 320px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="saas-icon-box obsidian" style={{ width: 42, height: 42, borderRadius: 12 }}>
+              <Stethoscope size={20} />
             </span>
             <div>
               <h2
@@ -762,6 +1133,9 @@ export default function FinancasPessoaisClinicaTab() {
               >
                 {config.especialidade && <span>{config.especialidade}</span>}
                 {config.registroProfissional && <span style={{ color: '#dfd0ad', fontWeight: 600 }}>{config.registroProfissional}</span>}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#dfd0ad' }}>
+                  <Bot size={12} /> IA Théo ativa
+                </span>
                 {config.horarioFuncionamento && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Clock size={12} /> {config.horarioFuncionamento}
@@ -775,12 +1149,38 @@ export default function FinancasPessoaisClinicaTab() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <button
             type="button"
+            onClick={() => (googleConnected ? setSubAba('whatsapp') : conectarGoogleAgenda())}
+            disabled={conectandoGoogle}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              padding: '9px 13px',
+              borderRadius: 10,
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+              background: googleConnected ? 'rgba(29, 78, 216, 0.24)' : 'rgba(255, 255, 255, 0.07)',
+              color: '#ffffff',
+              border: googleConnected ? '1px solid rgba(96, 165, 250, 0.45)' : '1px solid rgba(255, 255, 255, 0.16)',
+            }}
+          >
+            <CalendarCheck2 size={14} />
+            {conectandoGoogle
+              ? 'Conectando Google...'
+              : googleConnected
+                ? 'Google Agenda Conectado'
+                : 'Conectar Google Agenda'}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSubAba('whatsapp')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
-              padding: '9px 14px',
+              padding: '9px 13px',
               borderRadius: 10,
               fontSize: 12.5,
               fontWeight: 600,
@@ -788,7 +1188,6 @@ export default function FinancasPessoaisClinicaTab() {
               background: waStatus === 'conectado' ? 'rgba(21, 128, 61, 0.24)' : 'rgba(255, 255, 255, 0.07)',
               color: '#ffffff',
               border: waStatus === 'conectado' ? '1px solid rgba(74, 222, 128, 0.45)' : '1px solid rgba(255, 255, 255, 0.16)',
-              transition: 'background 0.18s ease, border-color 0.18s ease',
             }}
           >
             <span
@@ -807,8 +1206,8 @@ export default function FinancasPessoaisClinicaTab() {
             {waStatus === 'conectado' ? <Wifi size={14} /> : <WifiOff size={14} />}
             <span>
               {waStatus === 'conectado'
-                ? `WhatsApp Clínica${waPhone ? ` · +${waPhone}` : ' Ativo'}`
-                : 'Conectar WhatsApp da Clínica'}
+                ? `WhatsApp${waPhone ? ` · +${waPhone}` : ' Ativo'}`
+                : 'WhatsApp da Clínica'}
             </span>
           </button>
 
@@ -826,7 +1225,7 @@ export default function FinancasPessoaisClinicaTab() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              padding: '9px 14px',
+              padding: '9px 13px',
               borderRadius: 10,
               fontSize: 12.5,
               fontWeight: 600,
@@ -836,7 +1235,7 @@ export default function FinancasPessoaisClinicaTab() {
               border: '1px solid rgba(168, 137, 72, 0.4)',
             }}
           >
-            <Share2 size={14} /> Equipe &amp; Recepção
+            <Share2 size={14} /> Equipe
           </button>
 
           <button
@@ -876,10 +1275,7 @@ export default function FinancasPessoaisClinicaTab() {
               <DollarSign size={15} />
             </span>
           </div>
-          <div
-            className="saas-bento-kpi-val"
-            style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}
-          >
+          <div className="saas-bento-kpi-val" style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
             {fmtBRL(resumo.faturamentoRealizadoMes)}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 2 }}>
@@ -902,7 +1298,7 @@ export default function FinancasPessoaisClinicaTab() {
           <div className="saas-bento-kpi-val">{resumo.consultasHojeTotal}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span className="saas-delta-pill up">{resumo.confirmadasHoje} confirmada(s)</span>
-            {resumo.faltasMes > 0 && <span className="saas-delta-pill down">{resumo.faltasMes} falta(s) no mês</span>}
+            {resumo.faltasMes > 0 && <span className="saas-delta-pill down">{resumo.faltasMes} falta(s)</span>}
           </div>
         </div>
 
@@ -915,7 +1311,7 @@ export default function FinancasPessoaisClinicaTab() {
           style={{ cursor: 'pointer' }}
         >
           <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Pendências &amp; Retornos</span>
+            <span className="saas-bento-kpi-label">Fila do Théo · Pendências</span>
             <span className="saas-icon-box gold">
               <MessageSquare size={15} />
             </span>
@@ -925,23 +1321,32 @@ export default function FinancasPessoaisClinicaTab() {
           </div>
           <div style={{ fontSize: 12, color: '#6e6c66' }}>
             {resumo.solicitacoesPendentes > 0
-              ? 'Solicitações aguardando confirmação · Ver fila'
+              ? 'Pedidos e confirmações em aberto · Ver'
               : 'Agenda sem pendências em aberto'}
           </div>
         </div>
 
-        <div className="saas-bento-kpi-card">
+        <div
+          className="saas-bento-kpi-card"
+          onClick={() => setSubAba('profissionais')}
+          style={{ cursor: 'pointer' }}
+        >
           <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Pacientes Ativos</span>
+            <span className="saas-bento-kpi-label">Pacientes &amp; Médicos</span>
             <span className="saas-icon-box green">
               <Users size={15} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val">{resumo.pacientesAtivos}</div>
+          <div className="saas-bento-kpi-val" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {resumo.pacientesAtivos}
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: '#6e6c66', marginLeft: 8 }}>
+              · {profissionais.filter((p) => p.ativo).length} espec.
+            </span>
+          </div>
           <div style={{ fontSize: 12, color: '#6e6c66', fontVariantNumeric: 'tabular-nums' }}>
             {alergiasPorPacienteId.size > 0
-              ? `${alergiasPorPacienteId.size} com alerta clínico registrado`
-              : `${resumo.totalPacientes} cadastrado(s) na base`}
+              ? `${alergiasPorPacienteId.size} com alerta de alergia`
+              : 'Toque para gerir médicos vinculados'}
           </div>
         </div>
       </div>
@@ -961,8 +1366,9 @@ export default function FinancasPessoaisClinicaTab() {
         {[
           { id: 'agenda', label: 'Agenda & Atendimentos', icon: Calendar, badge: resumo.consultasHojeTotal > 0 ? String(resumo.consultasHojeTotal) : '' },
           { id: 'pacientes', label: 'Pacientes & Prontuário', icon: Users, badge: pacientes.length > 0 ? String(pacientes.length) : '' },
+          { id: 'profissionais', label: 'Médicos & Especialistas', icon: Stethoscope, badge: profissionais.length > 0 ? String(profissionais.length) : '' },
           { id: 'orcamentos', label: 'Planos & Orçamentos', icon: FileText, badge: orcamentos.length > 0 ? String(orcamentos.length) : '' },
-          { id: 'whatsapp', label: 'WhatsApp da Clínica & Regras', icon: Smartphone, badge: waStatus === 'conectado' ? 'ON' : '' },
+          { id: 'whatsapp', label: 'WhatsApp, Google & Théo', icon: Smartphone, badge: waStatus === 'conectado' || googleConnected ? 'ON' : '' },
         ].map((tab) => {
           const Icon = tab.icon;
           const ativo = subAba === tab.id;
@@ -975,7 +1381,7 @@ export default function FinancasPessoaisClinicaTab() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 7,
-                padding: '8px 14px',
+                padding: '8px 13px',
                 borderRadius: 9,
                 fontSize: 13,
                 fontWeight: 600,
@@ -1018,7 +1424,6 @@ export default function FinancasPessoaisClinicaTab() {
       {/* SUB-ABA 1: AGENDA & ATENDIMENTOS */}
       {!carregando && subAba === 'agenda' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Barra Superior da Agenda */}
           <div
             style={{
               background: '#ffffff',
@@ -1026,72 +1431,120 @@ export default function FinancasPessoaisClinicaTab() {
               borderRadius: 14,
               padding: '14px 16px',
               display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
+              flexDirection: 'column',
               gap: 10,
             }}
           >
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              {[
-                { id: 'hoje', label: 'Hoje' },
-                { id: 'proximas', label: 'Próximas' },
-                { id: 'pendencias', label: `Pendências${resumo.solicitacoesPendentes > 0 ? ` (${resumo.solicitacoesPendentes})` : ''}` },
-                { id: 'todas', label: 'Histórico completo' },
-              ].map((f) => {
-                const ativo = filtroAgenda === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setFiltroAgenda(f.id as any)}
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: 99,
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      border: ativo ? '1px solid #600000' : '1px solid #e2dfd7',
-                      background: ativo ? 'rgba(96, 0, 0, 0.07)' : '#f9f8f6',
-                      color: ativo ? '#600000' : '#4a4945',
-                    }}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                {[
+                  { id: 'hoje', label: 'Hoje' },
+                  { id: 'proximas', label: 'Próximas' },
+                  { id: 'pendencias', label: `Pendências${resumo.solicitacoesPendentes > 0 ? ` (${resumo.solicitacoesPendentes})` : ''}` },
+                  { id: 'todas', label: 'Histórico' },
+                ].map((f) => {
+                  const ativo = filtroAgenda === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFiltroAgenda(f.id as any)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 99,
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        border: ativo ? '1px solid #600000' : '1px solid #e2dfd7',
+                        background: ativo ? 'rgba(96, 0, 0, 0.07)' : '#f9f8f6',
+                        color: ativo ? '#600000' : '#4a4945',
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: '1 1 280px', justifyContent: 'flex-end' }}>
+                <div style={{ position: 'relative', flex: '1 1 190px', maxWidth: 270 }}>
+                  <Search size={14} color="#6e6c66" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                  <input
+                    className="form-control"
+                    style={{ paddingLeft: 32 }}
+                    placeholder="Filtrar paciente, médico ou procedimento..."
+                    value={buscaAgenda}
+                    onChange={(e) => setBuscaAgenda(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMostrarFormConsulta((v) => !v)}
+                  className="btn"
+                  style={{
+                    background: '#600000',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: 10,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  {mostrarFormConsulta ? <X size={15} /> : <Plus size={15} />}
+                  {mostrarFormConsulta ? 'Fechar Formulário' : 'Nova Consulta'}
+                </button>
+              </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: '1 1 280px', justifyContent: 'flex-end' }}>
-              <div style={{ position: 'relative', flex: '1 1 190px', maxWidth: 270 }}>
-                <Search size={14} color="#6e6c66" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                <input
-                  className="form-control"
-                  style={{ paddingLeft: 32 }}
-                  placeholder="Filtrar paciente ou procedimento..."
-                  value={buscaAgenda}
-                  onChange={(e) => setBuscaAgenda(e.target.value)}
-                />
+            {profissionais.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', paddingTop: 8, borderTop: '1px solid #efede8' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', marginRight: 4 }}>Especialista:</span>
+                <button
+                  type="button"
+                  onClick={() => setFiltroProfissional('todos')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 99,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: filtroProfissional === 'todos' ? '1px solid #141413' : '1px solid #e2dfd7',
+                    background: filtroProfissional === 'todos' ? '#141413' : '#ffffff',
+                    color: filtroProfissional === 'todos' ? '#ffffff' : '#4a4945',
+                  }}
+                >
+                  Todos ({profissionais.length})
+                </button>
+                {profissionais.map((pr) => {
+                  const ativo = filtroProfissional === pr.id;
+                  return (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      onClick={() => setFiltroProfissional(pr.id)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '4px 10px',
+                        borderRadius: 99,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        border: ativo ? `1px solid ${pr.corAgenda || '#600000'}` : '1px solid #e2dfd7',
+                        background: ativo ? '#faf7f2' : '#ffffff',
+                        color: '#141413',
+                      }}
+                    >
+                      <span style={{ width: 8, height: 8, borderRadius: 99, background: pr.corAgenda || '#600000' }} />
+                      {pr.nome}
+                    </button>
+                  );
+                })}
               </div>
-              <button
-                type="button"
-                onClick={() => setMostrarFormConsulta((v) => !v)}
-                className="btn"
-                style={{
-                  background: '#600000',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 10,
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                {mostrarFormConsulta ? <X size={15} /> : <Plus size={15} />}
-                {mostrarFormConsulta ? 'Fechar Formulário' : 'Nova Consulta'}
-              </button>
-            </div>
+            )}
           </div>
 
           {ultimoWaMePendente && (
@@ -1111,7 +1564,7 @@ export default function FinancasPessoaisClinicaTab() {
               }}
             >
               <span>
-                WhatsApp da clínica offline — envie a confirmação para <strong>{ultimoWaMePendente.paciente}</strong> pelo aplicativo:
+                WhatsApp da clínica offline — envie a confirmação para <strong>{ultimoWaMePendente.paciente}</strong> em 1 clique:
               </span>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <a
@@ -1130,12 +1583,22 @@ export default function FinancasPessoaisClinicaTab() {
             </div>
           )}
 
-          {/* Formulário Colapsável de Nova Consulta */}
+          {/* Formulário Colapsável de Nova Consulta com Copiloto Théo */}
           {mostrarFormConsulta && (
             <form onSubmit={criarConsulta} style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 18 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Plus size={16} color="#600000" /> Agendar Consulta ou Retorno
               </div>
+
+              <TheoCopilotoBox
+                modo="consulta"
+                placeholder='Ex: "Mariana Silva 46999887766 amanhã 15:30 com Dra. Camila limpeza R$ 280 Unimed"'
+                texto={theoConsultaTxt}
+                onTextoChange={setTheoConsultaTxt}
+                carregando={theoLoadingModo === 'consulta'}
+                onExecutar={() => executarTheoPreenchimento('consulta', theoConsultaTxt)}
+              />
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 10 }}>
                 <select className="form-control" value={consPacId} onChange={(e) => handleSelecionarPacienteConsulta(e.target.value)}>
                   <option value="">Selecionar paciente cadastrado...</option>
@@ -1158,6 +1621,22 @@ export default function FinancasPessoaisClinicaTab() {
                   value={consPacTel}
                   onChange={(e) => setConsPacTel(e.target.value)}
                 />
+                <select className="form-control" value={consProfId} onChange={(e) => handleSelecionarProfissionalConsulta(e.target.value)}>
+                  <option value="">Selecionar médico / especialista...</option>
+                  {profissionais.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.nome}{pr.especialidade ? ` — ${pr.especialidade}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {!consProfId && (
+                  <input
+                    className="form-control"
+                    placeholder="Ou digite o profissional responsável"
+                    value={consProfissional}
+                    onChange={(e) => setConsProfissional(e.target.value)}
+                  />
+                )}
                 <input
                   className="form-control"
                   type="datetime-local"
@@ -1170,12 +1649,6 @@ export default function FinancasPessoaisClinicaTab() {
                   placeholder="Procedimento (Consulta / Retorno)"
                   value={consProc}
                   onChange={(e) => setConsProc(e.target.value)}
-                />
-                <input
-                  className="form-control"
-                  placeholder="Profissional (ex: Dr. Marcos)"
-                  value={consProfissional}
-                  onChange={(e) => setConsProfissional(e.target.value)}
                 />
                 <input
                   className="form-control"
@@ -1205,11 +1678,17 @@ export default function FinancasPessoaisClinicaTab() {
                   onChange={(e) => setConsObs(e.target.value)}
                 />
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 12 }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: '#4a4945', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={consEnviarWpp} onChange={(e) => setConsEnviarWpp(e.target.checked)} />
-                  Enviar confirmação imediata pelo WhatsApp da clínica
-                </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 12 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: '#4a4945', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={consEnviarWpp} onChange={(e) => setConsEnviarWpp(e.target.checked)} />
+                    Confirmar via WhatsApp da clínica
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: '#4a4945', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={consSyncGoogle} onChange={(e) => setConsSyncGoogle(e.target.checked)} />
+                    Sincronizar no Google Agenda {googleConnected ? '(ativo)' : '(se conectado)'}
+                  </label>
+                </div>
                 <button
                   type="submit"
                   disabled={salvando}
@@ -1228,7 +1707,7 @@ export default function FinancasPessoaisClinicaTab() {
               <Calendar size={26} color="#a88948" style={{ margin: '0 auto 8px' }} />
               <div style={{ fontSize: 15, fontWeight: 700, color: '#141413' }}>Nenhuma consulta neste filtro</div>
               <p style={{ margin: '6px auto 0', maxWidth: 480, fontSize: 13, color: '#6e6c66', lineHeight: 1.5 }}>
-                Agende pelo botão <strong>Nova Consulta</strong> acima ou envie no WhatsApp do Léo:{' '}
+                Use <strong>Nova Consulta</strong> com o copiloto <strong>Théo</strong> ou envie no WhatsApp:{' '}
                 <em>&quot;agendar consulta Maria Silva 46999998888 amanhã às 14:30&quot;</em>.
               </p>
             </div>
@@ -1260,6 +1739,7 @@ export default function FinancasPessoaisClinicaTab() {
                       const hora = c.dataHoraIso.slice(11, 16) || '--:--';
                       const alergia = c.pacienteId ? alergiasPorPacienteId.get(c.pacienteId) : '';
                       const ehSolicitacao = c.status === 'solicitada' || c.status === 'remarcar';
+                      const corEsp = (c.profissional && profCorPorNome.get(c.profissional)) || '#600000';
 
                       return (
                         <div
@@ -1307,6 +1787,43 @@ export default function FinancasPessoaisClinicaTab() {
                                 >
                                   {meta.label}
                                 </span>
+                                {c.profissional && (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      padding: '2px 8px',
+                                      borderRadius: 99,
+                                      background: '#faf9f6',
+                                      border: '1px solid #e2dfd7',
+                                      color: '#141413',
+                                    }}
+                                  >
+                                    <span style={{ width: 7, height: 7, borderRadius: 99, background: corEsp }} />
+                                    {c.profissional}
+                                  </span>
+                                )}
+                                {c.googleEventId && (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      padding: '2px 8px',
+                                      borderRadius: 99,
+                                      background: '#eff6ff',
+                                      border: '1px solid #bfdbfe',
+                                      color: '#1d4ed8',
+                                    }}
+                                  >
+                                    <CalendarCheck2 size={11} /> Google Agenda
+                                  </span>
+                                )}
                                 {c.valor > 0 && (
                                   <span
                                     style={{
@@ -1327,7 +1844,6 @@ export default function FinancasPessoaisClinicaTab() {
 
                               <div style={{ fontSize: 12.5, color: '#4a4945', marginTop: 3 }}>
                                 {c.procedimento}
-                                {c.profissional ? ` · ${c.profissional}` : ''}
                                 {c.convenio ? ` · ${c.convenio}` : ''}
                                 {c.pacienteTelefone ? ` · ${c.pacienteTelefone}` : ''}
                               </div>
@@ -1426,6 +1942,17 @@ export default function FinancasPessoaisClinicaTab() {
                                     <DollarSign size={13} /> {c.pagamentoStatus === 'pago' ? 'Pago' : 'Receber'}
                                   </button>
                                 )}
+                                {googleConnected && !c.googleEventId && c.status !== 'cancelada' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => sincronizarConsultaNoGoogle(c.id)}
+                                    className="btn btn-secondary"
+                                    style={{ fontSize: 12, padding: '5px 9px', color: '#1d4ed8' }}
+                                    title="Enviar para Google Agenda"
+                                  >
+                                    <CalendarCheck2 size={13} /> Google
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1443,7 +1970,6 @@ export default function FinancasPessoaisClinicaTab() {
                                     onClick={() => enviarConfirmacaoConsulta(c.id, c.pacienteNome)}
                                     className="btn btn-secondary"
                                     style={{ fontSize: 12, padding: '5px 9px', color: '#15803d' }}
-                                    title="Enviar lembrete no WhatsApp do paciente"
                                   >
                                     <Send size={13} /> Lembrar
                                   </button>
@@ -1533,9 +2059,19 @@ export default function FinancasPessoaisClinicaTab() {
 
           {mostrarFormPaciente && (
             <form onSubmit={criarPaciente} style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 18 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <UserPlus size={16} color="#600000" /> Cadastrar Paciente
               </div>
+
+              <TheoCopilotoBox
+                modo="paciente"
+                placeholder='Ex: "Ana Paula Ferreira, 46 99876-5432, Unimed, nasc 12/05/1990, alergia a dipirona"'
+                texto={theoPacienteTxt}
+                onTextoChange={setTheoPacienteTxt}
+                carregando={theoLoadingModo === 'paciente'}
+                onExecutar={() => executarTheoPreenchimento('paciente', theoPacienteTxt)}
+              />
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 10 }}>
                 <input className="form-control" required placeholder="Nome completo *" value={pacNome} onChange={(e) => setPacNome(e.target.value)} />
                 <input className="form-control" placeholder="WhatsApp com DDD" value={pacTel} onChange={(e) => setPacTel(e.target.value)} />
@@ -1553,9 +2089,8 @@ export default function FinancasPessoaisClinicaTab() {
             </form>
           )}
 
-          {/* Master-Detail: Lista de Pacientes + Prontuário Executivo */}
+          {/* Master-Detail: Diretório + Prontuário */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 330px), 1fr))', gap: 14, alignItems: 'start' }}>
-            {/* Coluna Esquerda: Diretório */}
             <div style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 16 }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: '#141413', marginBottom: 10 }}>
                 Diretório de Pacientes ({pacientesFiltrados.length})
@@ -1600,7 +2135,7 @@ export default function FinancasPessoaisClinicaTab() {
                               flexShrink: 0,
                             }}
                           >
-                            {iniciaisPaciente(p.nome)}
+                            {iniciaisNome(p.nome)}
                           </div>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontSize: 13.5, fontWeight: 700, color: '#141413', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1634,7 +2169,6 @@ export default function FinancasPessoaisClinicaTab() {
                             className="btn btn-secondary"
                             style={{ padding: '4px 7px' }}
                             title="Editar paciente"
-                            aria-label="Editar paciente"
                           >
                             <Edit3 size={13} />
                           </button>
@@ -1647,7 +2181,6 @@ export default function FinancasPessoaisClinicaTab() {
                             className="btn btn-secondary"
                             style={{ padding: '4px 7px', color: '#b91c1c' }}
                             title="Excluir paciente"
-                            aria-label="Excluir paciente"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -1659,15 +2192,13 @@ export default function FinancasPessoaisClinicaTab() {
               )}
             </div>
 
-            {/* Coluna Direita: Ficha & Prontuário */}
             <div style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 18 }}>
               {!pacienteSelecionado ? (
                 <div style={{ padding: 32, textAlign: 'center', color: '#6e6c66', fontSize: 13 }}>
-                  Selecione um paciente no diretório para visualizar consultas, histórico e registrar evoluções.
+                  Selecione um paciente para visualizar histórico e registrar evoluções com auxílio do Théo.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  {/* Cabeçalho da Ficha do Paciente */}
                   <div
                     style={{
                       padding: 14,
@@ -1699,9 +2230,6 @@ export default function FinancasPessoaisClinicaTab() {
                           <ShieldAlert size={13} /> Alergias: {pacienteSelecionado.alergias}
                         </div>
                       )}
-                      {pacienteSelecionado.observacoesClinicas && (
-                        <div style={{ marginTop: 6, fontSize: 12, color: '#4a4945' }}>{pacienteSelecionado.observacoesClinicas}</div>
-                      )}
                     </div>
 
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1728,7 +2256,7 @@ export default function FinancasPessoaisClinicaTab() {
                         className="btn btn-secondary"
                         style={{ fontSize: 12 }}
                       >
-                        <Edit3 size={13} /> Editar Ficha
+                        <Edit3 size={13} /> Editar
                       </button>
                     </div>
                   </div>
@@ -1745,19 +2273,28 @@ export default function FinancasPessoaisClinicaTab() {
                       <input className="form-control" placeholder="Observações clínicas" value={editPacForm.observacoesClinicas} onChange={(e) => setEditPacForm((f) => ({ ...f, observacoesClinicas: e.target.value }))} />
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                         <button type="button" onClick={() => setEditandoPacId('')} className="btn btn-secondary">Cancelar</button>
-                        <button type="submit" disabled={salvando} className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 600 }}>Salvar Alterações</button>
+                        <button type="submit" disabled={salvando} className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 600 }}>Salvar</button>
                       </div>
                     </form>
                   )}
 
-                  {/* Nova Evolução */}
                   <form onSubmit={criarEvolucao} style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#f9f8f6', padding: 12, borderRadius: 12, border: '1px solid #e2dfd7' }}>
                     <div style={{ fontSize: 12.5, fontWeight: 700, color: '#141413', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <ClipboardList size={14} color="#600000" /> Registrar Nova Evolução Clínica
+                      <ClipboardList size={14} color="#600000" /> Registrar Evolução Clínica
                     </div>
+
+                    <TheoCopilotoBox
+                      modo="evolucao"
+                      placeholder='Ex: "Dor lombar há 3 dias sem irradiação, prescrever fisioterapia e retorno em 15 dias"'
+                      texto={theoEvolucaoTxt}
+                      onTextoChange={setTheoEvolucaoTxt}
+                      carregando={theoLoadingModo === 'evolucao'}
+                      onExecutar={() => executarTheoPreenchimento('evolucao', theoEvolucaoTxt)}
+                    />
+
                     <input
                       className="form-control"
-                      placeholder="Profissional responsável"
+                      placeholder="Médico / Especialista responsável"
                       value={evProfissional}
                       onChange={(e) => setEvProfissional(e.target.value)}
                     />
@@ -1784,7 +2321,6 @@ export default function FinancasPessoaisClinicaTab() {
                     </div>
                   </form>
 
-                  {/* Timeline de Evoluções + Consultas do Paciente */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 300, overflowY: 'auto' }}>
                     {evolucoesDoSelecionado.length === 0 && consultasDoSelecionado.length === 0 ? (
                       <div style={{ fontSize: 12.5, color: '#6e6c66', padding: '8px 0' }}>
@@ -1800,7 +2336,7 @@ export default function FinancasPessoaisClinicaTab() {
                                 Excluir
                               </button>
                             </div>
-                            <div style={{ fontSize: 13, color: '#141413', marginTop: 4, lineHeight: 1.5 }}>{ev.queixaConduta}</div>
+                            <div style={{ fontSize: 13, color: '#141413', marginTop: 4, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{ev.queixaConduta}</div>
                             {ev.receitaOuOrientacao && (
                               <div style={{ fontSize: 12, color: '#4a4945', marginTop: 4 }}>
                                 <strong>Orientação:</strong> {ev.receitaOuOrientacao}
@@ -1831,7 +2367,211 @@ export default function FinancasPessoaisClinicaTab() {
         </div>
       )}
 
-      {/* SUB-ABA 3: PLANOS & ORÇAMENTOS DE TRATAMENTO */}
+      {/* SUB-ABA 3: MÉDICOS & ESPECIALISTAS */}
+      {!carregando && subAba === 'profissionais' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2dfd7',
+              borderRadius: 14,
+              padding: '14px 16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413' }}>Corpo Clínico — Médicos &amp; Especialistas</div>
+              <div style={{ fontSize: 12.5, color: '#6e6c66' }}>
+                Vincule especialistas com duração padrão, valor, WhatsApp autorizado (fala com o Théo) e agenda Google dedicada.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditProfId('');
+                setProfNome('');
+                setProfEspec('');
+                setProfReg('');
+                setProfTel('');
+                setProfEmail('');
+                setProfGcalId('');
+                setProfValor('');
+                setMostrarFormProf((v) => !v);
+              }}
+              className="btn"
+              style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              {mostrarFormProf ? <X size={15} /> : <Plus size={15} />}
+              {mostrarFormProf ? 'Fechar Cadastro' : 'Vincular Médico / Especialista'}
+            </button>
+          </div>
+
+          {mostrarFormProf && (
+            <form onSubmit={salvarProfissional} style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 18 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 12 }}>
+                {editProfId ? 'Editar Especialista' : 'Novo Médico ou Especialista'}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 10 }}>
+                <input className="form-control" required placeholder="Nome completo (ex: Dra. Camila Rocha) *" value={profNome} onChange={(e) => setProfNome(e.target.value)} />
+                <input className="form-control" placeholder="Especialidade (ex: Dermatologia / Ortodontia)" value={profEspec} onChange={(e) => setProfEspec(e.target.value)} />
+                <input className="form-control" placeholder="CRM / CRO / CRP" value={profReg} onChange={(e) => setProfReg(e.target.value)} />
+                <input className="form-control" placeholder="WhatsApp c/ DDD (autorizado no Théo)" value={profTel} onChange={(e) => setProfTel(e.target.value)} />
+                <input className="form-control" type="email" placeholder="E-mail (convite Google Agenda)" value={profEmail} onChange={(e) => setProfEmail(e.target.value)} />
+                <input className="form-control" placeholder="ID Google Calendar (opcional ou 'primary')" value={profGcalId} onChange={(e) => setProfGcalId(e.target.value)} />
+                <input className="form-control" type="number" min={10} max={240} placeholder="Duração padrão (min)" value={profDuracao} onChange={(e) => setProfDuracao(e.target.value)} />
+                <input className="form-control" placeholder="Valor padrão consulta (R$)" value={profValor} onChange={(e) => setProfValor(e.target.value)} />
+              </div>
+
+              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: '#6e6c66' }}>Cor na agenda:</span>
+                  {CORES_ESPECIALISTAS.map((cor) => (
+                    <button
+                      key={cor}
+                      type="button"
+                      onClick={() => setProfCor(cor)}
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 99,
+                        background: cor,
+                        border: profCor === cor ? '2px solid #141413' : '2px solid transparent',
+                        outline: profCor === cor ? '2px solid #ffffff' : 'none',
+                        cursor: 'pointer',
+                      }}
+                      aria-label={`Cor ${cor}`}
+                    />
+                  ))}
+                </div>
+                <button type="submit" disabled={salvando} className="btn" style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600 }}>
+                  {salvando ? 'Salvando...' : editProfId ? 'Salvar Alterações' : 'Vincular Especialista'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {profissionais.length === 0 ? (
+            <div style={{ background: '#fff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 32, textAlign: 'center', fontSize: 13, color: '#6e6c66' }}>
+              Nenhum médico ou especialista vinculado ainda. Cadastre acima para separar agendas, sincronizar com o Google Calendar de cada profissional e habilitar comandos pelo WhatsApp.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))', gap: 12 }}>
+              {profissionais.map((pr) => (
+                <div
+                  key={pr.id}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2dfd7',
+                    borderRadius: 14,
+                    padding: 16,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 11,
+                          background: pr.corAgenda || '#600000',
+                          color: '#ffffff',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {iniciaisNome(pr.nome)}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: '#141413' }}>{pr.nome}</div>
+                        <div style={{ fontSize: 12.5, color: '#6e6c66' }}>
+                          {pr.especialidade || 'Especialista'}{pr.registroProfissional ? ` · ${pr.registroProfissional}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <span className={`saas-delta-pill ${pr.ativo ? 'up' : 'neutral'}`}>
+                      {pr.ativo ? 'Ativo' : 'Inativo'}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: 12.5, color: '#4a4945', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {pr.telefone && (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontVariantNumeric: 'tabular-nums' }}>
+                        <Phone size={12} color="#15803d" /> {pr.telefone} (autorizado no Théo)
+                      </div>
+                    )}
+                    {pr.email && (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Mail size={12} color="#6e6c66" /> {pr.email}
+                      </div>
+                    )}
+                    <div style={{ fontVariantNumeric: 'tabular-nums', color: '#6e6c66' }}>
+                      Padrão: {pr.duracaoPadraoMin} min{pr.valorPadrao > 0 ? ` · ${fmtBRL(pr.valorPadrao)}` : ''}
+                      {pr.googleCalendarId ? ` · GCal: ${pr.googleCalendarId}` : ''}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFiltroProfissional(pr.id);
+                        setSubAba('agenda');
+                      }}
+                      className="btn btn-secondary"
+                      style={{ fontSize: 12 }}
+                    >
+                      <Calendar size={13} /> Ver Agenda
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditProfId(pr.id);
+                        setProfNome(pr.nome);
+                        setProfEspec(pr.especialidade);
+                        setProfReg(pr.registroProfissional);
+                        setProfTel(pr.telefone);
+                        setProfEmail(pr.email);
+                        setProfGcalId(pr.googleCalendarId);
+                        setProfCor(pr.corAgenda || '#600000');
+                        setProfDuracao(String(pr.duracaoPadraoMin || 40));
+                        setProfValor(pr.valorPadrao > 0 ? String(pr.valorPadrao).replace('.', ',') : '');
+                        setMostrarFormProf(true);
+                      }}
+                      className="btn btn-secondary"
+                      style={{ fontSize: 12 }}
+                    >
+                      <Edit3 size={13} /> Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => excluirRegistro('profissional', pr.id)}
+                      className="btn btn-secondary"
+                      style={{ color: '#b91c1c', marginLeft: 'auto' }}
+                      aria-label="Remover especialista"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUB-ABA 4: PLANOS & ORÇAMENTOS DE TRATAMENTO */}
       {!carregando && subAba === 'orcamentos' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div
@@ -1850,7 +2590,7 @@ export default function FinancasPessoaisClinicaTab() {
             <div>
               <div style={{ fontSize: 14.5, fontWeight: 700, color: '#141413' }}>Planos de Tratamento &amp; Orçamentos</div>
               <div style={{ fontSize: 12.5, color: '#6e6c66' }}>
-                Envie links seguros sem login para aprovação do paciente pelo WhatsApp.
+                Estruture procedimentos com auxílio do Théo e envie links seguros para aprovação online do paciente.
               </div>
             </div>
             <button
@@ -1866,9 +2606,19 @@ export default function FinancasPessoaisClinicaTab() {
 
           {mostrarFormOrcamento && (
             <form onSubmit={criarOrcamento} style={{ background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 14, padding: 18 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 12 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', marginBottom: 10 }}>
                 Montar Plano de Tratamento
               </div>
+
+              <TheoCopilotoBox
+                modo="orcamento"
+                placeholder='Ex: "2 sessões fisioterapia 180 cada + avaliação clínica 220 desconto 50"'
+                texto={theoOrcamentoTxt}
+                onTextoChange={setTheoOrcamentoTxt}
+                carregando={theoLoadingModo === 'orcamento'}
+                onExecutar={() => executarTheoPreenchimento('orcamento', theoOrcamentoTxt)}
+              />
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: 8, marginBottom: 12 }}>
                 <select
                   className="form-control"
@@ -1891,7 +2641,7 @@ export default function FinancasPessoaisClinicaTab() {
                 <input className="form-control" placeholder="Nome do paciente" value={orcPacNome} onChange={(e) => setOrcPacNome(e.target.value)} />
                 <input className="form-control" placeholder="WhatsApp c/ DDD" value={orcPacTel} onChange={(e) => setOrcPacTel(e.target.value)} />
                 <input className="form-control" required placeholder="Título do plano *" value={orcTitulo} onChange={(e) => setOrcTitulo(e.target.value)} />
-                <input className="form-control" placeholder="Profissional" value={orcProfissional} onChange={(e) => setOrcProfissional(e.target.value)} />
+                <input className="form-control" placeholder="Médico / Especialista" value={orcProfissional} onChange={(e) => setOrcProfissional(e.target.value)} />
                 <input className="form-control" type="date" placeholder="Validade" value={orcValidade} onChange={(e) => setOrcValidade(e.target.value)} />
                 <input className="form-control" placeholder="Desconto (ex: 150,00)" value={orcDesconto} onChange={(e) => setOrcDesconto(e.target.value)} />
                 <input className="form-control" placeholder="Condições / Parcelamento" value={orcObs} onChange={(e) => setOrcObs(e.target.value)} />
@@ -2083,7 +2833,6 @@ export default function FinancasPessoaisClinicaTab() {
                         onClick={() => excluirRegistro('orcamento', o.id)}
                         className="btn btn-secondary"
                         style={{ color: '#b91c1c', marginLeft: 'auto' }}
-                        title="Excluir orçamento"
                         aria-label="Excluir orçamento"
                       >
                         <Trash2 size={13} />
@@ -2097,7 +2846,7 @@ export default function FinancasPessoaisClinicaTab() {
         </div>
       )}
 
-      {/* SUB-ABA 4: WHATSAPP DA CLÍNICA & REGRAS */}
+      {/* SUB-ABA 5: WHATSAPP, GOOGLE AGENDA & REGRAS + THÉO */}
       {!carregando && subAba === 'whatsapp' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 330px), 1fr))', gap: 14, alignItems: 'start' }}>
           {/* Pareamento QR Code Próprio da Clínica */}
@@ -2107,7 +2856,7 @@ export default function FinancasPessoaisClinicaTab() {
                 <QrCode size={18} color="#600000" /> WhatsApp Próprio da Clínica
               </div>
               <p style={{ fontSize: 13, color: '#6e6c66', margin: '4px 0 0', lineHeight: 1.5 }}>
-                Conecte o aparelho exclusivo da recepção. Os lembretes saem pelo número da própria clínica e pacientes confirmam ou tiram dúvidas sem nunca acessar dados de terceiros.
+                O assistente <strong>Théo</strong> atende seus pacientes automaticamente pelo WhatsApp da clínica com isolamento por DDD.
               </p>
             </div>
 
@@ -2140,9 +2889,7 @@ export default function FinancasPessoaisClinicaTab() {
                   </div>
                 )}
               </div>
-              <span
-                className={`saas-delta-pill ${waStatus === 'conectado' ? 'up' : 'neutral'}`}
-              >
+              <span className={`saas-delta-pill ${waStatus === 'conectado' ? 'up' : 'neutral'}`}>
                 {waStatus === 'conectado' ? 'Online' : waStatus === 'qrcode' ? 'Aguardando scan' : 'Offline'}
               </span>
             </div>
@@ -2151,7 +2898,7 @@ export default function FinancasPessoaisClinicaTab() {
               <div style={{ textAlign: 'center', padding: 16, background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 12 }}>
                 <img src={waQr} alt="QR Code do WhatsApp da Clínica" style={{ width: 220, height: 220, margin: '0 auto', display: 'block' }} />
                 <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 8 }}>
-                  No WhatsApp da clínica: Aparelhos Conectados → Conectar aparelho → Ler este QR Code.
+                  No WhatsApp da clínica: Aparelhos Conectados → Conectar aparelho → Ler QR Code.
                 </div>
               </div>
             )}
@@ -2164,7 +2911,7 @@ export default function FinancasPessoaisClinicaTab() {
                 className="btn"
                 style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600 }}
               >
-                {waCarregando ? 'Processando...' : waStatus === 'conectado' ? 'Trocar Aparelho / Reconectar' : 'Gerar QR Code da Clínica'}
+                {waCarregando ? 'Processando...' : waStatus === 'conectado' ? 'Trocar Aparelho' : 'Gerar QR Code da Clínica'}
               </button>
               {waStatus === 'conectado' && (
                 <button type="button" disabled={waCarregando} onClick={desconectarWaClinica} className="btn btn-secondary" style={{ color: '#b91c1c' }}>
@@ -2176,15 +2923,58 @@ export default function FinancasPessoaisClinicaTab() {
               </button>
             </div>
 
-            {/* Guia rápido de atendimento automático */}
             <div style={{ padding: 12, borderRadius: 12, background: '#faf9f6', border: '1px solid #efede8' }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: '#141413', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Sparkles size={14} color="#a88948" /> Automação Ativa no Número da Clínica
+                <Bot size={14} color="#a88948" /> Théo IA no WhatsApp da Clínica
               </div>
               <div style={{ fontSize: 12, color: '#4a4945', lineHeight: 1.55 }}>
-                • <strong>Pacientes:</strong> entendem <em>CONFIRMO</em>, <em>REMARCAR</em>, <em>CANCELAR</em>, <em>MINHA CONSULTA</em>, <em>QUERO AGENDAR</em> e dúvidas de horário/endereço/convênios.<br />
-                • <strong>Médicos &amp; Recepção:</strong> podem enviar <em>&quot;agendar consulta Maria 46999998888 amanhã 14:30&quot;</em>, <em>&quot;consultas de hoje&quot;</em> ou <em>&quot;resumo da clínica&quot;</em>.
+                • <strong>Pacientes:</strong> <em>CONFIRMO</em>, <em>REMARCAR</em>, <em>CANCELAR</em>, <em>MINHA CONSULTA</em>, <em>QUERO AGENDAR</em> + dúvidas sobre especialidades e médicos.<br />
+                • <strong>Equipe &amp; Médicos:</strong> <em>&quot;agendar consulta Maria 46999998888 amanhã 14:30&quot;</em>, <em>&quot;consultas de hoje&quot;</em> ou <em>&quot;resumo da clínica&quot;</em>.
               </div>
+            </div>
+
+            {/* Integração Google Agenda / Google Calendar */}
+            <div style={{ marginTop: 6, paddingTop: 14, borderTop: '1px solid #efede8', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: '#141413', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <CalendarCheck2 size={17} color="#1d4ed8" /> Google Agenda / Calendar
+                  </div>
+                  <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 2 }}>
+                    Sincroniza automaticamente consultas da clínica e dos especialistas vinculados.
+                  </div>
+                </div>
+                <span className={`saas-delta-pill ${googleConnected ? 'up' : 'neutral'}`}>
+                  {googleConnected ? 'Conectado' : 'Não conectado'}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={conectandoGoogle}
+                  onClick={conectarGoogleAgenda}
+                  className="btn"
+                  style={{ background: '#1d4ed8', color: '#ffffff', border: 'none', borderRadius: 9, fontSize: 12.5, fontWeight: 600 }}
+                >
+                  <CalendarCheck2 size={14} /> {conectandoGoogle ? 'Conectando...' : googleConnected ? 'Reconectar Conta Google' : 'Conectar Google Agenda'}
+                </button>
+              </div>
+
+              {googleConnected && googleEventos.length > 0 && (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#1e3a8a', marginBottom: 6 }}>
+                    Próximos eventos no Google Agenda ({googleEventos.length})
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 160, overflowY: 'auto' }}>
+                    {googleEventos.slice(0, 6).map((ev) => (
+                      <div key={ev.id} style={{ fontSize: 12, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>
+                        <strong>{ev.dataHoraIso.replace('T', ' às ')}</strong> — {ev.titulo}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -2210,7 +3000,7 @@ export default function FinancasPessoaisClinicaTab() {
                 <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 4 }}>Especialidade principal</label>
                 <input
                   className="form-control"
-                  placeholder="Odontologia, Pediatria, Fisioterapia..."
+                  placeholder="Odontologia, Pediatria..."
                   value={config.especialidade}
                   onChange={(e) => setConfig((c) => ({ ...c, especialidade: e.target.value }))}
                 />
@@ -2271,7 +3061,7 @@ export default function FinancasPessoaisClinicaTab() {
 
             <div>
               <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 4 }}>
-                Telefones autorizados da equipe/médicos (separados por vírgula)
+                Telefones extras da recepção (separados por vírgula)
               </label>
               <input
                 className="form-control"
@@ -2283,12 +3073,12 @@ export default function FinancasPessoaisClinicaTab() {
 
             <div>
               <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 4 }}>
-                Mensagem de boas-vindas automática (opcional)
+                Mensagem de boas-vindas do Théo (opcional)
               </label>
               <textarea
                 className="form-control"
                 rows={2}
-                placeholder="Olá! Bem-vindo à clínica. Como podemos agendar ou ajudar você hoje?"
+                placeholder="Olá! Aqui é o Théo da clínica. Como podemos agendar ou ajudar você hoje?"
                 value={config.mensagemBoasVindas}
                 onChange={(e) => setConfig((c) => ({ ...c, mensagemBoasVindas: e.target.value }))}
               />
