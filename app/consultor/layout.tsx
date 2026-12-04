@@ -65,6 +65,8 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
       || pathname.startsWith('/consultor/nfe-destinadas')
       || pathname.startsWith('/consultor/carteira')
       || pathname.startsWith('/consultor/financas-pessoais')
+      || pathname.startsWith('/consultor/obras')
+      || pathname.startsWith('/consultor/agro')
       || pathname.startsWith('/consultor/cnd-federal')
       || pathname.startsWith('/consultor/comparador-sped')
       || pathname.startsWith('/consultor/whatsapp')
@@ -86,6 +88,20 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
       setAuthorized(true);
     } else if (user.role === 'consultor') {
       const allowed = user.allowedRoutes || ['/consultor/dashboard2'];
+      const { ehSomenteObras, ehSomenteAgro, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
+      if (ehSomenteObrasOuAgro(allowed)) {
+        const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes('somente-obras');
+        const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes('somente-agro');
+        const rotaPermitidaMod =
+          (podeObra && pathname.startsWith('/consultor/obras')) ||
+          (podeAgro && pathname.startsWith('/consultor/agro'));
+        if (!rotaPermitidaMod) {
+          router.replace(podeObra ? '/consultor/obras' : '/consultor/agro');
+          return;
+        }
+        setAuthorized(true);
+        return;
+      }
       if (allowed.includes('contador-terceiro-nfse')) {
         const rotaPermitidaContador =
           pathname.startsWith('/consultor/nfse') ||

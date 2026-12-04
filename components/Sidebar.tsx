@@ -10,6 +10,15 @@ import NotificationCenter from './NotificationCenter';
 import MobileNavShell from './MobileNavShell';
 import EscritorioBrandingModal, { aplicarTemaWhiteLabel, type BrandingState } from './EscritorioBrandingModal';
 import {
+  ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_OBRAS,
+  destinoPosLoginUsuario,
+  ehSomenteAgro,
+  ehSomenteObras,
+  ehSomenteObrasOuAgro,
+} from '../lib/rotas-modulos';
+export { ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO };
+import {
   Settings, LayoutDashboard, Lightbulb, BrainCircuit, Radar, CalendarDays, Timer,
   NotebookPen, FolderInput, Scale, Target, Wallet, Users, CreditCard, Banknote,
   ReceiptText, Landmark, ClipboardList, Building2, ListTree, Tag, FileText, Mail,
@@ -586,6 +595,21 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
 
     if (role === 'cliente') {
       const allowedClient = user?.allowedRoutes || [];
+
+      if (ehSomenteObrasOuAgro(allowedClient)) {
+        const podeObra = ehSomenteObras(allowedClient) || allowedClient.includes('/cliente/obras') || allowedClient.includes(ROTA_SOMENTE_OBRAS);
+        const podeAgro = ehSomenteAgro(allowedClient) || allowedClient.includes('/cliente/agro') || allowedClient.includes(ROTA_SOMENTE_AGRO);
+        return [
+          {
+            section: 'Módulos Liberados',
+            items: [
+              ...(podeObra ? [{ label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat }] : []),
+              ...(podeAgro ? [{ label: 'Agro & LCDPR', href: '/cliente/agro', icon: Sprout }] : []),
+            ],
+          },
+        ];
+      }
+
       const somenteFinancasPf =
         allowedClient.length > 0 &&
         allowedClient.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3' || r === '/cliente/obras' || r === '/cliente/agro' || r === '/cliente/logistica');
@@ -672,6 +696,20 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
 
     // Se consultor, filtra itens do consultor + empresa
     const allowed = user?.allowedRoutes || ['/consultor/dashboard2'];
+
+    if (ehSomenteObrasOuAgro(allowed)) {
+      const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes(ROTA_SOMENTE_OBRAS);
+      const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes(ROTA_SOMENTE_AGRO);
+      return [
+        {
+          section: 'Módulos Liberados',
+          items: [
+            ...(podeObra ? [{ label: 'Controle de Obras', href: '/consultor/obras', icon: HardHat }] : []),
+            ...(podeAgro ? [{ label: 'Controle Agro & LCDPR', href: '/consultor/agro', icon: Sprout }] : []),
+          ],
+        },
+      ];
+    }
     // Quem opera o módulo fiscal (NFS-e / NF-e / CND) enxerga também o Comparador de SPED,
     // mesmo sem a rota explícita no allowedRoutes — era por isso que não aparecia para o setor fiscal.
     const operaFiscal = (user?.allowedRoutes || []).some(r => r.includes('nfse') || r.includes('nfe-destinadas') || r.includes('cnd'));
@@ -743,26 +781,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   };
 
   const navigateHome = () => {
-    const allowedLogo = user?.allowedRoutes || [];
-    const ehSomentePf =
-      role === 'cliente' &&
-      allowedLogo.length > 0 &&
-      allowedLogo.every(r => r === '/cliente/financas-pessoais' || r === '/cliente/dashboard3');
-    router.push(
-      ehContadorTerceiro
-        ? '/consultor/nfse'
-        : somenteWhatsApp
-        ? (role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp')
-        : ehSomentePf
-        ? '/cliente/dashboard3'
-        : role === 'administrador'
-        ? '/consultor/dashboard'
-        : role === 'cliente'
-        ? '/cliente/dashboard2'
-        : (!somenteFiscal && (user?.allowedRoutes || []).includes('/consultor/dashboard'))
-        ? '/consultor/dashboard'
-        : '/consultor/dashboard2'
-    );
+    router.push(destinoPosLoginUsuario(user));
   };
 
   const renderBrand = (compact = false) => {

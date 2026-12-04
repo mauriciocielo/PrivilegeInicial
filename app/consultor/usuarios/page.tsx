@@ -7,6 +7,14 @@ import ImageCropper from '../../../components/ImageCropper';
 import { toast } from 'sonner';
 import { confirmAsync } from '../../../components/ConfirmProvider';
 import { ROTA_SOMENTE_FISCAL, ROTA_SOMENTE_WHATSAPP } from '../../../components/Sidebar';
+import {
+  ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_OBRAS,
+  ehSomenteAgro,
+  ehSomenteObras,
+  ehSomenteObrasOuAgro,
+  ehUsuarioStandaloneSemEmpresa,
+} from '../../../lib/rotas-modulos';
 import { Pencil as IcoPencil, Trash2 as IcoTrash2 } from 'lucide-react';
 
 const ROTA_CLIENTE_NFSE = '/cliente/nfse';
@@ -119,7 +127,7 @@ interface EmpresaEmissoraInfo {
   } | null;
 }
 
-type ModoCliente = 'nfse' | 'bpo';
+type ModoCliente = 'nfse' | 'obras' | 'agro' | 'obras_agro' | 'bpo';
 
 function situacaoProcuracao(config: EmpresaEmissoraInfo['nfseConfig']): { texto: string; classe: string } {
   if (emiteViaProcuracao(config)) return { texto: 'Procuração ativa', classe: 'badge-green' };
@@ -215,11 +223,21 @@ export default function UsuariosPage() {
     setBuscaEmpresa('');
     setFiltroEmpresa(modoInicial === 'nfse' ? 'procuracao' : 'todas');
     setCredencialRecente(null);
+    const rotasIniciais =
+      modoInicial === 'nfse'
+        ? [ROTA_CLIENTE_NFSE]
+        : modoInicial === 'obras'
+        ? [ROTA_SOMENTE_OBRAS, '/cliente/obras']
+        : modoInicial === 'agro'
+        ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
+        : modoInicial === 'obras_agro'
+        ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
+        : ['/cliente/dashboard2'];
     setForm({
       role: 'cliente',
       empresaIds: [],
-      allowedRoutes: modoInicial === 'nfse' ? [ROTA_CLIENTE_NFSE] : ['/cliente/dashboard2'],
-      newPassword: modoInicial === 'nfse' ? gerarSenhaSugerida() : '',
+      allowedRoutes: rotasIniciais,
+      newPassword: modoInicial === 'bpo' ? '' : gerarSenhaSugerida(),
     });
     setShowModal(true);
   };
@@ -227,7 +245,11 @@ export default function UsuariosPage() {
   const openEdit = (u: User) => {
     setEdit(u);
     const isNfse = ehUsuarioEmissorNfse(u);
-    setModoCliente(isNfse ? 'nfse' : 'bpo');
+    const isObras = u.role === 'cliente' && ehSomenteObras(u.allowedRoutes);
+    const isAgro = u.role === 'cliente' && ehSomenteAgro(u.allowedRoutes);
+    const isObrasAgro = u.role === 'cliente' && !isObras && !isAgro && ehSomenteObrasOuAgro(u.allowedRoutes);
+    const modoEdit: ModoCliente = isNfse ? 'nfse' : isObras ? 'obras' : isAgro ? 'agro' : isObrasAgro ? 'obras_agro' : 'bpo';
+    setModoCliente(modoEdit);
     setBuscaEmpresa('');
     setFiltroEmpresa(isNfse ? 'procuracao' : 'todas');
     setCredencialRecente(null);
@@ -279,11 +301,6 @@ export default function UsuariosPage() {
       toast.error('Informe uma senha para o novo usuário.');
       return;
     }
-    if ((form.role === 'cliente' || form.role === 'consultor') && (!form.empresaIds || form.empresaIds.length === 0)) {
-      toast.error('Selecione pelo menos uma empresa vinculada para este usuário.');
-      return;
-    }
-    // O servidor substitui quem já usa o e-mail: um cadastro novo apagaria o login e os vínculos atuais.
     const emailNormalizado = form.email.trim().toLowerCase();
     const donoDoEmail = users.find(x => x.id !== edit?.id && x.email.trim().toLowerCase() === emailNormalizado);
     if (donoDoEmail) {
@@ -295,7 +312,24 @@ export default function UsuariosPage() {
       ? undefined
       : form.role === 'cliente' && modoCliente === 'nfse'
         ? [ROTA_CLIENTE_NFSE]
+        : form.role === 'cliente' && modoCliente === 'obras'
+        ? [ROTA_SOMENTE_OBRAS, '/cliente/obras']
+        : form.role === 'cliente' && modoCliente === 'agro'
+        ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
+        : form.role === 'cliente' && modoCliente === 'obras_agro'
+        ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : (form.allowedRoutes || []).filter(r => r !== ROTA_CLIENTE_NFSE);
+
+    const exigeEmpresa =
+      form.role !== 'administrador' &&
+      !(form.role === 'cliente' && ['obras', 'agro', 'obras_agro'].includes(modoCliente)) &&
+      !ehUsuarioStandaloneSemEmpresa(rotasFinais) &&
+      !ehSomenteObrasOuAgro(rotasFinais);
+
+    if (exigeEmpresa && (!form.empresaIds || form.empresaIds.length === 0)) {
+      toast.error('Selecione pelo menos uma empresa vinculada para este usuário.');
+      return;
+    }
 
     const senhaPlana = form.newPassword?.trim() || '';
     const u: User = {
@@ -410,6 +444,20 @@ export default function UsuariosPage() {
         <div className="header-actions" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             className="btn btn-secondary"
+            style={{ borderColor: '#b45309', color: '#b45309', fontWeight: 600 }}
+            onClick={() => openNew('obras')}
+          >
+            🧱 Novo Usuário Obras
+          </button>
+          <button
+            className="btn btn-secondary"
+            style={{ borderColor: '#15803d', color: '#15803d', fontWeight: 600 }}
+            onClick={() => openNew('agro')}
+          >
+            🌱 Novo Usuário Agro
+          </button>
+          <button
+            className="btn btn-secondary"
             style={{ borderColor: 'var(--green)', color: 'var(--green)', fontWeight: 600 }}
             onClick={() => openNew('nfse')}
           >
@@ -447,14 +495,25 @@ export default function UsuariosPage() {
                   const initials = u.name.split(' ').map(w => w[0]).slice(0, 2).join('');
                   const emps = todasEmpresasUnificadas.filter(e => u.empresaIds?.includes(e.id));
                   const clienteNfse = ehUsuarioEmissorNfse(u);
+                  const soObras = ehSomenteObras(u.allowedRoutes);
+                  const soAgro = ehSomenteAgro(u.allowedRoutes);
+                  const soObrasAgro = !soObras && !soAgro && ehSomenteObrasOuAgro(u.allowedRoutes);
 
-                  let roleText = clienteNfse ? '🧾 Cliente — Emissor NFS-e' : '🏢 Cliente — Portal BPO';
-                  let roleBadge = clienteNfse ? 'badge-green' : 'badge-blue';
+                  let roleText = clienteNfse
+                    ? '🧾 Cliente — Emissor NFS-e'
+                    : soObras
+                    ? '🧱 Cliente — Somente Obras'
+                    : soAgro
+                    ? '🌱 Cliente — Somente Agro'
+                    : soObrasAgro
+                    ? '🧱🌱 Cliente — Obras & Agro'
+                    : '🏢 Cliente — Portal BPO';
+                  let roleBadge = clienteNfse || soAgro ? 'badge-green' : soObras || soObrasAgro ? 'badge-yellow' : 'badge-blue';
                   if (u.role === 'administrador') {
                     roleText = '💎 Administrador';
                     roleBadge = 'badge-green';
                   } else if (u.role === 'consultor') {
-                    roleText = '👔 Consultor';
+                    roleText = soObras ? '🧱 Consultor — Obras' : soAgro ? '🌱 Consultor — Agro' : '👔 Consultor';
                     roleBadge = 'badge-purple';
                   }
 
@@ -528,7 +587,11 @@ export default function UsuariosPage() {
                             )}
                             <strong style={{ display: 'block', marginBottom: 2 }}>Empresas vinculadas:</strong>
                             {emps.length === 0 ? (
-                              <span style={{ color: 'var(--red)', fontSize: 13 }}>Nenhuma empresa vinculada</span>
+                              ehSomenteObrasOuAgro(u.allowedRoutes) || ehUsuarioStandaloneSemEmpresa(u.allowedRoutes) ? (
+                                <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>Módulo independente (sem empresa ERP)</span>
+                              ) : (
+                                <span style={{ color: 'var(--red)', fontSize: 13 }}>Nenhuma empresa vinculada</span>
+                              )
                             ) : emps.map(e => (
                               <span key={e.id} className="badge badge-gray" style={{ marginRight: 4, marginBottom: 2, fontSize: 12.5 }}>
                                 {e.nomeFantasia || e.razaoSocial}{e.cnpj ? ` (${e.cnpj})` : ''}
@@ -562,6 +625,12 @@ export default function UsuariosPage() {
                   ? 'Editar Usuário e Permissões'
                   : form.role === 'cliente' && modoCliente === 'nfse'
                     ? 'Novo Login de Cliente — Emissor de NFS-e'
+                    : form.role === 'cliente' && modoCliente === 'obras'
+                    ? 'Novo Usuário — Somente Controle de Obras'
+                    : form.role === 'cliente' && modoCliente === 'agro'
+                    ? 'Novo Usuário — Somente Controle Agro & LCDPR'
+                    : form.role === 'cliente' && modoCliente === 'obras_agro'
+                    ? 'Novo Usuário — Obras & Agro'
                     : 'Novo Usuário'}
               </h2>
               <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
@@ -634,7 +703,85 @@ export default function UsuariosPage() {
                 <label className="form-label" style={{ fontWeight: 700 }}>
                   O que este cliente vai acessar?
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10, marginTop: 6 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10, marginTop: 6 }}>
+                  <div
+                    onClick={() => {
+                      setModoCliente('obras');
+                      setFiltroEmpresa('todas');
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: [ROTA_SOMENTE_OBRAS, '/cliente/obras'],
+                        newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
+                      }));
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      border: `2px solid ${modoCliente === 'obras' ? '#b45309' : 'var(--border-light)'}`,
+                      background: modoCliente === 'obras' ? 'rgba(180,83,9,0.08)' : 'var(--bg-card2)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'obras' ? '#b45309' : 'var(--text-main)' }}>
+                      🧱 Somente Controle de Obras
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                      Acesso exclusivo a <strong>Obras, Etapas, Cotações e Orçamentos</strong>. Não acessa BPO nem Finanças Pessoais. Empresa vinculada opcional.
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() => {
+                      setModoCliente('agro');
+                      setFiltroEmpresa('todas');
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: [ROTA_SOMENTE_AGRO, '/cliente/agro'],
+                        newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
+                      }));
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      border: `2px solid ${modoCliente === 'agro' ? '#15803d' : 'var(--border-light)'}`,
+                      background: modoCliente === 'agro' ? 'rgba(21,128,61,0.08)' : 'var(--bg-card2)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'agro' ? '#15803d' : 'var(--text-main)' }}>
+                      🌱 Somente Controle Agro &amp; LCDPR
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                      Acesso exclusivo a <strong>Safras, Plantio, Leite, Rebanho, Orçamentos e LCDPR</strong>. Não acessa BPO nem Finanças Pessoais. Empresa opcional.
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() => {
+                      setModoCliente('obras_agro');
+                      setFiltroEmpresa('todas');
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro'],
+                        newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
+                      }));
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      border: `2px solid ${modoCliente === 'obras_agro' ? '#600000' : 'var(--border-light)'}`,
+                      background: modoCliente === 'obras_agro' ? 'rgba(96,0,0,0.06)' : 'var(--bg-card2)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'obras_agro' ? '#600000' : 'var(--text-main)' }}>
+                      🧱🌱 Obras + Agro
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                      Libera os dois módulos operacionais (Obras + Agro) em um só login, isolados do BPO e de Finanças Pessoais.
+                    </div>
+                  </div>
+
                   <div
                     onClick={() => {
                       setModoCliente('nfse');
@@ -652,7 +799,7 @@ export default function UsuariosPage() {
                     <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'nfse' ? 'var(--green)' : 'var(--text-main)' }}>
                       Somente Emissor de NFS-e
                     </div>
-                    <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
                       O cliente entra <strong>direto na tela de emissão de notas fiscais</strong> da empresa vinculada (usando a procuração do escritório), sem ver telas do BPO.
                     </div>
                   </div>
@@ -663,7 +810,9 @@ export default function UsuariosPage() {
                       setFiltroEmpresa('todas');
                       setForm(f => ({
                         ...f,
-                        allowedRoutes: (f.allowedRoutes || []).filter(r => r !== ROTA_CLIENTE_NFSE),
+                        allowedRoutes: (f.allowedRoutes || []).filter(
+                          r => r !== ROTA_CLIENTE_NFSE && r !== ROTA_SOMENTE_OBRAS && r !== ROTA_SOMENTE_AGRO
+                        ),
                       }));
                     }}
                     style={{
@@ -677,7 +826,7 @@ export default function UsuariosPage() {
                     <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'bpo' ? 'var(--accent-light)' : 'var(--text-main)' }}>
                       Portal Financeiro BPO
                     </div>
-                    <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
                       Para clientes de BPO Financeiro que acompanham Dashboard, Extrato, Lançamentos, Relatórios e Atas.
                     </div>
                   </div>
@@ -739,6 +888,8 @@ export default function UsuariosPage() {
                   <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
                     {form.role === 'cliente' && modoCliente === 'nfse'
                       ? '1️⃣ Selecione a(s) empresa(s) que este cliente poderá emitir NFS-e *'
+                      : form.role === 'cliente' && ['obras', 'agro', 'obras_agro'].includes(modoCliente)
+                      ? 'Empresas Vinculadas (opcional para usuário exclusivo de Obras / Agro)'
                       : 'Empresas Vinculadas *'}
                   </label>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -917,6 +1068,58 @@ export default function UsuariosPage() {
                     }}
                   />
                   <span>💬 <strong>Somente WhatsApp (Atendente)</strong> — acesso exclusivo à tela de WhatsApp para responder clientes, sem acesso aos demais módulos.</span>
+                </label>
+
+                <label
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
+                    border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? '#b45309' : 'var(--border-light)'}`,
+                    background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? 'rgba(180, 83, 9, 0.1)' : 'transparent',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? '#b45309' : 'var(--text-secondary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={(form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS)}
+                    onChange={() => {
+                      const obraRoute = form.role === 'cliente' ? '/cliente/obras' : '/consultor/obras';
+                      const has = (form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS);
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: has
+                          ? (f.allowedRoutes || []).filter(r => r !== ROTA_SOMENTE_OBRAS)
+                          : [ROTA_SOMENTE_OBRAS, obraRoute],
+                      }));
+                    }}
+                  />
+                  <span>🧱 <strong>Somente Controle de Obras</strong> — acesso exclusivo ao Controle de Obras, Cotações e Orçamentos.</span>
+                </label>
+
+                <label
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
+                    border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? '#15803d' : 'var(--border-light)'}`,
+                    background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? 'rgba(21, 128, 61, 0.1)' : 'transparent',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? '#15803d' : 'var(--text-secondary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={(form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO)}
+                    onChange={() => {
+                      const agroRoute = form.role === 'cliente' ? '/cliente/agro' : '/consultor/agro';
+                      const has = (form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO);
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: has
+                          ? (f.allowedRoutes || []).filter(r => r !== ROTA_SOMENTE_AGRO)
+                          : [ROTA_SOMENTE_AGRO, agroRoute],
+                      }));
+                    }}
+                  />
+                  <span>🌱 <strong>Somente Controle Agro &amp; LCDPR</strong> — acesso exclusivo a Safras, Orçamentos Agro, Rebanho, Leite e LCDPR.</span>
                 </label>
 
                 {((form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ||

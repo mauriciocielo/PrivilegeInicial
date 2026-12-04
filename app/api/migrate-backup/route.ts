@@ -9,6 +9,11 @@ import type { SessionPayload } from '../../../lib/session';
 import { TIPO_EMPRESA_SO_EMISSOR } from '../../../lib/nfse/emissor';
 import { idsEmpresasDoCertificado } from '../../../lib/nfse/escopo';
 import { idsEmpresasDoEscritorio, obterEscritorioDoUsuario } from '../../../lib/nfse/escritorios-terceiros';
+import {
+  ROTA_SOMENTE_AGRO,
+  ROTA_SOMENTE_OBRAS,
+  ehUsuarioStandaloneSemEmpresa,
+} from '../../../lib/rotas-modulos';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -2024,6 +2029,13 @@ const QUERIES: Record<string, CollectionQuery> = {
           OR: [
             { id: userId },
             { role: 'cliente', empresaIds: { hasSome: visiveis } },
+            {
+              role: 'cliente',
+              empresaIds: { isEmpty: true },
+              allowedRoutes: {
+                hasSome: ['/cliente/obras', '/cliente/agro', '/cliente/financas-pessoais', ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO],
+              },
+            },
           ],
         },
       });
@@ -2334,7 +2346,8 @@ async function filterIncomingByAuth(collection: string, items: any[], session: S
         ? existing.empresaIds.filter((id: string) => !vinculaveis.has(id))
         : [];
       const mergedEmpIds = Array.from(new Set([...preservedOtherEmpIds, ...incomingEmpIds]));
-      if (mergedEmpIds.length === 0) continue;
+      const standalonePermitido = ehUsuarioStandaloneSemEmpresa(u.allowedRoutes);
+      if (mergedEmpIds.length === 0 && !standalonePermitido) continue;
       safeUsers.push({
         ...u,
         role: 'cliente',

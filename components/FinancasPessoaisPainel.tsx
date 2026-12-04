@@ -42,6 +42,8 @@ import TermoLeoAceite from './TermoLeoAceite';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { fmt } from '../lib/reports';
+import { store } from '../lib/store';
+import { modoRestritoPainelPf } from '../lib/rotas-modulos';
 import {
   calcularResumoConciliacaoBancaria,
   calcularSaldoAcumuladoExtrato,
@@ -190,6 +192,15 @@ export type AbaPainelPf =
 export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaInicial?: AbaPainelPf } = {}) {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
   const [aba, setAba] = useState<AbaPainelPf>(abaInicial);
+  const [modoRestrito, setModoRestrito] = useState<'obras' | 'agro' | 'obras_agro' | null>(null);
+
+  useEffect(() => {
+    const m = modoRestritoPainelPf(store.getCurrentUser()?.allowedRoutes);
+    setModoRestrito(m);
+    if (m === 'obras') setAba('obras');
+    else if (m === 'agro') setAba('agro');
+    else if (m === 'obras_agro' && abaInicial !== 'agro') setAba('obras');
+  }, [abaInicial]);
   const [importandoExtrato, setImportandoExtrato] = useState(false);
   const [previewExtrato, setPreviewExtrato] = useState<PreviewExtratoState | null>(null);
   const [mostrarJaLancados, setMostrarJaLancados] = useState(true);
@@ -1127,7 +1138,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       `}</style>
 
       {/* Banner de Trial / Renovação Assinatura PF */}
-      {assinaturaPf && ['trial', 'expirado', 'suspenso'].includes(assinaturaPf.status) && (
+      {!modoRestrito && assinaturaPf && ['trial', 'expirado', 'suspenso'].includes(assinaturaPf.status) && (
         <div
           style={{
             marginBottom: 16,
@@ -1175,13 +1186,27 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       <div className="fp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 20 }}>
         <div>
           <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--accent, #600000)' }}>
-            Seu assessor financeiro no WhatsApp
+            {modoRestrito === 'obras'
+              ? 'Módulo Exclusivo de Gestão de Obras'
+              : modoRestrito === 'agro'
+              ? 'Módulo Exclusivo de Gestão Agro & LCDPR'
+              : modoRestrito === 'obras_agro'
+              ? 'Módulos Obras & Agro'
+              : 'Seu assessor financeiro no WhatsApp'}
           </div>
           <h1 style={{ margin: '4px 0 0', fontSize: 24, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.025em' }}>
-            Privilege Léo
+            {modoRestrito === 'obras'
+              ? 'Controle de Obras & Orçamentos'
+              : modoRestrito === 'agro'
+              ? 'Controle Agro, Safras & Orçamentos'
+              : modoRestrito === 'obras_agro'
+              ? 'Gestão de Obras & Agro'
+              : 'Privilege Léo'}
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, #6e6c66)' }}>
-            Separe sua vida pessoal da empresa lançando gastos por texto, áudio ou foto no WhatsApp + pasta pronta para o IRPF
+            {modoRestrito
+              ? 'Acesso dedicado ao módulo liberado para o seu usuário, sem mistura com finanças pessoais.'
+              : 'Separe sua vida pessoal da empresa lançando gastos por texto, áudio ou foto no WhatsApp + pasta pronta para o IRPF'}
           </p>
         </div>
 
@@ -1194,6 +1219,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           disabled={importandoExtrato}
         />
 
+        {!modoRestrito && (
         <div
           className="fp-header-actions"
           style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
@@ -1333,9 +1359,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             <Plus size={15} /> Novo Lançamento
           </button>
         </div>
+        )}
       </div>
 
       {/* 4 Cards Principais Private Banking */}
+      {!modoRestrito && (
       <div className="saas-bento-kpi-grid fp-kpis" style={{ marginBottom: 18 }}>
         <div className="saas-obsidian-card">
           <div className="saas-bento-kpi-top">
@@ -1403,8 +1431,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Saúde, Educação e Previdência</div>
         </div>
       </div>
+      )}
 
       {/* Dica de Comandos do WhatsApp */}
+      {!modoRestrito && (
       <div
         className="card"
         style={{
@@ -1432,8 +1462,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           {whatsappVinculado ? `WhatsApp sincronizado (${telefone})` : 'Vincule seu WhatsApp no perfil'}
         </span>
       </div>
+      )}
 
       {/* Abas no celular */}
+      {modoRestrito !== 'obras' && modoRestrito !== 'agro' && (
       <label className="fp-tabs-mobile" style={{ display: 'none' }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Seção
@@ -1444,74 +1476,89 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           onChange={(e) => setAba(e.target.value as typeof aba)}
           style={{ fontWeight: 700, minHeight: 46, borderColor: 'var(--accent, #600000)' }}
         >
-          <option value="geral">Gastos & Extrato ({lancamentos.length})</option>
+          {!modoRestrito && <option value="geral">Gastos & Extrato ({lancamentos.length})</option>}
           <option value="obras">Controle de Obras & Cotações</option>
-          <option value="logistica">Logística & Frota (WhatsApp)</option>
+          {!modoRestrito && <option value="logistica">Logística & Frota (WhatsApp)</option>}
           <option value="agro">Agro & LCDPR (Produtor Rural)</option>
-          <option value="cartoes">Cartões & Dívidas</option>
-          <option value="investimentos">Investimentos & Consórcios</option>
-          <option value="planejamento">Planejamento 360°, 12m & FIRE</option>
-          <option value="superpoderes">Escudo Anti-Golpe & Superpoderes</option>
-          <option value="relatorios">Relatórios & Consultor IA</option>
-          <option value="irpf">Pasta IRPF ({dedutiveisIrpf.length})</option>
-          <option value="premium">Metas, Contas Fixas & IA</option>
-          <option value="assessor">Agenda, Cofre & Lista</option>
-          <option value="perfil">Perfil, Emprego & Casal</option>
-          <option value="indique">Indique e Ganhe</option>
-          {isConsultor && <option value="startup">Startup SaaS Metrics</option>}
+          {!modoRestrito && (
+            <>
+              <option value="cartoes">Cartões & Dívidas</option>
+              <option value="investimentos">Investimentos & Consórcios</option>
+              <option value="planejamento">Planejamento 360°, 12m & FIRE</option>
+              <option value="superpoderes">Escudo Anti-Golpe & Superpoderes</option>
+              <option value="relatorios">Relatórios & Consultor IA</option>
+              <option value="irpf">Pasta IRPF ({dedutiveisIrpf.length})</option>
+              <option value="premium">Metas, Contas Fixas & IA</option>
+              <option value="assessor">Agenda, Cofre & Lista</option>
+              <option value="perfil">Perfil, Emprego & Casal</option>
+              <option value="indique">Indique e Ganhe</option>
+              {isConsultor && <option value="startup">Startup SaaS Metrics</option>}
+            </>
+          )}
         </select>
       </label>
+      )}
 
       {/* Abas unificadas sem poluição cromática */}
+      {modoRestrito !== 'obras' && modoRestrito !== 'agro' && (
       <div className="fp-tabs">
-        <button type="button" onClick={() => setAba('geral')} className={`fp-tab-btn${aba === 'geral' ? ' active' : ''}`}>
-          <PiggyBank size={14} /> Gastos & Extrato ({lancamentos.length})
-        </button>
+        {!modoRestrito && (
+          <button type="button" onClick={() => setAba('geral')} className={`fp-tab-btn${aba === 'geral' ? ' active' : ''}`}>
+            <PiggyBank size={14} /> Gastos & Extrato ({lancamentos.length})
+          </button>
+        )}
         <button type="button" onClick={() => setAba('obras')} className={`fp-tab-btn${aba === 'obras' ? ' active' : ''}`}>
           <HardHat size={14} /> Obras
         </button>
-        <button type="button" onClick={() => setAba('logistica')} className={`fp-tab-btn${aba === 'logistica' ? ' active' : ''}`}>
-          <Truck size={14} /> Logística & Frota
-        </button>
+        {!modoRestrito && (
+          <button type="button" onClick={() => setAba('logistica')} className={`fp-tab-btn${aba === 'logistica' ? ' active' : ''}`}>
+            <Truck size={14} /> Logística & Frota
+          </button>
+        )}
         <button type="button" onClick={() => setAba('agro')} className={`fp-tab-btn${aba === 'agro' ? ' active' : ''}`}>
           <Sprout size={14} /> Agro & LCDPR
         </button>
-        <button type="button" onClick={() => setAba('cartoes')} className={`fp-tab-btn${aba === 'cartoes' ? ' active' : ''}`}>
-          <CreditCard size={14} /> Cartões & Dívidas ({(wealthData?.cartoes.length || 0) + (wealthData?.dividas.length || 0)})
-        </button>
-        <button type="button" onClick={() => setAba('investimentos')} className={`fp-tab-btn${aba === 'investimentos' ? ' active' : ''}`}>
-          <TrendingUp size={14} /> Investimentos & Consórcios ({wealthData?.patrimonio.length || 0})
-        </button>
-        <button type="button" onClick={() => setAba('planejamento')} className={`fp-tab-btn${aba === 'planejamento' ? ' active' : ''}`}>
-          <Compass size={14} /> Planejamento 12m & FIRE
-        </button>
-        <button type="button" onClick={() => setAba('superpoderes')} className={`fp-tab-btn${aba === 'superpoderes' ? ' active' : ''}`}>
-          <ShieldCheck size={14} /> Escudo & Superpoderes
-        </button>
-        <button type="button" onClick={() => setAba('relatorios')} className={`fp-tab-btn${aba === 'relatorios' ? ' active' : ''}`}>
-          <Brain size={14} /> Relatórios & IA
-        </button>
-        <button type="button" onClick={() => setAba('irpf')} className={`fp-tab-btn${aba === 'irpf' ? ' active' : ''}`}>
-          <FileSpreadsheet size={14} /> Pasta IRPF ({dedutiveisIrpf.length})
-        </button>
-        <button type="button" onClick={() => setAba('premium')} className={`fp-tab-btn${aba === 'premium' ? ' active' : ''}`}>
-          <Sparkles size={14} /> Metas & Fixas
-        </button>
-        <button type="button" onClick={() => setAba('assessor')} className={`fp-tab-btn${aba === 'assessor' ? ' active' : ''}`}>
-          <Calendar size={14} /> Agenda & Cofre
-        </button>
-        <button type="button" onClick={() => setAba('perfil')} className={`fp-tab-btn${aba === 'perfil' ? ' active' : ''}`}>
-          <Users size={14} /> Perfil & Casal
-        </button>
-        <button type="button" onClick={() => setAba('indique')} className={`fp-tab-btn${aba === 'indique' ? ' active' : ''}`}>
-          <Gift size={14} /> Indique e Ganhe
-        </button>
-        {isConsultor && (
-          <button type="button" onClick={() => setAba('startup')} className={`fp-tab-btn${aba === 'startup' ? ' active' : ''}`}>
-            <Rocket size={14} /> Startup SaaS
-          </button>
+        {!modoRestrito && (
+          <>
+            <button type="button" onClick={() => setAba('cartoes')} className={`fp-tab-btn${aba === 'cartoes' ? ' active' : ''}`}>
+              <CreditCard size={14} /> Cartões & Dívidas ({(wealthData?.cartoes.length || 0) + (wealthData?.dividas.length || 0)})
+            </button>
+            <button type="button" onClick={() => setAba('investimentos')} className={`fp-tab-btn${aba === 'investimentos' ? ' active' : ''}`}>
+              <TrendingUp size={14} /> Investimentos & Consórcios ({wealthData?.patrimonio.length || 0})
+            </button>
+            <button type="button" onClick={() => setAba('planejamento')} className={`fp-tab-btn${aba === 'planejamento' ? ' active' : ''}`}>
+              <Compass size={14} /> Planejamento 12m & FIRE
+            </button>
+            <button type="button" onClick={() => setAba('superpoderes')} className={`fp-tab-btn${aba === 'superpoderes' ? ' active' : ''}`}>
+              <ShieldCheck size={14} /> Escudo & Superpoderes
+            </button>
+            <button type="button" onClick={() => setAba('relatorios')} className={`fp-tab-btn${aba === 'relatorios' ? ' active' : ''}`}>
+              <Brain size={14} /> Relatórios & IA
+            </button>
+            <button type="button" onClick={() => setAba('irpf')} className={`fp-tab-btn${aba === 'irpf' ? ' active' : ''}`}>
+              <FileSpreadsheet size={14} /> Pasta IRPF ({dedutiveisIrpf.length})
+            </button>
+            <button type="button" onClick={() => setAba('premium')} className={`fp-tab-btn${aba === 'premium' ? ' active' : ''}`}>
+              <Sparkles size={14} /> Metas & Fixas
+            </button>
+            <button type="button" onClick={() => setAba('assessor')} className={`fp-tab-btn${aba === 'assessor' ? ' active' : ''}`}>
+              <Calendar size={14} /> Agenda & Cofre
+            </button>
+            <button type="button" onClick={() => setAba('perfil')} className={`fp-tab-btn${aba === 'perfil' ? ' active' : ''}`}>
+              <Users size={14} /> Perfil & Casal
+            </button>
+            <button type="button" onClick={() => setAba('indique')} className={`fp-tab-btn${aba === 'indique' ? ' active' : ''}`}>
+              <Gift size={14} /> Indique e Ganhe
+            </button>
+            {isConsultor && (
+              <button type="button" onClick={() => setAba('startup')} className={`fp-tab-btn${aba === 'startup' ? ' active' : ''}`}>
+                <Rocket size={14} /> Startup SaaS
+              </button>
+            )}
+          </>
         )}
       </div>
+      )}
 
       {aba === 'geral' ? (
         <>

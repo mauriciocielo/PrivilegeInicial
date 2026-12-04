@@ -8,21 +8,10 @@ import BrandLogo from '../../components/BrandLogo';
 import { GoogleLogin } from '@react-oauth/google';
 import { toast } from 'sonner';
 import { inter as sans } from '../fonts';
+import { destinoPosLoginUsuario } from '../../lib/rotas-modulos';
 
 function destinoPosLogin(user: { role?: string; allowedRoutes?: string[] } | null | undefined): string {
-  const routes = Array.isArray(user?.allowedRoutes) ? user!.allowedRoutes : [];
-  if (user?.role === 'administrador') return '/consultor/dashboard';
-  if (user?.role === 'consultor') {
-    if (routes.includes('contador-terceiro-nfse')) return '/consultor/nfse';
-    if (routes.includes('somente-whatsapp')) return '/consultor/whatsapp';
-    if (routes.includes('/consultor/dashboard') && !routes.includes('somente-painel-fiscal')) {
-      return '/consultor/dashboard';
-    }
-    return '/consultor/dashboard2';
-  }
-  if (routes.includes('somente-whatsapp')) return '/cliente/whatsapp';
-  if (routes.length === 1 && routes[0] === '/cliente/financas-pessoais') return '/cliente/financas-pessoais';
-  return '/cliente/dashboard2';
+  return destinoPosLoginUsuario(user);
 }
 
 export default function LoginPage() {
