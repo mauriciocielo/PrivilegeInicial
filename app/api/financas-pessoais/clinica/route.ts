@@ -17,6 +17,7 @@ import {
   listarEventosGoogleCalendarUsuario,
   obterGoogleCalendarAccessToken,
 } from '../../../../lib/financas-pessoais-assessor';
+import { resolverStatusAssinaturaClinica } from '../../../../lib/financas-pessoais-assinaturas';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +28,11 @@ export async function GET(request: Request) {
 
     await ensureFinancasClinicaTables();
     const ctx = await resolverContextoClinicaWeb(auth.session.userId);
-    const dados = await carregarDadosClinica(ctx.allKeys, ctx.donoUserId);
-    const gToken = await obterGoogleCalendarAccessToken(ctx.donoUserId).catch(() => null);
+    const [dados, gToken, assinaturaClinica] = await Promise.all([
+      carregarDadosClinica(ctx.allKeys, ctx.donoUserId),
+      obterGoogleCalendarAccessToken(ctx.donoUserId).catch(() => null),
+      resolverStatusAssinaturaClinica(ctx.donoUserId).catch(() => null),
+    ]);
     const googleEventos = gToken
       ? await listarEventosGoogleCalendarUsuario({ userId: ctx.donoUserId, dias: 14, maxResults: 15 }).catch(() => [])
       : [];
@@ -39,6 +43,7 @@ export async function GET(request: Request) {
       googleCalendarConnected: Boolean(gToken),
       googleClientId: (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim(),
       googleEventos,
+      assinaturaClinica,
       ...dados,
     });
   } catch (error) {
@@ -55,6 +60,15 @@ export async function POST(request: Request) {
 
     await ensureFinancasClinicaTables();
     const ctx = await resolverContextoClinicaWeb(auth.session.userId);
+    if (auth.session.role !== 'administrador') {
+      const assin = await resolverStatusAssinaturaClinica(ctx.donoUserId).catch(() => null);
+      if (assin?.bloqueado) {
+        return NextResponse.json(
+          { error: 'Assinatura do módulo Clínicas expirada. Efetue o pagamento via Pix ou Cartão para continuar.', assinaturaExpirada: true },
+          { status: 402 }
+        );
+      }
+    }
     const primaryKey = ctx.ownerKeyGravacao;
     const allKeys = ctx.allKeys;
     const waOwnerSugerido = ctx.whatsappOwnerIdSugerido;
@@ -427,7 +441,16 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasClinicaTables();
-    const { allKeys } = await resolverContextoClinicaWeb(auth.session.userId);
+    const { allKeys, donoUserId } = await resolverContextoClinicaWeb(auth.session.userId);
+    if (auth.session.role !== 'administrador') {
+      const assin = await resolverStatusAssinaturaClinica(donoUserId).catch(() => null);
+      if (assin?.bloqueado) {
+        return NextResponse.json(
+          { error: 'Assinatura do módulo Clínicas expirada. Efetue o pagamento via Pix ou Cartão para continuar.', assinaturaExpirada: true },
+          { status: 402 }
+        );
+      }
+    }
     const body = await request.json().catch(() => ({}));
     const entidade = String(body?.entidade || '').trim();
     const id = String(body?.id || '').trim();
@@ -546,7 +569,16 @@ export async function DELETE(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureFinancasClinicaTables();
-    const { allKeys } = await resolverContextoClinicaWeb(auth.session.userId);
+    const { allKeys, donoUserId } = await resolverContextoClinicaWeb(auth.session.userId);
+    if (auth.session.role !== 'administrador') {
+      const assin = await resolverStatusAssinaturaClinica(donoUserId).catch(() => null);
+      if (assin?.bloqueado) {
+        return NextResponse.json(
+          { error: 'Assinatura do módulo Clínicas expirada. Efetue o pagamento via Pix ou Cartão para continuar.', assinaturaExpirada: true },
+          { status: 402 }
+        );
+      }
+    }
     const url = new URL(request.url);
     const entidade = String(url.searchParams.get('entidade') || '').trim();
     const id = String(url.searchParams.get('id') || '').trim();

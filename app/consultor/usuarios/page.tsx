@@ -156,6 +156,9 @@ export default function UsuariosPage() {
   const [filtroEmpresa, setFiltroEmpresa] = useState<'todas' | 'procuracao' | 'so_emissor'>('todas');
   const [salvando, setSalvando] = useState(false);
   const [credencialRecente, setCredencialRecente] = useState<{ nome: string; email: string; senha: string } | null>(null);
+  const [cliModoCobranca, setCliModoCobranca] = useState<'trial_7d' | 'aguardando_pagamento' | 'cortesia'>('trial_7d');
+  const [cliValorMensal, setCliValorMensal] = useState('149,90');
+  const [cliValorAnual, setCliValorAnual] = useState('');
 
   const [search, setSearch] = useState('');
   const [rawImageData, setRawImageData] = useState<string | null>(null);
@@ -227,6 +230,9 @@ export default function UsuariosPage() {
     setBuscaEmpresa('');
     setFiltroEmpresa(modoInicial === 'nfse' ? 'procuracao' : 'todas');
     setCredencialRecente(null);
+    setCliModoCobranca('trial_7d');
+    setCliValorMensal('149,90');
+    setCliValorAnual('');
     const rotasIniciais =
       modoInicial === 'nfse'
         ? [ROTA_CLIENTE_NFSE]
@@ -270,6 +276,27 @@ export default function UsuariosPage() {
     setBuscaEmpresa('');
     setFiltroEmpresa(isNfse ? 'procuracao' : 'todas');
     setCredencialRecente(null);
+    setCliModoCobranca('trial_7d');
+    setCliValorMensal('149,90');
+    setCliValorAnual('');
+    if (ehSomenteClinica(u.allowedRoutes)) {
+      fetch(`/api/financas-pessoais/clinica/assinatura?userId=${encodeURIComponent(u.id)}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          const st = d?.assinatura;
+          if (!st) return;
+          setCliModoCobranca(
+            st.bloqueado || st.status === 'suspenso' || st.status === 'expirado'
+              ? 'aguardando_pagamento'
+              : st.plano === 'cortesia'
+                ? 'cortesia'
+                : 'trial_7d'
+          );
+          if (st.valorMensal > 0) setCliValorMensal(String(st.valorMensal).replace('.', ','));
+          if (st.valorAnual > 0) setCliValorAnual(String(st.valorAnual).replace('.', ','));
+        })
+        .catch(() => {});
+    }
     setForm({ ...u, newPassword: '', allowedRoutes: u.allowedRoutes || [] });
     setShowModal(true);
   };
@@ -385,6 +412,20 @@ export default function UsuariosPage() {
 
       store.saveUser(u);
       setUsers(store.getUsers());
+
+      if (ehSomenteClinica(rotasFinais)) {
+        await fetch('/api/financas-pessoais/clinica/assinatura', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: u.id,
+            email: u.email,
+            modoCobranca: cliModoCobranca,
+            valorMensal: cliValorMensal,
+            valorAnual: cliValorAnual,
+          }),
+        }).catch(() => null);
+      }
 
       if (senhaPlana && u.role === 'cliente') {
         setCredencialRecente({ nome: u.name, email: u.email, senha: senhaPlana });
@@ -793,7 +834,7 @@ export default function UsuariosPage() {
                       setFiltroEmpresa('todas');
                       setForm(f => ({
                         ...f,
-                        allowedRoutes: [ROTA_SOMENTE_CLINICA, '/cliente/clinica'],
+                        allowedRoutes: [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'],
                         newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
                       }));
                     }}
@@ -912,6 +953,55 @@ export default function UsuariosPage() {
                 />
               </div>
             </div>
+
+            {((form.role === 'cliente' && modoCliente === 'clinica') ||
+              (form.role === 'consultor' && (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA))) && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(96, 0, 0, 0.25)',
+                  background: 'rgba(96, 0, 0, 0.04)',
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 14, color: '#600000', marginBottom: 8 }}>
+                  💳 Assinatura &amp; Cobrança desta Clínica (Pix Sicoob / Cartão InfinitePay)
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label">Liberação inicial</label>
+                    <select
+                      className="form-control"
+                      value={cliModoCobranca}
+                      onChange={e => setCliModoCobranca(e.target.value as any)}
+                    >
+                      <option value="trial_7d">7 dias de Teste Grátis (depois pede Pix/Cartão)</option>
+                      <option value="aguardando_pagamento">Cobrar 1º pagamento imediato no login (Paywall)</option>
+                      <option value="cortesia">Cortesia / Ativo (365 dias sem cobrança)</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Mensalidade personalizada (R$)</label>
+                    <input
+                      className="form-control"
+                      placeholder="149,90"
+                      value={cliValorMensal}
+                      onChange={e => setCliValorMensal(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Anual personalizado (opcional)</label>
+                    <input
+                      className="form-control"
+                      placeholder="Auto (20% OFF)"
+                      value={cliValorAnual}
+                      onChange={e => setCliValorAnual(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="form-row" style={{ marginTop: 12 }}>
               <div className="form-group" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>

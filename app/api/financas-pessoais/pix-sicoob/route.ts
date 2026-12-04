@@ -10,8 +10,10 @@ import {
 import {
   criarOuAtivarAssinantePf,
   ensureFinancasAssinaturasTable,
+  precosAssinaturaClinica,
   precosAssinaturaPf,
 } from '../../../../lib/financas-pessoais-assinaturas';
+import { ehSomenteClinica } from '../../../../lib/rotas-modulos';
 import { encontrarSessaoAdminPorNumero } from '../../../../lib/nfse/enviar-whatsapp-nfse';
 import { sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
 import { apenasDigitos } from '../../../../lib/nfse/dps';
@@ -35,19 +37,27 @@ export async function POST(request: Request) {
 
     const [user, assinRows] = await Promise.all([
       db.user.findUnique({ where: { id: auth.session.userId } }),
-      db.$queryRawUnsafe<Array<{ valor_renovacao: number; cupom_codigo: string; valor_mensal_cupom: number }>>(
-        `SELECT valor_renovacao, cupom_codigo, valor_mensal_cupom FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+      db.$queryRawUnsafe<
+        Array<{ valor_renovacao: number; valor_anual_custom?: number; modulo?: string; cupom_codigo: string; valor_mensal_cupom: number }>
+      >(
+        `SELECT valor_renovacao, valor_anual_custom, modulo, cupom_codigo, valor_mensal_cupom FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
         auth.session.userId
       ),
     ]);
     if (!user) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
 
-    // Preço com o cupom do cliente (o cupom pode valer no anual, no mensal ou nos dois)
-    const precos = precosAssinaturaPf(assinRows[0]);
-    const valor = plano === 'anual' ? precos.valorAnual : precos.valorMensal;
+    const isClinica =
+      body?.modulo === 'clinica' ||
+      assinRows[0]?.modulo === 'clinica' ||
+      ehSomenteClinica(user.allowedRoutes);
 
-    const descricao =
-      plano === 'anual'
+    const precos = isClinica ? precosAssinaturaClinica(assinRows[0]) : precosAssinaturaPf(assinRows[0]);
+    const valor = plano === 'anual' ? precos.valorAnual : precos.valorMensal;
+    const planoDb = isClinica ? (plano === 'anual' ? 'clinica_anual' : 'clinica_mensal') : plano;
+
+    const descricao = isClinica
+      ? `Privilege Clínicas — Plano ${plano === 'anual' ? 'Anual' : 'Mensal'} R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`
+      : plano === 'anual'
         ? `Privilege Léo — Plano Anual R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`
         : `Privilege Léo — Mensalidade R$ ${valor.toFixed(2).replace('.', ',')} (${user.email})`;
 
@@ -67,7 +77,7 @@ export async function POST(request: Request) {
       user.email,
       user.name,
       user.phone || '',
-      plano,
+      planoDb,
       valor,
       cob.brcode
     );
@@ -80,7 +90,7 @@ export async function POST(request: Request) {
           const destino = dig.startsWith('55') ? dig : `55${dig}`;
           await sendBaileysLiveMessage(
             destino,
-            `💳 *Pix gerado — Privilege Léo*\n\nValor: *R$ ${valor.toFixed(2).replace('.', ',')}* (${plano === 'anual' ? 'Plano Anual' : 'Plano Mensal'})\n\nCopie o código abaixo no app do seu banco para liberar seu acesso automaticamente:\n\n${cob.brcode}`,
+            `💳 *Pix gerado — ${isClinica ? 'Privilege Clínicas' : 'Privilege Léo'}*\n\nValor: *R$ ${valor.toFixed(2).replace('.', ',')}* (${plano === 'anual' ? 'Plano Anual' : 'Plano Mensal'})\n\nCopie o código abaixo no app do seu banco para liberar seu acesso automaticamente:\n\n${cob.brcode}`,
             undefined,
             ownerId
           ).catch(() => {});
@@ -140,11 +150,21 @@ export async function GET(request: Request) {
         txid
       );
 
+      const regPlano = String(reg.plano || 'mensal');
+      const ehClinicaPlano = regPlano.startsWith('clinica_');
+      const planoAtivar = ehClinicaPlano ? regPlano : regPlano === 'anual' ? 'anual' : 'mensal';
       const resAtiv = await criarOuAtivarAssinantePf({
-        nome: String(reg.nome || 'Cliente PF'),
+        nome: String(reg.nome || (ehClinicaPlano ? 'Clínica' : 'Cliente PF')),
         email: String(reg.email),
         phone: String(reg.phone || ''),
-        plano: String(reg.plano) === 'anual' ? 'anual' : 'mensal',
+        plano: planoAtivar,
+        valorMensal: ehClinicaPlano
+          ? regPlano === 'clinica_anual'
+            ? Math.round((Number(reg.valor || 0) / 12) * 100) / 100
+            : Number(reg.valor || 149.9)
+          : undefined,
+        modulo: ehClinicaPlano ? 'clinica' : 'pf',
+        preservarRotasExistentes: ehClinicaPlano,
         status: 'ativo',
         origem: 'pix_sicoob',
         gateway: 'sicoob_pix',

@@ -46,6 +46,7 @@ import {
 import { toast } from 'sonner';
 import CompartilharResourceModal from './CompartilharResourceModal';
 import { parseValorBR } from '../lib/valor-br';
+import ClinicaAssinaturaCheckout, { type AssinaturaClinicaResumo } from './ClinicaAssinaturaCheckout';
 import {
   gerarGradeHorariosDiaClinica,
   type ConfigClinicaItem,
@@ -254,6 +255,10 @@ export default function FinancasPessoaisClinicaTab() {
   const [googleEventos, setGoogleEventos] = useState<GoogleEventoResumo[]>([]);
   const [conectandoGoogle, setConectandoGoogle] = useState(false);
 
+  // Assinatura / Paywall Clínicas
+  const [assinaturaClinica, setAssinaturaClinica] = useState<AssinaturaClinicaResumo | null>(null);
+  const [mostrarCheckoutAssinatura, setMostrarCheckoutAssinatura] = useState(false);
+
   // WhatsApp QR Code próprio da clínica
   const [waStatus, setWaStatus] = useState<'desconectado' | 'conectando' | 'qrcode' | 'conectado'>('desconectado');
   const [waQr, setWaQr] = useState<string | null>(null);
@@ -378,6 +383,7 @@ export default function FinancasPessoaisClinicaTab() {
       }
       if (d.config) setConfig(d.config);
       if (d.resumo) setResumo(d.resumo);
+      if (d.assinaturaClinica !== undefined) setAssinaturaClinica(d.assinaturaClinica || null);
       setGoogleConnected(Boolean(d.googleCalendarConnected));
       if (typeof d.googleClientId === 'string') setGoogleClientId(d.googleClientId);
       setGoogleEventos(Array.isArray(d.googleEventos) ? d.googleEventos : []);
@@ -424,6 +430,28 @@ export default function FinancasPessoaisClinicaTab() {
     carregar();
     consultarStatusWhatsAppClinica();
   }, [carregar, consultarStatusWhatsAppClinica]);
+
+  // Verifica retorno automático do Checkout InfinitePay na URL (?pagamento=infinitepay&order_nsu=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const orderNsu = sp.get('order_nsu') || '';
+    if (sp.get('pagamento') === 'infinitepay' && orderNsu) {
+      fetch(`/api/financas-pessoais/cartao-infinitepay?orderNsu=${encodeURIComponent(orderNsu)}`)
+        .then((r) => r.json().catch(() => ({})))
+        .then((d) => {
+          if (d?.pago) {
+            toast.success('Pagamento confirmado! Assinatura Clínicas ativada.');
+            carregar();
+          }
+        })
+        .catch(() => {});
+      sp.delete('pagamento');
+      sp.delete('order_nsu');
+      const novaUrl = `${window.location.pathname}${sp.toString() ? `?${sp.toString()}` : ''}`;
+      window.history.replaceState({}, '', novaUrl);
+    }
+  }, [carregar]);
 
   // Atualização silenciosa em segundo plano para refletir confirmações e agendamentos do WhatsApp/Théo ao vivo
   useEffect(() => {
@@ -1322,6 +1350,37 @@ export default function FinancasPessoaisClinicaTab() {
             <Share2 size={14} /> Equipe
           </button>
 
+          {assinaturaClinica && !assinaturaClinica.isento && (
+            <button
+              type="button"
+              onClick={() => setMostrarCheckoutAssinatura(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '9px 13px',
+                borderRadius: 10,
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: assinaturaClinica.bloqueado
+                  ? 'rgba(185, 28, 28, 0.35)'
+                  : assinaturaClinica.status === 'trial'
+                    ? 'rgba(59, 130, 246, 0.24)'
+                    : 'rgba(21, 128, 61, 0.24)',
+                color: '#ffffff',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+              }}
+            >
+              <DollarSign size={14} />
+              {assinaturaClinica.bloqueado
+                ? 'Ativar Assinatura'
+                : assinaturaClinica.status === 'trial'
+                  ? `Trial (${Math.max(0, assinaturaClinica.diasRestantes)}d)`
+                  : 'Assinatura Ativa'}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -1347,6 +1406,47 @@ export default function FinancasPessoaisClinicaTab() {
           </button>
         </div>
       </div>
+
+      {/* Banner de Teste Grátis (quando em trial ativo) */}
+      {!carregando && assinaturaClinica && !assinaturaClinica.isento && assinaturaClinica.status === 'trial' && !assinaturaClinica.bloqueado && (
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: 14,
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: 13.5, color: '#1e3a8a', fontWeight: 600 }}>
+            🎁 Você está no <strong>Teste Grátis</strong> de Clínicas ({Math.max(0, assinaturaClinica.diasRestantes)} dia(s) restante(s) · até{' '}
+            {assinaturaClinica.validoAte.split('-').reverse().join('/')}). Assine por{' '}
+            {fmtBRL(assinaturaClinica.valorMensal)}/mês ou {fmtBRL(assinaturaClinica.valorAnual / 12)}/mês no plano anual.
+          </div>
+          <button
+            type="button"
+            onClick={() => setMostrarCheckoutAssinatura(true)}
+            className="btn"
+            style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, padding: '8px 14px' }}
+          >
+            Assinar Agora (Pix ou Cartão)
+          </button>
+        </div>
+      )}
+
+      {/* Paywall Bloqueante (quando trial vence ou login criado aguardando 1º pagamento) */}
+      {!carregando && assinaturaClinica && !assinaturaClinica.isento && assinaturaClinica.bloqueado ? (
+        <ClinicaAssinaturaCheckout
+          assinatura={assinaturaClinica}
+          modo="paywall"
+          onAtualizado={() => carregar()}
+        />
+      ) : (
+        <>
 
       {/* Bento KPI Strip */}
       <div className="saas-bento-kpi-grid" style={{ marginBottom: 0 }}>
@@ -3519,6 +3619,30 @@ export default function FinancasPessoaisClinicaTab() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+        </>
+      )}
+
+      {mostrarCheckoutAssinatura && assinaturaClinica && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(20, 20, 19, 0.62)',
+            zIndex: 1200,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <ClinicaAssinaturaCheckout
+            assinatura={assinaturaClinica}
+            modo="modal"
+            onFecharModal={() => setMostrarCheckoutAssinatura(false)}
+            onAtualizado={() => carregar()}
+          />
         </div>
       )}
 

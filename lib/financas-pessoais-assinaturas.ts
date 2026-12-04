@@ -9,12 +9,18 @@ import { apenasDigitos } from './nfse/dps';
 import { encontrarSessaoAdminPorNumero } from './nfse/enviar-whatsapp-nfse';
 import { sendBaileysLiveMessage } from './baileys-manager';
 import { hojeBrasilia } from './nfse/dps';
+import { ehSomenteClinica } from './rotas-modulos';
 
 let tabelaAssinaturasGarantida = false;
 
 export const PRECO_MENSAL_PF = 39.9;
 export const PRECO_ANUAL_MENSAL_PF = 29.9;
 export const PRECO_ANUAL_TOTAL_PF = 358.8; // 12 x R$ 29,90
+
+export const PRECO_MENSAL_CLINICA = 149.9;
+export const PRECO_ANUAL_MENSAL_CLINICA = 119.9;
+export const PRECO_ANUAL_TOTAL_CLINICA = 1438.8; // 12 x R$ 119,90
+
 export const DIAS_BONUS_INDICADO_PF = 7; // +7 dias grátis extras (total 14 dias)
 export const DIAS_BONUS_INDICADOR_PF = 30; // +30 dias grátis (1 mês) quando o amigo assinar
 
@@ -25,6 +31,8 @@ export const PLANOS_PF: Record<
   trial_7d: { id: 'trial_7d', nome: 'Teste Grátis (7 dias)', valorMensal: 0, dias: 7, statusInicial: 'trial' },
   mensal: { id: 'mensal', nome: 'Mensal PF', valorMensal: PRECO_MENSAL_PF, dias: 30, statusInicial: 'ativo' },
   anual: { id: 'anual', nome: 'Anual PF', valorMensal: PRECO_ANUAL_MENSAL_PF, dias: 365, statusInicial: 'ativo' },
+  clinica_mensal: { id: 'clinica_mensal', nome: 'Clínicas Mensal', valorMensal: PRECO_MENSAL_CLINICA, dias: 30, statusInicial: 'ativo' },
+  clinica_anual: { id: 'clinica_anual', nome: 'Clínicas Anual', valorMensal: PRECO_ANUAL_MENSAL_CLINICA, dias: 365, statusInicial: 'ativo' },
   cortesia: { id: 'cortesia', nome: 'Cortesia / VIP', valorMensal: 0, dias: 365, statusInicial: 'ativo' },
 };
 
@@ -139,6 +147,12 @@ export async function ensureFinancasAssinaturasTable() {
   await db.$executeRawUnsafe(
     `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS valor_mensal_cupom DOUBLE PRECISION NOT NULL DEFAULT 0`
   );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS modulo TEXT NOT NULL DEFAULT 'pf'`
+  );
+  await db.$executeRawUnsafe(
+    `ALTER TABLE financas_pessoais_assinaturas ADD COLUMN IF NOT EXISTS valor_anual_custom DOUBLE PRECISION NOT NULL DEFAULT 0`
+  );
 
   tabelaAssinaturasGarantida = true;
 }
@@ -175,6 +189,149 @@ export function precosAssinaturaPf(reg?: {
   return {
     valorAnual: temCupom && vr > 0 && vr < PRECO_ANUAL_TOTAL_PF ? Math.round(vr * 100) / 100 : PRECO_ANUAL_TOTAL_PF,
     valorMensal: temCupom && vm > 0 && vm < PRECO_MENSAL_PF ? Math.round(vm * 100) / 100 : PRECO_MENSAL_PF,
+  };
+}
+
+/**
+ * Valores de assinatura do módulo Clínicas (padrão R$ 149,90/mês ou R$ 1.438,80/ano,
+ * aceitando preço personalizado cadastrado para a clínica em valor_renovacao / valor_anual_custom).
+ */
+export function precosAssinaturaClinica(reg?: {
+  modulo?: string | null;
+  valor_renovacao?: number | string | null;
+  valor_anual_custom?: number | string | null;
+} | null): { valorMensal: number; valorAnual: number; personalizado: boolean } {
+  const vr = Number(reg?.valor_renovacao || 0);
+  const vac = Number(reg?.valor_anual_custom || 0);
+  const usarCustomMensal = vr > 0 && (String(reg?.modulo || '') === 'clinica' || vr !== PRECO_ANUAL_MENSAL_PF);
+  const valorMensal = usarCustomMensal ? Math.round(vr * 100) / 100 : PRECO_MENSAL_CLINICA;
+  const valorAnual =
+    vac > 0
+      ? Math.round(vac * 100) / 100
+      : usarCustomMensal && Math.abs(valorMensal - PRECO_MENSAL_CLINICA) > 0.01
+        ? Math.round(valorMensal * 12 * 0.8 * 100) / 100
+        : PRECO_ANUAL_TOTAL_CLINICA;
+  return {
+    valorMensal,
+    valorAnual,
+    personalizado: Math.abs(valorMensal - PRECO_MENSAL_CLINICA) > 0.01 || Math.abs(valorAnual - PRECO_ANUAL_TOTAL_CLINICA) > 0.01,
+  };
+}
+
+export interface StatusAssinaturaClinica {
+  isento: boolean;
+  bloqueado: boolean;
+  status: string;
+  plano: string;
+  validoAte: string;
+  diasRestantes: number;
+  valorMensal: number;
+  valorAnual: number;
+  personalizado: boolean;
+}
+
+/**
+ * Resolve o status de assinatura do dono de uma Clínica (`somente-clinica`).
+ * Administradores / consultores internos são isentos; usuários `somente-clinica` recebem
+ * 7 dias de teste grátis ao primeiro acesso (se ainda não houver registro) e passam a
+ * exigir pagamento via Pix Sicoob ou Cartão InfinitePay ao vencer.
+ */
+export async function resolverStatusAssinaturaClinica(donoUserId?: string | null): Promise<StatusAssinaturaClinica> {
+  if (!donoUserId || !db.user?.findUnique) {
+    return {
+      isento: true,
+      bloqueado: false,
+      status: 'cortesia',
+      plano: 'cortesia',
+      validoAte: '',
+      diasRestantes: 365,
+      valorMensal: PRECO_MENSAL_CLINICA,
+      valorAnual: PRECO_ANUAL_TOTAL_CLINICA,
+      personalizado: false,
+    };
+  }
+
+  const user = await Promise.resolve(
+    db.user.findUnique({ where: { id: donoUserId }, select: { id: true, name: true, email: true, phone: true, role: true, allowedRoutes: true } })
+  ).catch(() => null);
+
+  if (!user || user.role === 'administrador' || !ehSomenteClinica(user.allowedRoutes)) {
+    return {
+      isento: true,
+      bloqueado: false,
+      status: 'cortesia',
+      plano: 'cortesia',
+      validoAte: '',
+      diasRestantes: 365,
+      valorMensal: PRECO_MENSAL_CLINICA,
+      valorAnual: PRECO_ANUAL_TOTAL_CLINICA,
+      personalizado: false,
+    };
+  }
+
+  await ensureFinancasAssinaturasTable();
+  const rowsRaw = await Promise.resolve(
+    db.$queryRawUnsafe<any[]>(
+      `SELECT id, status, plano, valido_ate, modulo, valor_renovacao, valor_anual_custom
+       FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+      user.id
+    )
+  ).catch(() => []);
+  let row = Array.isArray(rowsRaw) ? rowsRaw[0] : null;
+
+  if (!row) {
+    const validoAteTrial = calcularDataValidade(7);
+    const idNovo = crypto.randomUUID();
+    await Promise.resolve(
+      db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_assinaturas
+          (id, user_id, nome, email, phone, plano, valor_mensal, status, valido_ate, origem, modulo, valor_renovacao, valor_anual_custom, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 'trial_7d', 0, 'trial', $6, 'clinica_auto', 'clinica', $7, $8, NOW(), NOW())`,
+        idNovo,
+        user.id,
+        user.name || 'Clínica',
+        String(user.email || '').toLowerCase(),
+        String(user.phone || ''),
+        validoAteTrial,
+        PRECO_MENSAL_CLINICA,
+        PRECO_ANUAL_TOTAL_CLINICA
+      )
+    ).catch(() => {});
+    row = {
+      id: idNovo,
+      status: 'trial',
+      plano: 'trial_7d',
+      valido_ate: validoAteTrial,
+      modulo: 'clinica',
+      valor_renovacao: PRECO_MENSAL_CLINICA,
+      valor_anual_custom: PRECO_ANUAL_TOTAL_CLINICA,
+    };
+  }
+
+  const st = String(row.status || 'trial');
+  const rawValido = row.valido_ate;
+  const validoAte =
+    rawValido instanceof Date
+      ? rawValido.toISOString().slice(0, 10)
+      : String(rawValido || '').trim().slice(0, 10);
+  const hojeStr = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const hojeMs = Date.parse(`${hojeStr}T12:00:00Z`);
+  const validMs = /^\d{4}-\d{2}-\d{2}$/.test(validoAte) ? Date.parse(`${validoAte}T12:00:00Z`) : hojeMs;
+  const diasRestantes = Number.isFinite(validMs) ? Math.ceil((validMs - hojeMs) / (24 * 60 * 60 * 1000)) : 0;
+  const expirado = (st === 'trial' || st === 'ativo') && (!validoAte || diasRestantes < 0);
+  const statusEfetivo = st === 'suspenso' || st === 'cancelado' ? st : expirado ? 'expirado' : st;
+  const { valorMensal, valorAnual, personalizado } = precosAssinaturaClinica(row);
+
+  return {
+    isento: false,
+    bloqueado: ['expirado', 'suspenso', 'cancelado'].includes(statusEfetivo),
+    status: statusEfetivo,
+    plano: String(row.plano || 'trial_7d'),
+    validoAte,
+    diasRestantes,
+    valorMensal,
+    valorAnual,
+    personalizado,
   };
 }
 
@@ -317,6 +474,7 @@ export async function enviarBoasVindasPfWhatsApp(params: {
   appUrl?: string;
   /** Conta criada com "Continuar com Google": não tem senha para mostrar */
   loginGoogle?: boolean;
+  modulo?: 'pf' | 'clinica';
 }): Promise<boolean> {
   const phoneNorm = normalizarTelefoneBr(params.phone);
   if (!phoneNorm || phoneNorm.length < 10) return false;
@@ -337,6 +495,19 @@ export async function enviarBoasVindasPfWhatsApp(params: {
       : params.senhaPlana
         ? `🔑 *Senha:* ${params.senhaPlana}\n`
         : `🔑 Use a senha que você cadastrou no acesso.\n`;
+
+    if (params.modulo === 'clinica' || /cl[ií]nica/i.test(params.planoNome)) {
+      const textoClinica = [
+        `🩺 *Assinatura Privilege Clínicas Ativada, ${primeiroNome}!*`,
+        ``,
+        `Seu módulo de **Clínicas, Agenda com Théo (IA no WhatsApp) e Emissão de NFS-e** está liberado (${params.planoNome} · válido até ${params.validoAte}).`,
+        `🌐 *Painel:* ${baseUrl}/login`,
+        `📧 *E-mail:* ${params.email}`,
+        blocoSenha.trimEnd(),
+      ].join('\n');
+      const resCl = await sendBaileysLiveMessage(phoneNorm, textoClinica, undefined, ownerId);
+      return Boolean(resCl?.sent);
+    }
 
     // LGPD: sem o aceite do termo (cadastro pelo painel ou pelo Google), o 1º passo é pedir o aceite;
     // com aceite (cadastro web com a caixa marcada), já vai direto para o cadastro em 1 mensagem
@@ -399,6 +570,9 @@ export async function criarOuAtivarAssinantePf(params: {
   externalId?: string;
   cupomCodigo?: string;
   valorRenovacao?: number;
+  valorAnualCustom?: number;
+  modulo?: 'pf' | 'clinica';
+  preservarRotasExistentes?: boolean;
   /** Mensalidade com desconto do cupom (só quando o cupom vale no mensal) */
   valorMensalCupom?: number;
   cpf?: string;
@@ -423,11 +597,12 @@ export async function criarOuAtivarAssinantePf(params: {
   const phone = normalizarTelefoneBr(params.phone || '');
   const planoKey = params.plano && PLANOS_PF[params.plano] ? params.plano : 'trial_7d';
   const spec = PLANOS_PF[planoKey];
+  const ehClinica = params.modulo === 'clinica' || planoKey.startsWith('clinica_');
   const valorMensal =
     typeof params.valorMensal === 'number' && Number.isFinite(params.valorMensal)
       ? params.valorMensal
       : spec.valorMensal;
-  const dias = params.diasValidade || spec.dias;
+  const dias = typeof params.diasValidade === 'number' ? params.diasValidade : spec.dias;
   const status = params.status || spec.statusInicial;
   const validoAte = calcularDataValidade(dias);
 
@@ -447,20 +622,25 @@ export async function criarOuAtivarAssinantePf(params: {
         password: hashPassword(senhaFinal),
         role: 'cliente',
         empresaIds: [],
-        allowedRoutes: ['/cliente/dashboard3', '/cliente/financas-pessoais'],
+        allowedRoutes: ehClinica
+          ? ['somente-clinica', '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
+          : ['/cliente/dashboard3', '/cliente/financas-pessoais'],
         phone: phone || null,
       },
     });
   } else {
     const rotas = Array.isArray(user.allowedRoutes) ? [...user.allowedRoutes] : [];
-    if (!rotas.includes('/cliente/dashboard3')) {
-      rotas.push('/cliente/dashboard3');
-    }
-    if (!rotas.includes('/cliente/financas-pessoais')) {
-      rotas.push('/cliente/financas-pessoais');
+    const naoAlterarRotas = Boolean(params.preservarRotasExistentes || ehClinica || ehSomenteClinica(rotas));
+    if (!naoAlterarRotas) {
+      if (!rotas.includes('/cliente/dashboard3')) {
+        rotas.push('/cliente/dashboard3');
+      }
+      if (!rotas.includes('/cliente/financas-pessoais')) {
+        rotas.push('/cliente/financas-pessoais');
+      }
     }
     const updateData: any = {
-      allowedRoutes: rotas,
+      ...(naoAlterarRotas ? {} : { allowedRoutes: rotas }),
       ...(phone ? { phone } : {}),
     };
     if (params.senha && params.senha.trim().length >= 6) {
@@ -473,19 +653,27 @@ export async function criarOuAtivarAssinantePf(params: {
     });
   }
 
-  // 2. Cria ou atualiza assinatura PF
-  const existentes = await db.$queryRawUnsafe<Array<{ id: string }>>(
-    `SELECT id FROM financas_pessoais_assinaturas WHERE user_id = $1 OR email = $2 LIMIT 1`,
+  // 2. Cria ou atualiza assinatura PF / Clínica
+  const existentes = await db.$queryRawUnsafe<Array<{ id: string; modulo?: string }>>(
+    `SELECT id, modulo FROM financas_pessoais_assinaturas WHERE user_id = $1 OR email = $2 LIMIT 1`,
     user.id,
     email
   );
 
   let assinaturaId = existentes[0]?.id;
+  const moduloFinal: 'pf' | 'clinica' =
+    ehClinica || existentes[0]?.modulo === 'clinica' || ehSomenteClinica(user.allowedRoutes) ? 'clinica' : 'pf';
   const cupomCodigo = String(params.cupomCodigo || '').trim().toUpperCase();
   const valorRenovacao =
     typeof params.valorRenovacao === 'number' && Number.isFinite(params.valorRenovacao)
       ? Math.max(0, params.valorRenovacao)
-      : PLANOS_PF.mensal.valorMensal;
+      : moduloFinal === 'clinica'
+        ? PRECO_MENSAL_CLINICA
+        : PLANOS_PF.mensal.valorMensal;
+  const valorAnualCustom =
+    typeof params.valorAnualCustom === 'number' && Number.isFinite(params.valorAnualCustom)
+      ? Math.max(0, Math.round(params.valorAnualCustom * 100) / 100)
+      : -1;
   const valorMensalCupom =
     typeof params.valorMensalCupom === 'number' && Number.isFinite(params.valorMensalCupom)
       ? Math.max(0, Math.round(params.valorMensalCupom * 100) / 100)
@@ -510,6 +698,8 @@ export async function criarOuAtivarAssinantePf(params: {
            renda_mensal = CASE WHEN $19 > 0 THEN $19 ELSE renda_mensal END,
            dia_pagamento = CASE WHEN $20 > 0 THEN $20 ELSE dia_pagamento END,
            valor_mensal_cupom = CASE WHEN $22 >= 0 THEN $22 ELSE valor_mensal_cupom END,
+           modulo = COALESCE(NULLIF($23, ''), modulo),
+           valor_anual_custom = CASE WHEN $24 >= 0 THEN $24 ELSE valor_anual_custom END,
            updated_at = NOW()
        WHERE id = $21`,
       nome || user.name,
@@ -533,7 +723,9 @@ export async function criarOuAtivarAssinantePf(params: {
       Number(params.rendaMensal || 0),
       Number(params.diaPagamento || 0),
       assinaturaId,
-      typeof params.valorMensalCupom === 'number' ? valorMensalCupom : -1
+      typeof params.valorMensalCupom === 'number' ? valorMensalCupom : -1,
+      moduloFinal,
+      valorAnualCustom
     );
   } else {
     assinaturaId = crypto.randomUUID();
@@ -542,8 +734,8 @@ export async function criarOuAtivarAssinantePf(params: {
       `INSERT INTO financas_pessoais_assinaturas
         (id, user_id, nome, email, phone, plano, valor_mensal, status, valido_ate, origem, gateway, external_id, cupom_codigo, valor_renovacao,
          cpf, cep, endereco, cidade, uf, emprego_empresa, emprego_cargo, emprego_tipo, renda_mensal, dia_pagamento, codigo_indicacao,
-         valor_mensal_cupom, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, NOW(), NOW())`,
+         valor_mensal_cupom, modulo, valor_anual_custom, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, NOW(), NOW())`,
       assinaturaId,
       user.id,
       nome || user.name,
@@ -569,7 +761,9 @@ export async function criarOuAtivarAssinantePf(params: {
       Math.max(0, Number(params.rendaMensal || 0)),
       Math.min(31, Math.max(1, Number(params.diaPagamento || 5))),
       codigoIndicacaoNovo,
-      valorMensalCupom
+      valorMensalCupom,
+      moduloFinal,
+      valorAnualCustom > 0 ? valorAnualCustom : 0
     );
   }
 
@@ -581,7 +775,7 @@ export async function criarOuAtivarAssinantePf(params: {
   }
 
   // Aceite do termo feito no cadastro web: registra antes das boas-vindas (que então já pulam o pedido de aceite)
-  if (params.aceiteTermo) {
+  if (params.aceiteTermo && moduloFinal !== 'clinica') {
     const { registrarAceiteTermo } = await import('./leo-lgpd');
     await registrarAceiteTermo({
       canal: 'cadastro_web',
@@ -603,6 +797,7 @@ export async function criarOuAtivarAssinantePf(params: {
       validoAte,
       appUrl: params.appUrl,
       loginGoogle: String(params.origem || '').startsWith('google'),
+      modulo: moduloFinal,
     });
     if (whatsappEnviado) {
       await db.$executeRawUnsafe(

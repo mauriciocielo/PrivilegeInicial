@@ -6,8 +6,10 @@ import { captureError } from '../../../../lib/sentry-helper';
 import {
   criarOuAtivarAssinantePf,
   ensureFinancasAssinaturasTable,
+  precosAssinaturaClinica,
   precosAssinaturaPf,
 } from '../../../../lib/financas-pessoais-assinaturas';
+import { ehSomenteClinica } from '../../../../lib/rotas-modulos';
 import {
   criarLinkCheckoutInfinitePay,
   ensureInfinitePayTable,
@@ -40,24 +42,39 @@ export async function POST(request: Request) {
 
     const [user, assinRows] = await Promise.all([
       db.user.findUnique({ where: { id: auth.session.userId } }),
-      db.$queryRawUnsafe<Array<{ valor_renovacao: number; cupom_codigo: string; valor_mensal_cupom: number }>>(
-        `SELECT valor_renovacao, cupom_codigo, valor_mensal_cupom FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
+      db.$queryRawUnsafe<
+        Array<{ valor_renovacao: number; valor_anual_custom?: number; modulo?: string; cupom_codigo: string; valor_mensal_cupom: number }>
+      >(
+        `SELECT valor_renovacao, valor_anual_custom, modulo, cupom_codigo, valor_mensal_cupom FROM financas_pessoais_assinaturas WHERE user_id = $1 LIMIT 1`,
         auth.session.userId
       ),
     ]);
     if (!user) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
 
-    // Preço com o cupom do cliente (o cupom pode valer no anual, no mensal ou nos dois)
-    const precos = precosAssinaturaPf(assinRows[0]);
-    const valor = plano === 'anual' ? precos.valorAnual : precos.valorMensal;
+    const isClinica =
+      body?.modulo === 'clinica' ||
+      assinRows[0]?.modulo === 'clinica' ||
+      ehSomenteClinica(user.allowedRoutes);
 
-    const orderNsu = `pf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const precos = isClinica ? precosAssinaturaClinica(assinRows[0]) : precosAssinaturaPf(assinRows[0]);
+    const valor = plano === 'anual' ? precos.valorAnual : precos.valorMensal;
+    const planoDb = isClinica ? (plano === 'anual' ? 'clinica_anual' : 'clinica_mensal') : plano;
+
+    const orderNsu = `${isClinica ? 'cli' : 'pf'}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin || '').replace(/\/$/, '');
-    const redirectUrl = `${origin}/cliente/financas-pessoais?pagamento=infinitepay&order_nsu=${encodeURIComponent(orderNsu)}`;
+    const destinoRetorno = isClinica
+      ? user.role === 'consultor'
+        ? '/consultor/clinica'
+        : '/cliente/clinica'
+      : '/cliente/financas-pessoais';
+    const redirectUrl = `${origin}${destinoRetorno}?pagamento=infinitepay&order_nsu=${encodeURIComponent(orderNsu)}`;
     const webhookUrl = origin.startsWith('https://') ? `${origin}/api/webhooks/infinitepay` : undefined;
 
-    const descricao =
-      plano === 'anual'
+    const descricao = isClinica
+      ? plano === 'anual'
+        ? `Privilege Clínicas — Plano Anual (12 meses)`
+        : `Privilege Clínicas — Plano Mensal (30 dias)`
+      : plano === 'anual'
         ? `Privilege Léo — Plano Anual (12 meses)`
         : `Privilege Léo — Plano Mensal (30 dias)`;
 
@@ -83,7 +100,7 @@ export async function POST(request: Request) {
       user.email,
       user.name,
       user.phone || '',
-      plano,
+      planoDb,
       valor,
       checkoutUrl
     );
@@ -139,11 +156,27 @@ export async function GET(request: Request) {
         orderNsu
       );
       if (updated) {
+        const regPlano = String(reg.plano || 'mensal');
+        const ehClinicaPlano = regPlano.startsWith('clinica_') || String(orderNsu).startsWith('cli_');
+        const planoAtivar = ehClinicaPlano
+          ? regPlano === 'anual' || regPlano === 'clinica_anual'
+            ? 'clinica_anual'
+            : 'clinica_mensal'
+          : regPlano === 'anual'
+            ? 'anual'
+            : 'mensal';
         const resAtiv = await criarOuAtivarAssinantePf({
-          nome: String(reg.nome || 'Cliente PF'),
+          nome: String(reg.nome || (ehClinicaPlano ? 'Clínica' : 'Cliente PF')),
           email: String(reg.email),
           phone: String(reg.phone || ''),
-          plano: String(reg.plano) === 'anual' ? 'anual' : 'mensal',
+          plano: planoAtivar,
+          valorMensal: ehClinicaPlano
+            ? planoAtivar === 'clinica_anual'
+              ? Math.round((Number(reg.valor || 0) / 12) * 100) / 100
+              : Number(reg.valor || 149.9)
+            : undefined,
+          modulo: ehClinicaPlano ? 'clinica' : 'pf',
+          preservarRotasExistentes: ehClinicaPlano,
           status: 'ativo',
           origem: 'infinitepay_cartao',
           gateway: 'infinitepay',

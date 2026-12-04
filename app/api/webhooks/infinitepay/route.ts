@@ -56,11 +56,27 @@ export async function POST(request: Request) {
     );
 
     if (updated) {
+      const regPlano = String(reg.plano || 'mensal');
+      const ehClinicaPlano = regPlano.startsWith('clinica_') || String(orderNsu).startsWith('cli_');
+      const planoAtivar = ehClinicaPlano
+        ? regPlano === 'anual' || regPlano === 'clinica_anual'
+          ? 'clinica_anual'
+          : 'clinica_mensal'
+        : regPlano === 'anual'
+          ? 'anual'
+          : 'mensal';
       await criarOuAtivarAssinantePf({
-        nome: String(reg.nome || 'Assinante PF'),
+        nome: String(reg.nome || (ehClinicaPlano ? 'Clínica' : 'Assinante PF')),
         email: String(reg.email),
         phone: String(reg.phone || ''),
-        plano: String(reg.plano) === 'anual' ? 'anual' : 'mensal',
+        plano: planoAtivar,
+        valorMensal: ehClinicaPlano
+          ? planoAtivar === 'clinica_anual'
+            ? Math.round((Number(reg.valor || 0) / 12) * 100) / 100
+            : Number(reg.valor || 149.9)
+          : undefined,
+        modulo: ehClinicaPlano ? 'clinica' : 'pf',
+        preservarRotasExistentes: ehClinicaPlano,
         status: 'ativo',
         origem: 'webhook_infinitepay',
         gateway: 'infinitepay',

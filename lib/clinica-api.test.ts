@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const queryRawMock = vi.fn();
 const executeRawMock = vi.fn();
 const userFindUniqueMock = vi.fn();
+const userFindFirstMock = vi.fn();
+const userUpdateMock = vi.fn();
 const requireAuthMock = vi.fn();
 const sendBaileysMock = vi.fn();
 const adminSessionMock = vi.fn();
@@ -19,6 +21,8 @@ vi.mock('./prisma', () => ({
     $executeRawUnsafe: (...args: any[]) => executeRawMock(...args),
     user: {
       findUnique: (...args: any[]) => userFindUniqueMock(...args),
+      findFirst: (...args: any[]) => userFindFirstMock(...args),
+      update: (...args: any[]) => userUpdateMock(...args),
     },
   },
 }));
@@ -75,14 +79,23 @@ vi.mock('./financas-pessoais-assessor', () => ({
 
 import { DELETE, GET, PATCH, POST } from '../app/api/financas-pessoais/clinica/route';
 import { POST as THEO_POST } from '../app/api/financas-pessoais/clinica/theo/route';
+import { POST as ASSINATURA_CLINICA_POST } from '../app/api/financas-pessoais/clinica/assinatura/route';
 import { GET as QRCODE_GET } from '../app/api/whatsapp/qrcode/route';
 import { telefoneEhEquipeClinica } from './financas-pessoais-clinica';
+import {
+  PRECO_ANUAL_TOTAL_CLINICA,
+  PRECO_MENSAL_CLINICA,
+  precosAssinaturaClinica,
+  resolverStatusAssinaturaClinica,
+} from './financas-pessoais-assinaturas';
 
 describe('API /api/financas-pessoais/clinica & WhatsApp da Clínica', () => {
   beforeEach(() => {
     queryRawMock.mockReset().mockResolvedValue([]);
     executeRawMock.mockReset().mockResolvedValue(1);
     userFindUniqueMock.mockReset().mockResolvedValue({ id: 'u-med', phone: '5546999001122' });
+    userFindFirstMock.mockReset().mockResolvedValue(null);
+    userUpdateMock.mockReset().mockResolvedValue({ id: 'u-med' });
     requireAuthMock.mockReset().mockResolvedValue({
       session: { userId: 'u-med', role: 'cliente', email: 'med@clinica.br' },
     });
@@ -445,5 +458,204 @@ describe('API /api/financas-pessoais/clinica & WhatsApp da Clínica', () => {
     expect(resOrc.status).toBe(200);
     expect(bodyOrc.campos.desconto).toBe('50');
     expect(bodyOrc.campos.itens.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('calcula preços padrão e personalizados da assinatura da clínica', () => {
+    expect(precosAssinaturaClinica()).toEqual({
+      valorMensal: PRECO_MENSAL_CLINICA,
+      valorAnual: PRECO_ANUAL_TOTAL_CLINICA,
+      personalizado: false,
+    });
+
+    expect(precosAssinaturaClinica({ valor_renovacao: 200 })).toEqual({
+      valorMensal: 200,
+      valorAnual: 1920,
+      personalizado: true,
+    });
+
+    expect(
+      precosAssinaturaClinica({ valor_renovacao: 180, valor_anual_custom: 1500 })
+    ).toEqual({
+      valorMensal: 180,
+      valorAnual: 1500,
+      personalizado: true,
+    });
+  });
+
+  it('resolve status de assinatura da clínica (isento, bloqueado e ativo) e bloqueia mutação quando expirado', async () => {
+    // 1) Administrador é sempre isento
+    userFindUniqueMock.mockResolvedValueOnce({
+      id: 'u-adm',
+      role: 'administrador',
+      allowedRoutes: ['somente-clinica', '/cliente/clinica'],
+      email: 'adm@clinica.br',
+      name: 'Admin',
+      phone: '',
+    });
+    const stAdm = await resolverStatusAssinaturaClinica('u-adm');
+    expect(stAdm.isento).toBe(true);
+    expect(stAdm.bloqueado).toBe(false);
+
+    // 2) Clínica sem trial válido fica bloqueada
+    userFindUniqueMock.mockResolvedValueOnce({
+      id: 'u-cli-exp',
+      role: 'cliente',
+      allowedRoutes: ['somente-clinica', '/cliente/clinica'],
+      email: 'exp@clinica.br',
+      name: 'Clínica Expirada',
+      phone: '46999001122',
+    });
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'ass-exp',
+        status: 'trial',
+        plano: 'trial_7d',
+        valido_ate: '2020-01-01T00:00:00.000Z',
+        modulo: 'clinica',
+        valor_renovacao: 149.9,
+        valor_anual_custom: 0,
+      },
+    ]);
+    const stExp = await resolverStatusAssinaturaClinica('u-cli-exp');
+    expect(stExp.isento).toBe(false);
+    expect(stExp.bloqueado).toBe(true);
+    expect(stExp.status).toBe('expirado');
+
+    // 3) Clínica com assinatura ativa não bloqueia
+    userFindUniqueMock.mockResolvedValueOnce({
+      id: 'u-cli-ok',
+      role: 'cliente',
+      allowedRoutes: ['somente-clinica', '/cliente/clinica'],
+      email: 'ok@clinica.br',
+      name: 'Clínica Ativa',
+      phone: '46999001122',
+    });
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'ass-ok',
+        status: 'ativo',
+        plano: 'clinica_mensal',
+        valido_ate: '2099-12-31T23:59:59.000Z',
+        modulo: 'clinica',
+        valor_renovacao: 199.9,
+        valor_anual_custom: 0,
+      },
+    ]);
+    const stOk = await resolverStatusAssinaturaClinica('u-cli-ok');
+    expect(stOk.bloqueado).toBe(false);
+    expect(stOk.status).toBe('ativo');
+    expect(stOk.valorMensal).toBe(199.9);
+
+    // 4) POST /api/financas-pessoais/clinica retorna 402 quando assinatura da clínica está expirada
+    requireAuthMock.mockResolvedValueOnce({
+      session: { userId: 'u-cli-exp', role: 'cliente', email: 'exp@clinica.br' },
+    });
+    userFindUniqueMock.mockResolvedValueOnce({
+      id: 'u-cli-exp',
+      role: 'cliente',
+      allowedRoutes: ['somente-clinica', '/cliente/clinica'],
+      email: 'exp@clinica.br',
+      name: 'Clínica Expirada',
+      phone: '',
+    });
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'ass-exp',
+        status: 'trial',
+        plano: 'trial_7d',
+        valido_ate: '2020-01-01T00:00:00.000Z',
+        modulo: 'clinica',
+        valor_renovacao: 149.9,
+        valor_anual_custom: 0,
+      },
+    ]);
+    const resBloq = await POST(
+      new Request('http://localhost/api/financas-pessoais/clinica', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'salvar_paciente', nome: 'Teste' }),
+      })
+    );
+    const bodyBloq = await resBloq.json();
+    expect(resBloq.status).toBe(402);
+    expect(bodyBloq.assinaturaExpirada).toBe(true);
+  });
+
+  it('permite admin configurar cobrança imediata e valor customizado em POST /api/financas-pessoais/clinica/assinatura sem alterar allowedRoutes', async () => {
+    requireAuthMock.mockResolvedValueOnce({
+      session: { userId: 'u-adm', role: 'administrador', email: 'adm@clinica.br' },
+    });
+    // Busca usuário alvo no route POST
+    userFindUniqueMock.mockResolvedValueOnce({
+      id: 'u-cli-novo',
+      name: 'Clínica Nova',
+      email: 'nova@clinica.br',
+      phone: '46999112233',
+    });
+    // Dentro de criarOuAtivarAssinantePf: encontra usuário existente por e-mail
+    userFindFirstMock.mockResolvedValueOnce({
+      id: 'u-cli-novo',
+      role: 'cliente',
+      name: 'Clínica Nova',
+      email: 'nova@clinica.br',
+      phone: '46999112233',
+      allowedRoutes: ['somente-clinica', '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'],
+    });
+    // Dentro de criarOuAtivarAssinantePf: consulta existência na tabela assinaturas -> não existe
+    queryRawMock.mockResolvedValueOnce([]);
+    // Dentro de resolverStatusAssinaturaClinica(user.id) no final da rota
+    userFindUniqueMock.mockResolvedValueOnce({
+      id: 'u-cli-novo',
+      role: 'cliente',
+      allowedRoutes: ['somente-clinica', '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse'],
+      email: 'nova@clinica.br',
+      name: 'Clínica Nova',
+      phone: '46999112233',
+    });
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'ass-cli-novo',
+        status: 'suspenso',
+        plano: 'clinica_mensal',
+        valido_ate: '2026-01-01T00:00:00.000Z',
+        modulo: 'clinica',
+        valor_renovacao: 199.9,
+        valor_anual_custom: 1919.04,
+      },
+    ]);
+
+    const res = await ASSINATURA_CLINICA_POST(
+      new Request('http://localhost/api/financas-pessoais/clinica/assinatura', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: 'u-cli-novo',
+          modoCobranca: 'aguardando_pagamento',
+          valorMensal: '199,90',
+        }),
+      })
+    );
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.assinatura.bloqueado).toBe(true);
+    expect(body.assinatura.valorMensal).toBe(199.9);
+    expect(body.assinatura.valorAnual).toBe(1919.04);
+
+    // Verifica que o INSERT em financas_pessoais_assinaturas gravou modulo = 'clinica' e status = 'suspenso'
+    const insertCall = executeRawMock.mock.calls.find(
+      (c) => typeof c[0] === 'string' && c[0].includes('INSERT INTO financas_pessoais_assinaturas')
+    );
+    expect(insertCall).toBeTruthy();
+    expect(insertCall).toContain('clinica');
+    expect(insertCall).toContain('suspenso');
+    expect(insertCall).toContain(199.9);
+    for (const call of userUpdateMock.mock.calls) {
+      const rotas = call?.[0]?.data?.allowedRoutes;
+      if (Array.isArray(rotas)) {
+        expect(rotas).not.toContain('/cliente/dashboard3');
+        expect(rotas).not.toContain('/cliente/financas-pessoais');
+      }
+    }
   });
 });

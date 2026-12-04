@@ -878,6 +878,21 @@ export async function processarMensagemPacienteClinicaWhatsApp(params: {
   const clinica = await resolverClinicaPorWhatsappOwnerId(params.waOwnerId);
   if (!clinica) return false;
 
+  if (clinica.donoUserId) {
+    try {
+      const { resolverStatusAssinaturaClinica } = await import('./financas-pessoais-assinaturas');
+      const stAssin = await resolverStatusAssinaturaClinica(clinica.donoUserId);
+      if (stAssin?.bloqueado) {
+        await params.responder(
+          `Olá! O atendimento automático pelo WhatsApp da *${clinica.config.nomeClinica}* está temporariamente pausado. Por favor, entre em contato diretamente com a recepção.`
+        );
+        return true;
+      }
+    } catch {
+      // fail-safe se módulo assinatura não puder ser checado
+    }
+  }
+
   const { ownerKey, allKeys, config } = clinica;
   const intencao = interpretarRespostaPacienteClinicaTexto(params.texto);
   const agoraIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
