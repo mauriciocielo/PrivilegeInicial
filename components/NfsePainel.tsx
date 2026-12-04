@@ -16,7 +16,7 @@ import ComercialExportBar from './ComercialExportBar';
 import { base64ToUint8Array, criarZipBlobClient, type ArquivoZipClient } from '../lib/nfse/zip-client';
 import NfseFinanceiroCampos, { financeiroInvalido, type FinanceiroNota } from './NfseFinanceiroCampos';
 import { gerarBoletoSicoob } from '../lib/cnab/boleto-sicoob';
-import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, servicoExigeObra } from '../lib/nfse/dps';
+import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, servicoExigeObra } from '../lib/nfse/dps';
 import { diagnosticarErroNfse } from '../lib/nfse/erros-acionaveis';
 import { copiarParaCompetencia, estimarValoresNota, type DadosCopiaveis } from '../lib/nfse/lote';
 import NfseServicoPicker from './NfseServicoPicker';
@@ -38,9 +38,10 @@ const BoletoSicoobOficial = dynamic(() => import('./BoletoSicoobOficial'), { ssr
 const NfseBuscarNotasModal = dynamic(() => import('./NfseBuscarNotasModal'), { ssr: false });
 const CertidaoFederalModal = dynamic(() => import('./CertidaoFederalModal'), { ssr: false });
 const NfseInsights = dynamic(() => import('./NfseInsights'), { ssr: false });
+const NfseRelatorios = dynamic(() => import('./NfseRelatorios'), { ssr: false });
 import {
   Search, Download, FileCode, FileText, ArrowLeftRight, RefreshCw, Sparkles,
-  ChevronDown, SlidersHorizontal, Settings, Plus, KeyRound, Users, Trash2,
+  ChevronDown, ChevronRight, SlidersHorizontal, Settings, Plus, KeyRound, Users, Trash2,
   CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, MessageSquare, CalendarClock,
   Inbox, Clock, XCircle
 } from 'lucide-react';
@@ -164,6 +165,41 @@ function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, icone, tomIcone =
  * Grupo opcional do formulário da nota (dedução, ISS retido, retenções federais):
  * uma caixa de marcação com explicação; os campos só aparecem quando o grupo se aplica.
  */
+/**
+ * Parte do formulário que só aparece quando é preciso: fechada, mostra uma linha com o resumo.
+ * `forcado` mantém aberta quando a nota exige (ex.: ISS retido pede o endereço do tomador).
+ */
+function MaisDetalhes({ aberto, forcado, onAlternar, rotulo, resumo, children }: {
+  aberto: boolean;
+  forcado?: boolean;
+  onAlternar: () => void;
+  rotulo: string;
+  resumo?: ReactNode;
+  children: ReactNode;
+}) {
+  const visivel = aberto || !!forcado;
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button
+        type="button"
+        onClick={onAlternar}
+        disabled={forcado}
+        aria-expanded={visivel}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left',
+          background: 'none', border: 'none', padding: '6px 0', cursor: forcado ? 'default' : 'pointer',
+          fontSize: 14.5, fontWeight: 600, color: '#374151',
+        }}
+      >
+        {visivel ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{rotulo}</span>
+        {!visivel && resumo && <span style={{ flex: 1, fontWeight: 400, color: 'var(--text-muted)', fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>· {resumo}</span>}
+      </button>
+      {visivel && <div style={{ marginTop: 8 }}>{children}</div>}
+    </div>
+  );
+}
+
 function OpcaoNota({ marcado, onAlterar, titulo, descricao, desabilitado, children }: {
   marcado: boolean;
   onAlterar: (marcado: boolean) => void;
@@ -680,6 +716,22 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     [notasNoPeriodo, cnpjEmpresaAtual],
   );
 
+  const rotuloPeriodo = mesFiltro
+    ? `Período ${mesFiltro.slice(5, 7)}/${mesFiltro.slice(0, 4)}`
+    : dataInicioFiltro || dataFimFiltro
+      ? `De ${dataInicioFiltro ? dataInicioFiltro.split('-').reverse().join('/') : 'o início'} até ${dataFimFiltro ? dataFimFiltro.split('-').reverse().join('/') : 'hoje'}`
+      : 'Todo o período';
+
+  // A análise com IA fica escondida por padrão; a escolha vale para este navegador.
+  const [analiseIaVisivel, setAnaliseIaVisivel] = useState(false);
+  useEffect(() => {
+    try { setAnaliseIaVisivel(localStorage.getItem('nfse_analise_ia_visivel') === '1'); } catch { /* sem armazenamento: fica escondida */ }
+  }, []);
+  const alternarAnaliseIa = () => setAnaliseIaVisivel(v => {
+    try { localStorage.setItem('nfse_analise_ia_visivel', v ? '0' : '1'); } catch { /* segue só nesta sessão */ }
+    return !v;
+  });
+
   const basePapel = papelFiltro === 'tomadas' ? notasTomadasNoPeriodo : notasPrestadasNoPeriodo;
 
   const filtered = useMemo(() => {
@@ -828,7 +880,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const regrasDaEmpresa = parametros?.regrasRetencao;
   useEffect(() => {
     if (modalMode !== 'novo' || retencaoManual) return;
-    const regra = escolherRegra(regrasDaEmpresa, {
+    // Sem tomador não há quem retenha: a regra da empresa não se aplica.
+    const regra = form.semTomador ? null : escolherRegra(regrasDaEmpresa, {
       cTribNac: (form.codigoServico || '').replace(/\D/g, ''),
       tomadorDocumento: form.tomadorCnpjCpf || '',
       valorServicos: Number(form.valorServicos) || 0,
@@ -840,7 +893,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       const aliquotaIss = regra?.issRetido && regra.aliquotaIss !== null ? regra.aliquotaIss : f.aliquotaIss;
       return f.issRetido === issRetido && f.aliquotaIss === aliquotaIss ? f : { ...f, issRetido, aliquotaIss };
     });
-  }, [modalMode, retencaoManual, regrasDaEmpresa, form.codigoServico, form.tomadorCnpjCpf, form.valorServicos]);
+  }, [modalMode, retencaoManual, regrasDaEmpresa, form.codigoServico, form.tomadorCnpjCpf, form.valorServicos, form.semTomador]);
 
   const [buscandoAliquotaMun, setBuscandoAliquotaMun] = useState(false);
   const [infoAliquotaMun, setInfoAliquotaMun] = useState<string | null>(null);
@@ -959,6 +1012,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const [copiaDeNumero, setCopiaDeNumero] = useState('');
 
   const openNovo = () => {
+    setMostrarEndTomador(false);
+    setMostrarCodigos(false);
+    setMostrarOpcoesNota(false);
+    setMostrarExtrasNota(false);
     setCopiaDeNumero('');
     setSubstituicaoForm(null);
     setPapelFiltro('prestadas');
@@ -1144,7 +1201,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     const padraoEmpresa = parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '';
     const codServico = (n.codigoServico && n.codigoServico.trim()) || (n.cTribMun && n.cTribMun.length === 6 ? n.cTribMun : '') || padraoEmpresa;
     const codMun = n.cTribMun && n.cTribMun.length <= 3 && n.cTribMun !== codServico ? n.cTribMun : '';
-    setForm({ ...n, codigoServico: codServico, cTribMun: codMun });
+    setForm({ ...n, semTomador: notaSemTomador(n), codigoServico: codServico, cTribMun: codMun });
     setPercentuaisRetencao(percentuaisDosValores(n.valorServicos, { irrf: n.valorIr, pis: n.valorPis, cofins: n.valorCofins, csll: n.valorCsll, cp: n.valorInss }));
     setRetencaoManual(true);
     setRegraAplicada('');
@@ -1229,6 +1286,12 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     const valorServicos = Math.round(valorForm * 100) / 100;
     return {
       ...(form as NfsE),
+      // Sem tomador, a nota fica só com o nome padrão: listas e relatórios mostram "consumidor não identificado".
+      ...(form.semTomador ? {
+        clienteId: undefined, tomadorCnpjCpf: '', tomadorRazaoSocial: NOME_CONSUMIDOR_NAO_IDENTIFICADO,
+        tomadorEmail: undefined, tomadorInscricaoMunicipal: undefined, tomadorCep: undefined, tomadorCodigoMunicipio: undefined,
+        tomadorCidade: undefined, tomadorUf: undefined, tomadorEndereco: undefined, tomadorNumero: undefined, tomadorBairro: undefined,
+      } : {}),
       id: form.id || uid(),
       empresaId,
       numero: form.numero || calcularProximoNumero(),
@@ -1256,6 +1319,11 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   };
 
   const [mostrarDadosObra, setMostrarDadosObra] = useState(false);
+  // Partes do formulário da nota que ficam fechadas até o usuário (ou a nota) precisar delas.
+  const [mostrarEndTomador, setMostrarEndTomador] = useState(false);
+  const [mostrarCodigos, setMostrarCodigos] = useState(false);
+  const [mostrarOpcoesNota, setMostrarOpcoesNota] = useState(false);
+  const [mostrarExtrasNota, setMostrarExtrasNota] = useState(false);
   const [buscandoCepObra, setBuscandoCepObra] = useState(false);
 
   const buscarCepObra = async (cepBruto: string) => {
@@ -1286,7 +1354,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
   const handleSave = async (emitir: boolean) => {
     if (!form.discriminacao?.trim()) { toast.error('Preencha a descrição do serviço.'); return; }
-    if (!form.tomadorCnpjCpf || !form.tomadorRazaoSocial) { toast.error('Preencha os dados do tomador.'); return; }
+    if (form.semTomador) {
+      if (issRetidoForm || totalRetidoFederal(retidosForm) > 0) { toast.error('Nota sem tomador não pode ter ISS retido nem retenção federal: quem retém é o tomador.'); return; }
+    } else if (!form.tomadorCnpjCpf || !form.tomadorRazaoSocial) { toast.error('Preencha os dados do tomador.'); return; }
     if (!valorForm) { toast.error('Informe o valor do serviço.'); return; }
     if (deducoesForm > valorForm) { toast.error('A dedução não pode ser maior que o valor do serviço.'); return; }
     const exigeObra = servicoExigeObra(form.codigoServico);
@@ -1941,6 +2011,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   if (!empresaId) return (
     <div className="page-body nfse-ui" style={{ background: '#fdfdfd', minHeight: '100%' }}>
       <div
+        className="nfse-escolha-card"
         style={{
           maxWidth: 780,
           margin: '48px auto',
@@ -2008,7 +2079,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   Nenhuma empresa encontrada. Clique em <strong>Gerenciar Procurações</strong> para importar ou verificar CNPJs.
                 </div>
               ) : (
-                <table style={{ width: '100%' }}>
+                <table className="nfse-escolha-tabela" style={{ width: '100%' }}>
                   <thead>
                     <tr>
                       <th>Empresa</th>
@@ -2025,11 +2096,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                           {e.nomeFantasia && e.nomeFantasia !== e.razaoSocial && (
                             <div style={{ fontSize: 13.5, color: '#525252' }}>{e.nomeFantasia}</div>
                           )}
+                          <div className="nfse-escolha-cnpj-celular" style={{ display: 'none', fontSize: 13.5, color: '#525252', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatarCnpj(e.cnpj)}
+                          </div>
                         </td>
                         <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: '#525252' }}>{formatarCnpj(e.cnpj)}</td>
                         <td>
                           {e.nfseConfig?.procuracaoStatus === 'ativa' ? (
-                            <span className="badge badge-green">Procuração ativa</span>
+                            <span className="badge badge-green" style={{ whiteSpace: 'nowrap' }}>Procuração ativa</span>
                           ) : (
                             <span className="badge" style={{ background: '#f3f4f6', color: '#525252' }}>Cadastrada</span>
                           )}
@@ -2405,8 +2479,17 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           </div>
         )}
 
-        {/* Bloco de Inteligência Fiscal IA (Insights, Tendências & Parecer com Gemini) */}
-        <NfseInsights
+        <NfseRelatorios
+          notas={notasPrestadasNoPeriodo}
+          empresa={empresa}
+          ambiente={parametros?.ambiente ?? null}
+          periodo={rotuloPeriodo}
+          analiseIaVisivel={analiseIaVisivel}
+          onAlternarAnaliseIa={alternarAnaliseIa}
+        />
+
+        {/* Análise automática com IA: escondida até o usuário pedir no botão dos relatórios. */}
+        {analiseIaVisivel && <NfseInsights
           notas={nfseList}
           empresa={empresa}
           config={config}
@@ -2429,7 +2512,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           }}
           onAbrirConfig={() => setShowConfigModal(true)}
           onAbrirCopilot={() => window.dispatchEvent(new CustomEvent('abrirCopilotoFiscal'))}
-        />
+        />}
 
         {/* Resumo Private Banking: cartões clicáveis que filtram a lista. */}
         <div className="saas-bento-kpi-grid" style={{ marginBottom: 20 }}>
@@ -3354,6 +3437,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
           config={config}
           onFechar={() => setShowConfigModal(false)}
           onSalvo={novaConfig => { setConfig(novaConfig); setShowConfigModal(false); }}
+          onPermissaoSemTomador={permitir => setConfig(c => (c?.parametros ? { ...c, parametros: { ...c.parametros, permitirSemTomador: permitir } } : c))}
         />
       )}
 
@@ -3565,19 +3649,42 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               );
             })()}
 
-            {/* prestador */}
-            <div style={secaoStyle}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#600000', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.6 }}>Prestador</div>
-              <div style={{ fontSize: 14.5 }}>
-                {empresa?.razaoSocial} — {empresa?.cnpj}
-                {parametros?.inscricaoMunicipal ? ` — IM ${parametros.inscricaoMunicipal}` : ''}
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>O Sefin usa o nome e o endereço do cadastro nacional.</div>
-            </div>
-
+            {/* O prestador é a empresa do cabeçalho: o Sefin usa o nome e o endereço do cadastro nacional. */}
             {/* tomador */}
             <div style={secaoStyle}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: '#171717', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Tomador (Cliente)</div>
+              {(parametros?.permitirSemTomador || form.semTomador) && (
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!form.semTomador}
+                    onChange={e => {
+                      const semTomador = e.target.checked;
+                      setForm(f => ({ ...f, semTomador }));
+                      if (semTomador) { setRetencaoManual(false); setPercentuaisRetencao(SEM_RETENCAO); }
+                    }}
+                  />
+                  <span>Consumidor não identificado (emitir sem tomador)</span>
+                </label>
+              )}
+              {form.semTomador ? (
+                <>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+                    A nota sai sem CPF/CNPJ do tomador e aparece como &quot;{NOME_CONSUMIDOR_NAO_IDENTIFICADO}&quot;. Sem ISS retido e sem retenção federal.
+                    {!parametros?.permitirSemTomador && <span style={{ color: 'var(--red)' }}> Esta empresa não está mais liberada para emitir assim: desmarque e informe o tomador.</span>}
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">WhatsApp do consumidor (opcional, envia PDF ao emitir)</label>
+                    <input
+                      type="tel"
+                      className="form-control"
+                      placeholder="(46) 99999-9999"
+                      value={form.tomadorTelefone || ''}
+                      onChange={e => setForm(f => ({ ...f, tomadorTelefone: e.target.value }))}
+                    />
+                  </div>
+                </>
+              ) : (<>
               <div className="form-group" style={{ marginBottom: 12 }}>
                 <label className="form-label">Selecionar cliente cadastrado</label>
                 <select className="form-control" value={form.clienteId || ''} onChange={e => { if (e.target.value) fillTomador(e.target.value); else setForm(f => ({ ...f, clienteId: undefined })); }}>
@@ -3620,7 +3727,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   <input type="email" className="form-control" value={form.tomadorEmail || ''} onChange={e => setForm(f => ({ ...f, tomadorEmail: e.target.value }))} />
                 </div>
                 <div className="form-group" style={{ flex: 1.2 }}>
-                  <label className="form-label">WhatsApp do Cliente (envia PDF ao emitir)</label>
+                  <label className="form-label">WhatsApp do cliente</label>
                   <input
                     type="tel"
                     className="form-control"
@@ -3628,7 +3735,20 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     value={form.tomadorTelefone || ''}
                     onChange={e => setForm(f => ({ ...f, tomadorTelefone: e.target.value }))}
                   />
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                    Recebe o PDF da nota ao emitir.
+                  </div>
                 </div>
+              </div>
+              <MaisDetalhes
+                rotulo="Endereço e inscrição municipal"
+                aberto={mostrarEndTomador}
+                // ISS retido e mão de obra (17.05) exigem o endereço: aí ele não pode ficar escondido.
+                forcado={issRetidoForm || apenasDigitos(form.codigoServico).startsWith('1705')}
+                onAlternar={() => setMostrarEndTomador(v => !v)}
+                resumo={form.tomadorCidade ? `${form.tomadorCidade}${form.tomadorUf ? `/${form.tomadorUf}` : ''}` : (enderecoCompleto ? 'preenchido' : 'opcional')}
+              >
+              <div className="form-row">
                 <div className="form-group">
                   <label className="form-label">Inscrição municipal</label>
                   <input className="form-control" value={form.tomadorInscricaoMunicipal || ''} onChange={e => setForm(f => ({ ...f, tomadorInscricaoMunicipal: e.target.value }))} />
@@ -3676,6 +3796,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     : 'O endereço é opcional, mas só vai para a nota se logradouro, bairro, CEP e código IBGE estiverem preenchidos.'}
                 </div>
               )}
+              </MaisDetalhes>
+              </>)}
             </div>
 
             {/* serviço */}
@@ -3697,6 +3819,17 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   </select>
                 </div>
               )}
+              <MaisDetalhes
+                rotulo="Códigos do serviço"
+                aberto={mostrarCodigos}
+                // Sem código válido ou sem município não dá para emitir: fica aberto até corrigir.
+                forcado={!/^\d{6}$/.test(apenasDigitos(form.codigoServico)) || apenasDigitos(form.municipioPrestacao).length !== 7}
+                onAlternar={() => setMostrarCodigos(v => !v)}
+                resumo={[
+                  `${apenasDigitos(form.codigoServico)}${parametros?.servicosConhecidos?.find(s => s.cTribNac === apenasDigitos(form.codigoServico))?.descricao ? ` — ${parametros?.servicosConhecidos?.find(s => s.cTribNac === apenasDigitos(form.codigoServico))?.descricao}` : ''}`,
+                  form.cNbs ? `NBS ${form.cNbs}` : null,
+                ].filter(Boolean).join(' · ')}
+              >
               <NfseServicoPicker
                 cnaes={cnaesEmpresa}
                 cTribNac={(form.codigoServico || '').replace(/\D/g, '')}
@@ -3710,12 +3843,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               />
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">Competência *</label>
-                  <input type="month" className="form-control" max={hojeBrasilia().slice(0, 7)} value={form.dataCompetencia || ''} onChange={e => setForm(f => ({ ...f, dataCompetencia: e.target.value }))} />
-                </div>
-                <div className="form-group">
-                  <div className="form-label-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="form-label" style={{ marginBottom: 0 }}>Cód. Tributação Nacional / Municipal *</label>
+                  <div className="form-label-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Código de tributação nacional / municipal">Cód. de tributação *</label>
                     {(parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac) && (
                       <button
                         type="button"
@@ -3778,6 +3907,13 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   <input className="form-control" maxLength={7} value={form.municipioPrestacao || ''} onChange={e => setForm(f => ({ ...f, municipioPrestacao: e.target.value }))} />
                 </div>
               </div>
+              </MaisDetalhes>
+              <div className="form-row" style={{ marginTop: 10 }}>
+                <div className="form-group" style={{ maxWidth: 260 }}>
+                  <label className="form-label">Competência *</label>
+                  <input type="month" className="form-control" max={hojeBrasilia().slice(0, 7)} value={form.dataCompetencia || ''} onChange={e => setForm(f => ({ ...f, dataCompetencia: e.target.value }))} />
+                </div>
+              </div>
               <div className="form-group">
                 <label className="form-label">Descrição do serviço *</label>
                 <textarea className="form-control" rows={4} maxLength={2000} style={{ resize: 'vertical', fontSize: 15, lineHeight: 1.6 }}
@@ -3794,14 +3930,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
               if (!aberto) {
                 return (
-                  <div style={{ marginBottom: 14, display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setMostrarDadosObra(true)}
-                    >
-                      + Informar Endereço / Dados da Obra (Construção Civil)
-                    </button>
+                  <div style={{ marginBottom: 10 }}>
+                    <MaisDetalhes rotulo="Dados da obra" resumo="só para construção civil" aberto={false} onAlternar={() => setMostrarDadosObra(true)}>
+                      {null}
+                    </MaisDetalhes>
                   </div>
                 );
               }
@@ -3983,7 +4115,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                         }}
                         title="Consulta a alíquota oficial de ISS cadastrada pelo município no ADN"
                       >
-                        {buscandoAliquotaMun ? 'Consultando...' : 'Buscar do Município'}
+                        {buscandoAliquotaMun ? 'Consultando...' : 'Buscar'}
                       </button>
                     )}
                   </div>
@@ -3994,19 +4126,20 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     </div>
                   )}
                   <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                    {aliquotaObrigatoria ? 'Enviada na nota: obrigatória neste regime.' : 'Só para estimativa: quem define é a parametrização do município.'}
+                    {aliquotaObrigatoria ? 'Obrigatória neste regime.' : 'Só estimativa: vale a do município.'}
                   </div>
                 </div>
                 {ehSimples && (
                   <div className="form-group">
-                    <div className="form-label-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <label className="form-label" style={{ marginBottom: 0 }}>Alíquota do Simples Nacional (%) *</label>
+                    <div className="form-label-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                      <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Alíquota do Simples Nacional (%)">Alíquota do Simples (%) *</label>
                       <button
                         type="button"
                         onClick={buscarAliquotaIntegraContador}
                         disabled={buscandoAliquotaSerpro}
                         style={{
-                          background: 'linear-gradient(135deg, #0284c7, #0369a1)',
+                          background: '#600000',
+                          whiteSpace: 'nowrap',
                           color: '#fff',
                           border: 'none',
                           borderRadius: 4,
@@ -4020,7 +4153,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                         }}
                         title="Busca a alíquota apurada na Receita Federal via Integra Contador (SERPRO)"
                       >
-                        {buscandoAliquotaSerpro ? 'Buscando no SERPRO...' : 'Buscar no Integra Contador'}
+                        {buscandoAliquotaSerpro ? 'Buscando...' : 'Buscar'}
                       </button>
                     </div>
                     <input
@@ -4042,14 +4175,21 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     )}
                     <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
                       {modoCliente
-                        ? 'Percentual aproximado de tributos informado na nota. Vale para esta emissão.'
-                        : 'Percentual aproximado de tributos informado na nota. Fica salvo para as próximas notas desta empresa.'}
+                        ? 'Vale para esta emissão.'
+                        : 'Fica salvo para as próximas notas.'}
                     </div>
                   </div>
                 )}
               </div>
-              <div style={{ fontSize: 14.5, fontWeight: 600, margin: '4px 0 8px' }}>O que se aplica a esta nota?</div>
-              {regraAplicada && <div style={{ fontSize: 13.5, color: 'var(--accent)', marginBottom: 8 }}>Retenções preenchidas pela regra &quot;{regraAplicada}&quot;. Se alterar algo, a nota fica com o que você definir.</div>}
+              <MaisDetalhes
+                rotulo="Dedução, ISS retido ou retenções"
+                aberto={mostrarOpcoesNota}
+                // Com algo marcado (ou vindo da regra da empresa), fica aberto para o usuário ver o que vai na nota.
+                forcado={temDeducao || issRetidoForm || (parametros?.opSimpNac !== 2 && temRetFederal)}
+                onAlternar={() => setMostrarOpcoesNota(v => !v)}
+                resumo="nenhuma nesta nota"
+              >
+              {regraAplicada &&<div style={{ fontSize: 13.5, color: 'var(--accent)', marginBottom: 8 }}>Retenções preenchidas pela regra &quot;{regraAplicada}&quot;. Se alterar algo, a nota fica com o que você definir.</div>}
 
               <OpcaoNota
                 marcado={temDeducao}
@@ -4131,7 +4271,8 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   ))}
                 </div>
               </OpcaoNota>
-              <div style={{ height: 6 }} />
+              </MaisDetalhes>
+              <div style={{ height: 10 }} />
 
               <div style={{ background: 'var(--bg-base)', borderRadius: 8, padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <div>
@@ -4167,7 +4308,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>Os valores oficiais são os devolvidos pelo Sefin na autorização.</div>
             </div>
 
-            {/* financeiro */}
+            {/* financeiro e envio por WhatsApp: opcionais, fechados até alguém usar */}
+            <MaisDetalhes
+              rotulo="Conta a receber e WhatsApp"
+              aberto={mostrarExtrasNota}
+              forcado={!!financeiroForm.gerarContaReceber || enviarWppEmissor}
+              onAlternar={() => setMostrarExtrasNota(v => !v)}
+              resumo="opcional"
+            >
             <div style={secaoStyle}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: '#171717', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Financeiro (opcional)</div>
               <NfseFinanceiroCampos
@@ -4222,6 +4370,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 </div>
               )}
             </div>
+            </MaisDetalhes>
 
             <div className="form-actions" style={{ marginTop: 24, gap: 10 }}>
               {form.id && !form.chaveAcesso && (

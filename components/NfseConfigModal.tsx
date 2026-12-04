@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { confirmAsync } from './ConfirmProvider';
 import NfseServicoPicker from './NfseServicoPicker';
 import NfseRegrasRetencao from './NfseRegrasRetencao';
+import { store } from '../lib/store';
 import type { RegraRetencao } from '../lib/nfse/retencao';
 import type { CnaeEmpresa } from '../lib/nfse/cnae-servicos';
 
@@ -19,6 +20,8 @@ export interface NfseParametros {
   ambiente: 'homologacao' | 'producao';
   servicosConhecidos: NfseServicoConhecido[] | null;
   regrasRetencao: RegraRetencao[] | null;
+  /** Emissão para consumidor não identificado (sem tomador). Só o administrador libera. */
+  permitirSemTomador?: boolean;
   usarProcuracao: boolean;
   procuracaoStatus: 'ativa' | 'sem_procuracao' | 'indeterminada' | null;
   procuracaoMensagem: string | null;
@@ -88,7 +91,15 @@ const PARAMETROS_INICIAIS: NfseParametros = {
   cNbsPadrao: '',
 };
 
-const secaoStyle = { background: 'var(--bg-card2)', borderRadius: 8, padding: 14, marginBottom: 16, border: '1px solid var(--border-light)' };
+type AbaConfig = 'geral' | 'servico' | 'tributos' | 'retencoes';
+const ABAS: Array<{ id: AbaConfig; rotulo: string }> = [
+  { id: 'geral', rotulo: 'Geral' },
+  { id: 'servico', rotulo: 'Serviço e numeração' },
+  { id: 'tributos', rotulo: 'Tributação' },
+  { id: 'retencoes', rotulo: 'Retenções' },
+];
+
+const secaoStyle ={ background: 'var(--bg-card2)', borderRadius: 8, padding: 14, marginBottom: 16, border: '1px solid var(--border-light)' };
 const tituloStyle = { fontSize: 14, fontWeight: 700, color: 'var(--accent)', marginBottom: 10, textTransform: 'uppercase' as const, letterSpacing: 0.5 };
 const ajudaStyle = { fontSize: 13, color: 'var(--text-muted)', marginTop: 4 };
 
@@ -108,15 +119,42 @@ interface Props {
   config: NfseConfigResposta | null;
   onFechar: () => void;
   onSalvo: (config: NfseConfigResposta) => void;
+  /** Avisa a tela de emissão sem fechar o modal: a liberação é gravada na hora, fora do "Salvar". */
+  onPermissaoSemTomador?: (permitir: boolean) => void;
 }
 
-export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFechar, onSalvo }: Props) {
+export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFechar, onSalvo, onPermissaoSemTomador }: Props) {
   const [p, setP] = useState<NfseParametros>(config?.parametros || PARAMETROS_INICIAIS);
+  const [ehAdmin, setEhAdmin] = useState(false);
+  useEffect(() => { setEhAdmin(store.getCurrentUser()?.role === 'administrador'); }, []);
+  const [salvandoSemTomador, setSalvandoSemTomador] = useState(false);
+
+  const alterarSemTomador = async (permitir: boolean) => {
+    if (permitir && !(await confirmAsync('Liberar esta empresa para emitir NFS-e sem tomador (consumidor não identificado)? Confirme antes que o município dela aceita.'))) return;
+    setSalvandoSemTomador(true);
+    try {
+      const res = await fetch(`/api/empresas/${empresaId}/nfse-sem-tomador`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permitir }),
+      });
+      const dados = await res.json().catch(() => ({}));
+      if (!res.ok) { toast.error(dados.error || 'Não foi possível salvar a liberação.'); return; }
+      set('permitirSemTomador', permitir);
+      onPermissaoSemTomador?.(permitir);
+      toast.success(permitir ? 'Emissão sem tomador liberada para esta empresa.' : 'Emissão sem tomador bloqueada para esta empresa.');
+    } catch {
+      toast.error('Erro de conexão ao salvar a liberação.');
+    } finally {
+      setSalvandoSemTomador(false);
+    }
+  };
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [senha, setSenha] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [buscandoSerpro, setBuscandoSerpro] = useState(false);
   const [buscandoIbpt, setBuscandoIbpt] = useState(false);
+  const [aba, setAba] = useState<AbaConfig>('geral');
 
   const buscarIbpt = async () => {
     setBuscandoIbpt(true);
@@ -247,18 +285,41 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
   return (
     <div className="modal-overlay nfse-ui" onClick={e => e.target === e.currentTarget && onFechar()}>
       <div className="modal modal-lg" style={{ maxWidth: 760, maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="modal-header" style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10 }}>
-          <h2 className="modal-title">Configuração do Emissor Nacional</h2>
-          <button className="modal-close" onClick={onFechar}>✕</button>
+        <div style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10 }}>
+          <div className="modal-header">
+            <h2 className="modal-title">Configuração do Emissor Nacional</h2>
+            <button className="modal-close" onClick={onFechar}>✕</button>
+          </div>
+          {/* Abas: o essencial fica em Geral; o resto só aparece para quem precisa mexer. */}
+          <div role="tablist" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--border-light)', marginBottom: 16, overflowX: 'auto' }}>
+            {ABAS.map(a => (
+              <button
+                key={a.id}
+                type="button"
+                role="tab"
+                aria-selected={aba === a.id}
+                onClick={() => setAba(a.id)}
+                style={{
+                  background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                  padding: '9px 14px', fontSize: 14.5, fontWeight: 600,
+                  color: aba === a.id ? 'var(--accent)' : 'var(--text-muted)',
+                  borderBottom: `2px solid ${aba === a.id ? 'var(--accent)' : 'transparent'}`,
+                  marginBottom: -1,
+                }}
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {config && !config.cofreConfigurado && (
+        {aba === 'geral' && config && !config.cofreConfigurado && (
           <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 14.5 }}>
             O servidor ainda não tem a variável <code>NFSE_CERT_KEY</code>. Sem ela o certificado não pode ser guardado.
           </div>
         )}
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'geral'}>
           <div style={tituloStyle}>Certificado usado na emissão</div>
           <div className="form-group" style={{ marginBottom: 10 }}>
             <select className="form-control" value={p.usarProcuracao ? 'procuracao' : 'proprio'} onChange={e => set('usarProcuracao', e.target.value === 'procuracao')}>
@@ -300,7 +361,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           )}
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'geral'}>
           <div style={tituloStyle}>Prestador</div>
           {cnpj && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12, fontSize: 14.5 }}>
@@ -314,9 +375,11 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
             <div className="form-group">
               <label className="form-label">Ambiente</label>
               <select className="form-control" value={p.ambiente} onChange={e => set('ambiente', e.target.value as NfseParametros['ambiente'])}>
-                <option value="homologacao">Produção restrita (teste, sem valor fiscal)</option>
+                <option value="homologacao">Produção restrita</option>
                 <option value="producao">Produção (nota real)</option>
               </select>
+              {/* Explicação fora da caixa: dentro dela o texto longo quebrava em 3 linhas. */}
+              {p.ambiente === 'homologacao' && <div style={ajudaStyle}>Teste, sem valor fiscal</div>}
             </div>
             <div className="form-group">
               <label className="form-label">Município (código IBGE) *</label>
@@ -328,7 +391,10 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
               <input className="form-control" value={p.inscricaoMunicipal || ''} onChange={e => set('inscricaoMunicipal', e.target.value)} />
             </div>
           </div>
-          <div className="form-row">
+          {/* Regime e Apuração em 2 colunas largas (em 3 colunas o texto escolhido quebrava em
+              2–3 linhas); a Alíquota vem embaixo, com espaço para o campo e o botão do SERPRO.
+              No celular as colunas viram uma só. */}
+          <div className="form-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
             <div className="form-group">
               <label className="form-label">Regime tributário</label>
               <select className="form-control" value={p.opSimpNac} onChange={e => set('opSimpNac', Number(e.target.value))}>
@@ -338,35 +404,36 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
               </select>
             </div>
             {p.opSimpNac === 3 && (
-              <>
-                <div className="form-group">
-                  <label className="form-label">Apuração do ISS</label>
-                  <select className="form-control" value={p.regApTribSN ?? 1} onChange={e => set('regApTribSN', Number(e.target.value))}>
-                    <option value={1}>Pelo Simples Nacional</option>
-                    <option value={2}>Federais pelo SN, ISS fora</option>
-                    <option value={3}>Federais e ISS fora do SN</option>
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Alíquota do Simples (%) *</label>
-                  {/* Botão ao lado da caixa (e não no rótulo), para o campo alinhar com os vizinhos. */}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input type="number" step="0.01" min="0" className="form-control" style={{ flex: 1, minWidth: 0 }} value={p.pTotTribSN ?? ''} onChange={e => set('pTotTribSN', num(e.target.value))} />
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={buscarAliquotaSerpro}
-                      disabled={buscandoSerpro}
-                      style={{ flexShrink: 0, whiteSpace: 'nowrap', cursor: buscandoSerpro ? 'not-allowed' : 'pointer' }}
-                      title="Busca a alíquota oficial apurada na Receita Federal via Integra Contador (SERPRO)"
-                    >
-                      {buscandoSerpro ? 'Buscando...' : 'Buscar no SERPRO'}
-                    </button>
-                  </div>
-                </div>
-              </>
+              <div className="form-group">
+                <label className="form-label">Apuração do ISS</label>
+                <select className="form-control" value={p.regApTribSN ?? 1} onChange={e => set('regApTribSN', Number(e.target.value))}>
+                  <option value={1}>Pelo Simples Nacional</option>
+                  <option value={2}>Federais pelo SN, ISS fora</option>
+                  <option value={3}>Federais e ISS fora do SN</option>
+                </select>
+              </div>
             )}
           </div>
+          {p.opSimpNac === 3 && (
+            <div className="form-row" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+              <div className="form-group">
+                <label className="form-label">Alíquota do Simples (%) *</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input type="number" step="0.01" min="0" className="form-control" style={{ flex: 1, minWidth: 80 }} value={p.pTotTribSN ?? ''} onChange={e => set('pTotTribSN', num(e.target.value))} />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={buscarAliquotaSerpro}
+                    disabled={buscandoSerpro}
+                    style={{ flexShrink: 0, whiteSpace: 'nowrap', cursor: buscandoSerpro ? 'not-allowed' : 'pointer' }}
+                    title="Busca a alíquota oficial apurada na Receita Federal via Integra Contador (SERPRO)"
+                  >
+                    {buscandoSerpro ? 'Buscando...' : 'Buscar no SERPRO'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {p.opSimpNac === 1 && (
             <div className="form-row">
               <div className="form-group">
@@ -400,7 +467,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           </label>
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'servico'}>
           <div style={tituloStyle}>Serviço padrão e numeração</div>
           <NfseServicoPicker
             cnaes={cnaes}
@@ -454,7 +521,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           <div style={ajudaStyle}>Use uma série que a empresa não usa em outro sistema. O número fiscal da NFS-e é definido pelo Sefin.</div>
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'tributos'}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
             <div style={{ ...tituloStyle, marginBottom: 0 }}>PIS/COFINS e IBS/CBS (Reforma Tributária 2026)</div>
             {p.opSimpNac === 1 && (
@@ -570,7 +637,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           </div>
         </div>
 
-        <div style={secaoStyle}>
+        <div style={secaoStyle} hidden={aba !== 'retencoes'}>
           <div style={tituloStyle}>Quando há retenção de tributos</div>
           <NfseRegrasRetencao
             regras={p.regrasRetencao || []}
@@ -579,6 +646,26 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
             onChange={regras => set('regrasRetencao', regras)}
           />
         </div>
+
+        {ehAdmin && config?.parametros && (
+          <div style={secaoStyle} hidden={aba !== 'geral'}>
+            <div style={tituloStyle}>Emissão sem tomador (somente administrador)</div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: salvandoSemTomador ? 'wait' : 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={!!p.permitirSemTomador}
+                disabled={salvandoSemTomador}
+                onChange={e => alterarSemTomador(e.target.checked)}
+                style={{ marginTop: 3 }}
+              />
+              <span>Permitir que esta empresa emita NFS-e para consumidor não identificado, sem CPF/CNPJ do tomador</span>
+            </label>
+            <div style={ajudaStyle}>
+              Para quem atende consumidor final no balcão (ex.: serviços de farmácia). Fica gravado na hora, sem precisar de &quot;Salvar&quot;.
+              Nota sem tomador não pode ter ISS retido nem retenção federal. Confirme antes que o município aceita e teste em homologação.
+            </div>
+          </div>
+        )}
 
         <div className="form-actions" style={{ marginTop: 16 }}>
           <button className="btn btn-secondary" onClick={onFechar}>Cancelar</button>

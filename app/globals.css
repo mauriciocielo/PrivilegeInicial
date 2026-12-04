@@ -2555,6 +2555,28 @@ table th {
   .nfse-hero-wpp-btn {
     display: none !important;
   }
+  /* Escolha da empresa: no celular a tabela vira lista (CNPJ abaixo do nome, sem a coluna Situação). */
+  .nfse-escolha-card {
+    margin: 16px auto !important;
+    padding: 22px 16px !important;
+  }
+  .nfse-escolha-tabela {
+    min-width: 0 !important;
+  }
+  .nfse-escolha-tabela th:nth-child(2),
+  .nfse-escolha-tabela td:nth-child(2),
+  .nfse-escolha-tabela th:nth-child(3),
+  .nfse-escolha-tabela td:nth-child(3) {
+    display: none !important;
+  }
+  .nfse-escolha-cnpj-celular {
+    display: block !important;
+  }
+  .nfse-btn-quebra {
+    white-space: normal !important;
+    width: 100% !important;
+    justify-content: center !important;
+  }
 }
 
 /* ============================================================
@@ -3565,3 +3587,17 @@ textarea:focus-visible {
     display: none !important;
   }
 }
+
+/* Tabelas das respostas de IA (MarkdownLeve): herdam a cor do quadro onde estão.
+   Sem isto o Parecer com IA (fundo escuro) ficava com cabeçalho claro e texto escuro invisível. */
+.md-leve-tabela thead tr,
+.md-leve-tabela tbody tr,
+.md-leve-tabela tbody tr:hover { background: transparent !important; }
+.md-leve-tabela th,
+.md-leve-tabela td {
+  color: inherit !important;
+  font-size: inherit !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+.md-leve-tabela th { opacity: 0.8; }

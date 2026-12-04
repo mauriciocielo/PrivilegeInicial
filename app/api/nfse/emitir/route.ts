@@ -6,7 +6,7 @@ import { abrirCredencial, acessoEmissaoNegado, configFiscal, resumirErros } from
 import { assinarXml, CertificadoInvalidoError } from '../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError } from '../../../../lib/nfse/cofre';
 import {
-  alertasEmissao, apenasDigitos, exigeAliquotaNaDps, hojeBrasilia, idDps, montarDps, validarEmissao,
+  alertasEmissao, apenasDigitos, exigeAliquotaNaDps, hojeBrasilia, idDps, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, validarEmissao,
   type AmbienteNfse, type DadosDps,
 } from '../../../../lib/nfse/dps';
 import { criarTransporteMtls, emitirNfse, SefinIndisponivelError } from '../../../../lib/nfse/sefin';
@@ -93,6 +93,11 @@ export async function POST(request: Request) {
     if (existente?.chaveAcesso) return NextResponse.json({ error: 'Esta nota já foi autorizada pelo Sefin.' }, { status: 409 });
     if (existente?.status === 'cancelada') return NextResponse.json({ error: 'Esta nota está cancelada.' }, { status: 409 });
 
+    const semTomador = n.semTomador === true;
+    if (semTomador && !config.permitirSemTomador) {
+      return NextResponse.json({ error: 'Esta empresa não está liberada para emitir sem tomador. Peça ao administrador.' }, { status: 403 });
+    }
+
     const ambiente = config.ambiente as AmbienteNfse;
     // Um rascunho já transmitido mantém a série e o nDPS: é o que garante a
     // recuperação da nota, sem duplicar, se a resposta anterior tiver se perdido.
@@ -135,15 +140,17 @@ export async function POST(request: Request) {
       issRetido,
       aliquotaIss,
       retencao,
-      tomadorDocumento: apenasDigitos(texto(n.tomadorCnpjCpf)),
-      tomadorNome: texto(n.tomadorRazaoSocial),
-      tomadorInscricaoMunicipal: textoOuNull(n.tomadorInscricaoMunicipal),
-      tomadorEmail: textoOuNull(n.tomadorEmail),
-      tomadorCodigoMunicipio: textoOuNull(n.tomadorCodigoMunicipio),
-      tomadorCep: textoOuNull(n.tomadorCep),
-      tomadorLogradouro: textoOuNull(n.tomadorEndereco),
-      tomadorNumero: textoOuNull(n.tomadorNumero),
-      tomadorBairro: textoOuNull(n.tomadorBairro),
+      // Sem tomador, nada do que o navegador mandou nesses campos vai para a nota.
+      semTomador,
+      tomadorDocumento: semTomador ? '' : apenasDigitos(texto(n.tomadorCnpjCpf)),
+      tomadorNome: semTomador ? NOME_CONSUMIDOR_NAO_IDENTIFICADO : texto(n.tomadorRazaoSocial),
+      tomadorInscricaoMunicipal: semTomador ? null : textoOuNull(n.tomadorInscricaoMunicipal),
+      tomadorEmail: semTomador ? null : textoOuNull(n.tomadorEmail),
+      tomadorCodigoMunicipio: semTomador ? null : textoOuNull(n.tomadorCodigoMunicipio),
+      tomadorCep: semTomador ? null : textoOuNull(n.tomadorCep),
+      tomadorLogradouro: semTomador ? null : textoOuNull(n.tomadorEndereco),
+      tomadorNumero: semTomador ? null : textoOuNull(n.tomadorNumero),
+      tomadorBairro: semTomador ? null : textoOuNull(n.tomadorBairro),
       obra: {
         cObra: textoOuNull(n.obraCodigo),
         inscImobFisc: textoOuNull(n.obraInscImobFisc),
@@ -251,13 +258,13 @@ export async function POST(request: Request) {
       prestadorCnpj: empresa.cnpj,
       prestadorRazaoSocial: empresa.razaoSocial,
       prestadorInscricaoMunicipal: config.inscricaoMunicipal,
-      clienteId: clienteValido?.id ?? null,
-      tomadorCnpjCpf: texto(n.tomadorCnpjCpf),
+      clienteId: semTomador ? null : clienteValido?.id ?? null,
+      tomadorCnpjCpf: semTomador ? '' : texto(n.tomadorCnpjCpf),
       tomadorRazaoSocial: dados.tomadorNome,
       tomadorEmail: dados.tomadorEmail,
       tomadorEndereco: dados.tomadorLogradouro,
-      tomadorCidade: textoOuNull(n.tomadorCidade),
-      tomadorUf: textoOuNull(n.tomadorUf),
+      tomadorCidade: semTomador ? null : textoOuNull(n.tomadorCidade),
+      tomadorUf: semTomador ? null : textoOuNull(n.tomadorUf),
       tomadorCep: dados.tomadorCep,
       tomadorInscricaoMunicipal: dados.tomadorInscricaoMunicipal,
       tomadorCodigoMunicipio: dados.tomadorCodigoMunicipio,
