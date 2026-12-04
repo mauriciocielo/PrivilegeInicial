@@ -7,6 +7,16 @@ describe('Lista de contas fixas: milhar', () => {
     const r = parseListaContasFixasTexto('Contas fixas:\nAluguel - 1.200\nLuz - 180,50\nTodos com vencimento pra dia 10');
     expect(r.itens.map((i) => i.valor)).toEqual([1200, 180.5]);
   });
+
+  it('mensagem real da Yasmin: "Moto 370,00" sem traço e sem dia; seções de receita e gastos ficam de fora', () => {
+    const msg =
+      'Contas fixas \nMoto 370,00\nÁlbum 184,00\nPenteadeira 476,00\nCrédito 30,00\nSeguro de vida 30,00\nInternet 50,00\nNetflix 30,00\nAcademia 100,00\nCílios 90,00\nFALTAM PARA PAGAR DAS CONTAS FIXAS\nacademia \nÁlbum\nCílios\nO RESTANTE ESTÁ PAGO\n\n\n\nOQUE RECEBI\n1.499,43 (salário)(foi para as contas fixas)\n161,00 (pensão) (foi para as contas fixas)\n240,00 (not q vendi) ( foi para caixinha)\n\n\nOQUE GASTEI A PARTE DAS CONTAS FIXAS\n\n8,96 de Uber\n7,93 de uber\n15,35 do mercado';
+    const r = parseListaContasFixasTexto(msg);
+    expect(r.itens.map((i) => `${i.descricao} ${i.valor}`)).toEqual([
+      'Moto 370', 'Álbum 184', 'Penteadeira 476', 'Crédito 30', 'Seguro de vida 30', 'Internet 50', 'Netflix 30', 'Academia 100', 'Cílios 90',
+    ]);
+    expect(r.diaPadrao).toBeNull();
+  });
 });
 
 const resumo = (t: string) =>

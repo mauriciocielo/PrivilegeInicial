@@ -25,6 +25,7 @@ import { buscarTodosUsuariosPorTelefonePf, buscarUsuariosPorTelefonePf } from '.
 import { hojeBrasilia } from './nfse/dps';
 import { extrairNumeroValor } from './valor-br';
 import { extrairListaLancamentos } from './leo-lista-lancamentos';
+import { interpretarCorrecaoLancamento, pareceExplicacaoDeValor } from './leo-intencao';
 import { chavesDoModulo, chavesDoParceiro } from './leo-compartilhamento';
 import { parseNumeroFlexivel } from './valor-br';
 import {
@@ -428,6 +429,9 @@ export function interpretarRespostaCategoria(texto: string): string | null {
   const bruto = String(texto || '').trim().replace(/^categoria[:\s]+/i, '').replace(/[.!]+$/, '').trim();
   if (!bruto) return null;
   if (/^(?:[1-9]|10)$/.test(bruto)) return MENU_CATEGORIAS_LEO[Number(bruto) - 1];
+  // "8 conta fixa", "8 - contas fixas", "6) lazer": número do menu com o nome junto (caso Yasmin, 04/12/2026)
+  const mNumNome = bruto.match(/^(10|[1-9])\s*[-–.)]?\s+([a-zà-ÿ\s/]{2,30})$/i);
+  if (mNumNome) return MENU_CATEGORIAS_LEO[Number(mNumNome[1]) - 1];
   if (/\d/.test(bruto) || bruto.length > 30 || bruto.split(/\s+/).length > 3 || /\?/.test(bruto)) return null;
 
   const norm = semAcentoMinusculo(bruto);
@@ -597,6 +601,74 @@ export function parseValor(textoOriginal: string): number {
 }
 
 /**
+ * Executa o pedido de correção do cliente sobre o que já está anotado neste mês.
+ * Remove pelo valor ("tira 1.499,43 das entradas") ou apaga cópias ("vc somou duas vezes o salário").
+ * Na dúvida (valores iguais de tipos diferentes), pergunta em vez de apagar.
+ */
+async function tratarCorrecaoDeLancamento(ownerKey: string, texto: string): Promise<string | null> {
+  const pedido = interpretarCorrecaoLancamento(texto, parseValor(texto));
+  if (!pedido) return null;
+  await ensureFinancasPessoaisTables();
+  const mes = hojeBrasilia().slice(0, 7);
+  const rotulo = (tipo: string) => (tipo === 'receita' ? 'entrada' : 'gasto');
+  const dataBr = (d: string) => String(d).split('-').reverse().join('/');
+
+  if (pedido.acao === 'remover') {
+    const achados = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; tipo: string; data: string }>>(
+      `SELECT id, descricao, valor, tipo, data FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND ABS(valor - $2) < 0.005 AND origem <> 'recorrencia'
+         AND LEFT(data::text, 7) = $3 ${pedido.tipo ? 'AND tipo = $4' : ''}
+       ORDER BY created_at DESC`,
+      ...[ownerKey, pedido.valor, mes, ...(pedido.tipo ? [pedido.tipo] : [])]
+    );
+    if (!achados.length) {
+      return `🔎 Não achei ${pedido.tipo ? `nenhum(a) ${rotulo(pedido.tipo)}` : 'nenhum lançamento'} de *${fmtBRL(pedido.valor)}* neste mês, então *não mudei nada*. Confira no painel (aba *Lançamentos*) ou me diga a descrição.`;
+    }
+    const tipos = new Set(achados.map((a) => a.tipo));
+    if (tipos.size > 1) {
+      return `Achei *${fmtBRL(pedido.valor)}* como entrada *e* como gasto neste mês. Qual eu tiro? Responda _"tira ${fmtBRL(pedido.valor)} das entradas"_ ou _"tira ${fmtBRL(pedido.valor)} dos gastos"_.`;
+    }
+    const alvo = achados[0];
+    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE id = $1 AND owner_key = $2`, alvo.id, ownerKey);
+    const restam = achados.length - 1;
+    return (
+      `🗑️ *Pronto, tirei* ${rotulo(alvo.tipo) === 'entrada' ? 'a entrada' : 'o gasto'} de *${fmtBRL(Number(alvo.valor))}* de ${dataBr(alvo.data)} (_${String(alvo.descricao).slice(0, 60)}_).` +
+      (restam > 0 ? `\nTinha ${achados.length} iguais: ficou *${restam}*. Se era para tirar todos, me mande de novo.` : '')
+    );
+  }
+
+  // Duplicados: mesmo tipo, mesmo valor e mesma descrição (ou o termo citado, ex. salário) no mês
+  const linhas = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; tipo: string; categoria: string; created_at: Date }>>(
+    `SELECT id, descricao, valor, tipo, categoria, created_at FROM financas_pessoais_lancamentos
+     WHERE owner_key = $1 AND origem <> 'recorrencia' AND LEFT(data::text, 7) = $2 ${pedido.tipo ? 'AND tipo = $3' : ''}
+     ORDER BY created_at ASC`,
+    ...[ownerKey, mes, ...(pedido.tipo ? [pedido.tipo] : [])]
+  );
+  const norm = (s: string) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const termo = pedido.termo ? norm(pedido.termo).replace(/-/g, '') : '';
+  const candidatos = termo
+    ? linhas.filter((l) => norm(`${l.descricao} ${l.categoria}`).replace(/-/g, '').includes(termo))
+    : linhas;
+  const grupos = new Map<string, typeof linhas>();
+  for (const l of candidatos) {
+    const chave = `${l.tipo}|${Number(l.valor).toFixed(2)}|${termo || norm(l.descricao)}`;
+    grupos.set(chave, [...(grupos.get(chave) || []), l]);
+  }
+  const copias = [...grupos.values()].filter((g) => g.length > 1).flatMap((g) => g.slice(1));
+  if (!copias.length) {
+    return `🔎 Conferi ${pedido.termo ? `*${pedido.termo}*` : 'seus lançamentos'} deste mês e *não achei nada lançado em dobro*. Se algum valor estiver errado, me diga qual (ex.: _"tira 1.499,43 das entradas"_).`;
+  }
+  for (const c of copias) {
+    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE id = $1 AND owner_key = $2`, c.id, ownerKey);
+  }
+  return (
+    `🗑️ *Você tem razão, estava em dobro.* Apaguei ${copias.length === 1 ? 'a cópia' : `${copias.length} cópias`}:\n` +
+    copias.map((c) => `• ${c.tipo === 'receita' ? '🟢' : '🔴'} ${String(c.descricao).slice(0, 60)}: ${fmtBRL(Number(c.valor))}`).join('\n') +
+    `\n\nFicou só um de cada. Mande _"resumo do mês"_ para conferir.`
+  );
+}
+
+/**
  * Processa comandos de Finanças Pessoais (PF) no WhatsApp:
  * - Lançar gasto/receita por texto, áudio ou foto ("Gastei 85 no mercado no crédito", "Recebi 5000 de pró-labore")
  * - Consultar resumo ("Quanto gastei este mês?", "Meu resumo pessoal", "Onde estou gastando mais?")
@@ -730,6 +802,16 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         );
         return true;
       }
+    }
+  }
+
+  // 0.0155 Correção pedida pelo cliente (caso Yasmin, 04/12/2026): "Tira o valor de 1.499,43 das entradas",
+  // "vc somou duas vezes o meu salário". Antes isso virava um lançamento NOVO (de 149.943 e de R$ 2).
+  if (!params.mediaUrl) {
+    const respCorrecao = await tratarCorrecaoDeLancamento(ownerKey, limpo).catch(() => null);
+    if (respCorrecao) {
+      await params.enviarMensagem(params.sendJid, respCorrecao);
+      return true;
     }
   }
 
@@ -3074,6 +3156,34 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           .filter((it) => it.descricao.length >= 2 && it.valor > 0);
       }
 
+      // "161,00 contas fixas" / "8 conta fixa" não são contas: a descrição é só o nome do grupo (caso Yasmin)
+      const antesDoFiltro = validos.length;
+      validos = validos.filter(
+        (it) => !/^(?:minhas?\s+)?(?:contas?|despesas?|gastos?)?\s*(?:fixas?|mensais|recorrentes?)?$/i.test(it.descricao.trim())
+      );
+      if (antesDoFiltro > 0 && validos.length === 0) {
+        await params.enviarMensagem(
+          params.sendJid,
+          `📋 Não cadastrei nada porque faltou o *nome da conta*. Me mande assim: _"Aluguel - 161 dia 10"_ (uma conta por linha, pode mandar várias de uma vez).`
+        );
+        return true;
+      }
+      // Sem "dia X" na mensagem, o vencimento de uma conta que já existe NÃO muda (a IA chutava dia 1)
+      const diaExplicito = /\bdia\s+\d{1,2}\b/i.test(limpo) || parsedListaDet.diaPadrao !== null;
+      if (!diaExplicito) {
+        for (const it of validos) {
+          const atual = await db
+            .$queryRawUnsafe<Array<{ dia_vencimento: number }>>(
+              `SELECT dia_vencimento FROM financas_pessoais_recorrencias
+               WHERE owner_key = $1 AND LOWER(descricao) = LOWER($2) AND ativo = TRUE LIMIT 1`,
+              ownerKey,
+              it.descricao
+            )
+            .catch(() => []);
+          it.diaVencimento = Number(atual[0]?.dia_vencimento) || 10;
+        }
+      }
+
       if (validos.length > 0) {
         await ensureFinancasPremiumTables();
 
@@ -4875,6 +4985,33 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   // Primeiro o leitor de listas sem IA (uma linha por item, "Item - valor", "50 mercado, 30 farmácia"):
   // a lista do cliente é anotada mesmo com a IA fora do ar ou sem cota. A IA fica para texto corrido.
   const listaDet = ehFotoComprovante ? null : extrairListaLancamentos(limpo);
+
+  // Explicação de valor já anotado ("161,00 foi pra contas", "240,00 que foi pra caixinha"): não lança de novo
+  if (!ehFotoComprovante && pareceExplicacaoDeValor(limpo)) {
+    const valoresCitados = listaDet ? listaDet.itens.map((i) => i.valor) : [parseValor(limpo)].filter((v) => v > 0);
+    if (valoresCitados.length > 0) {
+      await ensureFinancasPessoaisTables();
+      const existentes = await db
+        .$queryRawUnsafe<Array<{ descricao: string; valor: number; tipo: string }>>(
+          `SELECT descricao, valor, tipo FROM financas_pessoais_lancamentos
+           WHERE owner_key = $1 AND origem <> 'recorrencia' AND created_at >= NOW() - INTERVAL '2 days'
+           ORDER BY created_at DESC`,
+          ownerKey
+        )
+        .catch(() => []);
+      const achados = valoresCitados.map((v) => existentes.find((e) => Math.abs(Number(e.valor) - v) < 0.005));
+      if (achados.every(Boolean)) {
+        await params.enviarMensagem(
+          params.sendJid,
+          `👍 Esses valores *já estão anotados*, então não lancei de novo:\n` +
+            achados.map((e) => `• ${e!.tipo === 'receita' ? '🟢' : '🔴'} ${String(e!.descricao).slice(0, 60)}: ${fmtBRL(Number(e!.valor))}`).join('\n') +
+            `\n\n_Se for um lançamento novo, mande com o que aconteceu (ex.: "gastei 161 nas contas"). Para tirar um valor: "tira 161 das entradas"._`
+        );
+        return true;
+      }
+    }
+  }
+
   const numerosEncontrados = limpo.match(/\b\d+(?:[.,]\d{1,2})?\b/g) || [];
   if (listaDet || (numerosEncontrados.length >= 2 && (limpo.includes(',') || /\be\b/i.test(limpo) || /\n/.test(limpo)) && !ehFotoComprovante)) {
     // Depois de gravar o 1º item, nunca cai no lançamento único: antes, uma falha no envio da

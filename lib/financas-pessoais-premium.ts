@@ -692,6 +692,26 @@ export function parseListaContasFixasTexto(texto: string): {
           contaOuCartao,
           parcelasRestantes,
         });
+        continue;
+      }
+    }
+
+    // Formato "Moto 370,00" (sem traço e sem dia), só numa mensagem que fala de contas fixas
+    if (temIndicadorVencimentoOuFixa) {
+      const mSimples = linha.match(/^([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ\s]{1,38}?)\s+(?:r\$\s*)?(\d[\d.,]*)\s*([a-zA-ZÀ-ÿ\s]*)$/i);
+      if (mSimples && !/^(contas?|despesas?|minhas?)\s*(fixas?)?$/i.test(mSimples[1].trim())) {
+        const desc = mSimples[1].trim();
+        const val = parseNumeroFlexivel(mSimples[2].replace(/[.,]+$/, ''));
+        if (desc.length >= 2 && val > 0) {
+          itens.push({
+            descricao: desc,
+            valor: Math.round(val * 100) / 100,
+            diaVencimento: diaPadrao || 10,
+            formaPagamento: detectarFormaPagamentoLinha(`${desc} ${mSimples[3] || ''}`, formaGlobal),
+            contaOuCartao: detectarContaOuCartaoNoTexto(`${desc} ${mSimples[3] || ''}`),
+            parcelasRestantes: 0,
+          });
+        }
       }
     }
   }

@@ -210,6 +210,8 @@ export function extrairValorDoTexto(texto: string): ValorEncontrado | null {
       }
       // "um" / "uma" sozinhos quase sempre são artigo ("um almoço"), não valor
       if (!explicita && /^(um|uma)$/i.test(m[0].trim())) continue;
+      // "duas vezes", "três parcelas", "dois dias": quantidade, não dinheiro
+      if (!explicita && /^\s*(vezes|parcelas?|presta[cç][oõ]es|dias?|meses|anos?|horas?|semanas?|pessoas?|itens?|unidades?)(?![a-zà-ÿ])/i.test(depois)) continue;
       if (PALAVRA_COLOQUIAL.test(m[0])) {
         explicita = true;
       }

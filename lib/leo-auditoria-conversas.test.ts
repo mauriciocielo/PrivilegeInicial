@@ -8,7 +8,9 @@ import { mensagemNaoEhLancamento } from './leo-premium-dia';
 import { iaAnunciaAcaoQueNaoFez } from './financas-pessoais-aprendizado';
 import { pareceRespostaRendaOnboarding, pareceRespostaOcupacaoOnboarding } from './financas-pessoais-parametrizacao';
 import { descricaoLancamentoSuspeita, detectarAnomaliasConversa } from './leo-sentinela';
-import { parseValorBR } from './valor-br';
+import { extrairNumeroValor, parseValorBR } from './valor-br';
+import { interpretarCorrecaoLancamento, pareceExplicacaoDeValor } from './leo-intencao';
+import { interpretarRespostaCategoria } from './financas-pessoais';
 
 describe('Número na mensagem não é gasto (casos reais)', () => {
   it('perguntas, pedidos, correções e resumos com número não viram gasto', () => {
@@ -46,6 +48,54 @@ describe('Número na mensagem não é gasto (casos reais)', () => {
     ]) {
       expect(mensagemNaoEhLancamento(t), t).toBe(false);
     }
+  });
+});
+
+describe('Caso Yasmin (04/12): explicação e reclamação não viram lançamento', () => {
+  it('reclamação, correção e pedido de remoção', () => {
+    for (const t of [
+      'Os 240,00 da caixinha vc desconsidera porque eu não mexo no valor, e vc somou duas vezes o meu salario',
+      'Vc somou duas vezes o meu salário',
+      'Tira o valor de 1.499.43 das entradas',
+      'tira 240 das receitas',
+      'retira o lançamento de 161',
+      'Ficou todo errado no sistema',
+      'você lançou 50 errado',
+      'desconsidera os 240',
+      'Porque a entrada total ficou de 3.399,86?',
+    ]) {
+      expect(mensagemNaoEhLancamento(t), t).toBe(true);
+    }
+  });
+  it('entende o pedido de correção', () => {
+    const c = (t: string) => interpretarCorrecaoLancamento(t, extrairNumeroValor(t));
+    expect(c('Tira o valor de 1.499.43 das entradas')).toEqual({ acao: 'remover', valor: 1499.43, tipo: 'receita' });
+    expect(c('retira 240 dos gastos')).toEqual({ acao: 'remover', valor: 240, tipo: 'despesa' });
+    expect(c('apaga o de 50')).toEqual({ acao: 'remover', valor: 50, tipo: undefined });
+    expect(c('Vc somou duas vezes o meu salário')).toEqual({ acao: 'duplicado', tipo: 'receita', termo: 'salário' });
+    expect(c('o mercado ficou duplicado')).toEqual({ acao: 'duplicado', tipo: undefined, termo: 'mercado' });
+    expect(c('Porque a entrada total ficou de 3.399,86?')).toBeNull();
+    expect(c('gastei 50 no mercado')).toBeNull();
+    expect(c('paguei duas vezes o estacionamento, 10 cada')).toBeNull();
+  });
+  it('explicação de valor já mandado', () => {
+    for (const t of ['161,00 foi pra contas', '240,00 que foi pra caixinha', '1.499,43 do salário , mais 161,00 e 240,00 que foi para a caixinha']) {
+      expect(pareceExplicacaoDeValor(t), t).toBe(true);
+    }
+    for (const t of ['gastei 161 nas contas', 'Uber 7,94', 'mais 20 de uber', 'recebi 240 que foi da venda']) {
+      expect(pareceExplicacaoDeValor(t), t).toBe(false);
+    }
+  });
+  it('"8 conta fixa" responde a pergunta de categoria', () => {
+    expect(interpretarRespostaCategoria('8 conta fixa')).toBe('Contas Fixas');
+    expect(interpretarRespostaCategoria('6) lazer')).toBe('Lazer');
+    expect(interpretarRespostaCategoria('8')).toBe('Contas Fixas');
+    expect(interpretarRespostaCategoria('161,00 contas fixas')).toBeNull();
+  });
+  it('"duas vezes" não é R$ 2', () => {
+    expect(extrairNumeroValor('Vc somou duas vezes o meu salário')).toBe(0);
+    expect(extrairNumeroValor('paguei duas parcelas')).toBe(0);
+    expect(extrairNumeroValor('gastei cinquenta reais')).toBe(50);
   });
 });
 
