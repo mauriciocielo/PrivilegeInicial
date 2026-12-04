@@ -309,7 +309,7 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
           <Share2 size={17} color="#600000" /> Compartilhamento Inteligente (Agenda & Orçamentos)
         </h3>
         <p style={{ margin: '0 0 14px', fontSize: 13, color: '#6e6c66' }}>
-          Compartilhe somente o que quiser: agenda com cônjuge ou cliente (sem finanças pessoais), ou orçamentos de produtos em Obras e no Agro.
+          Compartilhe somente o que quiser: agenda com cônjuge ou cliente (sem finanças pessoais), orçamentos de Obras, ou Agro (com finanças unificadas para casal e família).
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
           <button

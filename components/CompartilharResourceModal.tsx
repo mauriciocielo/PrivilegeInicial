@@ -59,10 +59,11 @@ interface Props {
 
 const NOME_ESCOPO_UI: Record<string, string> = {
   casal: 'Finanças + Agenda (Casal)',
+  agro_familia: 'Agro + Finanças (Casal / Família)',
   agenda_conjuge: 'Somente Agenda (Cônjuge)',
   agenda_cliente: 'Agenda com Cliente',
   obras: 'Obras & Orçamentos de Produtos',
-  agro: 'Agro, Safras & Orçamentos',
+  agro: 'Somente Agro & Orçamentos (Sem finanças)',
   logistica: 'Frota & Logística',
 };
 
@@ -89,6 +90,7 @@ export default function CompartilharResourceModal({
   const [tituloLink, setTituloLink] = useState(tituloInicial);
   const [destNome, setDestNome] = useState(destinatarioNomeInicial);
   const [destTelefone, setDestTelefone] = useState(destinatarioTelefoneInicial);
+  const [incluirFinancasLink, setIncluirFinancasLink] = useState(alvoPadrao !== 'cliente' && tipo === 'orcamento_agro');
   const [enviarWhatsLink, setEnviarWhatsLink] = useState(true);
   const [ultimoLinkCriado, setUltimoLinkCriado] = useState<{
     url: string;
@@ -104,6 +106,8 @@ export default function CompartilharResourceModal({
         : 'agenda_cliente'
       : tipo === 'orcamento_obra'
       ? 'obras'
+      : alvoPadrao === 'conjuge'
+      ? 'agro_familia'
       : 'agro';
   const [escopoConvite, setEscopoConvite] = useState<string>(escopoPadraoConvite);
   const [conviteNome, setConviteNome] = useState(destinatarioNomeInicial);
@@ -117,6 +121,7 @@ export default function CompartilharResourceModal({
     setDestTelefone(destinatarioTelefoneInicial);
     setConviteNome(destinatarioNomeInicial);
     setConviteTelefone(destinatarioTelefoneInicial);
+    setIncluirFinancasLink(alvoPadrao !== 'cliente' && tipo === 'orcamento_agro');
     setEscopoConvite(
       tipo === 'agenda'
         ? alvoPadrao === 'conjuge'
@@ -124,6 +129,8 @@ export default function CompartilharResourceModal({
           : 'agenda_cliente'
         : tipo === 'orcamento_obra'
         ? 'obras'
+        : alvoPadrao === 'conjuge'
+        ? 'agro_familia'
         : 'agro'
     );
     setUltimoLinkCriado(null);
@@ -163,7 +170,8 @@ export default function CompartilharResourceModal({
           { value: 'casal', label: 'Cônjuge (Finanças, Agenda & Obras)' },
         ]
       : [
-          { value: 'agro', label: 'Equipe / Sócio / Cônjuge Agro (WhatsApp + Painel)' },
+          { value: 'agro_familia', label: 'Casal / Família no Agro (Agro + Finanças compartilhadas)' },
+          { value: 'agro', label: 'Equipe / Cliente Agro (Somente Agro — finanças privadas)' },
           { value: 'casal', label: 'Cônjuge (Finanças, Agenda & Agro)' },
         ];
 
@@ -183,6 +191,7 @@ export default function CompartilharResourceModal({
           destinatarioNome: destNome,
           destinatarioTelefone: destTelefone,
           permiteAprovar: tipo !== 'agenda',
+          incluirFinancas: tipo === 'orcamento_agro' && alvoTipo !== 'cliente' && incluirFinancasLink,
           enviarWhatsApp: enviarWhatsLink && Boolean(destTelefone.trim()),
           valorTotal,
         }),
@@ -322,7 +331,7 @@ export default function CompartilharResourceModal({
                   onChange={(e) => setAlvoTipo(e.target.value as 'conjuge' | 'cliente' | 'equipe')}
                 >
                   <option value="cliente">Cliente</option>
-                  <option value="conjuge">Cônjuge</option>
+                  <option value="conjuge">Cônjuge / Família</option>
                   <option value="equipe">Equipe / Sócio</option>
                 </select>
               </div>
@@ -366,6 +375,12 @@ export default function CompartilharResourceModal({
               </button>
             </div>
 
+            {tipo === 'orcamento_agro' && alvoTipo !== 'cliente' && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#600000', cursor: 'pointer' }}>
+                <input type="checkbox" checked={incluirFinancasLink} onChange={(e) => setIncluirFinancasLink(e.target.checked)} />
+                Incluir resumo financeiro do Agro &amp; Finanças do Casal/Família neste link
+              </label>
+            )}
             {destTelefone.trim() && (
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
                 <input type="checkbox" checked={enviarWhatsLink} onChange={(e) => setEnviarWhatsLink(e.target.checked)} />

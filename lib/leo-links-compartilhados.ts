@@ -26,6 +26,7 @@ export interface LinkCompartilhadoItem {
   destinatarioNome: string;
   destinatarioTelefone: string;
   permiteAprovar: boolean;
+  incluirFinancas: boolean;
   aprovadoStatus: 'pendente' | 'aprovado' | 'revisao';
   aprovadoPor: string;
   aprovadoObs: string;
@@ -52,6 +53,7 @@ export async function ensureLinksCompartilhadosTable() {
       destinatario_nome TEXT NOT NULL DEFAULT '',
       destinatario_telefone TEXT NOT NULL DEFAULT '',
       permite_aprovar BOOLEAN NOT NULL DEFAULT TRUE,
+      incluir_financas BOOLEAN NOT NULL DEFAULT FALSE,
       aprovado_status TEXT NOT NULL DEFAULT 'pendente',
       aprovado_por TEXT NOT NULL DEFAULT '',
       aprovado_obs TEXT NOT NULL DEFAULT '',
@@ -67,6 +69,9 @@ export async function ensureLinksCompartilhadosTable() {
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS idx_leo_links_token ON leo_links_compartilhados(token)`
   );
+  await db
+    .$executeRawUnsafe(`ALTER TABLE leo_links_compartilhados ADD COLUMN IF NOT EXISTS incluir_financas BOOLEAN NOT NULL DEFAULT FALSE`)
+    .catch(() => {});
   tabelaLinksOk = true;
 }
 
@@ -159,6 +164,7 @@ const mapLinkRow = (r: any): LinkCompartilhadoItem => ({
   destinatarioNome: String(r.destinatario_nome || ''),
   destinatarioTelefone: String(r.destinatario_telefone || ''),
   permiteAprovar: r.permite_aprovar !== false,
+  incluirFinancas: Boolean(r.incluir_financas),
   aprovadoStatus: (r.aprovado_status === 'aprovado' || r.aprovado_status === 'revisao' ? r.aprovado_status : 'pendente'),
   aprovadoPor: String(r.aprovado_por || ''),
   aprovadoObs: String(r.aprovado_obs || ''),
@@ -193,6 +199,7 @@ export async function criarLinkCompartilhado(p: {
   destinatarioNome?: string;
   destinatarioTelefone?: string;
   permiteAprovar?: boolean;
+  incluirFinancas?: boolean;
   enviarWhatsApp?: boolean;
   origin?: string;
   valorTotal?: number;
@@ -208,14 +215,16 @@ export async function criarLinkCompartilhado(p: {
   const id = crypto.randomUUID();
   const telNorm = p.destinatarioTelefone ? normalizarTelefoneConvite(p.destinatarioTelefone) : '';
   const permiteAprovar = p.tipo === 'agenda' ? false : p.permiteAprovar !== false;
+  // Segurança: links voltados para cliente externo NUNCA incluem resumo financeiro pessoal/agro
+  const incluirFinancas = p.alvoTipo !== 'cliente' && p.tipo === 'orcamento_agro' && Boolean(p.incluirFinancas);
   const recursoId = String(p.recursoId || p.tipo).trim().slice(0, 120);
   const destNome = String(p.destinatarioNome || '').trim().slice(0, 80);
   const titulo = String(p.titulo || '').trim().slice(0, 140) || 'Compartilhamento Privilege Léo';
 
   await db.$executeRawUnsafe(
     `INSERT INTO leo_links_compartilhados
-      (id, token, tipo, recurso_id, owner_key, user_id, dono_nome, titulo, alvo_tipo, destinatario_nome, destinatario_telefone, permite_aprovar, ativo, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE, NOW())`,
+      (id, token, tipo, recurso_id, owner_key, user_id, dono_nome, titulo, alvo_tipo, destinatario_nome, destinatario_telefone, permite_aprovar, incluir_financas, ativo, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, TRUE, NOW())`,
     id,
     token,
     p.tipo,
@@ -227,7 +236,8 @@ export async function criarLinkCompartilhado(p: {
     p.alvoTipo,
     destNome,
     telNorm,
-    permiteAprovar
+    permiteAprovar,
+    incluirFinancas
   );
 
   const url = montarUrlPublicaCompartilhamento(token, p.origin);
@@ -344,6 +354,15 @@ export interface DadosPublicosLinkCompartilhado {
         subtotal: number;
         fornecedor: string;
       }>;
+    };
+    resumoFinanceiro?: {
+      receitasAgro: number;
+      despesasAgro: number;
+      resultadoAgro: number;
+      mesReferencia: string;
+      receitasFamiliaMes: number;
+      despesasFamiliaMes: number;
+      saldoFamiliaMes: number;
     };
   };
 }
@@ -525,6 +544,45 @@ export async function carregarDadosPublicosDoLink(token: string): Promise<DadosP
       itens = [];
     }
 
+    let resumoFinanceiro: NonNullable<DadosPublicosLinkCompartilhado['orcamentoAgro']>['resumoFinanceiro'];
+    if (link.incluirFinancas && link.alvoTipo !== 'cliente') {
+      const mesAtual = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 7);
+      const [agroFinRows, pfMesRows] = await Promise.all([
+        db
+          .$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
+            `SELECT tipo, COALESCE(SUM(valor_total), 0)::float AS total
+             FROM financas_pessoais_agro_lancamentos
+             WHERE owner_key = ANY($1::text[])
+             GROUP BY tipo`,
+            ownerKeys
+          )
+          .catch(() => []),
+        db
+          .$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
+            `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total
+             FROM financas_pessoais_lancamentos
+             WHERE owner_key = ANY($1::text[]) AND data LIKE $2
+             GROUP BY tipo`,
+            ownerKeys,
+            `${mesAtual}%`
+          )
+          .catch(() => []),
+      ]);
+      const recAgro = agroFinRows.filter((r) => r.tipo === 'receita').reduce((a, r) => a + Number(r.total || 0), 0);
+      const despAgro = agroFinRows.filter((r) => r.tipo !== 'receita').reduce((a, r) => a + Number(r.total || 0), 0);
+      const recMes = pfMesRows.filter((r) => r.tipo === 'receita').reduce((a, r) => a + Number(r.total || 0), 0);
+      const despMes = pfMesRows.filter((r) => r.tipo !== 'receita').reduce((a, r) => a + Number(r.total || 0), 0);
+      resumoFinanceiro = {
+        receitasAgro: Math.round(recAgro * 100) / 100,
+        despesasAgro: Math.round(despAgro * 100) / 100,
+        resultadoAgro: Math.round((recAgro - despAgro) * 100) / 100,
+        mesReferencia: mesAtual,
+        receitasFamiliaMes: Math.round(recMes * 100) / 100,
+        despesasFamiliaMes: Math.round(despMes * 100) / 100,
+        saldoFamiliaMes: Math.round((recMes - despMes) * 100) / 100,
+      };
+    }
+
     return {
       link,
       orcamentoAgro: {
@@ -549,6 +607,7 @@ export async function carregarDadosPublicosDoLink(token: string): Promise<DadosP
             fornecedor: String(it.fornecedor || ''),
           })),
         },
+        ...(resumoFinanceiro ? { resumoFinanceiro } : {}),
       },
     };
   }

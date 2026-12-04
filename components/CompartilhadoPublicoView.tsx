@@ -332,6 +332,36 @@ export default function CompartilhadoPublicoView({ token }: { token: string }) {
                 )}
               </div>
             )}
+
+            {orcamentoAgro.resumoFinanceiro && (
+              <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#166534', marginBottom: 8 }}>
+                  💰 Resumo Financeiro Compartilhado (Agro &amp; Casal/Família)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))', gap: 10, fontSize: 12.5 }}>
+                  <div style={{ background: '#fff', padding: 10, borderRadius: 8, border: '1px solid #dcfce7' }}>
+                    <div style={{ color: '#6e6c66' }}>Receitas Agro</div>
+                    <strong style={{ color: '#15803d', fontSize: 15 }}>{fmtBRL(orcamentoAgro.resumoFinanceiro.receitasAgro)}</strong>
+                  </div>
+                  <div style={{ background: '#fff', padding: 10, borderRadius: 8, border: '1px solid #dcfce7' }}>
+                    <div style={{ color: '#6e6c66' }}>Despesas Agro</div>
+                    <strong style={{ color: '#b91c1c', fontSize: 15 }}>{fmtBRL(orcamentoAgro.resumoFinanceiro.despesasAgro)}</strong>
+                  </div>
+                  <div style={{ background: '#fff', padding: 10, borderRadius: 8, border: '1px solid #dcfce7' }}>
+                    <div style={{ color: '#6e6c66' }}>Resultado Agro</div>
+                    <strong style={{ color: orcamentoAgro.resumoFinanceiro.resultadoAgro >= 0 ? '#15803d' : '#b91c1c', fontSize: 15 }}>
+                      {fmtBRL(orcamentoAgro.resumoFinanceiro.resultadoAgro)}
+                    </strong>
+                  </div>
+                  <div style={{ background: '#fff', padding: 10, borderRadius: 8, border: '1px solid #dcfce7' }}>
+                    <div style={{ color: '#6e6c66' }}>Saldo Família ({orcamentoAgro.resumoFinanceiro.mesReferencia})</div>
+                    <strong style={{ color: orcamentoAgro.resumoFinanceiro.saldoFamiliaMes >= 0 ? '#141413' : '#b91c1c', fontSize: 15 }}>
+                      {fmtBRL(orcamentoAgro.resumoFinanceiro.saldoFamiliaMes)}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

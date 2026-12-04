@@ -173,4 +173,59 @@ describe('Links públicos de compartilhamento (Agenda & Orçamentos Obras/Agro)'
     expect(msgObra).toContain('8.450,00');
     expect(msgObra).toContain('https://app.test/compartilhar/abc');
   });
+
+  it('orçamento Agro para CÔNJUGE/FAMÍLIA inclui resumo financeiro quando autorizado', async () => {
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          id: 'lnk-fam',
+          token: 'tok-fam',
+          tipo: 'orcamento_agro',
+          recurso_id: 'orc-fam',
+          owner_key: 'phone:99048990',
+          user_id: 'u-1',
+          dono_nome: 'Família Cielo',
+          titulo: 'Insumos Safra 26/27',
+          alvo_tipo: 'conjuge',
+          destinatario_nome: 'Ana',
+          destinatario_telefone: '5546999887766',
+          permite_aprovar: true,
+          incluir_financas: true,
+          aprovado_status: 'pendente',
+          visualizacoes: 0,
+          ativo: true,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'orc-fam',
+          propriedade_id: '',
+          safra_id: '',
+          titulo: 'Insumos Safra 26/27',
+          categoria: 'Insumos',
+          destinatario_nome: 'Ana',
+          validade: '',
+          observacoes: '',
+          status: 'enviado',
+          valor_total: 15000,
+          itens_json: JSON.stringify([
+            { produto: 'Adubo NPK', categoria: 'Insumos', quantidade: 50, unidade: 'sc', valorUnitario: 300, subtotal: 15000, fornecedor: '' },
+          ]),
+        },
+      ])
+      .mockResolvedValueOnce([
+        { tipo: 'receita', total: 85000 },
+        { tipo: 'despesa', total: 32000 },
+      ])
+      .mockResolvedValueOnce([
+        { tipo: 'receita', total: 18000 },
+        { tipo: 'despesa', total: 6400 },
+      ]);
+
+    const dados = await carregarDadosPublicosDoLink('tok-fam');
+    expect(dados?.orcamentoAgro?.resumoFinanceiro?.receitasAgro).toBe(85000);
+    expect(dados?.orcamentoAgro?.resumoFinanceiro?.despesasAgro).toBe(32000);
+    expect(dados?.orcamentoAgro?.resumoFinanceiro?.resultadoAgro).toBe(53000);
+    expect(dados?.orcamentoAgro?.resumoFinanceiro?.saldoFamiliaMes).toBe(11600);
+  });
 });

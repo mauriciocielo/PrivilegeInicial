@@ -498,9 +498,9 @@ export default function FinancasPessoaisAgroTab() {
             onClick={() =>
               setModalShareAgro({
                 recursoId: orcamentosAgro[0]?.id || '',
-                titulo: orcamentosAgro[0]?.titulo || 'Orçamento & Gestão Agro',
+                titulo: orcamentosAgro[0]?.titulo || 'Gestão Agro & Finanças da Família',
                 valorTotal: orcamentosAgro[0]?.valorTotal,
-                alvoPadrao: 'equipe',
+                alvoPadrao: 'conjuge',
               })
             }
             style={{
@@ -517,7 +517,7 @@ export default function FinancasPessoaisAgroTab() {
               cursor: 'pointer',
             }}
           >
-            <Share2 size={14} /> Compartilhar Fazenda / Equipe
+            <Share2 size={14} /> Compartilhar Agro / Família (c/ Finanças)
           </button>
           <a
             href={`/api/financas-pessoais/agro?acao=exportar_dossie_zip&ano=${encodeURIComponent(anoFiscal)}`}

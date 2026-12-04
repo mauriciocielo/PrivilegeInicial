@@ -93,7 +93,7 @@ export async function GET(request: Request) {
         ehCompartilhadoDeOutro: !ownSet.has(String(l.owner_key || '')),
       })),
       compartilhamentosAgenda: compartilhamentos.filter((c) =>
-        ['casal', 'agenda_conjuge', 'agenda_cliente'].includes(c.escopo)
+        ['casal', 'agro_familia', 'agenda_conjuge', 'agenda_cliente'].includes(c.escopo)
       ),
       documentos: docsRaw.map((d) => ({
         id: String(d.id),

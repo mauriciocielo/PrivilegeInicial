@@ -12,6 +12,7 @@ vi.mock('./prisma', () => ({
 }));
 
 import {
+  chavesDoParceiro,
   interpretarComandoCompartilhar,
   mensagemConvite,
   mesmoTelefone,
@@ -139,6 +140,57 @@ describe('Agenda compartilhada (cônjuge & cliente) + Orçamentos Agro', () => {
       telefone: '5546999993333',
       nome: 'Pedro',
     });
+    expect(interpretarComandoCompartilhar('compartilhar fazenda e finanças com família 46 99999-4444 Gabriel')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agro_familia',
+      telefone: '5546999994444',
+      nome: 'Gabriel',
+    });
+    expect(interpretarComandoCompartilhar('compartilhar agro com minha esposa 46 99999-8888 Ana')).toMatchObject({
+      kind: 'convidar',
+      escopo: 'agro_familia',
+      telefone: '5546999998888',
+      nome: 'Ana',
+    });
+  });
+
+  it('chavesDoParceiro unifica finanças para casal e agro_familia, mas isola peão agro', async () => {
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          id: 'c-fam',
+          escopo: 'agro_familia',
+          dono_owner_key: 'phone:99048990',
+          dono_phone: '5546999048990',
+          dono_nome: 'Maurício',
+          dono_user_id: 'u-dono',
+          membro_phone: '5546999445566',
+          membro_owner_key: 'phone:99445566',
+          membro_nome: 'Gabriel',
+          status: 'ativo',
+          papel: 'gestor',
+        },
+        {
+          id: 'c-peao',
+          escopo: 'agro',
+          dono_owner_key: 'phone:99048990',
+          dono_phone: '5546999048990',
+          dono_nome: 'Maurício',
+          dono_user_id: 'u-dono',
+          membro_phone: '5546999778899',
+          membro_owner_key: 'phone:99778899',
+          membro_nome: 'Peão José',
+          status: 'ativo',
+          papel: 'operacional',
+        },
+      ])
+      .mockResolvedValueOnce([{ user_id: 'u-gabriel', phone: '5546999445566' }]);
+
+    const keys = await chavesDoParceiro('5546999048990');
+    expect(keys).toContain('phone:99445566');
+    expect(keys).toContain('user:u-gabriel');
+    // Peão com escopo 'agro' operacional NUNCA entra nas finanças compartilhadas
+    expect(keys).not.toContain('phone:99778899');
   });
 
   it('telefonesAgendaCompartilhada respeita privado, cônjuge e cliente com DDD', async () => {

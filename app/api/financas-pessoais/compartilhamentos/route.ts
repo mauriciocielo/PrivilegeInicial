@@ -22,6 +22,7 @@ export const dynamic = 'force-dynamic';
 
 const ESCOPOS_VALIDOS: EscopoCompartilhamento[] = [
   'casal',
+  'agro_familia',
   'agenda_conjuge',
   'agenda_cliente',
   'obras',
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
         destinatarioNome: String(body?.destinatarioNome || '').trim(),
         destinatarioTelefone: String(body?.destinatarioTelefone || '').trim(),
         permiteAprovar: body?.permiteAprovar !== false,
+        incluirFinancas: Boolean(body?.incluirFinancas),
         enviarWhatsApp: Boolean(body?.enviarWhatsApp),
         origin,
         valorTotal: Number(body?.valorTotal || 0) || undefined,
