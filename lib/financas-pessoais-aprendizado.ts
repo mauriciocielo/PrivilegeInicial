@@ -10,6 +10,7 @@
 
 import crypto from 'crypto';
 import db from './prisma';
+import { garantirColunaModulo, SO_ASSINATURA_LEO } from './assinatura-modulo';
 import { generateText } from './ai-provider';
 import { carregarContextoBolsoReal } from './financas-pessoais-concierge';
 import { temVozDoLeoConfigurada } from './financas-pessoais-premium-plus';
@@ -120,11 +121,13 @@ export async function telefoneConfereComAssinaturaPf(cleanPhone: string): Promis
 export async function numeroTemAcessoFinancasPf(cleanPhone: string): Promise<boolean> {
   const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
   if (sufixo.length !== 8) return false;
+  await garantirColunaModulo();
   try {
     const rows = await db.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM financas_pessoais_assinaturas
-       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
-          OR RIGHT(REGEXP_REPLACE(COALESCE(conjuge_phone, ''), '[^0-9]', '', 'g'), 8) = $1
+       WHERE (RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+          OR RIGHT(REGEXP_REPLACE(COALESCE(conjuge_phone, ''), '[^0-9]', '', 'g'), 8) = $1)
+         AND ${SO_ASSINATURA_LEO}
        LIMIT 1`,
       sufixo
     );
@@ -133,7 +136,7 @@ export async function numeroTemAcessoFinancasPf(cleanPhone: string): Promise<boo
     // coluna conjuge_phone ausente em ambiente antigo: tenta só pelo telefone
     const rows = await db
       .$queryRawUnsafe<Array<{ id: string }>>(
-        `SELECT id FROM financas_pessoais_assinaturas WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+        `SELECT id FROM financas_pessoais_assinaturas WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 AND ${SO_ASSINATURA_LEO} LIMIT 1`,
         sufixo
       )
       .catch(() => []);
@@ -184,25 +187,9 @@ export async function ehClientePrivilegeLeo(cleanPhone: string): Promise<boolean
   const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
   if (sufixo.length !== 8) return false;
   if (!(await telefoneConfereComAssinaturaPf(cleanPhone))) return false;
-  try {
-    const rows = await db.$queryRawUnsafe<Array<{ ok: number }>>(
-      `SELECT 1 AS ok FROM financas_pessoais_assinaturas
-       WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
-       LIMIT 1`,
-      sufixo
-    );
-    if (rows[0]) return true;
-
-    const lancs = await db.$queryRawUnsafe<Array<{ ok: number }>>(
-      `SELECT 1 AS ok FROM financas_pessoais_lancamentos
-       WHERE owner_key = $1
-       LIMIT 1`,
-      `phone:${sufixo}`
-    );
-    return Boolean(lancs[0]);
-  } catch {
-    return false;
-  }
+  // Só assinatura do Léo (ou parceiro com compartilhamento). Antes bastava ter um lançamento gravado,
+  // e um contato com gastos anotados por engano passava a receber respostas de "seu saldo" (04/12/2026).
+  return numeroTemAcessoFinancasPf(cleanPhone);
 }
 
 /**

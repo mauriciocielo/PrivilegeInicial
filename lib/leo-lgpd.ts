@@ -8,6 +8,7 @@
 import crypto from 'crypto';
 import db from './prisma';
 import { VERSAO_TERMO_LEO } from './leo-termo-versao';
+import { garantirColunaModulo, SO_ASSINATURA_LEO } from './assinatura-modulo';
 
 export { VERSAO_TERMO_LEO };
 
@@ -66,10 +67,12 @@ async function assinaturaPorTelefone(cleanPhone: string): Promise<AssinaturaTerm
   const suf = sufixo8(cleanPhone);
   if (suf.length !== 8) return null;
   await ensureAceitesLgpdTable();
+  await garantirColunaModulo();
+  // Dono de clínica não é assinante do Léo: não recebe o pedido de aceite do termo do Léo
   const rows = await db.$queryRawUnsafe<AssinaturaTermo[]>(
     `SELECT id, user_id, nome, phone, termo_versao_aceita, termo_pedido_em, COALESCE(onboarding_etapa, 0)::int AS onboarding_etapa
      FROM financas_pessoais_assinaturas
-     WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+     WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 AND ${SO_ASSINATURA_LEO}
      ORDER BY updated_at DESC LIMIT 1`,
     suf
   );
@@ -84,8 +87,9 @@ export async function termoAceitoPorTelefone(cleanPhone: string): Promise<boolea
 
 export async function termoAceitoPorUsuario(userId: string): Promise<{ assinante: boolean; aceito: boolean }> {
   await ensureAceitesLgpdTable();
+  await garantirColunaModulo();
   const rows = await db.$queryRawUnsafe<Array<{ termo_versao_aceita: string | null }>>(
-    `SELECT termo_versao_aceita FROM financas_pessoais_assinaturas WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`,
+    `SELECT termo_versao_aceita FROM financas_pessoais_assinaturas WHERE user_id = $1 AND ${SO_ASSINATURA_LEO} ORDER BY updated_at DESC LIMIT 1`,
     userId
   );
   if (!rows[0]) return { assinante: false, aceito: true };

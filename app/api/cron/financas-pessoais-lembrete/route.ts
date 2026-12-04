@@ -51,6 +51,7 @@ import {
 import { gerarGraficoMesPng } from '../../../../lib/leo-grafico';
 import { montarPlanoDaSemana } from '../../../../lib/leo-plano-semana';
 import { chavesDoParceiro } from '../../../../lib/leo-compartilhamento';
+import { garantirColunaModulo, SO_ASSINATURA_LEO } from '../../../../lib/assinatura-modulo';
 import { ensureVersiculoColumns, meditacaoDoDia, mensagemMeditacao, versiculoDoDia } from '../../../../lib/leo-versiculo';
 import { VERSAO_TERMO_LEO, ensureAceitesLgpdTable, mensagemPedidoAceite } from '../../../../lib/leo-lgpd';
 
@@ -152,6 +153,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
     console.warn('[CronPF] Erro ao disparar lembretes da clínica:', err);
   }
 
+  await garantirColunaModulo();
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT * FROM financas_pessoais_assinaturas
      WHERE status IN ('ativo', 'trial')
@@ -175,15 +177,17 @@ async function executarLembretesDiariosPf(appUrl: string) {
     if (!phoneNorm || phoneNorm.length < 10) continue;
 
     // 1. Garante que quem se cadastrou quando o WhatsApp estava offline receba as boas-vindas
+    const ehClinica = String(a.modulo || 'pf') === 'clinica';
     if (!a.boas_vindas_enviadas_em) {
       const enviou = await enviarBoasVindasPfWhatsApp({
         nome: String(a.nome || 'Cliente'),
         email: String(a.email || ''),
         phone: phoneNorm,
-        planoNome: PLANOS_PF[String(a.plano)]?.nome || String(a.plano || 'Privilege Léo'),
+        planoNome: PLANOS_PF[String(a.plano)]?.nome || String(a.plano || (ehClinica ? 'Privilege Clínicas' : 'Privilege Léo')),
         validoAte: String(a.valido_ate || ''),
         appUrl,
         loginGoogle: String(a.origem || '').startsWith('google'),
+        modulo: ehClinica ? 'clinica' : 'pf',
       });
       if (enviou) {
         await db.$executeRawUnsafe(
@@ -195,6 +199,9 @@ async function executarLembretesDiariosPf(appUrl: string) {
       }
       continue;
     }
+
+    // Clínica não é assinante do Léo: sem alertas de cartão/dívida, pedidos de dados ou cobrança do plano do Léo
+    if (ehClinica) continue;
 
     // Evita mandar mais de 1 lembrete no mesmo dia
     if (String(a.ultimo_lembrete_data || '') === hoje) {
@@ -509,6 +516,7 @@ async function executarResumoMatinalPf() {
   const diaHoje = agoraBrt.getUTCDate();
   const diaAmanha = new Date(agoraBrt.getTime() + 86400000).getUTCDate();
 
+  await garantirColunaModulo();
   const assinantes = await db.$queryRawUnsafe<any[]>(
     `SELECT id, user_id, nome, phone, resumo_matinal_ativo, ultimo_resumo_matinal_data, resumo_matinal_audio,
             cidade, preferencia_resposta, ultimo_fechamento_mes, termo_versao_aceita, termo_pedido_em,
@@ -518,6 +526,7 @@ async function executarResumoMatinalPf() {
      WHERE status IN ('trial', 'ativo')
        AND valido_ate >= $1
        AND COALESCE(phone, '') <> ''
+       AND ${SO_ASSINATURA_LEO}
        AND COALESCE(resumo_matinal_ativo, TRUE) = TRUE
        AND COALESCE(ultimo_resumo_matinal_data, '') <> $1`,
     hoje

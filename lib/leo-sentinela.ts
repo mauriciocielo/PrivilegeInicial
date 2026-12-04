@@ -13,6 +13,7 @@
 
 import crypto from 'crypto';
 import db from './prisma';
+import { garantirColunaModulo, SO_ASSINATURA_LEO } from './assinatura-modulo';
 import { mensagemNaoEhLancamento, negaGasto, pareceCompromissoAgenda } from './leo-premium-dia';
 
 export type TipoAnomalia = 'correcao_cliente' | 'resposta_proibida' | 'gasto_suspeito' | 'lancamento_suspeito' | 'repeticao';
@@ -121,13 +122,14 @@ export async function verificarConversasLeo(
   minutos = 720
 ): Promise<{ analisados: number; novas: number; avisou: boolean }> {
   await ensureSentinelaTable();
+  await garantirColunaModulo();
   const clientes = await db.$queryRawUnsafe<Array<{ nome: string; suf: string }>>(
     `SELECT DISTINCT ON (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8)) nome, RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) AS suf
-     FROM financas_pessoais_assinaturas WHERE COALESCE(phone, '') <> '' AND dados_excluidos_em IS NULL`
+     FROM financas_pessoais_assinaturas WHERE COALESCE(phone, '') <> '' AND dados_excluidos_em IS NULL AND ${SO_ASSINATURA_LEO}`
   ).catch(async () =>
     db.$queryRawUnsafe<Array<{ nome: string; suf: string }>>(
       `SELECT DISTINCT ON (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8)) nome, RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) AS suf
-       FROM financas_pessoais_assinaturas WHERE COALESCE(phone, '') <> ''`
+       FROM financas_pessoais_assinaturas WHERE COALESCE(phone, '') <> '' AND ${SO_ASSINATURA_LEO}`
     )
   );
 
