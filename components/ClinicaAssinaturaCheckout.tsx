@@ -146,11 +146,11 @@ export default function ClinicaAssinaturaCheckout({
   return (
     <div
       style={{
-        background: '#ffffff',
-        border: '1px solid #e2dfd7',
+        background: 'var(--bg-card)',
+        border: '1px solid var(--border)',
         borderRadius: 16,
-        padding: 24,
-        maxWidth: 560,
+        padding: 28,
+        maxWidth: 580,
         width: '100%',
         margin: modo === 'paywall' ? '16px auto' : 0,
         boxShadow: '0 14px 36px rgba(20, 20, 19, 0.12)',
@@ -166,7 +166,8 @@ export default function ClinicaAssinaturaCheckout({
             position: 'absolute',
             right: 16,
             top: 16,
-            background: '#f3f2ee',
+            background: 'var(--bg-secondary)',
+            color: 'var(--text-secondary)',
             border: 'none',
             borderRadius: 99,
             width: 30,
@@ -181,14 +182,14 @@ export default function ClinicaAssinaturaCheckout({
         </button>
       )}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14, paddingRight: 32 }}>
         <span
           style={{
-            width: 44,
-            height: 44,
+            width: 46,
+            height: 46,
             borderRadius: 12,
-            background: assinatura.bloqueado ? '#fef2f2' : '#f8f5ef',
-            color: assinatura.bloqueado ? '#b91c1c' : '#600000',
+            background: assinatura.bloqueado ? 'var(--red-bg)' : 'var(--gold-glow)',
+            color: assinatura.bloqueado ? 'var(--red)' : 'var(--accent)',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -197,21 +198,26 @@ export default function ClinicaAssinaturaCheckout({
         >
           {assinatura.bloqueado ? <Lock size={20} /> : <Stethoscope size={20} />}
         </span>
-        <div>
-          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#a88948' }}>
-            Privilege Clínicas · Théo IA &amp; NFS-e
-          </div>
-          <h3 style={{ margin: '2px 0 0', fontSize: 19, fontWeight: 800, color: '#141413' }}>
-            {assinatura.bloqueado
-              ? 'Ative sua Assinatura para Continuar'
-              : assinatura.status === 'trial'
-                ? `Teste Grátis (${Math.max(0, assinatura.diasRestantes)} dia(s) restante(s))`
-                : 'Gerenciar Assinatura da Clínica'}
-          </h3>
-        </div>
+        <h3
+          style={{
+            margin: 0,
+            fontFamily: "'Instrument Serif', Georgia, serif",
+            fontSize: 25,
+            fontWeight: 400,
+            letterSpacing: '-0.01em',
+            lineHeight: 1.15,
+            color: 'var(--text-primary)',
+          }}
+        >
+          {assinatura.bloqueado
+            ? 'Ative sua assinatura para continuar'
+            : assinatura.status === 'trial'
+              ? `Teste grátis · ${Math.max(0, assinatura.diasRestantes)} dia(s) restante(s)`
+              : 'Assinatura da clínica'}
+        </h3>
       </div>
 
-      <p style={{ margin: '0 0 16px', fontSize: 13.5, color: '#4a4945', lineHeight: 1.55 }}>
+      <p style={{ margin: '0 0 18px', fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
         {assinatura.bloqueado
           ? 'Seu acesso à Agenda de Consultas, Prontuário, Orçamentos e Automação do Théo no WhatsApp está aguardando pagamento. Escolha um plano abaixo para liberar na hora:'
           : `Inclui Agenda por Médico, Prontuário, PDFs Timbrados, WhatsApp Próprio com Théo IA e Emissão de NFS-e.${assinatura.validoAte ? ` Válido até ${assinatura.validoAte.split('-').reverse().join('/')}.` : ''}`}
@@ -228,19 +234,19 @@ export default function ClinicaAssinaturaCheckout({
           style={{
             padding: 14,
             borderRadius: 12,
-            border: `2px solid ${plano === 'mensal' ? '#600000' : '#e2dfd7'}`,
-            background: plano === 'mensal' ? 'rgba(96, 0, 0, 0.05)' : '#faf9f6',
+            border: `1.5px solid ${plano === 'mensal' ? 'var(--accent)' : 'var(--border)'}`,
+            background: plano === 'mensal' ? 'var(--accent-glow)' : 'var(--bg-card2)',
             cursor: 'pointer',
             textAlign: 'left',
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#6e6c66' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
             Plano Mensal {assinatura.personalizado ? '· Especial' : ''}
           </div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#600000', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ fontSize: 23, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
             {fmtBRL(mensal)}
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 2 }}>Renovação a cada 30 dias</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>Renovação a cada 30 dias</div>
         </button>
 
         <button
@@ -252,19 +258,19 @@ export default function ClinicaAssinaturaCheckout({
           style={{
             padding: 14,
             borderRadius: 12,
-            border: `2px solid ${plano === 'anual' ? '#600000' : '#e2dfd7'}`,
-            background: plano === 'anual' ? 'rgba(96, 0, 0, 0.05)' : '#faf9f6',
+            border: `1.5px solid ${plano === 'anual' ? 'var(--accent)' : 'var(--border)'}`,
+            background: plano === 'anual' ? 'var(--accent-glow)' : 'var(--bg-card2)',
             cursor: 'pointer',
             textAlign: 'left',
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 4 }}>
             <Sparkles size={12} /> Plano Anual · {economizouPct}% OFF
           </div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#600000', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ fontSize: 23, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
             {fmtBRL(anual)}
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
             Equivale a {fmtBRL(equivMensalAnual)}/mês · 365 dias
           </div>
         </button>
@@ -280,7 +286,7 @@ export default function ClinicaAssinaturaCheckout({
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#600000',
+              background: 'var(--accent)',
               color: '#ffffff',
               border: 'none',
               borderRadius: 10,
@@ -337,8 +343,8 @@ export default function ClinicaAssinaturaCheckout({
           )}
         </div>
       ) : (
-        <div style={{ padding: 16, borderRadius: 12, background: '#faf9f6', border: '1px solid #e2dfd7', textAlign: 'center' }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#141413', marginBottom: 8 }}>
+        <div style={{ padding: 18, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border)', textAlign: 'center' }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 10 }}>
             Escaneie o QR Code Pix ({fmtBRL(pixCobranca.valor)})
           </div>
           {pixCobranca.qrCodeUrl && (
