@@ -348,13 +348,13 @@ export default function FinancasPessoaisClinicaTab() {
     alvoPadrao?: 'cliente' | 'conjuge' | 'equipe';
   }>({ aberto: false, recursoId: '', titulo: '' });
 
-  const carregar = useCallback(async () => {
-    setCarregando(true);
+  const carregar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCarregando(true);
     try {
       const res = await fetch('/api/financas-pessoais/clinica');
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(d.error || 'Erro ao carregar dados da clínica.');
+        if (!silencioso) toast.error(d.error || 'Erro ao carregar dados da clínica.');
         return;
       }
       if (d.config) setConfig(d.config);
@@ -375,12 +375,14 @@ export default function FinancasPessoaisClinicaTab() {
       if (pacs.length > 0) {
         setPacienteSelecionadoId((prev) => (prev && pacs.some((x) => x.id === prev) ? prev : pacs[0].id));
       }
-      if (cons.length === 0) setMostrarFormConsulta(true);
-      if (pacs.length === 0) setMostrarFormPaciente(true);
-      if (orcs.length === 0) setMostrarFormOrcamento(true);
-      if (profs.length === 0) setMostrarFormProf(true);
+      if (!silencioso) {
+        if (cons.length === 0) setMostrarFormConsulta(true);
+        if (pacs.length === 0) setMostrarFormPaciente(true);
+        if (orcs.length === 0) setMostrarFormOrcamento(true);
+        if (profs.length === 0) setMostrarFormProf(true);
+      }
     } finally {
-      setCarregando(false);
+      if (!silencioso) setCarregando(false);
     }
   }, []);
 
@@ -403,6 +405,15 @@ export default function FinancasPessoaisClinicaTab() {
     carregar();
     consultarStatusWhatsAppClinica();
   }, [carregar, consultarStatusWhatsAppClinica]);
+
+  // Atualização silenciosa em segundo plano para refletir confirmações e agendamentos do WhatsApp/Théo ao vivo
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      carregar(true);
+    }, 20000);
+    return () => clearInterval(t);
+  }, [carregar]);
 
   useEffect(() => {
     if (subAba !== 'whatsapp') return;

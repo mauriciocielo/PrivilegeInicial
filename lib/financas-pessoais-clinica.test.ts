@@ -34,11 +34,13 @@ import {
   calcularTotalOrcamentoClinica,
   dispararLembretesClinica,
   interpretarComandoClinicaEquipeTexto,
+  interpretarDadosAgendamentoPacienteTexto,
   interpretarRespostaPacienteClinicaTexto,
   normalizarItensOrcamentoClinica,
   processarComandoClinicaEquipeWhatsApp,
   processarMensagemPacienteClinicaWhatsApp,
   resolverClinicaPorWhatsappOwnerId,
+  tratarConfirmacaoConsultaClinicaPorTelefone,
 } from './financas-pessoais-clinica';
 
 describe('Módulo Clínicas & Pacientes (Privilege Léo + WhatsApp da Clínica)', () => {
@@ -296,5 +298,175 @@ describe('Módulo Clínicas & Pacientes (Privilege Léo + WhatsApp da Clínica)'
       expect.any(String),
       expect.stringContaining('Quero agendar')
     );
+  });
+
+  it('interpreta confirmações flexíveis e trata confirmação pelo WhatsApp fallback com trava de DDD', async () => {
+    expect(interpretarRespostaPacienteClinicaTexto('Sim, confirmo presencialmente!')).toBe('confirmar');
+    expect(interpretarRespostaPacienteClinicaTexto('Pode confirmar')).toBe('confirmar');
+    expect(interpretarRespostaPacienteClinicaTexto('✅')).toBe('confirmar');
+    expect(interpretarRespostaPacienteClinicaTexto('Não confirmo minha ida')).toBe('remarcar');
+
+    // Genérico "Sim" sem lembrete 24h enviado não intercepta assinante Léo no fallback
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'cons-sem-lemb',
+        paciente_telefone: '5546999112233',
+        data_hora_iso: '2099-06-10T10:00',
+        status: 'agendada',
+        lembrete_24h_enviado: false,
+        nome_clinica: 'Clínica Vida',
+      },
+    ]);
+    const respVazio: string[] = [];
+    const naoInterceptou = await tratarConfirmacaoConsultaClinicaPorTelefone({
+      cleanPhone: '5546999112233',
+      texto: 'Sim',
+      responder: async (m) => {
+        respVazio.push(m);
+      },
+    });
+    expect(naoInterceptou).toBe(false);
+    expect(executeRawMock).not.toHaveBeenCalled();
+
+    // DDD diferente com "Confirmo" explícito NÃO altera consulta de outro DDD
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'cons-ddd41',
+        paciente_telefone: '5541999112233',
+        data_hora_iso: '2099-06-10T10:00',
+        status: 'agendada',
+        lembrete_24h_enviado: true,
+        nome_clinica: 'Clínica Vida',
+      },
+    ]);
+    const outroDdd = await tratarConfirmacaoConsultaClinicaPorTelefone({
+      cleanPhone: '5546999112233',
+      texto: 'Sim, confirmo presença',
+      responder: async (m) => {
+        respVazio.push(m);
+      },
+    });
+    expect(outroDdd).toBe(false);
+    expect(executeRawMock).not.toHaveBeenCalled();
+
+    // Mesmo DDD confirma e grava status 'confirmada'
+    queryRawMock.mockResolvedValueOnce([
+      {
+        id: 'cons-ok-46',
+        paciente_telefone: '5546999112233',
+        data_hora_iso: '2099-06-10T10:00',
+        status: 'agendada',
+        lembrete_24h_enviado: true,
+        nome_clinica: 'Clínica Vida',
+        clinica_endereco: 'Av. Brasil, 200',
+      },
+    ]);
+    const respOk: string[] = [];
+    const confirmou = await tratarConfirmacaoConsultaClinicaPorTelefone({
+      cleanPhone: '5546999112233',
+      texto: 'Sim, confirmo presença',
+      responder: async (m) => {
+        respOk.push(m);
+      },
+    });
+    expect(confirmou).toBe(true);
+    expect(executeRawMock).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE financas_pessoais_clinica_consultas SET status = $1'),
+      'confirmada',
+      'cons-ok-46'
+    );
+    expect(respOk[0]).toContain('Presença confirmada');
+  });
+
+  it('Théo auxilia o paciente a agendar pelo WhatsApp validando especialista, disponibilidade e conflito de horário', async () => {
+    const parsed = interpretarDadosAgendamentoPacienteTexto({
+      texto: 'Quero agendar limpeza dia 20/12 às 15:00 com a Dra. Camila',
+      profissionais: [{ id: 'p-camila', nome: 'Dra. Camila', especialidade: 'Odontologia', duracaoPadraoMin: 40, valorPadrao: 250 }],
+      hojeIso: '2026-12-04',
+    });
+    expect(parsed.dataIso).toBe('2026-12-20');
+    expect(parsed.hora).toBe('15:00');
+    expect(parsed.temHoraExplicita).toBe(true);
+    expect(parsed.profissionalId).toBe('p-camila');
+
+    // Caso 1: Horário ocupado às 14:00 -> Théo NÃO agenda em conflito e sugere horários livres
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          owner_key: 'phone:99048990',
+          user_id: 'u-cli-1',
+          nome_clinica: 'Clínica Vida',
+          whatsapp_owner_id: 'clinica_u-cli-1',
+          horario_funcionamento: 'Seg a Sex, 08:00 às 18:00',
+        },
+      ]) // config
+      .mockResolvedValueOnce([]) // minhas consultas futuras
+      .mockResolvedValueOnce([{ id: 'pac-1', nome: 'Mariana Costa', telefone: '5546999112233', convenio: 'Unimed' }]) // paciente
+      .mockResolvedValueOnce([
+        { id: 'prof-1', nome: 'Dra. Camila', especialidade: 'Odontologia', duracao_padrao_min: 40, valor_padrao: 250 },
+      ]) // profissionais
+      .mockResolvedValueOnce([
+        { data_hora_iso: '2026-12-20T14:00', duracao_min: 60, profissional_id: 'prof-1', profissional: 'Dra. Camila' },
+      ]); // ocupados no dia
+
+    const respOcupado: string[] = [];
+    await processarMensagemPacienteClinicaWhatsApp({
+      waOwnerId: 'clinica_u-cli-1',
+      cleanPhone: '5546999112233',
+      texto: 'Quero agendar avaliação dia 20/12 às 14:00 com a Dra. Camila',
+      responder: async (m) => {
+        respOcupado.push(m);
+      },
+    });
+    expect(executeRawMock).not.toHaveBeenCalled();
+    expect(respOcupado[0]).toContain('não está disponível');
+    expect(respOcupado[0]).toContain('Horários livres');
+
+    // Caso 2: Horário livre às 15:30 -> Théo cria consulta real 'agendada'
+    queryRawMock
+      .mockResolvedValueOnce([
+        {
+          owner_key: 'phone:99048990',
+          user_id: 'u-cli-1',
+          nome_clinica: 'Clínica Vida',
+          whatsapp_owner_id: 'clinica_u-cli-1',
+          horario_funcionamento: 'Seg a Sex, 08:00 às 18:00',
+        },
+      ]) // config
+      .mockResolvedValueOnce([]) // minhas consultas futuras
+      .mockResolvedValueOnce([{ id: 'pac-1', nome: 'Mariana Costa', telefone: '5546999112233', convenio: 'Unimed' }]) // paciente
+      .mockResolvedValueOnce([
+        { id: 'prof-1', nome: 'Dra. Camila', especialidade: 'Odontologia', duracao_padrao_min: 40, valor_padrao: 250 },
+      ]) // profissionais
+      .mockResolvedValueOnce([]); // nenhum ocupado às 15:30
+
+    const respLivre: string[] = [];
+    await processarMensagemPacienteClinicaWhatsApp({
+      waOwnerId: 'clinica_u-cli-1',
+      cleanPhone: '5546999112233',
+      texto: 'Pode marcar dia 20/12 às 15:30 com a Dra. Camila então',
+      responder: async (m) => {
+        respLivre.push(m);
+      },
+    });
+    expect(executeRawMock).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO financas_pessoais_clinica_consultas'),
+      expect.any(String),
+      'phone:99048990',
+      'u-cli-1',
+      'pac-1',
+      'Mariana Costa',
+      '5546999112233',
+      'prof-1',
+      'Dra. Camila',
+      expect.stringMatching(/consulta/i),
+      expect.stringMatching(/^\d{4}-12-20T15:30$/),
+      40,
+      250,
+      'Unimed',
+      expect.stringContaining('Théo')
+    );
+    expect(respLivre[0]).toContain('Agendamento confirmado com sucesso pelo Théo');
+    expect(respLivre[0]).toContain('Dra. Camila');
   });
 });

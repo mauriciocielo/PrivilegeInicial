@@ -2231,6 +2231,8 @@ export async function processIncomingMessage(params: {
         const okPaciente = await processarMensagemPacienteClinicaWhatsApp({
           waOwnerId: ownerId,
           cleanPhone: params.phone,
+          pacienteNomeContato: params.name,
+          chatId: params.chatId,
           texto: cleanText,
           responder: async (msg) => {
             await enviarMsgClinica(sendTarget, msg);
@@ -2240,6 +2242,28 @@ export async function processIncomingMessage(params: {
       }
     } catch (err) {
       console.warn('[WhatsApp] Falha no atendimento da clínica:', err);
+    }
+  }
+
+  // Fallback seguro: paciente respondendo a lembrete de consulta enviado pelo WhatsApp padrão ('default')
+  if (!ehGrupo && params.phone && cleanText && !ownerId.startsWith('clinica_')) {
+    try {
+      const { tratarConfirmacaoConsultaClinicaPorTelefone } = await import('./financas-pessoais-clinica');
+      const okConfirmacao = await tratarConfirmacaoConsultaClinicaPorTelefone({
+        cleanPhone: params.phone,
+        texto: cleanText,
+        responder: (msg) =>
+          dispatchBotReply({
+            chatId: params.chatId || params.remoteJid || params.phone,
+            text: msg,
+            config,
+            isIncomingAudio: false,
+            ownerId,
+          }),
+      });
+      if (okConfirmacao) return { source: 'rule' };
+    } catch (err) {
+      console.warn('[WhatsApp] Falha ao processar confirmação de consulta no fallback:', err);
     }
   }
 

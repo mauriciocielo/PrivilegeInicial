@@ -384,21 +384,35 @@ export type IntencaoPacienteWhatsApp = 'confirmar' | 'remarcar' | 'cancelar' | '
 
 export function interpretarRespostaPacienteClinicaTexto(texto: string): IntencaoPacienteWhatsApp {
   const t = normalizarTextoClinica(texto);
-  if (!t) return null;
+  const raw = String(texto || '').trim();
+  if (!t && !raw) return null;
 
-  if (/^(sim|confirmo|confirmado|confirmar|ok|blz|certo|vou sim|estou confirmando|ta confirmado|1)[.!]*$/.test(t)) {
-    return 'confirmar';
-  }
-  if (/\b(remarcar|reagendar|trocar\s+horario|mudar\s+data|nao\s+vou\s+poder|nao\s+consigo)\b/.test(t)) {
+  // Negacoes explicitas ou pedido de remarcar/cancelar vem ANTES de confirmar
+  // ("nao confirmo", "nao vou poder", "remarcar", "cancelar")
+  if (/\b(nao\s+confirmo|nao\s+posso|nao\s+vou|remarcar|reagendar|trocar\s+(?:de\s+)?horario|mudar\s+(?:a\s+)?data|nao\s+consigo)\b/.test(t)) {
     return 'remarcar';
   }
-  if (/^(nao|cancelar|desmarcar)[.!]*$/.test(t) || /\b(quero\s+cancelar|desmarcar\s+(?:minha\s+)?consulta)\b/.test(t)) {
+  if (/^(nao|cancelar|desmarcar)[.!]*$/.test(t) || /\b(quero\s+cancelar|pode\s+cancelar|desmarcar\s+(?:minha\s+)?consulta)\b/.test(t)) {
     return 'cancelar';
   }
+
+  // Confirmacao flexivel em portugues (inclui "Sim, confirmo", "Confirmo presenca", "Pode confirmar", "✅", "2", etc. — "CONFIRMO" ou "Sim!")
+  if (
+    /^(sim|confirmo|confirmado|confirmada|confirmar|ok|okay|blz|beleza|certo|combinado|fechado|perfeito|pode\s+confirmar|vou\s+sim|com\s+certeza|estou\s+confirmando|ta\s+confirmado|tudo\s+certo|1)[!.\s]*$/.test(t) ||
+    /^(sim|ok|ola|oi|bom\s+dia|boa\s+tarde|boa\s+noite)[,!.\s]+(?:eu\s+)?(?:confirmo|confirmado|vou\s+sim|estarei\s+la|pode\s+confirmar)/.test(t) ||
+    (/\b(?:confirmo(?:\s+(?:sim|minha\s+)?presenca|\s+(?:a\s+)?consulta|\s+o\s+horario)?|presenca\s+confirmada|estou\s+confirmando|pode\s+confirmar)\b/.test(t) &&
+      !/\b(nao|remarcar|reagendar|cancelar|desmarcar|duvida|como)\b/.test(t)) ||
+    /^[✅👍✔☑️\s]+$/.test(raw)
+  ) {
+    return 'confirmar';
+  }
+
   if (/\b(minha\s+consulta|meu\s+horario|que\s+horas\s+e|quando\s+e\s+(?:a\s+)?minha\s+consulta|meus\s+agendamentos?)\b/.test(t)) {
     return 'minha_consulta';
   }
-  if (/\b(quero\s+agendar|gostaria\s+de\s+marcar|tem\s+horario|marcar\s+(?:uma\s+)?consulta|agendar\s+(?:uma\s+)?consulta|agendar\s+avaliacao)\b/.test(t)) {
+  if (
+    /\b(quero\s+agendar|gostaria\s+de\s+(?:marcar|agendar)|preciso\s+(?:marcar|agendar)|tem\s+horario|horarios?\s+disponiveis?|marcar\s+(?:uma\s+)?consulta|agendar\s+(?:uma\s+)?consulta|agendar\s+(?:uma\s+)?avaliacao|agendamento|marcar\s+retorno|quero\s+marcar)\b/.test(t)
+  ) {
     return 'agendar_solicitacao';
   }
   return null;
@@ -597,5 +611,274 @@ export function auxiliarTheoPreenchimentoClinicaLocal(params: {
     titulo: itens.length > 0 ? `Plano: ${(itens[0] as any).procedimento}` : 'Plano de Tratamento',
     itens: itens.length > 0 ? itens : [{ procedimento: bruto.slice(0, 80), denteOuRegiao: '', quantidade: '1', valorUnitario: '' }],
     desconto,
+  };
+}
+
+export interface DadosAgendamentoPacienteParse {
+  dataIso: string;
+  temDataExplicita: boolean;
+  hora: string;
+  temHoraExplicita: boolean;
+  periodo: 'manha' | 'tarde' | 'noite' | null;
+  procedimento: string;
+  profissionalId: string;
+  profissionalNome: string;
+  duracaoMin: number;
+  valor: number;
+  nomeInformado: string;
+  querAgendar: boolean;
+}
+
+function resolverProximaDataPorDiaSemana(t: string, hojeIso: string): string | null {
+  const dias: Array<{ regex: RegExp; dow: number }> = [
+    { regex: /\bdomingo\b/, dow: 0 },
+    { regex: /\bsegunda(?:-feira)?\b/, dow: 1 },
+    { regex: /\bterc[aã](?:-feira)?\b/, dow: 2 },
+    { regex: /\bquarta(?:-feira)?\b/, dow: 3 },
+    { regex: /\bquinta(?:-feira)?\b/, dow: 4 },
+    { regex: /\bsexta(?:-feira)?\b/, dow: 5 },
+    { regex: /\bsabado\b/, dow: 6 },
+  ];
+  const base = new Date(`${hojeIso}T12:00:00Z`);
+  if (Number.isNaN(base.getTime())) return null;
+  const hojeDow = base.getUTCDay();
+  for (const d of dias) {
+    if (d.regex.test(t)) {
+      let diff = (d.dow - hojeDow + 7) % 7;
+      if (diff === 0) diff = 7;
+      const dt = new Date(base);
+      dt.setUTCDate(dt.getUTCDate() + diff);
+      return dt.toISOString().slice(0, 10);
+    }
+  }
+  return null;
+}
+
+export function interpretarDadosAgendamentoPacienteTexto(params: {
+  texto: string;
+  historicoTextos?: string[];
+  profissionais?: Array<{
+    id: string;
+    nome: string;
+    especialidade?: string;
+    duracaoPadraoMin?: number;
+    valorPadrao?: number;
+  }>;
+  hojeIso?: string;
+}): DadosAgendamentoPacienteParse {
+  const hoje = params.hojeIso || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const textoAtual = String(params.texto || '').trim();
+  const textosCombinados = [textoAtual, ...(params.historicoTextos || [])].filter(Boolean);
+
+  const extrairDeTexto = (bruto: string) => {
+    const semTelEData = bruto
+      .replace(/(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-.\s]?\d{4}/g, ' ')
+      .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ');
+    const t = normalizarTextoClinica(bruto);
+    const tSemData = normalizarTextoClinica(semTelEData);
+
+    // Data explícita
+    let dataIso = '';
+    if (/\bdepois\s+de\s+amanha\b/.test(t)) {
+      const dt = new Date(`${hoje}T12:00:00Z`);
+      dt.setUTCDate(dt.getUTCDate() + 2);
+      dataIso = dt.toISOString().slice(0, 10);
+    } else if (/\bamanha\b/.test(t)) {
+      const dt = new Date(`${hoje}T12:00:00Z`);
+      dt.setUTCDate(dt.getUTCDate() + 1);
+      dataIso = dt.toISOString().slice(0, 10);
+    } else if (/\bhoje\b/.test(t)) {
+      dataIso = hoje;
+    } else {
+      const mDiaMes = bruto.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+      if (mDiaMes) {
+        const dd = Number(mDiaMes[1]);
+        const mm = Number(mDiaMes[2]);
+        if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
+          const yyyy = mDiaMes[3]
+            ? mDiaMes[3].length === 2
+              ? `20${mDiaMes[3]}`
+              : mDiaMes[3]
+            : hoje.slice(0, 4);
+          dataIso = `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+        }
+      } else {
+        const proxDia = resolverProximaDataPorDiaSemana(t, hoje);
+        if (proxDia) dataIso = proxDia;
+      }
+    }
+
+    // Hora explícita ("14:30", "14h", "14h30", "às 15", "9 horas")
+    let hora = '';
+    const mHora =
+      tSemData.match(/\b(?:as\s*)?(\d{1,2})\s*(?::|h)\s*(\d{2})?\b/) ||
+      tSemData.match(/\b(?:as|para\s+as|horario(?:\s+das)?)\s+(\d{1,2})(?:\s*horas?)?\b/) ||
+      tSemData.match(/\b(\d{1,2})\s+horas?\b/);
+    if (mHora) {
+      const hh = Number(mHora[1]);
+      const mi = mHora[2] ? Number(mHora[2]) : 0;
+      if (hh >= 6 && hh <= 22 && mi >= 0 && mi <= 59) {
+        hora = `${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+      }
+    }
+
+    // Período
+    const periodo: 'manha' | 'tarde' | 'noite' | null = /\b(manha|cedo|matutino)\b/.test(t)
+      ? 'manha'
+      : /\b(tarde|vespertino)\b/.test(t)
+        ? 'tarde'
+        : /\b(noite|noturno)\b/.test(t)
+          ? 'noite'
+          : null;
+
+    // Profissional
+    let profMatched: NonNullable<typeof params.profissionais>[number] | undefined;
+    if (Array.isArray(params.profissionais)) {
+      for (const p of params.profissionais) {
+        const nomeNorm = normalizarTextoClinica(p.nome);
+        const primeiro = nomeNorm.replace(/^(dr\.?|dra\.?)\s+/, '').split(' ').filter(Boolean)[0] || '';
+        const especNorm = normalizarTextoClinica(p.especialidade || '');
+        if ((primeiro.length >= 3 && new RegExp(`\\b${primeiro}\\b`).test(t)) || (especNorm.length >= 4 && t.includes(especNorm))) {
+          profMatched = p;
+          break;
+        }
+      }
+    }
+
+    // Procedimento explícito
+    let procedimento = '';
+    const mProcCom = bruto.match(
+      /\b(?:consulta|avaliacao|avaliação|retorno|exame|limpeza|clareamento|canal|ortodontia|dermatologia|cardiologia|fisioterapia|psicologia|nutricao|nutrição|pediatria|ginecologia|checkup|check-up|sessao|sessão|atendimento)\b(?:\s+de\s+[A-Za-zÀ-ÿ]+)?/i
+    );
+    if (mProcCom) {
+      procedimento = mProcCom[0].trim();
+    }
+
+    // Nome informado no texto ("meu nome é Ana", "sou o João Silva")
+    let nomeInformado = '';
+    const mNome = bruto.match(/(?:meu nome e|meu nome é|me chamo|sou o|sou a|aqui e|aqui é)\s+([A-ZÀ-Ÿa-zà-ÿ]+(?:\s+[A-ZÀ-Ÿa-zà-ÿ]+){0,2})/i);
+    if (mNome) {
+      nomeInformado = mNome[1].trim().slice(0, 60);
+    }
+
+    return { dataIso, hora, periodo, profMatched, procedimento, nomeInformado };
+  };
+
+  const atual = extrairDeTexto(textoAtual);
+  let dataIso = atual.dataIso;
+  let hora = atual.hora;
+  let periodo = atual.periodo;
+  let profMatched = atual.profMatched;
+  let procedimento = atual.procedimento;
+  let nomeInformado = atual.nomeInformado;
+
+  // Completa com o contexto recente da conversa se o paciente respondeu em etapas
+  for (const h of params.historicoTextos || []) {
+    const ext = extrairDeTexto(h);
+    if (!dataIso && ext.dataIso) dataIso = ext.dataIso;
+    if (!hora && ext.hora) hora = ext.hora;
+    if (!periodo && ext.periodo) periodo = ext.periodo;
+    if (!profMatched && ext.profMatched) profMatched = ext.profMatched;
+    if (!procedimento && ext.procedimento) procedimento = ext.procedimento;
+    if (!nomeInformado && ext.nomeInformado) nomeInformado = ext.nomeInformado;
+  }
+
+  const tFull = normalizarTextoClinica(textosCombinados.join(' '));
+  const querAgendar =
+    /\b(agendar|marcar|horario|horarios|vaga|vagas|disponivel|disponiveis|consulta|avaliacao|retorno|exame|atendimento)\b/.test(
+      tFull
+    ) || Boolean(dataIso && hora);
+
+  return {
+    dataIso: dataIso || hoje,
+    temDataExplicita: Boolean(dataIso),
+    hora: hora || '09:00',
+    temHoraExplicita: Boolean(hora),
+    periodo,
+    procedimento: procedimento || (profMatched?.especialidade ? `Consulta — ${profMatched.especialidade}` : 'Consulta'),
+    profissionalId: profMatched?.id || '',
+    profissionalNome: profMatched?.nome || '',
+    duracaoMin: Number(profMatched?.duracaoPadraoMin || 40),
+    valor: Number(profMatched?.valorPadrao || 0),
+    nomeInformado,
+    querAgendar,
+  };
+}
+
+export function verificarDisponibilidadeESugerirHorarios(params: {
+  dataIso: string;
+  horaAlvo?: string;
+  duracaoMin?: number;
+  ocupados: Array<{ dataHoraIso: string; duracaoMin?: number; profissionalId?: string; profissional?: string }>;
+  profissionalId?: string;
+  profissionalNome?: string;
+  horarioFuncionamento?: string;
+  periodoPreferido?: 'manha' | 'tarde' | 'noite' | null;
+}): { livre: boolean; horariosSugeridos: string[] } {
+  const dur = Math.max(15, Math.min(180, Number(params.duracaoMin || 40)));
+  const toMin = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map((n) => Number(n) || 0);
+    return h * 60 + m;
+  };
+  const fromMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+  // Extrai faixa de abertura/fechamento de horarioFuncionamento (padrão 08:00 às 18:00)
+  let abreMin = 8 * 60;
+  let fechaMin = 18 * 60;
+  const mFaixa = String(params.horarioFuncionamento || '').match(/(\d{1,2})(?::(\d{2}))?\s*(?:as|às|a|-)\s*(\d{1,2})(?::(\d{2}))?/i);
+  if (mFaixa) {
+    const aH = Number(mFaixa[1]);
+    const aM = Number(mFaixa[2] || 0);
+    const fH = Number(mFaixa[3]);
+    const fM = Number(mFaixa[4] || 0);
+    if (aH >= 5 && fH <= 23 && fH * 60 + fM > aH * 60 + aM) {
+      abreMin = aH * 60 + aM;
+      fechaMin = fH * 60 + fM;
+    }
+  }
+
+  const profNorm = normalizarTextoClinica(params.profissionalNome || '');
+  const intervalosOcupados = (params.ocupados || [])
+    .filter((o) => {
+      if (!String(o.dataHoraIso || '').startsWith(params.dataIso)) return false;
+      if (params.profissionalId && o.profissionalId) return o.profissionalId === params.profissionalId;
+      if (profNorm && o.profissional) {
+        const oProfNorm = normalizarTextoClinica(o.profissional);
+        return oProfNorm === profNorm || oProfNorm.includes(profNorm) || profNorm.includes(oProfNorm);
+      }
+      return true;
+    })
+    .map((o) => {
+      const hhmm = String(o.dataHoraIso || '').slice(11, 16) || '09:00';
+      const ini = toMin(hhmm);
+      const fim = ini + Math.max(15, Number(o.duracaoMin || 40));
+      return { ini, fim };
+    });
+
+  const estaLivre = (candMin: number) => {
+    const candFim = candMin + dur;
+    if (candMin < abreMin || candFim > fechaMin) return false;
+    return !intervalosOcupados.some((iv) => candMin < iv.fim && iv.ini < candFim);
+  };
+
+  const livre = params.horaAlvo ? estaLivre(toMin(params.horaAlvo)) : false;
+
+  const passo = dur >= 45 ? 60 : 30;
+  const faixaMin = params.periodoPreferido === 'manha' ? abreMin : params.periodoPreferido === 'tarde' ? Math.max(abreMin, 13 * 60) : params.periodoPreferido === 'noite' ? Math.max(abreMin, 18 * 60) : abreMin;
+  const faixaMax = params.periodoPreferido === 'manha' ? Math.min(fechaMin, 12 * 60) : fechaMin;
+
+  const livres: string[] = [];
+  for (let m = faixaMin; m + dur <= faixaMax; m += passo) {
+    if (estaLivre(m)) livres.push(fromMin(m));
+  }
+  if (livres.length === 0 && params.periodoPreferido) {
+    for (let m = abreMin; m + dur <= fechaMin; m += passo) {
+      if (estaLivre(m)) livres.push(fromMin(m));
+    }
+  }
+
+  return {
+    livre,
+    horariosSugeridos: livres.slice(0, 4),
   };
 }
