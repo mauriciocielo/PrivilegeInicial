@@ -2185,6 +2185,33 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
+  // Trava robô × robô (04/12/2026: alerta do Monitor → URA do número de gestão → Léo → URA… ~70 mensagens/min).
+  // A mensagem fica salva no painel; só não sai resposta automática.
+  if (!ehGrupo && params.phone) {
+    const { pareceAtendimentoAutomatico, mesmoNumeroWhatsapp, LIMITE_RESPOSTAS_2MIN } = await import('./whatsapp-antiloop');
+    const { numeroGestao } = await import('./saude-plataforma');
+    if (mesmoNumeroWhatsapp(params.phone, numeroGestao())) {
+      return { source: 'rule' };
+    }
+    if (pareceAtendimentoAutomatico(cleanText)) {
+      console.warn(`[WhatsApp] Mensagem de atendimento automático de ${params.phone}: sem resposta do bot.`);
+      return { source: 'rule' };
+    }
+    if (pool) {
+      const recentes = await pool
+        .query(
+          `SELECT COUNT(*)::int AS n FROM whatsapp_messages
+           WHERE chat_id = $1 AND from_me = TRUE AND sent_by = 'bot' AND "timestamp" >= NOW() - INTERVAL '2 minutes'`,
+          [params.chatId]
+        )
+        .catch(() => ({ rows: [{ n: 0 }] }));
+      if (Number(recentes.rows[0]?.n || 0) >= LIMITE_RESPOSTAS_2MIN) {
+        console.warn(`[WhatsApp] ${params.phone}: ${recentes.rows[0].n} respostas do bot em 2 min, pausando para evitar laço.`);
+        return { source: 'rule' };
+      }
+    }
+  }
+
   // Mostra "gravando…"/"digitando…" imediatamente para o cliente do Léo enquanto processa a resposta
   if (!ehGrupo && params.phone) {
     ehClientePrivilegeLeo(params.phone)

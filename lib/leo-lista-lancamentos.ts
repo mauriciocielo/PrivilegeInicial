@@ -35,7 +35,7 @@ const RE_NAO_LISTA =
 
 function limparItem(s: string): string {
   return s
-    .replace(/^\s*(?:[-•*·–—>]+|\d{1,2}[.)]\s+|[a-z][.)]\s+)\s*/i, '')
+    .replace(/^\s*(?:[-•*·–—>]+|\d{1,2}[.)]\s+|\d{1,2}\s*[-–—]\s+(?=[a-zà-ÿ])|[a-z][.)]\s+)\s*/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -133,6 +133,9 @@ export function extrairListaLancamentos(textoOriginal: string): ListaLancamentos
 
   // Em várias linhas, linhas de texto sem valor que não parecem item ("Obrigada!") não contam
   if (itens.length < 2) return null;
+  // Menu numerado ("1 - Departamento Contábil, 2 - Fiscal, 3 - RH"): os "valores" são 1, 2, 3… — é numeração, não dinheiro
+  const valores = itens.map((i) => i.valor);
+  if (valores[0] === 1 && valores.every((v, i) => v === i + 1)) return null;
   // Lista em linhas onde metade é conversa: melhor não arriscar
   if (!umaLinha && itens.length < Math.ceil(pedacos.length / 2)) return null;
   return { itens: itens.slice(0, 30), semValor };
