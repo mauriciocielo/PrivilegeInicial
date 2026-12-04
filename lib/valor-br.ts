@@ -57,12 +57,17 @@ export function parseValorBR(entrada: unknown): number {
 // ------------------------------------------------------------
 const UNIDADES: Record<string, number> = {
   zero: 0, um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9,
-  dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
-  vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90,
-  cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quatrocentas: 400,
-  quinhentos: 500, quinhentas: 500, seiscentos: 600, seiscentas: 600, setecentos: 700, setecentas: 700,
+  dez: 10, 'dezão': 10, dezao: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
+  vinte: 20, 'vintão': 20, vintao: 20, trinta: 30, 'trintão': 30, trintao: 30, quarenta: 40, 'quarentão': 40, quarentao: 40,
+  cinquenta: 50, 'cinquentão': 50, cinquentao: 50, cinquentinha: 50,
+  sessenta: 60, 'sessentão': 60, sessentao: 60, setenta: 70, 'setentão': 70, setentao: 70, oitenta: 80, 'oitentão': 80, oitentao: 80, noventa: 90, 'noventão': 90, noventao: 90,
+  cem: 100, cento: 100, 'cenzão': 100, cenzao: 100, duzentos: 200, duzentas: 200, 'duzentão': 200, duzentao: 200,
+  trezentos: 300, trezentas: 300, 'trezentão': 300, trezentao: 300, quatrocentos: 400, quatrocentas: 400, 'quatrocentão': 400, quatrocentao: 400,
+  quinhentos: 500, quinhentas: 500, 'quinhentão': 500, quinhentao: 500, seiscentos: 600, seiscentas: 600, setecentos: 700, setecentas: 700,
   oitocentos: 800, oitocentas: 800, novecentos: 900, novecentas: 900,
+  'milão': 1000, milao: 1000,
 };
+const PALAVRA_COLOQUIAL = /(?:dez[aã]o|vint[aã]o|trint[aã]o|quarent[aã]o|cinquent(?:[aã]o|inha)|sessent[aã]o|setent[aã]o|oitent[aã]o|novent[aã]o|cenz[aã]o|duzent[aã]o|trezent[aã]o|quatrocent[aã]o|quinhent[aã]o|mil[aã]o)/i;
 const PALAVRA_NUM = `(?:${Object.keys(UNIDADES).sort((a, b) => b.length - a.length).join('|')}|mil|milh[aã]o|milh[oõ]es)`;
 const RE_EXTENSO = new RegExp(`(?<![a-zà-ÿ])${PALAVRA_NUM}(?:\\s+(?:e\\s+)?${PALAVRA_NUM})*(?![a-zà-ÿ])`, 'gi');
 
@@ -103,7 +108,7 @@ const MOEDAS: Array<{ moeda: CodigoMoeda; antes: RegExp; depois: RegExp }> = [
   { moeda: 'UYU', antes: /uy\$\s*$/i, depois: /^\s*pesos?\s+uruguaios?\b/i },
   { moeda: 'CLP', antes: /clp\$?\s*$/i, depois: /^\s*pesos?\s+chilenos?\b/i },
   { moeda: 'ARS', antes: /ar\$\s*$/i, depois: /^\s*(?:pesos?(?:\s+argentinos?)?|ars)\b/i },
-  { moeda: 'BRL', antes: /(?:r\$|brl)\s*$/i, depois: /^\s*(?:reais|real|conto|pila|brl)\b/i },
+  { moeda: 'BRL', antes: /(?:r\$|brl)\s*$/i, depois: /^\s*(?:reais|real|contos?|pilas?|brl)\b/i },
 ];
 
 /** Tira da frase o que tem número mas não é dinheiro: datas, horas, CNPJ/CPF, telefone, CEP, arquivos, códigos. */
@@ -201,6 +206,9 @@ export function extrairValorDoTexto(texto: string): ValorEncontrado | null {
       }
       // "um" / "uma" sozinhos quase sempre são artigo ("um almoço"), não valor
       if (!explicita && /^(um|uma)$/i.test(m[0].trim())) continue;
+      if (PALAVRA_COLOQUIAL.test(m[0])) {
+        explicita = true;
+      }
       candidatos.push({ valor, moeda, moedaExplicita: explicita, trecho: m[0], pontos: explicita ? 4 : 1, pos: m.index ?? 0 });
     }
   }

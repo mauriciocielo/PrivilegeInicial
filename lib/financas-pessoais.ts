@@ -426,7 +426,7 @@ function semAcentoMinusculo(t: string): string {
 export function interpretarRespostaCategoria(texto: string): string | null {
   const bruto = String(texto || '').trim().replace(/^categoria[:\s]+/i, '').replace(/[.!]+$/, '').trim();
   if (!bruto) return null;
-  if (/^[1-9]$/.test(bruto)) return MENU_CATEGORIAS_LEO[Number(bruto) - 1];
+  if (/^(?:[1-9]|10)$/.test(bruto)) return MENU_CATEGORIAS_LEO[Number(bruto) - 1];
   if (/\d/.test(bruto) || bruto.length > 30 || bruto.split(/\s+/).length > 3 || /\?/.test(bruto)) return null;
 
   const norm = semAcentoMinusculo(bruto);
@@ -512,14 +512,68 @@ export function interpretarEdicaoUltimoLancamento(texto: string): EdicaoLancamen
 }
 
 /**
+ * Expande abreviações informais do WhatsApp brasileiro ("qto", "hj", "vc", "tbm", "pfv", "obg")
+ * preservando links e códigos Pix Copia e Cola intactos.
+ */
+export function expandirAbreviacoesLeo(texto: string): string {
+  const s = String(texto || '').trim();
+  if (!s || /000201|https?:\/\//i.test(s)) return s;
+  return s
+    .replace(/\b(?:qto|qt|qnt)\b/gi, 'quanto')
+    .replace(/\bhj\b/gi, 'hoje')
+    .replace(/\bvc\b/gi, 'você')
+    .replace(/\bvcs\b/gi, 'vocês')
+    .replace(/\btbm?\b/gi, 'também')
+    .replace(/\bpfvr?\b/gi, 'por favor')
+    .replace(/\bobg\b/gi, 'obrigado');
+}
+
+/**
+ * Resolve referências naturais de data em lançamentos ("ontem", "anteontem", "dia 01/12")
+ * retornando a data ISO (YYYY-MM-DD) correta em vez de gravar tudo no dia atual.
+ */
+export function resolverDataLancamentoTexto(
+  texto: string,
+  dataHojeIso = hojeBrasilia()
+): { dataIso: string; mudouDeHoje: boolean; rotulo: string } {
+  const t = String(texto || '').toLowerCase();
+  const baseMs = Date.parse(`${dataHojeIso}T12:00:00Z`);
+
+  if (/\b(anteontem|antes\s+de\s+ontem)\b/i.test(t) && Number.isFinite(baseMs)) {
+    const iso = new Date(baseMs - 2 * 86400000).toISOString().slice(0, 10);
+    return { dataIso: iso, mudouDeHoje: iso !== dataHojeIso, rotulo: 'anteontem' };
+  }
+  if (/\bontem\b/i.test(t) && Number.isFinite(baseMs)) {
+    const iso = new Date(baseMs - 86400000).toISOString().slice(0, 10);
+    return { dataIso: iso, mudouDeHoje: iso !== dataHojeIso, rotulo: 'ontem' };
+  }
+
+  const mDataBr = t.match(/\b(?:dia|em|no\s+dia)\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/i);
+  if (mDataBr) {
+    const dd = Math.min(31, Math.max(1, Number(mDataBr[1])));
+    const mm = Math.min(12, Math.max(1, Number(mDataBr[2])));
+    const anoBase = Number(dataHojeIso.slice(0, 4));
+    let yyyy = mDataBr[3] ? Number(mDataBr[3]) : anoBase;
+    if (yyyy < 100) yyyy += 2000;
+    const iso = `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+    return { dataIso: iso, mudouDeHoje: iso !== dataHojeIso, rotulo: `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}/${yyyy}` };
+  }
+
+  return { dataIso: dataHojeIso, mudouDeHoje: false, rotulo: 'hoje' };
+}
+
+/**
  * Descrição limpa do lançamento: tira o valor e o "R$" ("50,00 combustivel" → "Combustivel"),
- * o verbo do começo ("Gastei 98 no mercado" → "Mercado") e a forma de pagamento/conta do fim
- * ("no pix", "no crédito", "pela Conta Sicredi"), que já ficam em campos próprios.
+ * o verbo do começo ("Gastei 98 no mercado ontem" → "Mercado"), datas naturais ("ontem", "anteontem", "hoje", "dia 01/12")
+ * e a forma de pagamento/conta do fim ("no pix", "no crédito", "pela Conta Sicredi").
  * Se só sobrar o valor, devolve vazio (o chamador usa a categoria).
  */
 export function limparDescricaoLancamento(texto: string): string {
   const semValor = String(texto || '')
-    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|d[oó]lares|euros))?/i, ' ')
+    .replace(/(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|contos?|pilas?|d[oó]lares|euros))?/i, ' ')
+    .replace(/\b(?:dez[aã]o|vint[aã]o|trint[aã]o|quarent[aã]o|cinquent(?:[aã]o|inha)|sessent[aã]o|setent[aã]o|oitent[aã]o|novent[aã]o|cenz[aã]o|duzent[aã]o|trezent[aã]o|quatrocent[aã]o|quinhent[aã]o|mil[aã]o)\b/gi, ' ')
+    .replace(/\b(?:antes\s+de\s+ontem|anteontem|ontem|hoje)\b/gi, ' ')
+    .replace(/\b(?:dia|em|no\s+dia)\s+\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/gi, ' ')
     .replace(/^\s*(?:eu\s+)?(?:gastei|paguei|comprei|torrei|recebi|ganhei|lancei|anota(?:r)?|lan[cç]a(?:r)?)\b\s*/i, '')
     .replace(
       /\s*\b(?:no|na|pelo|pela|via|em|com|de|do|da)\s+(?:pix|cr[eé]dito|d[eé]bito|dinheiro|esp[eé]cie|boleto|cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?(?:\s+[a-zà-ÿ0-9]+)?|conta(?:\s+[a-zà-ÿ0-9]+){1,2})\s*$/i,
@@ -561,7 +615,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
   ) => Promise<any>;
 }): Promise<boolean> {
-  const limpo = params.text.replace(/^\[[^\]]+\]:\s*/, '').trim();
+  const limpoBruto = params.text.replace(/^\[[^\]]+\]:\s*/, '').trim();
+  const limpo = expandirAbreviacoesLeo(limpoBruto);
   const ownerKey = normalizarOwnerKeyTelefone(params.cleanPhone);
   if (!ownerKey) return false;
   if (!limpo && !params.mediaUrl) return false;
@@ -3603,20 +3658,53 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (tratadoAgro) return true;
   }
 
-  // 0.14 Consulta de Orçamento / Gasto por Categoria ("Quanto sobrou do orçamento de alimentação?", "Quanto gastei de mercado?", "Quanto sobrou pra fechar o mês?")
-  const pedeQuantoSobrouMes = /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(
+  // 0.14 Consulta de Orçamento / Gasto por Categoria, Gastos do Dia ou Resumo Rápido
+  const pedeGastoDia = /\b(quanto\s+(?:eu\s+)?gastei\s+(?:hoje|ontem)|gastos?\s+de\s+(?:hoje|ontem)|resumo\s+de\s+(?:hoje|ontem))\b/i.test(
     lower
   );
+  const pedeQuantoSobrouMes =
+    /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(lower) ||
+    /^(?:meu\s+)?(?:resumo|saldo|extrato|fechamento)(?:\s+d[eo]\s+m[eê]s)?[?!.]*$/i.test(lower);
   const mCatConsulta = lower.match(
-    /\b(?:quanto\s+sobrou\s+(?:do\s+or[cç]amento\s+de|da\s+meta\s+de|de)|quanto\s+(?:eu\s+)?gastei\s+(?:de|em|com|no|na)|quanto\s+foi\s+(?:de|em|com))\s+([a-zA-ZÀ-ÿ\s]{3,28})/i
+    /\b(?:quanto\s+sobrou\s+(?:do\s+or[cç]amento\s+de|da\s+meta\s+de|de)|quanto\s+(?:eu\s+)?gastei\s+(?:de|em|com|no|na)|quanto\s+foi\s+(?:de|em|com))\s+([a-zA-ZÀ-ÿ\s]{3,35})/i
   );
+
+  if (pedeGastoDia) {
+    await ensureFinancasPessoaisTables();
+    const hojeStr = hojeBrasilia();
+    const alvoData = /\bontem\b/i.test(lower)
+      ? new Date(Date.parse(`${hojeStr}T12:00:00Z`) - 86400000).toISOString().slice(0, 10)
+      : hojeStr;
+    const rotuloDia = /\bontem\b/i.test(lower) ? 'ontem' : 'hoje';
+    const rowsDia = await db
+      .$queryRawUnsafe<Array<{ descricao: string; categoria: string; valor: number }>>(
+        `SELECT descricao, categoria, valor FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND tipo = 'despesa' AND data = $2
+         ORDER BY created_at DESC LIMIT 15`,
+        ownerKey,
+        alvoData
+      )
+      .catch(() => []);
+    const totalDia = rowsDia.reduce((acc, r) => acc + Number(r.valor || 0), 0);
+    const linesDia = [
+      `📊 *Gastos de ${rotuloDia} (${alvoData.split('-').reverse().join('/')}):*`,
+      `• *Total:* ${fmtBRL(totalDia)} (${rowsDia.length} lançamento${rowsDia.length === 1 ? '' : 's'})`,
+      ...rowsDia.slice(0, 5).map((r) => `• ${r.descricao || r.categoria}: *${fmtBRL(Number(r.valor || 0))}*`),
+    ];
+    await params.enviarMensagem(params.sendJid, linesDia.join('\n'));
+    return true;
+  }
 
   if (pedeQuantoSobrouMes || mCatConsulta) {
     await ensureFinancasPessoaisTables();
     const mesAtual = new Date().toISOString().slice(0, 7);
 
     if (mCatConsulta && !pedeQuantoSobrouMes) {
-      const termoCat = mCatConsulta[1].trim().replace(/[?!.]+$/, '').replace(/\s+(esse|este|no)\s+m[eê]s.*$/i, '').trim();
+      const termoCat = mCatConsulta[1]
+        .trim()
+        .replace(/[?!.]+$/, '')
+        .replace(/\s+(?:hoje|ontem|anteontem|(?:esse|este|no)\s+m[eê]s).*$/i, '')
+        .trim();
       const catAlvo =
         CATEGORIAS_PF.find((c) => c.toLowerCase() === termoCat.toLowerCase()) ||
         inferirCategoria(termoCat, 'despesa');
@@ -4311,9 +4399,35 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   const gatilhoGasto = /\b(gastei|gasto|paguei|pagar|comprei|compra|abasteci|almocei|jantei|despesa|lan[cç]a(?:r)?|anota(?:r)?|registra(?:r)?|coloca(?:r)?|passei\s+no\s+cart[aã]o|no\s+pix|no\s+cr[eé]dito|no\s+d[eé]bito|irpf|recibo|nota\s+m[eé]dica|dentista|escola|faculdade|plano\s+de\s+sa[uú]de|mercado|supermercado|farm[aá]cia|posto|gasolina|almo[cç]o|jantar|uber|ifood|padaria)\b/i;
   const gatilhoReceita = /\b(recebi|recebimento|entrou\s+(?:r\$|\d)|ganhei|sal[aá]rio|pr[oó]-?labore|freela|dividendo|rendimento|receita\s+pessoal|lan[cç]a(?:r)?\s+receita)\b/i;
-  const temValorNaFrase = /(?:r\$\s*\d|\b\d+(?:[.,]\d{1,2})?\s*(?:reais|real|conto|pila)\b|\b(?:dez|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|mil)\s+reais\b)/i.test(lower);
+  const temValorNaFrase =
+    /(?:r\$\s*\d|\b\d+(?:[.,]\d{1,2})?\s*(?:reais|real|contos?|pilas?)\b)/i.test(lower) ||
+    parseValor(limpo) > 0;
   const ehFotoComprovante = lower.includes('[análise da imagem enviada pelo cliente:') && /\b(pix|cupom|nota\s+fiscal|comprovante|pagamento|total|r\$|recibo|consulta|m[eé]dic|dentista|escola)\b/i.test(lower);
   const ehDocIrpf = Boolean(params.mediaUrl && /\b(irpf|imposto\s+de\s+renda|recibo|sa[uú]de|m[eé]dic|dentista|escola|faculdade|previd[eê]ncia)\b/i.test(lower));
+
+  // Resposta calorosa e instantânea do Léo para saudações/agradecimentos curtos de assinantes sem ação pendente
+  if (
+    ehAssinantePf &&
+    !params.mediaUrl &&
+    !temValorNaFrase &&
+    !/\?/.test(limpo)
+  ) {
+    const normSaud = semAcentoMinusculo(limpo).replace(/[!.,]+/g, '').trim();
+    if (/^(?:muito\s+)?(?:obrigad[oa]|valeu|agradec[oa]|show(?:\s+de\s+bola)?|top|perfeito|maravilha)(?:\s+leo)?$/.test(normSaud)) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `Por nada! Qualquer gasto que quiser anotar, dúvida de saldo ou boleto pra conferir, é só mandar por aqui.`
+      );
+      return true;
+    }
+    if (/^(?:oi+|ola|ei|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|como\s+vai)(?:\s+leo)?$/.test(normSaud)) {
+      await params.enviarMensagem(
+        params.sendJid,
+        `Olá! Tudo ótimo por aqui. Pode mandar um gasto por texto/áudio, pedir seu *"resumo"* ou consultar _"Projeção 12 meses"_ quando quiser.`
+      );
+      return true;
+    }
+  }
 
   // Aviso de compromisso ("hoje tem gravação às 14:30") vai para a agenda (assessor), nunca vira gasto
   if (!params.mediaUrl && pareceCompromissoAgenda(limpo)) {
@@ -4342,8 +4456,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   );
   if (mDarBaixa && !/\b(hoje:\s*\d|\d+\s*x\s*de)\b/i.test(lower)) {
     const termoAlvo = mDarBaixa[1]
+      .replace(/\b(?:antes\s+de\s+ontem|anteontem|ontem|hoje)\b/gi, ' ')
       .replace(/\b(?:no|na|via|pelo|pela|com)\s+(?:pix|boleto|d[eé]bito|cart[aã]o|credi[aá]rio|dinheiro).*$/i, '')
       .replace(/(?:r\$\s*)?\d+(?:[.,]\d{1,2})?/gi, '')
+      .replace(/\s+/g, ' ')
       .trim();
 
     if (termoAlvo.length >= 2) {
@@ -4878,7 +4994,9 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     formaPagamento = 'Cartão de Crédito';
   }
   const hoje = hojeBrasilia();
-  const mesAtual = hoje.slice(0, 7);
+  const dataResolvida = resolverDataLancamentoTexto(limpo, hoje);
+  const dataLancamento = dataResolvida.dataIso;
+  const mesAtual = dataLancamento.slice(0, 7);
   const avaliacaoIrpf = avaliarDespesaDedutivelIrpf(`${limpo} ${descricao}`, categoria);
   // Documento enviado com "irpf"/"recibo" na legenda conta como dedutível, salvo quando a regra diz que não é
   const dedutivelIrpf =
@@ -4908,7 +5026,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     contaOuCartao,
     escopoLanc,
     descricao,
-    hoje,
+    dataLancamento,
     dedutivelIrpf,
     comprovanteData,
     comprovanteNome
@@ -5010,6 +5128,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           ? `🏢✅ *Despesa da Empresa (PJ) anotada!*`
           : `✅ *Gasto pessoal anotado!*`,
       `• *Valor:* ${fmtBRL(valor)} (${formaPagamento}${contaOuCartao ? ` · ${contaOuCartao}` : ''})`,
+      dataResolvida.mudouDeHoje ? `• *Data:* ${dataLancamento.split('-').reverse().join('/')} (${dataResolvida.rotulo})` : '',
       linhaMoeda,
       `• *Caixa:* ${escopoLanc === 'pj' ? 'Empresa (PJ / MEI)' : 'Pessoal (PF)'}`,
       `• *Categoria:* ${categoria}`,

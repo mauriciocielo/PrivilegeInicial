@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { extrairNumeroValor } from './valor-br';
 import { mensagemNaoEhLancamento } from './leo-intencao';
+import { interpretarRespostaCategoria, limparDescricaoLancamento, resolverDataLancamentoTexto } from './financas-pessoais';
 import { interpretarComandoObrasTexto } from './financas-pessoais-obras-utils';
 import { interpretarComandoAgroTexto, pareceMensagemAgroLivre } from './financas-pessoais-agro-utils';
 import { interpretarComandoLogisticaTexto } from './financas-pessoais-logistica-utils';
@@ -17,6 +18,25 @@ describe('ECC Eval 1 — Valores BR e Quantidades Agro/Obras/PF', () => {
     expect(extrairNumeroValor('Comprei 12 vacas por 42 mil')).toBe(42000);
     expect(extrairNumeroValor('20 sacas de adubo por 3.800')).toBe(3800);
     expect(extrairNumeroValor('200 sacos de cimento por 6.800,50')).toBe(6800.5);
+  });
+
+  it('entende gírias e áudios brasileiros de dinheiro ("vintão", "cinquentinha", "duzentão") e datas naturais', () => {
+    expect(extrairNumeroValor('Uber vintão no pix')).toBe(20);
+    expect(extrairNumeroValor('Paguei cinquentinha no almoço')).toBe(50);
+    expect(extrairNumeroValor('Mecânico duzentão hoje')).toBe(200);
+
+    const ontem = resolverDataLancamentoTexto('Gastei 85 no mercado ontem', '2026-12-04');
+    expect(ontem.dataIso).toBe('2026-12-03');
+    expect(ontem.mudouDeHoje).toBe(true);
+
+    const anteontem = resolverDataLancamentoTexto('Paguei 120 de gasolina anteontem', '2026-12-04');
+    expect(anteontem.dataIso).toBe('2026-12-02');
+
+    const diaMes = resolverDataLancamentoTexto('Almoço dia 01/12 por 45', '2026-12-04');
+    expect(diaMes.dataIso).toBe('2026-12-01');
+
+    expect(limparDescricaoLancamento('Gastei 85 no mercado ontem')).toBe('Mercado');
+    expect(interpretarRespostaCategoria('10')).toBe('Outros');
   });
 
   it('nunca transforma negações ou perguntas em lançamento', () => {
@@ -211,5 +231,53 @@ describe('ECC Eval 4 — Prioridade End-to-End do Roteador Principal (DB & Envio
     expect(mensagensEnviadas[0]).toContain('Gasto pessoal anotado');
     expect(mensagensEnviadas[0]).toMatch(/R\$\s*18,00/);
     expect(mensagensEnviadas[0]).toContain('Alimentação');
+
+    // 6) Abreviações e gírias naturais ("qto gastei de mercado hj?", "Quanto gastei hoje?", "Uber vintão ontem", "Obrigado")
+    mensagensEnviadas.length = 0;
+    const rAbrev = await processarComandoFinancasPessoaisWhatsApp({
+      chatId: 'chat_1',
+      cleanPhone: '5546999990001',
+      sendJid: '5546999990001@s.whatsapp.net',
+      text: 'qto gastei de mercado hj?',
+      enviarMensagem: enviar,
+    });
+    expect(rAbrev).toBe(true);
+    expect(mensagensEnviadas[0]).toContain('Alimentação');
+
+    mensagensEnviadas.length = 0;
+    const rHoje = await processarComandoFinancasPessoaisWhatsApp({
+      chatId: 'chat_1',
+      cleanPhone: '5546999990001',
+      sendJid: '5546999990001@s.whatsapp.net',
+      text: 'Quanto gastei hoje?',
+      enviarMensagem: enviar,
+    });
+    expect(rHoje).toBe(true);
+    expect(mensagensEnviadas[0]).toMatch(/Gastos de hoje/i);
+
+    mensagensEnviadas.length = 0;
+    const rVintaoOntem = await processarComandoFinancasPessoaisWhatsApp({
+      chatId: 'chat_1',
+      cleanPhone: '5546999990001',
+      sendJid: '5546999990001@s.whatsapp.net',
+      text: 'Uber vintão ontem',
+      enviarMensagem: enviar,
+    });
+    expect(rVintaoOntem).toBe(true);
+    expect(mensagensEnviadas[0]).toContain('Gasto pessoal anotado');
+    expect(mensagensEnviadas[0]).toMatch(/R\$\s*20,00/);
+    expect(mensagensEnviadas[0]).toContain('Transporte');
+    expect(mensagensEnviadas[0]).toMatch(/Data:/);
+
+    mensagensEnviadas.length = 0;
+    const rObg = await processarComandoFinancasPessoaisWhatsApp({
+      chatId: 'chat_1',
+      cleanPhone: '5546999990001',
+      sendJid: '5546999990001@s.whatsapp.net',
+      text: 'Obrigado Léo!',
+      enviarMensagem: enviar,
+    });
+    expect(rObg).toBe(true);
+    expect(mensagensEnviadas[0]).toContain('Por nada');
   });
 });
