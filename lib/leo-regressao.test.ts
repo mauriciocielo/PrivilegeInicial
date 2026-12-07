@@ -110,6 +110,7 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
       'financas_pessoais_viagens', 'financas_pessoais_alertas_preco', 'financas_pessoais_codigos_pagamento',
       'financas_pessoais_concierge_planos', 'financas_pessoais_limite_diario', 'financas_pessoais_memoria_ia',
       'financas_pessoais_regras_cat', 'financas_pessoais_pedidos_contador', 'financas_pessoais_lembretes',
+      'financas_pessoais_contas_bancarias', 'financas_pessoais_cartoes', 'leo_valor_pendente',
     ]) {
       await db.$executeRawUnsafe(`DELETE FROM ${t} WHERE owner_key = ANY($1::text[])`, KEYS).catch(() => {});
     }
@@ -151,6 +152,45 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     );
     expect(Number(st[0]?.etapa)).toBe(4);
     expect(Number(st[0]?.renda)).toBe(6000);
+  }, 180000);
+
+  it('cadastro em linhas, caso Elizabete: servidora, "renda média 8.173,00 dia 30"', async () => {
+    const db = (await import('./prisma')).default;
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 1, renda_mensal = 0 WHERE phone = $1`, PHONE);
+    const r1 = await perguntar('Servidora pública estadual\n8.173,00\nSicoob caixa e BB');
+    semRespostaProibida(r1);
+    expect(r1).toMatch(/Servidor/i);
+    expect(r1).not.toMatch(/CLT/);
+    const st1 = await db.$queryRawUnsafe<Array<{ renda: any; tipo: string; etapa: number }>>(
+      `SELECT renda_mensal AS renda, emprego_tipo AS tipo, COALESCE(onboarding_etapa,0)::int AS etapa FROM financas_pessoais_assinaturas WHERE phone = $1`,
+      PHONE
+    );
+    expect(Number(st1[0]?.renda)).toBe(8173);
+    expect(st1[0]?.tipo).toBe('servidor');
+    expect(Number(st1[0]?.etapa)).toBe(4);
+    // Mesma resposta da renda em separado, com "média" (o "dia" de "média" não é o dia do pagamento)
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 2 WHERE phone = $1`, PHONE);
+    const r2 = await perguntar('Renda média 8.173,00 dia 30');
+    semRespostaProibida(r2);
+    expect(r2).toMatch(/R\$\s8\.173,00/);
+    expect(r2).toMatch(/dia 30/);
+  }, 240000);
+
+  it('valor solto: "8.173,00" pergunta o que é; "2" lança a entrada certa', async () => {
+    const db = (await import('./prisma')).default;
+    await db.$executeRawUnsafe(`UPDATE financas_pessoais_assinaturas SET onboarding_etapa = 4 WHERE phone = $1`, PHONE);
+    const r1 = await perguntar('8.173,00');
+    semRespostaProibida(r1);
+    expect(r1).toMatch(/O que é esse valor/i);
+    expect(r1).not.toMatch(/anotad[oa]/i);
+    const r2 = await perguntar('2');
+    semRespostaProibida(r2);
+    expect(r2).toMatch(/R\$\s8\.173,00/);
+    const l = await db.$queryRawUnsafe<Array<{ tipo: string; valor: number }>>(
+      `SELECT tipo, valor FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND valor = 8173 ORDER BY created_at DESC LIMIT 1`,
+      KEYS
+    );
+    expect(l[0]?.tipo).toBe('receita');
   }, 180000);
 
   it('anota gasto e lê valor com milhar', async () => {

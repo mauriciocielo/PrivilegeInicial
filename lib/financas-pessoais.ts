@@ -825,6 +825,17 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
   }
 
+  // 0.0156 Resposta à pergunta "Recebi R$ X. O que é esse valor?" (valor solto guardado há até 15 min):
+  // "2" → entrada, "3" → renda, "mercado" → gasto no mercado. Outra coisa: descarta e segue normal.
+  if (!params.mediaUrl) {
+    const vs = await import('./leo-valor-solto');
+    if (await vs.temValorPendente(ownerKey).catch(() => false)) {
+      const valorPend = await vs.tirarValorPendente(ownerKey).catch(() => 0);
+      const frase = valorPend > 0 ? vs.fraseDaRespostaValorSolto(limpo, valorPend) : null;
+      if (frase) return processarComandoFinancasPessoaisWhatsApp({ ...params, text: frase });
+    }
+  }
+
   // 0.016 "Não teve gasto de 14 reais" / "não gastei nada": nunca vira gasto. Se houver um lançamento
   // recente com esse valor (feito por engano), apaga; o resto da frase (um compromisso) segue para a agenda.
   if (!params.mediaUrl && negaGasto(limpo)) {
@@ -4271,6 +4282,18 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       .join('\n');
     await params.enviarMensagem(params.sendJid, `🏆 *Seus maiores gastos em ${mesAtual}:*\n\n${lista}`);
     return true;
+  }
+
+  // 3.35 Só um valor ("8.173,00", "R$ 50"), fora do cadastro: pergunta o que é em vez de virar gasto sem
+  // descrição. 1 a 10 ficam para as respostas de menu (categoria) logo abaixo.
+  if (!params.mediaUrl) {
+    const vs = await import('./leo-valor-solto');
+    const valorSolto = vs.ehNumeroDeMenu(limpo) ? 0 : vs.valorSoltoDaMensagem(limpo);
+    if (valorSolto > 0) {
+      await vs.guardarValorPendente(ownerKey, valorSolto).catch(() => {});
+      await params.enviarMensagem(params.sendJid, vs.perguntaValorSolto(fmtBRL(valorSolto)));
+      return true;
+    }
   }
 
   // 3.4 Responder categoria de um lançamento recém-anotado que ficou sem categoria ("1" / "Alimentação" / "Pets")
