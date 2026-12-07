@@ -600,6 +600,16 @@ export function parseValor(textoOriginal: string): number {
   return extrairNumeroValor(textoOriginal);
 }
 
+/** Renda mensal abaixo disso é tratada como leitura errada: o Léo pergunta em vez de gravar. */
+export const RENDA_MINIMA_PLAUSIVEL = 300;
+
+export function pedidoConfirmacaoRenda(lida: number): string {
+  return [
+    `🤔 Só pra eu não gravar errado: entendi *${fmtBRL(lida)}* por mês, o que parece pouco para uma renda mensal.`,
+    `Me manda de novo assim, com o valor completo e o dia: _"Ganho 4.500,00 todo dia 5"_.`,
+  ].join('\n');
+}
+
 /**
  * Executa o pedido de correção do cliente sobre o que já está anotado neste mês.
  * Remove pelo valor ("tira 1.499,43 das entradas") ou apaga cópias ("vc somou duas vezes o salário").
@@ -1102,6 +1112,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   );
   if (mSalarioDireto && sufixoOnb.length === 8) {
     const infoRenda = extrairRendaEDiaOnboardingTexto(limpo);
+    if (infoRenda.rendaMensal > 0 && infoRenda.rendaMensal < RENDA_MINIMA_PLAUSIVEL) {
+      await params.enviarMensagem(params.sendJid, pedidoConfirmacaoRenda(infoRenda.rendaMensal));
+      return true;
+    }
     if (infoRenda.rendaMensal > 0) {
       await ensureFinancasPremiumTables();
       await db
@@ -1468,6 +1482,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           // ETAPA 2: Salário / Renda Mensal + Dia do Pagamento (já cria a Receita Fixa Mensal!)
           if (etapaAtual === 2) {
             const infoRenda = extrairRendaEDiaOnboardingTexto(limpo);
+            // Trava de bom senso: renda abaixo de R$ 300 é quase sempre leitura errada (Elizabete: 8.173 virou 173)
+            if (infoRenda.rendaMensal > 0 && infoRenda.rendaMensal < RENDA_MINIMA_PLAUSIVEL) {
+              await params.enviarMensagem(params.sendJid, pedidoConfirmacaoRenda(infoRenda.rendaMensal));
+              return true;
+            }
             if (infoRenda.rendaMensal > 0) {
               await ensureFinancasPremiumTables();
               await db.$executeRawUnsafe(

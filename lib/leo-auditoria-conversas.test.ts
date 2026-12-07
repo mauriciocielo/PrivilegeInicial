@@ -10,7 +10,7 @@ import { pareceRespostaRendaOnboarding, pareceRespostaOcupacaoOnboarding } from 
 import { descricaoLancamentoSuspeita, detectarAnomaliasConversa } from './leo-sentinela';
 import { extrairNumeroValor, parseValorBR } from './valor-br';
 import { interpretarCorrecaoLancamento, pareceExplicacaoDeValor } from './leo-intencao';
-import { interpretarRespostaCategoria } from './financas-pessoais';
+import { interpretarRespostaCategoria, pedidoConfirmacaoRenda, RENDA_MINIMA_PLAUSIVEL } from './financas-pessoais';
 import { extrairOcupacaoOnboardingTexto, extrairRendaEDiaOnboardingTexto } from './financas-pessoais-premium';
 
 describe('Número na mensagem não é gasto (casos reais)', () => {
@@ -113,6 +113,10 @@ describe('Caso Elizabete (06/12): cadastro', () => {
     expect(extrairRendaEDiaOnboardingTexto('renda média 8.173,00 dia 30')).toEqual({ rendaMensal: 8173, diaPagamento: 30 });
     expect(extrairRendaEDiaOnboardingTexto('ganho em média 4.500 todo dia 5')).toEqual({ rendaMensal: 4500, diaPagamento: 5 });
     expect(extrairNumeroValor('média 8.173 por mês')).toBe(8173);
+  });
+  it('renda abaixo de R$ 300 pede confirmação em vez de gravar', () => {
+    expect(RENDA_MINIMA_PLAUSIVEL).toBe(300);
+    expect(pedidoConfirmacaoRenda(173)).toMatch(/R\$\s173,00/);
   });
   it('resposta completa em linhas: servidora, renda e bancos', () => {
     const msg = 'Servidora pública estadual\n8.173,00\nSicoob caixa e BB';
