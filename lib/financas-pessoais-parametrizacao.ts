@@ -107,6 +107,10 @@ export function pareceRespostaRendaOnboarding(texto: string): boolean {
   const t = String(texto || '').trim();
   if (!/\d/.test(t)) return false;
   if (/^(?:r\$\s*)?[\d.,]+(?:\s*(?:mil|k|reais))?$/i.test(t)) return true;
+  // Resposta em linhas ("Servidora pública estadual\n8.173,00\nSicoob caixa e BB"): uma linha só com o valor
+  if (t.split(/\r?\n/).some((l) => /^\s*(?:r\$\s*)?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?(?:\s*(?:mil|k|reais))?\s*$/i.test(l) && /\d{3}/.test(l))) {
+    return true;
+  }
   if (PEDIDO_OU_PERGUNTA.test(t)) return false;
   // Não confundir venda a prazo ("Vendi 850 pro Marcos pra receber dia 20") ou compra/despesa com resposta de salário
   if (/\b(vendi|me\s+deve|me\s+pagou|transferi|tirei\s+.*da\s+empresa|fornecedor|boleto|credi[aá]rio)\b/i.test(t)) {

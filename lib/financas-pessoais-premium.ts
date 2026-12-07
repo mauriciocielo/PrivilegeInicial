@@ -464,7 +464,8 @@ export function extrairOcupacaoOnboardingTexto(texto: string): {
   } else if (/\b(aut[oô]nom[oa]|liberal|freela|freelancer|conta\s+pr[oó]pria|prestador)\b/i.test(lower)) {
     empregoTipo = 'autonomo';
     tipoLabel = 'Autônomo / Profissional Liberal';
-  } else if (/\b(servidor|concursad[oa]|funcion[aá]ri[oa]\s+p[uú]blic[oa]|prefeitura|estado)\b/i.test(lower)) {
+  } else if (/(?<![a-zà-ÿ])(servidor[a]?|servidores|concursad[oa]|funcion[aá]ri[oa]\s+p[uú]blic[oa]|prefeitura|estado|professor[a]?\s+(?:estadual|municipal|federal)|militar|policial)(?![a-zà-ÿ])/i.test(lower)) {
+    // "servidora" também (antes só "servidor": a Elizabete, servidora estadual, virou CLT em 06/12/2026)
     empregoTipo = 'servidor';
     tipoLabel = 'Servidor Público';
   } else if (/\b(aposentad[oa]|pensionista|inss)\b/i.test(lower)) {
@@ -478,7 +479,10 @@ export function extrairOcupacaoOnboardingTexto(texto: string): {
     empregoEmpresa = mEmp[1].trim().replace(/[.!?]+$/, '');
   }
 
-  const limpoCargo = raw
+  // Resposta completa numa mensagem ("Servidora pública estadual\n8.173,00\nSicoob e BB"): a profissão é
+  // só a primeira parte, antes do valor, da vírgula ou da quebra de linha
+  const primeiraParte = raw.split(/\r?\n|[,;]|\s(?:ganho|recebo|renda|sal[aá]rio)\b|\s(?:r\$\s*)?\d/i)[0] || raw;
+  const limpoCargo = primeiraParte
     .replace(/^(?:eu\s+)?(?:sou|trabalho\s+como|atuo\s+como)\s+/i, '')
     .replace(/\b(?:clt|carteira\s+assinada|aut[oô]nom[oa]|mei|empres[aá]ri[oa]|pj)\b[,.\s]*/gi, '')
     .trim()
@@ -504,7 +508,8 @@ export function extrairRendaEDiaOnboardingTexto(texto: string): {
   const lower = raw.toLowerCase();
 
   let diaPagamento = 5;
-  const mDia = lower.match(/\bdia\s+(\d{1,2})\b/i);
+  // (?<![a-zà-ÿ]) e não \b: em JS o "é" não é letra para \b, e "média 8.173" virava "dia 8" (caso Elizabete, 06/12/2026)
+  const mDia = lower.match(/(?<![a-zà-ÿ])dia\s+(\d{1,2})\b/i);
   if (mDia) {
     diaPagamento = Math.min(31, Math.max(1, Number(mDia[1]) || 5));
   } else if (/\bquinto\s+dia\s+[uú]til\b/i.test(lower)) {
@@ -512,7 +517,7 @@ export function extrairRendaEDiaOnboardingTexto(texto: string): {
   }
 
   // Remove "dia X" para não confundir o número do dia com o valor do salário
-  const semDia = lower.replace(/\bdia\s+\d{1,2}\b/gi, ' ');
+  const semDia = lower.replace(/(?<![a-zà-ÿ])dia\s+\d{1,2}\b/gi, ' ');
   const mMil = semDia.match(/(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(mil|\bk\b)/i);
   if (mMil) {
     const base = parseFloat(mMil[1].replace(',', '.')) || 0;
@@ -637,7 +642,7 @@ export function parseListaContasFixasTexto(texto: string): {
       const desc = mTraco[1].trim();
       const rawVal = mTraco[2];
       const resto = mTraco[3] || '';
-      const mDiaLinha = resto.match(/\bdia\s+(\d{1,2})\b/i);
+      const mDiaLinha = resto.match(/(?<![a-zà-ÿ])dia\s+(\d{1,2})\b/i);
       const val = parseNumeroFlexivel(rawVal.replace(/[.,]+$/, '')); // "1.200" é 1200, não 1,20
       const dia = mDiaLinha ? Math.min(31, Math.max(1, Number(mDiaLinha[1]))) : diaPadrao || 10;
       const contaOuCartao = detectarContaOuCartaoNoTexto(`${desc} ${resto}`);
@@ -670,7 +675,7 @@ export function parseListaContasFixasTexto(texto: string): {
     }
 
     // Formato "Descrição 1200 [boleto/pix/crediário] dia 5" (sem traço)
-    const mEspaco = linha.match(/^([a-zA-ZÀ-ÿ\s]{2,40}?)\s+(?:r\$\s*)?(\d[\d.,]*)(.*?)\bdia\s+(\d{1,2})\b(.*)$/i);
+    const mEspaco = linha.match(/^([a-zA-ZÀ-ÿ\s]{2,40}?)\s+(?:r\$\s*)?(\d[\d.,]*)(.*?)(?<![a-zà-ÿ])dia\s+(\d{1,2})\b(.*)$/i);
     if (mEspaco) {
       const desc = mEspaco[1].trim();
       const rawVal = mEspaco[2];

@@ -11,6 +11,7 @@ import { descricaoLancamentoSuspeita, detectarAnomaliasConversa } from './leo-se
 import { extrairNumeroValor, parseValorBR } from './valor-br';
 import { interpretarCorrecaoLancamento, pareceExplicacaoDeValor } from './leo-intencao';
 import { interpretarRespostaCategoria } from './financas-pessoais';
+import { extrairOcupacaoOnboardingTexto, extrairRendaEDiaOnboardingTexto } from './financas-pessoais-premium';
 
 describe('Número na mensagem não é gasto (casos reais)', () => {
   it('perguntas, pedidos, correções e resumos com número não viram gasto', () => {
@@ -104,6 +105,23 @@ describe('Caso Yasmin (04/12): explicação e reclamação não viram lançament
     expect(extrairNumeroValor('Vc somou duas vezes o meu salário')).toBe(0);
     expect(extrairNumeroValor('paguei duas parcelas')).toBe(0);
     expect(extrairNumeroValor('gastei cinquenta reais')).toBe(50);
+  });
+});
+
+describe('Caso Elizabete (06/12): cadastro', () => {
+  it('"Renda média 8.173,00 dia 30" é R$ 8.173 no dia 30 (o "dia" de "média" não é o dia)', () => {
+    expect(extrairRendaEDiaOnboardingTexto('renda média 8.173,00 dia 30')).toEqual({ rendaMensal: 8173, diaPagamento: 30 });
+    expect(extrairRendaEDiaOnboardingTexto('ganho em média 4.500 todo dia 5')).toEqual({ rendaMensal: 4500, diaPagamento: 5 });
+    expect(extrairNumeroValor('média 8.173 por mês')).toBe(8173);
+  });
+  it('resposta completa em linhas: servidora, renda e bancos', () => {
+    const msg = 'Servidora pública estadual\n8.173,00\nSicoob caixa e BB';
+    const ocup = extrairOcupacaoOnboardingTexto(msg);
+    expect(ocup.empregoTipo).toBe('servidor');
+    expect(ocup.empregoCargo).toBe('Servidora pública estadual');
+    expect(pareceRespostaRendaOnboarding(msg)).toBe(true);
+    expect(extrairRendaEDiaOnboardingTexto(msg.toLowerCase()).rendaMensal).toBe(8173);
+    expect(extrairOcupacaoOnboardingTexto('Sou CLT, vendedor de materiais de construção').empregoTipo).toBe('clt');
   });
 });
 

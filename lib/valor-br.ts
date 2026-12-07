@@ -128,7 +128,7 @@ export function removerNumerosQueNaoSaoValor(texto: string): string {
     .replace(/\b\d{1,2}[:h]\d{2}\b/gi, ' ') // 14:30, 14h30
     .replace(/\b\d{1,2}\s*h(?:r|rs|oras?)?\b/gi, ' ') // 14h, 14hr, 9 horas
     .replace(/\b[àa]s\s+\d{1,2}\b/gi, ' ') // às 9
-    .replace(/\bdia\s+\d{1,2}\b/gi, ' ') // dia 10
+    .replace(/(?<![a-zà-ÿ])dia\s+\d{1,2}\b/gi, ' ') // dia 10 (nunca o "dia" de "média 8.173")
     .replace(/\b\d{5}-\d{3}\b/g, ' ') // CEP
     .replace(/\(?\b\d{2}\)?\s?9?\d{4}-?\d{4}\b/g, ' ') // telefone
     .replace(/\b\d{1,2}\s*[ºª°]\b/g, ' '); // 1º

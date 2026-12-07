@@ -1098,7 +1098,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   // Atualização direta de salário ou emprego a qualquer momento fora do onboarding ("Meu salário é 5500 todo dia 5", "Trabalho como analista na Sicredi")
   const mSalarioDireto = limpo.match(
-    /^(?:meu\s+sal[aá]rio|minha\s+renda|meu\s+pr[oó]-?labore)\s+[eé]\s+(?:de\s+)?(?:r\$\s*)?(\d[\d.,]*\s*(?:mil|k)?)(?:.*?\bdia\s+(\d{1,2}))?/i
+    /^(?:meu\s+sal[aá]rio|minha\s+renda|meu\s+pr[oó]-?labore)\s+[eé]\s+(?:de\s+)?(?:r\$\s*)?(\d[\d.,]*\s*(?:mil|k)?)(?:.*?(?<![a-zà-ÿ])dia\s+(\d{1,2}))?/i
   );
   if (mSalarioDireto && sufixoOnb.length === 8) {
     const infoRenda = extrairRendaEDiaOnboardingTexto(limpo);
@@ -2494,7 +2494,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       /\b(?:vendi|fiz\s+um\s+servi[cç]o\s+de)\s+(?:r\$\s*)?(\d[\d.,]*)\s+(?:pro|para\s+o|pra|para\s+a|para)\s+([a-zA-ZÀ-ÿ\s]{2,35}?)\s+(?:pra\s+receber|para\s+receber|vencimento|pro|para\s+o)?\s*(?:no\s+)?dia\s+(\d{1,2})(.*)$/i
     ) ||
     limpo.match(
-      /\b(?:o\s+cliente\s+|a\s+cliente\s+)?([a-zA-ZÀ-ÿ\s]{2,35}?)\s+me\s+deve\s+(?:r\$\s*)?(\d[\d.,]*)(?:.*?\bdia\s+(\d{1,2}))?(.*)$/i
+      /\b(?:o\s+cliente\s+|a\s+cliente\s+)?([a-zA-ZÀ-ÿ\s]{2,35}?)\s+me\s+deve\s+(?:r\$\s*)?(\d[\d.,]*)(?:.*?(?<![a-zà-ÿ])dia\s+(\d{1,2}))?(.*)$/i
     );
 
   if (mVendaPrazo) {
@@ -3169,7 +3169,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         return true;
       }
       // Sem "dia X" na mensagem, o vencimento de uma conta que já existe NÃO muda (a IA chutava dia 1)
-      const diaExplicito = /\bdia\s+\d{1,2}\b/i.test(limpo) || parsedListaDet.diaPadrao !== null;
+      const diaExplicito = /(?<![a-zà-ÿ])dia\s+\d{1,2}\b/i.test(limpo) || parsedListaDet.diaPadrao !== null;
       if (!diaExplicito) {
         for (const it of validos) {
           const atual = await db
