@@ -12,14 +12,16 @@ import EscritorioBrandingModal, { aplicarTemaWhiteLabel, type BrandingState } fr
 import {
   ROTA_SOMENTE_AGRO,
   ROTA_SOMENTE_CLINICA,
+  ROTA_SOMENTE_CONSORCIO,
   ROTA_SOMENTE_OBRAS,
   destinoPosLoginUsuario,
   ehSomenteAgro,
   ehSomenteClinica,
+  ehSomenteConsorcio,
   ehSomenteObras,
   ehSomenteObrasOuAgro,
 } from '../lib/rotas-modulos';
-export { ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, ROTA_SOMENTE_CLINICA };
+export { ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, ROTA_SOMENTE_CLINICA, ROTA_SOMENTE_CONSORCIO };
 import {
   Settings, LayoutDashboard, Lightbulb, BrainCircuit, Radar, CalendarDays, Timer,
   NotebookPen, FolderInput, Scale, Target, Wallet, Users, CreditCard, Banknote,
@@ -96,6 +98,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Controle de Obras', href: '/consultor/obras', icon: HardHat },
       { label: 'Agro & LCDPR', href: '/consultor/agro', icon: Sprout },
       { label: 'Clínicas & Pacientes', href: '/consultor/clinica', icon: Stethoscope },
+      { label: 'Consórcios & Carteira', href: '/consultor/consorcio', icon: Landmark },
       { label: 'Relatórios Financeiros', href: '/consultor/relatorios', icon: BarChart3 },
       { label: 'Relatório Mensal (cliente)', href: '/consultor/relatorios/mensal', icon: BarChart3 },
       { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
@@ -168,6 +171,7 @@ const clienteNav: { section: string; items: NavItem[] }[] = [
       { label: 'Controle de Obras', href: '/cliente/obras', icon: HardHat },
       { label: 'Agro & LCDPR', href: '/cliente/agro', icon: Sprout },
       { label: 'Clínicas & Pacientes', href: '/cliente/clinica', icon: Stethoscope },
+      { label: 'Consórcios & Carteira', href: '/cliente/consorcio', icon: Landmark },
       { label: 'Importar OFX', href: '/cliente/importar-ofx', icon: FolderInput },
       { label: 'Contas via ERP', href: '/cliente/contas-erp', icon: Landmark },
       { label: 'Atas de Atendimento', href: '/cliente/atas', icon: FileText },
@@ -604,6 +608,18 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
         const podeObra = ehSomenteObras(allowedClient) || allowedClient.includes('/cliente/obras') || allowedClient.includes(ROTA_SOMENTE_OBRAS);
         const podeAgro = ehSomenteAgro(allowedClient) || allowedClient.includes('/cliente/agro') || allowedClient.includes(ROTA_SOMENTE_AGRO);
         const podeClinica = ehSomenteClinica(allowedClient) || allowedClient.includes('/cliente/clinica') || allowedClient.includes(ROTA_SOMENTE_CLINICA);
+        const podeConsorcio = ehSomenteConsorcio(allowedClient) || allowedClient.includes('/cliente/consorcio') || allowedClient.includes(ROTA_SOMENTE_CONSORCIO);
+        if (podeConsorcio && !podeObra && !podeAgro && !podeClinica) {
+          return [
+            {
+              section: 'Assessoria de Consórcios',
+              items: [
+                { label: 'Consórcios & Boletos', href: '/cliente/consorcio', icon: Landmark },
+                { label: 'WhatsApp da Carteira', href: '/cliente/whatsapp', icon: MessageSquare },
+              ],
+            },
+          ];
+        }
         if (podeClinica && !podeObra && !podeAgro) {
           return [
             {
@@ -722,6 +738,18 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes(ROTA_SOMENTE_OBRAS);
       const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes(ROTA_SOMENTE_AGRO);
       const podeClinica = ehSomenteClinica(allowed) || allowed.includes('/consultor/clinica') || allowed.includes(ROTA_SOMENTE_CLINICA);
+      const podeConsorcio = ehSomenteConsorcio(allowed) || allowed.includes('/consultor/consorcio') || allowed.includes(ROTA_SOMENTE_CONSORCIO);
+      if (podeConsorcio && !podeObra && !podeAgro && !podeClinica) {
+        return [
+          {
+            section: 'Assessoria de Consórcios',
+            items: [
+              { label: 'Consórcios & Boletos', href: '/consultor/consorcio', icon: Landmark },
+              { label: 'WhatsApp da Carteira', href: '/consultor/whatsapp', icon: MessageSquare },
+            ],
+          },
+        ];
+      }
       if (podeClinica && !podeObra && !podeAgro) {
         return [
           {

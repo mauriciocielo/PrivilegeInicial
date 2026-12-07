@@ -226,6 +226,87 @@ export async function criarEventoGoogleCalendarUsuario(params: {
   }
 }
 
+/**
+ * Cria um evento no Google Agenda do usuário já gerando link oficial do Google Meet.
+ */
+export async function criarEventoGoogleMeetUsuario(params: {
+  userId: string;
+  titulo: string;
+  dataHoraIso: string; // YYYY-MM-DDTHH:mm
+  descricao?: string;
+  duracaoMin?: number;
+  attendeesEmails?: string[];
+  gerarMeet?: boolean;
+}): Promise<{ eventId: string; meetLink: string; htmlLink: string } | null> {
+  const token = await obterGoogleCalendarAccessToken(params.userId);
+  if (!token) return null;
+
+  try {
+    const startClean = params.dataHoraIso.length === 16 ? `${params.dataHoraIso}:00-03:00` : params.dataHoraIso;
+    const startMs = Date.parse(startClean);
+    const duracaoMs = Math.max(15, Math.min(480, Number(params.duracaoMin || 45))) * 60 * 1000;
+    const endDate = Number.isFinite(startMs) ? new Date(startMs + duracaoMs) : new Date(Date.now() + duracaoMs);
+
+    const eventBody: Record<string, any> = {
+      summary: params.titulo,
+      description: params.descricao || 'Reunião agendada pelo painel de Consórcios',
+      start: { dateTime: startClean, timeZone: 'America/Sao_Paulo' },
+      end: { dateTime: endDate.toISOString(), timeZone: 'America/Sao_Paulo' },
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 30 },
+          { method: 'popup', minutes: 10 },
+        ],
+      },
+    };
+
+    if (params.gerarMeet !== false) {
+      eventBody.conferenceData = {
+        createRequest: {
+          requestId: `meet-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          conferenceSolutionKey: { type: 'hangoutsMeet' },
+        },
+      };
+    }
+
+    if (Array.isArray(params.attendeesEmails) && params.attendeesEmails.length > 0) {
+      const validos = params.attendeesEmails
+        .map((e) => String(e || '').trim())
+        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+      if (validos.length > 0) {
+        eventBody.attendees = validos.map((email) => ({ email }));
+      }
+    }
+
+    const qs = params.gerarMeet !== false ? '?conferenceDataVersion=1&sendUpdates=all' : '?sendUpdates=all';
+    const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events${qs}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(eventBody),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!data?.id) return null;
+
+    const entryVideo = Array.isArray(data?.conferenceData?.entryPoints)
+      ? data.conferenceData.entryPoints.find((ep: any) => ep?.entryPointType === 'video')?.uri
+      : '';
+    return {
+      eventId: String(data.id),
+      meetLink: String(data.hangoutLink || entryVideo || ''),
+      htmlLink: String(data.htmlLink || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export interface EventoGoogleCalendarResumo {
   id: string;
   titulo: string;

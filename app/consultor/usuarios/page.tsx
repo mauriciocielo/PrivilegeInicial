@@ -10,9 +10,11 @@ import { ROTA_SOMENTE_FISCAL, ROTA_SOMENTE_WHATSAPP } from '../../../components/
 import {
   ROTA_SOMENTE_AGRO,
   ROTA_SOMENTE_CLINICA,
+  ROTA_SOMENTE_CONSORCIO,
   ROTA_SOMENTE_OBRAS,
   ehSomenteAgro,
   ehSomenteClinica,
+  ehSomenteConsorcio,
   ehSomenteObras,
   ehSomenteObrasOuAgro,
   ehUsuarioStandaloneSemEmpresa,
@@ -131,7 +133,7 @@ interface EmpresaEmissoraInfo {
   } | null;
 }
 
-type ModoCliente = 'nfse' | 'obras' | 'agro' | 'clinica' | 'obras_agro' | 'bpo';
+type ModoCliente = 'nfse' | 'obras' | 'agro' | 'clinica' | 'consorcio' | 'obras_agro' | 'bpo';
 
 function situacaoProcuracao(config: EmpresaEmissoraInfo['nfseConfig']): { texto: string; classe: string } {
   if (emiteViaProcuracao(config)) return { texto: 'Procuração ativa', classe: 'badge-green' };
@@ -159,6 +161,15 @@ export default function UsuariosPage() {
   const [cliModoCobranca, setCliModoCobranca] = useState<'trial_7d' | 'aguardando_pagamento' | 'cortesia'>('trial_7d');
   const [cliValorMensal, setCliValorMensal] = useState('149,90');
   const [cliValorAnual, setCliValorAnual] = useState('');
+
+  // Configuração comercial de Consórcio (cada usuário vendido = vendedor ou gestor vinculado à consorciadora)
+  const [consConsorciadora, setConsConsorciadora] = useState('');
+  const [consPapel, setConsPapel] = useState<'vendedor' | 'gestor'>('vendedor');
+  const [consGestorId, setConsGestorId] = useState('');
+  const [consVendedoresIds, setConsVendedoresIds] = useState<string[]>([]);
+  const [perfisConsorcio, setPerfisConsorcio] = useState<
+    Array<{ userId: string; consorciadoraNome: string; papelUsuario: 'vendedor' | 'gestor'; gestorUserId: string }>
+  >([]);
 
   const [search, setSearch] = useState('');
   const [rawImageData, setRawImageData] = useState<string | null>(null);
@@ -233,6 +244,16 @@ export default function UsuariosPage() {
     setCliModoCobranca('trial_7d');
     setCliValorMensal('149,90');
     setCliValorAnual('');
+    setConsConsorciadora('');
+    setConsPapel('vendedor');
+    setConsGestorId('');
+    setConsVendedoresIds([]);
+    fetch('/api/consorcio/perfil-usuario')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (Array.isArray(d?.perfis)) setPerfisConsorcio(d.perfis);
+      })
+      .catch(() => {});
     const rotasIniciais =
       modoInicial === 'nfse'
         ? [ROTA_CLIENTE_NFSE]
@@ -242,6 +263,8 @@ export default function UsuariosPage() {
         ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
         : modoInicial === 'clinica'
         ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
+        : modoInicial === 'consorcio'
+        ? [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp']
         : modoInicial === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : ['/cliente/dashboard2'];
@@ -260,7 +283,8 @@ export default function UsuariosPage() {
     const isObras = u.role === 'cliente' && ehSomenteObras(u.allowedRoutes);
     const isAgro = u.role === 'cliente' && ehSomenteAgro(u.allowedRoutes);
     const isClinica = u.role === 'cliente' && ehSomenteClinica(u.allowedRoutes);
-    const isObrasAgro = u.role === 'cliente' && !isObras && !isAgro && !isClinica && ehSomenteObrasOuAgro(u.allowedRoutes);
+    const isConsorcio = u.role === 'cliente' && ehSomenteConsorcio(u.allowedRoutes);
+    const isObrasAgro = u.role === 'cliente' && !isObras && !isAgro && !isClinica && !isConsorcio && ehSomenteObrasOuAgro(u.allowedRoutes);
     const modoEdit: ModoCliente = isNfse
       ? 'nfse'
       : isObras
@@ -269,6 +293,8 @@ export default function UsuariosPage() {
       ? 'agro'
       : isClinica
       ? 'clinica'
+      : isConsorcio
+      ? 'consorcio'
       : isObrasAgro
       ? 'obras_agro'
       : 'bpo';
@@ -279,6 +305,24 @@ export default function UsuariosPage() {
     setCliModoCobranca('trial_7d');
     setCliValorMensal('149,90');
     setCliValorAnual('');
+    setConsConsorciadora('');
+    setConsPapel('vendedor');
+    setConsGestorId('');
+    setConsVendedoresIds([]);
+    fetch(`/api/consorcio/perfil-usuario?userId=${encodeURIComponent(u.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (Array.isArray(d?.perfis)) setPerfisConsorcio(d.perfis);
+        if (d?.perfil) {
+          setConsConsorciadora(String(d.perfil.consorciadoraNome || ''));
+          setConsPapel(d.perfil.papelUsuario === 'gestor' ? 'gestor' : 'vendedor');
+          setConsGestorId(String(d.perfil.gestorUserId || ''));
+        }
+        if (Array.isArray(d?.vendedoresVinculados)) {
+          setConsVendedoresIds(d.vendedoresVinculados);
+        }
+      })
+      .catch(() => {});
     if (ehSomenteClinica(u.allowedRoutes)) {
       fetch(`/api/financas-pessoais/clinica/assinatura?userId=${encodeURIComponent(u.id)}`)
         .then(r => (r.ok ? r.json() : null))
@@ -362,13 +406,15 @@ export default function UsuariosPage() {
         ? [ROTA_SOMENTE_AGRO, '/cliente/agro']
         : form.role === 'cliente' && modoCliente === 'clinica'
         ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
+        : form.role === 'cliente' && modoCliente === 'consorcio'
+        ? [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp']
         : form.role === 'cliente' && modoCliente === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : (form.allowedRoutes || []).filter(r => r !== ROTA_CLIENTE_NFSE);
 
     const exigeEmpresa =
       form.role !== 'administrador' &&
-      !(form.role === 'cliente' && ['obras', 'agro', 'clinica', 'obras_agro'].includes(modoCliente)) &&
+      !(form.role === 'cliente' && ['obras', 'agro', 'clinica', 'consorcio', 'obras_agro'].includes(modoCliente)) &&
       !ehUsuarioStandaloneSemEmpresa(rotasFinais) &&
       !ehSomenteObrasOuAgro(rotasFinais);
 
@@ -423,6 +469,21 @@ export default function UsuariosPage() {
             modoCobranca: cliModoCobranca,
             valorMensal: cliValorMensal,
             valorAnual: cliValorAnual,
+          }),
+        }).catch(() => null);
+      }
+
+      if (ehSomenteConsorcio(rotasFinais)) {
+        await fetch('/api/consorcio/perfil-usuario', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: u.id,
+            email: u.email,
+            consorciadoraNome: consConsorciadora,
+            papelUsuario: consPapel,
+            gestorUserId: consPapel === 'vendedor' ? consGestorId : '',
+            vendedoresVinculadosIds: consPapel === 'gestor' ? consVendedoresIds : undefined,
           }),
         }).catch(() => null);
       }
@@ -856,6 +917,32 @@ export default function UsuariosPage() {
 
                   <div
                     onClick={() => {
+                      setModoCliente('consorcio');
+                      setFiltroEmpresa('todas');
+                      setForm(f => ({
+                        ...f,
+                        allowedRoutes: [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp'],
+                        newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
+                      }));
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      border: `2px solid ${modoCliente === 'consorcio' ? '#a88948' : 'var(--border-light)'}`,
+                      background: modoCliente === 'consorcio' ? 'rgba(168,137,72,0.10)' : 'var(--bg-card2)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'consorcio' ? '#8f6f2d' : 'var(--text-main)' }}>
+                      🏦 Assessor de Consórcios (Carteira, Boletos &amp; WhatsApp)
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                      Acesso exclusivo a <strong>Gestão de Consórcios</strong>, <strong>Disparo Automático de Boletos em Grupos</strong>, <strong>Assistente Virtual IA</strong> e <strong>WhatsApp Próprio</strong>.
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() => {
                       setModoCliente('obras_agro');
                       setFiltroEmpresa('todas');
                       setForm(f => ({
@@ -1027,6 +1114,118 @@ export default function UsuariosPage() {
                 />
               </div>
             </div>
+
+            {/* Configuração Comercial — Consórcios (Consorciadora + Vendedor / Gestor) */}
+            {((form.role === 'cliente' && modoCliente === 'consorcio') || ehSomenteConsorcio(form.allowedRoutes)) && (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 14,
+                  borderRadius: 12,
+                  border: '1px solid rgba(168, 137, 72, 0.42)',
+                  background: 'rgba(168, 137, 72, 0.08)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary)' }}>
+                  Vínculo Comercial · Consorciadora &amp; Hierarquia (Vendedor / Gestor)
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label">Consorciadora vinculada à venda *</label>
+                    <input
+                      className="form-control"
+                      placeholder="Ex: Ademicon, Porto Seguro, Servopa, Rodobens, Sicredi"
+                      value={consConsorciadora}
+                      onChange={e => setConsConsorciadora(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Perfil do usuário</label>
+                    <select
+                      className="form-control"
+                      value={consPapel}
+                      onChange={e => setConsPapel(e.target.value === 'gestor' ? 'gestor' : 'vendedor')}
+                    >
+                      <option value="vendedor">Vendedor (carteira própria + Zoe no WhatsApp)</option>
+                      <option value="gestor">Gestor (acompanha sua carteira + vendedores vinculados)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {consPapel === 'vendedor' ? (
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Vincular a um Gestor (opcional)</label>
+                    <select
+                      className="form-control"
+                      value={consGestorId}
+                      onChange={e => setConsGestorId(e.target.value)}
+                    >
+                      <option value="">Vendedor independente (sem gestor)</option>
+                      {users
+                        .filter(
+                          uItem =>
+                            uItem.id !== edit?.id &&
+                            ehSomenteConsorcio(uItem.allowedRoutes) &&
+                            perfisConsorcio.some(p => p.userId === uItem.id && p.papelUsuario === 'gestor')
+                        )
+                        .map(g => (
+                          <option key={g.id} value={g.id}>
+                            {g.name} ({g.email})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Vendedores vinculados a este Gestor</label>
+                    {users.filter(uItem => uItem.id !== edit?.id && ehSomenteConsorcio(uItem.allowedRoutes)).length === 0 ? (
+                      <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                        Cadastre os usuários vendedores de Consórcio para vinculá-los a este Gestor.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {users
+                          .filter(uItem => uItem.id !== edit?.id && ehSomenteConsorcio(uItem.allowedRoutes))
+                          .map(vUser => {
+                            const marcado = consVendedoresIds.includes(vUser.id);
+                            return (
+                              <label
+                                key={vUser.id}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  padding: '6px 10px',
+                                  borderRadius: 8,
+                                  fontSize: 13,
+                                  cursor: 'pointer',
+                                  border: `1px solid ${marcado ? '#a88948' : 'var(--border-light)'}`,
+                                  background: marcado ? 'rgba(168,137,72,0.16)' : 'var(--bg-card)',
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={marcado}
+                                  onChange={() =>
+                                    setConsVendedoresIds(prev =>
+                                      prev.includes(vUser.id) ? prev.filter(x => x !== vUser.id) : [...prev, vUser.id]
+                                    )
+                                  }
+                                />
+                                <span>{vUser.name}</span>
+                              </label>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Seleção de Empresas Vinculadas com busca e filtro */}
             {(form.role === 'cliente' || form.role === 'consultor') && (

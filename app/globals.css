@@ -3707,9 +3707,12 @@ textarea:focus-visible {
    SUITE CLÍNICA — ESTILO EDITORIAL CLEAN & PREMIUM
    ============================================================ */
 .cli-shell {
+  width: 100%;
+  max-width: 1380px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .cli-hero {
@@ -4034,4 +4037,111 @@ textarea:focus-visible {
 
 [data-theme="dark"] .cli-tab-btn:hover {
   background: rgba(255, 255, 255, 0.05);
+}
+
+/* Refinamentos estruturais compartilhados (Consórcios & Clínicas) */
+.cli-dropzone {
+  background: var(--bg-card);
+  border: 1.5px dashed var(--border-dark);
+  border-radius: 14px;
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+
+.cli-dropzone.active {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+
+.cli-form-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-light);
+  margin-bottom: 10px;
+}
+
+.cli-toggle-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card2);
+  overflow: hidden;
+}
+
+.cli-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+
+.cli-toggle-row:hover {
+  background: var(--bg-hover);
+}
+
+.cli-toggle-row + .cli-toggle-row {
+  border-top: 1px solid var(--border-light);
+}
+
+.cli-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.cli-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.cli-switch-track {
+  width: 38px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--border-dark);
+  transition: background 160ms ease;
+  position: relative;
+}
+
+.cli-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 99px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(20, 20, 19, 0.22);
+  transition: transform 160ms ease;
+}
+
+.cli-switch input:checked + .cli-switch-track {
+  background: var(--accent);
+}
+
+.cli-switch input:checked + .cli-switch-track::after {
+  transform: translateX(16px);
+}
+
+.cli-switch input:focus-visible + .cli-switch-track {
+  box-shadow: 0 0 0 3px rgba(96, 0, 0, 0.16);
 }

@@ -195,7 +195,7 @@ export type AbaPainelPf =
 export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaInicial?: AbaPainelPf } = {}) {
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
   const [aba, setAba] = useState<AbaPainelPf>(abaInicial);
-  const [modoRestrito, setModoRestrito] = useState<'obras' | 'agro' | 'clinica' | 'obras_agro' | null>(null);
+  const [modoRestrito, setModoRestrito] = useState<'obras' | 'agro' | 'clinica' | 'consorcio' | 'obras_agro' | null>(null);
 
   useEffect(() => {
     const m = modoRestritoPainelPf(store.getCurrentUser()?.allowedRoutes);

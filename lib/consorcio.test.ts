@@ -1,0 +1,353 @@
+import { describe, expect, it } from 'vitest';
+import {
+  detectarCotasFaltantesNoLote,
+  extrairDadosBoletoConsorcio,
+  identificarClienteDoBoleto,
+  montarMensagemBoletoConsorcio,
+  type ClienteConsorcioItem,
+  type CotaConsorcioItem,
+} from './consorcio-utils';
+import { extrairCadastroConsorcioHeuristico } from './consorcio-service';
+import {
+  CATEGORIAS_CONHECIMENTO_ZOE,
+  INTELIGENCIA_NATIVA_CONSORCIOS,
+  PLAYBOOK_INICIAL_ZOE,
+} from './consorcio-inteligencia';
+import {
+  calcularRadarOportunidadesConsorcio,
+  montarMensagemSimulacaoWhatsApp,
+  simularConsorcioVsFinanciamento,
+} from './consorcio-simulador';
+import {
+  classificarComandoConsultorZoe,
+  ehTelefoneAssessorOuEquipe,
+  extrairIntencaoAgendamentoZoe,
+  sugerirHorariosLivresZoe,
+} from './consorcio-rotina';
+import {
+  ROTA_SOMENTE_CONSORCIO,
+  destinoPosLoginUsuario,
+  ehSomenteConsorcio,
+  ehUsuarioStandaloneSemEmpresa,
+} from './rotas-modulos';
+
+const CLIENTES_MOCK: ClienteConsorcioItem[] = [
+  {
+    id: 'cli-1',
+    nome: 'Marcos Vinícius Oliveira',
+    cpfCnpj: '123.456.789-00',
+    telefone: '46999112233',
+    email: 'marcos@teste.com',
+    vendedorId: 'vend-1',
+    vendedorNome: 'Carlos Mendes',
+    whatsappGrupoJid: '120363000111222@g.us',
+    whatsappGrupoNome: 'Consórcio · Marcos Oliveira',
+    status: 'ativo',
+    observacoes: '',
+    createdAt: '',
+  },
+  {
+    id: 'cli-2',
+    nome: 'Construtora Horizonte Ltda',
+    cpfCnpj: '12.345.678/0001-90',
+    telefone: '46988001122',
+    email: 'fin@horizonte.com',
+    vendedorId: 'vend-1',
+    vendedorNome: 'Carlos Mendes',
+    whatsappGrupoJid: '120363000999888@g.us',
+    whatsappGrupoNome: 'Horizonte · Cartas Imóvel',
+    status: 'ativo',
+    observacoes: '',
+    createdAt: '',
+  },
+];
+
+const COTAS_MOCK: CotaConsorcioItem[] = [
+  {
+    id: 'cota-1',
+    clienteId: 'cli-1',
+    clienteNome: 'Marcos Vinícius Oliveira',
+    vendedorId: 'vend-1',
+    vendedorNome: 'Carlos Mendes',
+    administradoraId: 'adm-1',
+    administradora: 'Porto Seguro',
+    tipoBem: 'imovel',
+    grupo: '1045',
+    cota: '088',
+    valorCarta: 400000,
+    valorParcela: 2450.5,
+    diaVencimento: 15,
+    diaAssembleia: 20,
+    parcelasPagas: 12,
+    prazoTotal: 180,
+    status: 'ativa',
+    observacoes: '',
+    createdAt: '',
+  },
+  {
+    id: 'cota-2',
+    clienteId: 'cli-2',
+    clienteNome: 'Construtora Horizonte Ltda',
+    vendedorId: 'vend-1',
+    vendedorNome: 'Carlos Mendes',
+    administradoraId: 'adm-2',
+    administradora: 'Ademicon',
+    tipoBem: 'pesados',
+    grupo: '2200',
+    cota: '15',
+    valorCarta: 650000,
+    valorParcela: 4100,
+    diaVencimento: 10,
+    diaAssembleia: 18,
+    parcelasPagas: 24,
+    prazoTotal: 120,
+    status: 'contemplada',
+    observacoes: '',
+    createdAt: '',
+  },
+];
+
+describe('Módulo Assessores de Consórcio — Parser de Boletos, Match Automático e Rotas', () => {
+  it('extrai pagador, CPF (ignorando CNPJ do beneficiário), grupo/cota, valor, vencimento e linha digitável', () => {
+    const textoPdf = `
+      BENEFICIÁRIO: PORTO SEGURO ADMINISTRADORA DE CONSORCIOS LTDA - CNPJ: 48.041.735/0001-90
+      34191.09008 63571.277308 71444.640008 1 95810000245050
+      Data de Vencimento: 15/12/2026
+      (=) Valor do Documento: R$ 2.450,50
+      Grupo/Cota: 1045/088
+      Pagador: Marcos Vinícius Oliveira - CPF: 123.456.789-00
+      Rua Pará, 100 - Francisco Beltrão - PR
+    `;
+
+    const dados = extrairDadosBoletoConsorcio(textoPdf, 'boleto_dezembro.pdf');
+    expect(dados.cpfCnpj).toBe('12345678900');
+    expect(dados.pagador).toBe('Marcos Vinícius Oliveira');
+    expect(dados.grupo).toBe('1045');
+    expect(dados.cota).toBe('088');
+    expect(dados.valor).toBe(2450.5);
+    expect(dados.vencimento).toBe('2026-12-15');
+    expect(dados.linhaDigitavel).toContain('34191.09008');
+
+    const match = identificarClienteDoBoleto(dados, CLIENTES_MOCK, COTAS_MOCK, 'boleto_dezembro.pdf');
+    expect(match.confianca).toBe('alta');
+    expect(match.clienteId).toBe('cli-1');
+    expect(match.cotaId).toBe('cota-1');
+    expect(match.destinoJid).toBe('120363000111222@g.us');
+  });
+
+  it('identifica cliente por Grupo + Cota mesmo sem CPF no boleto', () => {
+    const dados = extrairDadosBoletoConsorcio(
+      'Administradora Ademicon\nGrupo: 2200 Cota: 0015\nVencimento: 10/12/2026\nValor Cobrado: 4.100,00',
+      'parcela.pdf'
+    );
+    const match = identificarClienteDoBoleto(dados, CLIENTES_MOCK, COTAS_MOCK, 'parcela.pdf');
+    expect(match.confianca).toBe('alta');
+    expect(match.clienteId).toBe('cli-2');
+    expect(match.destinoJid).toBe('120363000999888@g.us');
+  });
+
+  it('identifica cliente por similaridade de nome e monta mensagem completa de boleto', () => {
+    const dados = extrairDadosBoletoConsorcio(
+      'Pagador: MARCOS VINICIUS OLIVEIRA\nVencimento: 15/12/2026\nValor do Documento: 2.450,50',
+      'boleto.pdf'
+    );
+    const match = identificarClienteDoBoleto(dados, CLIENTES_MOCK, COTAS_MOCK, 'boleto.pdf');
+    expect(match.clienteId).toBe('cli-1');
+    expect(match.confianca).toBe('alta');
+
+    const msg = montarMensagemBoletoConsorcio({
+      clienteNome: match.clienteNome,
+      valor: dados.valor,
+      vencimento: dados.vencimento,
+      grupo: match.grupo,
+      cota: match.cota,
+      linhaDigitavel: '34191.09008 63571.277308 71444.640008 1 95810000245050',
+    });
+    expect(msg).toContain('Marcos Vinícius Oliveira');
+    expect(msg).toContain('15/12/2026');
+    expect(msg).toContain('Grupo 1045 · Cota 088');
+    expect(msg).toContain('34191.09008');
+  });
+
+  it('extrai cadastro rápido por linguagem natural com vendedor e consorciadora no fallback da Zoe', () => {
+    const res = extrairCadastroConsorcioHeuristico(
+      'Ana Paula Mendes, CPF 987.654.321-11, tel 46998765432, vendedor Carlos Mendes, consorciadora Porto Seguro, imóvel 350 mil, grupo 1090 cota 42, parcela 1.980,00 vence dia 12 assembleia dia 18'
+    );
+    expect(res.nome).toBe('Ana Paula Mendes');
+    expect(res.cpfCnpj).toBe('987.654.321-11');
+    expect(res.vendedor).toBe('Carlos Mendes');
+    expect(res.administradora).toBe('Porto Seguro');
+    expect(res.tipoBem).toBe('imovel');
+    expect(res.grupo).toBe('1090');
+    expect(res.cota).toBe('42');
+    expect(res.valorCarta).toBe('350000,00');
+    expect(res.valorParcela).toBe('1.980,00');
+    expect(res.diaVencimento).toBe('12');
+    expect(res.diaAssembleia).toBe('18');
+  });
+
+  it('isola rotas do módulo dedicado de Assessores de Consórcios corretamente', () => {
+    const rotas = [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp'];
+    expect(ehSomenteConsorcio(rotas)).toBe(true);
+    expect(ehUsuarioStandaloneSemEmpresa(rotas)).toBe(true);
+    expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: rotas })).toBe('/cliente/consorcio');
+    expect(
+      destinoPosLoginUsuario({
+        role: 'consultor',
+        allowedRoutes: [ROTA_SOMENTE_CONSORCIO, '/consultor/consorcio', '/consultor/whatsapp'],
+      })
+    ).toBe('/consultor/consorcio');
+  });
+
+  it('carrega base nativa de inteligência em consórcios e playbook inicial da Zoe com compliance', () => {
+    expect(INTELIGENCIA_NATIVA_CONSORCIOS).toContain('11.795/2008');
+    expect(INTELIGENCIA_NATIVA_CONSORCIOS).toContain('Lance Embutido');
+    expect(INTELIGENCIA_NATIVA_CONSORCIOS).toContain('FGTS');
+    expect(INTELIGENCIA_NATIVA_CONSORCIOS).toContain('NUNCA prometer data exata');
+    expect(PLAYBOOK_INICIAL_ZOE.length).toBeGreaterThanOrEqual(5);
+    const catsValidas = new Set(CATEGORIAS_CONHECIMENTO_ZOE.map((c) => c.id));
+    for (const item of PLAYBOOK_INICIAL_ZOE) {
+      expect(catsValidas.has(item.categoria)).toBe(true);
+      expect(item.titulo.length).toBeGreaterThan(5);
+      expect(item.conteudo.length).toBeGreaterThan(30);
+    }
+  });
+
+  it('simula comparativo patrimonial Consórcio × Financiamento com lance embutido, FGTS e alavancagem', () => {
+    const sim = simularConsorcioVsFinanciamento({
+      valorCarta: 400000,
+      prazoMeses: 180,
+      taxaAdmTotalPct: 18,
+      fundoReservaPct: 2,
+      lanceEmbutidoPct: 25,
+      lanceProprioValor: 40000,
+      lanceFgtsValor: 20000,
+      taxaFinanciamentoAnualPct: 11.49,
+      tipoBem: 'imovel',
+    });
+
+    expect(sim.lanceEmbutidoValor).toBe(100000);
+    expect(sim.creditoLiquido).toBe(300000);
+    expect(sim.lanceTotalValor).toBe(160000);
+    expect(sim.lanceTotalPct).toBe(40);
+    expect(sim.economiaTotalReais).toBeGreaterThan(100000);
+    expect(sim.economiaPct).toBeGreaterThan(20);
+    expect(sim.rendaAluguelEstimadaMes).toBe(1950);
+
+    const msg = montarMensagemSimulacaoWhatsApp({
+      nomeLead: 'Roberto',
+      consorciadora: 'Ademicon',
+      simulacao: sim,
+      prazoMeses: 180,
+    });
+    expect(msg).toContain('Roberto');
+    expect(msg).toContain('Ademicon');
+    expect(msg).toContain('Economia Estimada');
+
+    const radar = calcularRadarOportunidadesConsorcio({
+      clientes: CLIENTES_MOCK,
+      cotas: COTAS_MOCK,
+      boletos: [],
+      reunioes: [],
+      hojeDate: new Date('2026-12-16T12:00:00Z'),
+    });
+    expect(radar.scoreSaude).toBe(100);
+    expect(radar.nivelSaude).toBe('Excelente');
+    expect(radar.oportunidades.some((o) => o.tipo === 'assembleia_proxima')).toBe(true);
+  });
+
+  it('detecta intenção de agendamento Meet via WhatsApp na Zoe e sugere horários livres sem conflito', () => {
+    const baseSegunda = new Date('2026-12-07T12:00:00Z'); // segunda-feira
+
+    const amanha15 = extrairIntencaoAgendamentoZoe('Quero marcar uma conversa amanhã às 15h', baseSegunda);
+    expect(amanha15.querAgendar).toBe(true);
+    expect(amanha15.dataIso).toBe('2026-12-08');
+    expect(amanha15.hora).toBe('15:00');
+    expect(amanha15.dataHoraIso).toBe('2026-12-08T15:00');
+
+    const sexta = extrairIntencaoAgendamentoZoe('Pode ser sexta 10:30?', baseSegunda);
+    expect(sexta.querAgendar).toBe(true);
+    expect(sexta.dataIso).toBe('2026-12-11');
+    expect(sexta.hora).toBe('10:30');
+
+    const semHora = extrairIntencaoAgendamentoZoe('Quero agendar uma reunião com vocês', baseSegunda);
+    expect(semHora.querAgendar).toBe(true);
+    expect(semHora.dataHoraIso).toBe('');
+
+    const naoAgenda = extrairIntencaoAgendamentoZoe('Qual o valor da carta de imóvel?', baseSegunda);
+    expect(naoAgenda.querAgendar).toBe(false);
+
+    const livres = sugerirHorariosLivresZoe('2026-12-08', ['2026-12-08T09:00', '2026-12-08T14:00'], 3);
+    expect(livres).toEqual(['10:30', '15:30', '17:00']);
+  });
+
+  it('suporta cliente multi-cota: override de grupo WhatsApp por cota, apelido e detecção de cotas faltantes no lote', () => {
+    const cotasMulti: CotaConsorcioItem[] = [
+      ...COTAS_MOCK,
+      {
+        ...COTAS_MOCK[0],
+        id: 'cota-1b',
+        grupo: '1045',
+        cota: '089',
+        apelido: 'Apto Praia #2',
+        whatsappGrupoJid: '120363000555666@g.us',
+        whatsappGrupoNome: 'Marcos · Grupo PJ',
+      },
+    ];
+
+    const dados = extrairDadosBoletoConsorcio(
+      'Pagador: Marcos Vinícius Oliveira - CPF: 123.456.789-00\nGrupo/Cota: 1045/089\nVencimento: 15/12/2026\nValor do Documento: R$ 2.450,50',
+      'boleto_089.pdf'
+    );
+    const match = identificarClienteDoBoleto(dados, CLIENTES_MOCK, cotasMulti, 'boleto_089.pdf');
+    expect(match.cotaId).toBe('cota-1b');
+    expect(match.cotaApelido).toBe('Apto Praia #2');
+    expect(match.destinoJid).toBe('120363000555666@g.us');
+    expect(match.destinoNome).toBe('Marcos · Grupo PJ');
+
+    // Lote só tem a cota 089 de cli-1 -> deve avisar que faltou a cota 088
+    const alertas = detectarCotasFaltantesNoLote(
+      [{ clienteId: 'cli-1', cotaId: 'cota-1b', grupo: '1045', cota: '089' }],
+      CLIENTES_MOCK,
+      cotasMulti
+    );
+    expect(alertas).toHaveLength(1);
+    expect(alertas[0].clienteId).toBe('cli-1');
+    expect(alertas[0].totalAtivas).toBe(2);
+    expect(alertas[0].importadasNoLote).toBe(1);
+    expect(alertas[0].cotasFaltantes.map((c) => c.cota)).toEqual(['088']);
+  });
+
+  it('reconhece WhatsApp do consultor/equipe com checagem de DDD e classifica comandos do Modo Consultor', () => {
+    // DDD + 8 últimos dígitos (isolamento rigoroso)
+    expect(ehTelefoneAssessorOuEquipe('5546999887766', '(46) 99988-7766', '')).toBe(true);
+    expect(ehTelefoneAssessorOuEquipe('554699887766', '46999887766', '')).toBe(true);
+    expect(ehTelefoneAssessorOuEquipe('5511999887766', '46999887766', '')).toBe(false); // DDD diferente!
+    expect(ehTelefoneAssessorOuEquipe('5546991112222', '46999887766', '46991112222, 46988887777')).toBe(true);
+
+    const base = new Date('2026-12-07T12:00:00Z');
+    expect(
+      classificarComandoConsultorZoe(
+        'Zoe, cadastra o cliente João Silva CPF 123.456.789-00 imóvel 400 mil grupo 1045 cota 088',
+        base
+      ).tipo
+    ).toBe('cadastrar_cliente_cota');
+
+    const cmdStatus = classificarComandoConsultorZoe('Cota 088 do grupo 1045 foi contemplada!', base);
+    expect(cmdStatus.tipo).toBe('atualizar_status_cota');
+    expect(cmdStatus.grupo).toBe('1045');
+    expect(cmdStatus.cota).toBe('088');
+    expect(cmdStatus.novoStatus).toBe('contemplada');
+
+    const cmdMeet = classificarComandoConsultorZoe(
+      'Agenda Meet com Rafael Souza tel 46999112233 amanhã às 15h',
+      base
+    );
+    expect(cmdMeet.tipo).toBe('agendar_reuniao');
+    expect(cmdMeet.leadNome).toBe('Rafael Souza');
+    expect(cmdMeet.leadTelefone).toBe('46999112233');
+    expect(cmdMeet.agendamento?.dataHoraIso).toBe('2026-12-08T15:00');
+
+    expect(classificarComandoConsultorZoe('Me passa o resumo da carteira', base).tipo).toBe('resumo_carteira');
+  });
+});

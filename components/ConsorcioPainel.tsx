@@ -1,0 +1,3786 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Bot,
+  Calendar,
+  CalendarCheck2,
+  CheckCircle2,
+  Copy,
+  Edit3,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  Landmark,
+  MessageSquare,
+  Phone,
+  Plus,
+  Printer,
+  QrCode,
+  RefreshCw,
+  Search,
+  Send,
+  Settings2,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  Upload,
+  UserPlus,
+  Users,
+  Video,
+  Wand2,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  MENSAGEM_PADRAO_BOLETO_CONSORCIO,
+  detectarCotasFaltantesNoLote,
+  type AdministradoraConsorcioItem,
+  type BoletoConsorcioItem,
+  type ClienteConsorcioItem,
+  type ConfigConsorcioItem,
+  type CotaConsorcioItem,
+  type ResumoConsorcio,
+  type ResumoVendedorEquipe,
+  type ReuniaoLeadConsorcioItem,
+  type StatusCotaConsorcio,
+  type StatusReuniaoLeadConsorcio,
+  type TipoBemConsorcio,
+  type VendedorConsorcioItem,
+} from '../lib/consorcio-utils';
+import {
+  CATEGORIAS_CONHECIMENTO_ZOE,
+  type CategoriaConhecimentoZoe,
+  type ConhecimentoZoeItem,
+} from '../lib/consorcio-inteligencia';
+import {
+  calcularRadarOportunidadesConsorcio,
+  montarMensagemSimulacaoWhatsApp,
+  simularConsorcioVsFinanciamento,
+} from '../lib/consorcio-simulador';
+import { abrirImpressaoPropostaConsorcioPdf } from '../lib/consorcio-proposta-pdf';
+import { parseValorBR } from '../lib/valor-br';
+
+interface GrupoWhatsAppItem {
+  jid: string;
+  nome: string;
+  participantes: number;
+}
+
+interface ItemPreviewBoleto {
+  tempId: string;
+  arquivoNome: string;
+  dataUrl: string;
+  pagadorExtraido: string;
+  cpfCnpjExtraido: string;
+  valor: number;
+  vencimento: string;
+  linhaDigitavel: string;
+  pixCopiaCola: string;
+  clienteId: string;
+  clienteNome: string;
+  cotaId: string;
+  cotaApelido?: string;
+  grupo: string;
+  cota: string;
+  destinoJid: string;
+  destinoNome: string;
+  confianca: 'alta' | 'media' | 'nenhuma';
+  motivoMatch: string;
+  mensagemSugerida: string;
+  selecionado: boolean;
+}
+
+function fmtBRL(v: number): string {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
+}
+
+function iniciaisNome(nome: string): string {
+  const parts = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'CS';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+}
+
+const TIPO_BEM_LABEL: Record<TipoBemConsorcio, string> = {
+  imovel: 'Imóvel',
+  veiculo: 'Veículo',
+  pesados: 'Pesados / Frota',
+  agro: 'Agro / Máquinas',
+  servicos: 'Serviços',
+  outro: 'Outro',
+};
+
+const STATUS_COTA_META: Record<
+  StatusCotaConsorcio,
+  { label: string; bg: string; color: string; border: string }
+> = {
+  ativa: { label: 'Ativa', bg: 'var(--blue-bg)', color: 'var(--blue)', border: 'rgba(29, 78, 216, 0.22)' },
+  contemplada: { label: 'Contemplada', bg: 'var(--green-bg)', color: 'var(--green)', border: 'var(--green-border)' },
+  lance_ofertado: { label: 'Lance Ofertado', bg: 'var(--gold-glow)', color: 'var(--yellow)', border: 'rgba(168, 137, 72, 0.35)' },
+  atrasada: { label: 'Em Atraso', bg: 'var(--red-bg)', color: 'var(--red)', border: 'var(--red-border)' },
+  quitada: { label: 'Quitada', bg: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: 'var(--border)' },
+  cancelada: { label: 'Cancelada', bg: 'var(--bg-secondary)', color: 'var(--text-muted)', border: 'var(--border)' },
+};
+
+function lerArquivoDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`Falha ao ler ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function ConsorcioPainel() {
+  const [aba, setAba] = useState<'boletos' | 'carteira' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp'>('boletos');
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
+
+  const [config, setConfig] = useState<ConfigConsorcioItem>({
+    nomeAssessoria: 'Minha Carteira de Consórcios',
+    consorciadoraNome: '',
+    papelUsuario: 'vendedor',
+    gestorUserId: '',
+    gestorNome: '',
+    administradoras: '',
+    telefoneAssessor: '',
+    nomeAssistente: 'Zoe',
+    horarioAtendimento: 'Seg a Sex, 08:00 às 18:00',
+    telefonesEquipe: '',
+    mensagemPadraoBoleto: MENSAGEM_PADRAO_BOLETO_CONSORCIO,
+    responderGruposAuto: false,
+    zoeAgendarMeetAuto: true,
+    resumoMatinalAtivo: false,
+    avisoAssembleiaAuto: false,
+    diasAntesAssembleia: 3,
+  });
+  const [disparandoRotina, setDisparandoRotina] = useState<'matinal' | 'assembleia' | null>(null);
+  const [vendedores, setVendedores] = useState<VendedorConsorcioItem[]>([]);
+  const [administradoras, setAdministradoras] = useState<AdministradoraConsorcioItem[]>([]);
+  const [equipeResumo, setEquipeResumo] = useState<ResumoVendedorEquipe[]>([]);
+  const [filtroGestorVendedorId, setFiltroGestorVendedorId] = useState('');
+  const [clientes, setClientes] = useState<ClienteConsorcioItem[]>([]);
+  const [cotas, setCotas] = useState<CotaConsorcioItem[]>([]);
+  const [boletos, setBoletos] = useState<BoletoConsorcioItem[]>([]);
+  const [reunioes, setReunioes] = useState<ReuniaoLeadConsorcioItem[]>([]);
+  const [googleConnected, setGoogleConnected] = useState(false);
+  const [googleEventos, setGoogleEventos] = useState<
+    Array<{ id: string; titulo: string; dataHoraIso: string; diaInteiro: boolean; local?: string }>
+  >([]);
+  const [conectandoGoogle, setConectandoGoogle] = useState(false);
+
+  // Form Nova Reunião com Lead (Google Meet)
+  const [mostrarFormReuniao, setMostrarFormReuniao] = useState(false);
+  const [reunClienteId, setReunClienteId] = useState('');
+  const [reunLeadNome, setReunLeadNome] = useState('');
+  const [reunLeadTel, setReunLeadTel] = useState('');
+  const [reunLeadEmail, setReunLeadEmail] = useState('');
+  const [reunTitulo, setReunTitulo] = useState('');
+  const [reunTipoBem, setReunTipoBem] = useState<TipoBemConsorcio>('imovel');
+  const [reunValorCarta, setReunValorCarta] = useState('');
+  const [reunDataHora, setReunDataHora] = useState('');
+  const [reunDuracao, setReunDuracao] = useState('45');
+  const [reunObs, setReunObs] = useState('');
+  const [reunGerarMeet, setReunGerarMeet] = useState(true);
+  const [reunEnviarWpp, setReunEnviarWpp] = useState(true);
+  const [resumo, setResumo] = useState<ResumoConsorcio>({
+    totalClientes: 0,
+    totalCotasAtivas: 0,
+    totalContempladas: 0,
+    carteiraTotalCartas: 0,
+    carteiraParcelasMensal: 0,
+    boletosEnviadosMes: 0,
+    boletosPendentes: 0,
+    clientesSemGrupo: 0,
+    proximasAssembleias: 0,
+  });
+
+  // WhatsApp & Grupos do Assessor
+  const [waStatus, setWaStatus] = useState<'conectado' | 'qrcode' | 'conectando' | 'desconectado'>('desconectado');
+  const [waPhone, setWaPhone] = useState('');
+  const [waProfile, setWaProfile] = useState('');
+  const [waQr, setWaQr] = useState('');
+  const [waCarregando, setWaCarregando] = useState(false);
+  const [gruposWa, setGruposWa] = useState<GrupoWhatsAppItem[]>([]);
+  const [carregandoGrupos, setCarregandoGrupos] = useState(false);
+
+  // Importação & Disparo em Lote de Boletos
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragAtivo, setDragAtivo] = useState(false);
+  const [analisandoLote, setAnalisandoLote] = useState(false);
+  const [disparandoLote, setDisparandoLote] = useState(false);
+  const [previewBoletos, setPreviewBoletos] = useState<ItemPreviewBoleto[]>([]);
+
+  // Carteira & Cotas (Master-Detail)
+  const [buscaCliente, setBuscaCliente] = useState('');
+  const [filtroCarteira, setFiltroCarteira] = useState<'todos' | 'sem_grupo' | 'contemplados'>('todos');
+  const [clienteSelId, setClienteSelId] = useState('');
+  const [mostrarFormCliente, setMostrarFormCliente] = useState(false);
+  const [editClienteId, setEditClienteId] = useState('');
+  const [cliNome, setCliNome] = useState('');
+  const [cliCpf, setCliCpf] = useState('');
+  const [cliTel, setCliTel] = useState('');
+  const [cliEmail, setCliEmail] = useState('');
+  const [cliVendedorId, setCliVendedorId] = useState('');
+  const [cliGrupoJid, setCliGrupoJid] = useState('');
+  const [cliObs, setCliObs] = useState('');
+
+  // Form Nova Cota
+  const [mostrarFormCota, setMostrarFormCota] = useState(false);
+  const [cotaVendedorId, setCotaVendedorId] = useState('');
+  const [cotaAdminId, setCotaAdminId] = useState('');
+  const [cotaAdmin, setCotaAdmin] = useState('');
+
+  // Forms Vendedores & Consorciadoras
+  const [vendNome, setVendNome] = useState('');
+  const [vendTel, setVendTel] = useState('');
+  const [vendEmail, setVendEmail] = useState('');
+  const [vendComissao, setVendComissao] = useState('');
+  const [admNome, setAdmNome] = useState('');
+  const [admCnpj, setAdmCnpj] = useState('');
+  const [admContato, setAdmContato] = useState('');
+  const [admDiaAss, setAdmDiaAss] = useState('15');
+  const [cotaTipoBem, setCotaTipoBem] = useState<TipoBemConsorcio>('imovel');
+  const [cotaGrupo, setCotaGrupo] = useState('');
+  const [cotaNumero, setCotaNumero] = useState('');
+  const [cotaValorCarta, setCotaValorCarta] = useState('');
+  const [cotaValorParcela, setCotaValorParcela] = useState('');
+  const [cotaDiaVenc, setCotaDiaVenc] = useState('10');
+  const [cotaDiaAss, setCotaDiaAss] = useState('15');
+  const [cotaPagas, setCotaPagas] = useState('0');
+  const [cotaPrazo, setCotaPrazo] = useState('180');
+  const [cotaStatus, setCotaStatus] = useState<StatusCotaConsorcio>('ativa');
+  const [editCotaId, setEditCotaId] = useState('');
+  const [cotaApelido, setCotaApelido] = useState('');
+  const [cotaGrupoJid, setCotaGrupoJid] = useState('');
+
+  // Assistente Virtual IA (Zoe — Treinamento + Simulador + Carteira)
+  const [subAbaZoe, setSubAbaZoe] = useState<'ensinar' | 'conversar'>('ensinar');
+  const [conhecimentosZoe, setConhecimentosZoe] = useState<ConhecimentoZoeItem[]>([]);
+  const [zoeCat, setZoeCat] = useState<CategoriaConhecimentoZoe>('consorciadora');
+  const [zoeTitulo, setZoeTitulo] = useState('');
+  const [zoeConteudo, setZoeConteudo] = useState('');
+  const [zoePdfDataUrl, setZoePdfDataUrl] = useState('');
+  const [zoePdfNome, setZoePdfNome] = useState('');
+  const [carregandoPlaybook, setCarregandoPlaybook] = useState(false);
+
+  const [iaCadastroTxt, setIaCadastroTxt] = useState('');
+  const [iaCadastroLoading, setIaCadastroLoading] = useState(false);
+  const [iaModo, setIaModo] = useState<'duvida' | 'mensagem' | 'simular_lead'>('simular_lead');
+  const [iaPergunta, setIaPergunta] = useState('');
+  const [iaCarregando, setIaCarregando] = useState(false);
+  const [iaHistorico, setIaHistorico] = useState<Array<{ modo: string; pergunta: string; resposta: string }>>([]);
+
+  // Estúdio de Simulação Patrimonial (Consórcio × Financiamento)
+  const [simLeadNome, setSimLeadNome] = useState('');
+  const [simTipoBem, setSimTipoBem] = useState<TipoBemConsorcio>('imovel');
+  const [simValorCarta, setSimValorCarta] = useState('400.000,00');
+  const [simPrazo, setSimPrazo] = useState('180');
+  const [simTaxaAdm, setSimTaxaAdm] = useState('18');
+  const [simFundoRes, setSimFundoRes] = useState('2');
+  const [simLanceEmbutidoPct, setSimLanceEmbutidoPct] = useState('25');
+  const [simLanceProprio, setSimLanceProprio] = useState('40.000,00');
+  const [simLanceFgts, setSimLanceFgts] = useState('0');
+  const [simTaxaFinAnual, setSimTaxaFinAnual] = useState('11,49');
+
+  const carregar = useCallback(async (vendIdOverride?: string) => {
+    setCarregando(true);
+    try {
+      const alvoVend = vendIdOverride !== undefined ? vendIdOverride : filtroGestorVendedorId;
+      const url = alvoVend ? `/api/consorcio?vendedorUserId=${encodeURIComponent(alvoVend)}` : '/api/consorcio';
+      const res = await fetch(url);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao carregar carteira de consórcios.');
+        return;
+      }
+      if (d.config) {
+        setConfig(d.config);
+        if (d.config.consorciadoraNome) {
+          setCotaAdmin((prev) => prev || d.config.consorciadoraNome);
+        }
+      }
+      setVendedores(Array.isArray(d.vendedores) ? d.vendedores : []);
+      setAdministradoras(Array.isArray(d.administradoras) ? d.administradoras : []);
+      setEquipeResumo(Array.isArray(d.equipeResumo) ? d.equipeResumo : []);
+      const listaCli: ClienteConsorcioItem[] = Array.isArray(d.clientes) ? d.clientes : [];
+      setClientes(listaCli);
+      setCotas(Array.isArray(d.cotas) ? d.cotas : []);
+      setBoletos(Array.isArray(d.boletos) ? d.boletos : []);
+      setReunioes(Array.isArray(d.reunioes) ? d.reunioes : []);
+      setConhecimentosZoe(Array.isArray(d.conhecimentosZoe) ? d.conhecimentosZoe : []);
+      setGoogleConnected(Boolean(d.googleConnected));
+      setGoogleEventos(Array.isArray(d.googleEventos) ? d.googleEventos : []);
+      if (d.resumo) setResumo(d.resumo);
+      setClienteSelId((prev) => (prev && listaCli.some((c) => c.id === prev) ? prev : listaCli[0]?.id || ''));
+    } finally {
+      setCarregando(false);
+    }
+  }, [filtroGestorVendedorId]);
+
+  const consultarWhatsApp = useCallback(async () => {
+    try {
+      const res = await fetch('/api/whatsapp/qrcode');
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return;
+      if (d.connected) {
+        setWaStatus('conectado');
+        setWaPhone(String(d.phone || ''));
+        setWaProfile(String(d.name || ''));
+        setWaQr('');
+      } else if (d.qr || d.qrCode) {
+        setWaStatus('qrcode');
+        setWaQr(String(d.qr || d.qrCode));
+      } else if (d.connecting) {
+        setWaStatus('conectando');
+      } else {
+        setWaStatus('desconectado');
+        setWaQr('');
+      }
+    } catch {
+      // silencioso
+    }
+  }, []);
+
+  const carregarGruposWa = useCallback(async () => {
+    setCarregandoGrupos(true);
+    try {
+      const res = await fetch('/api/consorcio/grupos');
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(d.grupos)) {
+        setGruposWa(d.grupos);
+      }
+    } finally {
+      setCarregandoGrupos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregar();
+    consultarWhatsApp();
+    carregarGruposWa();
+  }, [carregar, consultarWhatsApp, carregarGruposWa]);
+
+  useEffect(() => {
+    if (waStatus !== 'qrcode' && waStatus !== 'conectando') return;
+    const t = setInterval(() => {
+      consultarWhatsApp();
+    }, 3500);
+    return () => clearInterval(t);
+  }, [waStatus, consultarWhatsApp]);
+
+  const gerarQrAssessor = async () => {
+    setWaCarregando(true);
+    try {
+      const res = await fetch('/api/whatsapp/qrcode?action=start', { method: 'POST' });
+      if (!res.ok) {
+        toast.error('Não foi possível iniciar o WhatsApp.');
+        return;
+      }
+      setWaStatus('conectando');
+      setTimeout(() => consultarWhatsApp(), 1800);
+    } finally {
+      setWaCarregando(false);
+    }
+  };
+
+  const desconectarWa = async () => {
+    setWaCarregando(true);
+    try {
+      await fetch('/api/whatsapp/qrcode', { method: 'DELETE' });
+      setWaStatus('desconectado');
+      setWaPhone('');
+      setWaProfile('');
+      setWaQr('');
+      toast.success('WhatsApp desconectado.');
+    } finally {
+      setWaCarregando(false);
+    }
+  };
+
+  // Upload e análise de múltiplos boletos PDF
+  const processarArquivosBoletos = async (files: FileList | File[]) => {
+    const lista = Array.from(files || []).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+    if (lista.length === 0) {
+      toast.error('Selecione arquivos de boleto em formato PDF.');
+      return;
+    }
+    if (lista.length > 40) {
+      toast.info('Processando os primeiros 40 boletos deste lote.');
+    }
+    setAnalisandoLote(true);
+    try {
+      const selecionados = lista.slice(0, 40);
+      const dataUrls = await Promise.all(selecionados.map((f) => lerArquivoDataUrl(f)));
+      const payloadArquivos = selecionados.map((f, idx) => ({
+        arquivoNome: f.name,
+        dataUrl: dataUrls[idx],
+      }));
+
+      const res = await fetch('/api/consorcio/boletos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'analisar_lote', arquivos: payloadArquivos }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(d.itens)) {
+        toast.error(d.error || 'Erro ao analisar os boletos.');
+        return;
+      }
+
+      const mapeados: ItemPreviewBoleto[] = d.itens.map((it: any, idx: number) => ({
+        ...it,
+        dataUrl: dataUrls[idx] || '',
+        selecionado: Boolean(it.destinoJid && it.confianca !== 'nenhuma'),
+      }));
+
+      setPreviewBoletos((prev) => [...mapeados, ...prev]);
+      const identificados = mapeados.filter((m) => m.clienteId).length;
+      toast.success(`${mapeados.length} boleto(s) analisado(s) · ${identificados} identificado(s) automaticamente.`);
+    } finally {
+      setAnalisandoLote(false);
+    }
+  };
+
+  const alterarClienteNoPreview = (tempId: string, novoClienteId: string) => {
+    const cli = clientes.find((c) => c.id === novoClienteId);
+    const cotaCli = cotas.find((ct) => ct.clienteId === novoClienteId && ct.status !== 'cancelada');
+    setPreviewBoletos((prev) =>
+      prev.map((it) =>
+        it.tempId === tempId
+          ? {
+              ...it,
+              clienteId: cli?.id || '',
+              clienteNome: cli?.nome || '',
+              cotaId: cotaCli?.id || it.cotaId,
+              grupo: it.grupo || cotaCli?.grupo || '',
+              cota: it.cota || cotaCli?.cota || '',
+              destinoJid: cli?.whatsappGrupoJid || it.destinoJid,
+              destinoNome: cli?.whatsappGrupoNome || it.destinoNome,
+              confianca: cli ? 'alta' : 'nenhuma',
+              motivoMatch: cli ? 'Selecionado manualmente' : 'Sem cliente',
+              selecionado: Boolean(cli?.whatsappGrupoJid || it.destinoJid),
+            }
+          : it
+      )
+    );
+  };
+
+  const alterarGrupoNoPreview = (tempId: string, novoJid: string) => {
+    const grp = gruposWa.find((g) => g.jid === novoJid);
+    setPreviewBoletos((prev) =>
+      prev.map((it) =>
+        it.tempId === tempId
+          ? {
+              ...it,
+              destinoJid: novoJid,
+              destinoNome: grp?.nome || novoJid,
+              selecionado: Boolean(novoJid),
+            }
+          : it
+      )
+    );
+  };
+
+  const dispararLoteSelecionado = async () => {
+    const prontos = previewBoletos.filter((b) => b.selecionado && b.destinoJid);
+    if (prontos.length === 0) {
+      toast.error('Marque ao menos um boleto com grupo de WhatsApp definido para disparar.');
+      return;
+    }
+    setDisparandoLote(true);
+    try {
+      const res = await fetch('/api/consorcio/boletos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'disparar_lote',
+          itens: prontos.map((p) => ({
+            arquivoNome: p.arquivoNome,
+            dataUrl: p.dataUrl,
+            clienteId: p.clienteId,
+            clienteNome: p.clienteNome,
+            cotaId: p.cotaId,
+            cotaApelido: p.cotaApelido || '',
+            grupo: p.grupo,
+            cota: p.cota,
+            pagadorExtraido: p.pagadorExtraido,
+            cpfCnpjExtraido: p.cpfCnpjExtraido,
+            valor: p.valor,
+            vencimento: p.vencimento,
+            linhaDigitavel: p.linhaDigitavel,
+            pixCopiaCola: p.pixCopiaCola,
+            destinoJid: p.destinoJid,
+            destinoNome: p.destinoNome,
+          })),
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao disparar boletos.');
+        return;
+      }
+
+      if (d.enviados > 0) {
+        toast.success(`${d.enviados} boleto(s) enviado(s) nos grupos do WhatsApp!`);
+      }
+      if (d.falhas > 0) {
+        toast.error(`${d.falhas} envio(s) falharam. Verifique se o WhatsApp está conectado.`);
+      }
+
+      const enviadosNomes = new Set(
+        (Array.isArray(d.relatorio) ? d.relatorio : [])
+          .filter((r: any) => r.ok)
+          .map((r: any) => r.arquivoNome)
+      );
+      setPreviewBoletos((prev) => prev.filter((p) => !enviadosNomes.has(p.arquivoNome)));
+      carregar();
+    } finally {
+      setDisparandoLote(false);
+    }
+  };
+
+  // Salvar Cliente
+  const salvarCliente = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cliNome.trim()) return;
+    setSalvando(true);
+    try {
+      const grp = gruposWa.find((g) => g.jid === cliGrupoJid);
+      const vend = vendedores.find((v) => v.id === cliVendedorId);
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_cliente',
+          id: editClienteId || undefined,
+          nome: cliNome,
+          cpfCnpj: cliCpf,
+          telefone: cliTel,
+          email: cliEmail,
+          vendedorId: cliVendedorId,
+          vendedorNome: vend?.nome || '',
+          whatsappGrupoJid: cliGrupoJid,
+          whatsappGrupoNome: grp?.nome || '',
+          observacoes: cliObs,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar cliente.');
+        return;
+      }
+
+      // Se o assessor (ou a Zoe) preencheu dados da cota inicial no mesmo cadastro, já cria a(s) cota(s)
+      const temCotaInicial =
+        !editClienteId &&
+        Boolean(d.id) &&
+        Boolean(cotaGrupo.trim() || cotaNumero.trim() || cotaValorCarta.trim() || cotaValorParcela.trim());
+
+      let cotasCriadas = 0;
+      if (temCotaInicial) {
+        const resCota = await fetch('/api/consorcio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            acao: 'salvar_cota',
+            clienteId: d.id,
+            vendedorId: cliVendedorId || '',
+            vendedorNome: vend?.nome || '',
+            administradora: cotaAdmin || config.consorciadoraNome || '',
+            tipoBem: cotaTipoBem,
+            grupo: cotaGrupo,
+            cota: cotaNumero,
+            apelido: cotaApelido,
+            valorCarta: cotaValorCarta,
+            valorParcela: cotaValorParcela,
+            diaVencimento: cotaDiaVenc,
+            diaAssembleia: cotaDiaAss,
+            parcelasPagas: cotaPagas,
+            prazoTotal: cotaPrazo,
+            status: 'ativa',
+          }),
+        });
+        const dc = await resCota.json().catch(() => ({}));
+        if (resCota.ok) {
+          cotasCriadas = Number(dc.criadas || 1);
+        }
+      }
+
+      toast.success(
+        editClienteId
+          ? 'Cliente atualizado!'
+          : cotasCriadas > 1
+            ? `Cliente e ${cotasCriadas} cotas adicionados à carteira!`
+            : cotasCriadas === 1
+              ? 'Cliente e cota adicionados à carteira!'
+              : 'Cliente adicionado à carteira!'
+      );
+      setMostrarFormCliente(false);
+      setEditClienteId('');
+      setCliNome('');
+      setCliCpf('');
+      setCliTel('');
+      setCliEmail('');
+      setCliVendedorId('');
+      setCliGrupoJid('');
+      setCliObs('');
+      setIaCadastroTxt('');
+      limparFormCota();
+      if (d.id) setClienteSelId(d.id);
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const salvarVendedor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!vendNome.trim()) return;
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_vendedor',
+          nome: vendNome,
+          telefone: vendTel,
+          email: vendEmail,
+          comissaoPct: vendComissao,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar vendedor.');
+        return;
+      }
+      toast.success('Vendedor cadastrado!');
+      setVendNome('');
+      setVendTel('');
+      setVendEmail('');
+      setVendComissao('');
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const salvarAdministradora = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!admNome.trim()) return;
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_administradora',
+          nome: admNome,
+          cnpj: admCnpj,
+          contato: admContato,
+          diaAssembleiaPadrao: admDiaAss,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar consorciadora.');
+        return;
+      }
+      toast.success('Consorciadora cadastrada!');
+      setAdmNome('');
+      setAdmCnpj('');
+      setAdmContato('');
+      setAdmDiaAss('15');
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const vincularGrupoRapido = async (clienteId: string, jid: string) => {
+    const grp = gruposWa.find((g) => g.jid === jid);
+    const res = await fetch('/api/consorcio', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entidade: 'cliente_grupo',
+        id: clienteId,
+        whatsappGrupoJid: jid,
+        whatsappGrupoNome: grp?.nome || '',
+      }),
+    });
+    if (!res.ok) {
+      toast.error('Erro ao vincular grupo.');
+      return;
+    }
+    toast.success(jid ? `Grupo "${grp?.nome || jid}" vinculado!` : 'Vínculo de grupo removido.');
+    carregar();
+  };
+
+  const limparFormCota = () => {
+    setEditCotaId('');
+    setCotaVendedorId('');
+    setCotaAdminId('');
+    setCotaAdmin(config.consorciadoraNome || '');
+    setCotaTipoBem('imovel');
+    setCotaGrupo('');
+    setCotaNumero('');
+    setCotaApelido('');
+    setCotaGrupoJid('');
+    setCotaValorCarta('');
+    setCotaValorParcela('');
+    setCotaDiaVenc('10');
+    setCotaDiaAss('15');
+    setCotaPagas('0');
+    setCotaPrazo('180');
+    setCotaStatus('ativa');
+  };
+
+  const abrirEdicaoCota = (ct: CotaConsorcioItem) => {
+    setEditCotaId(ct.id);
+    setCotaVendedorId(ct.vendedorId || '');
+    setCotaAdminId(ct.administradoraId || '');
+    setCotaAdmin(ct.administradora || config.consorciadoraNome || '');
+    setCotaTipoBem(ct.tipoBem || 'imovel');
+    setCotaGrupo(ct.grupo || '');
+    setCotaNumero(ct.cota || '');
+    setCotaApelido(ct.apelido || '');
+    setCotaGrupoJid(ct.whatsappGrupoJid || '');
+    setCotaValorCarta(ct.valorCarta > 0 ? ct.valorCarta.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    setCotaValorParcela(ct.valorParcela > 0 ? ct.valorParcela.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    setCotaDiaVenc(String(ct.diaVencimento || 10));
+    setCotaDiaAss(String(ct.diaAssembleia || 15));
+    setCotaPagas(String(ct.parcelasPagas || 0));
+    setCotaPrazo(String(ct.prazoTotal || 180));
+    setCotaStatus(ct.status || 'ativa');
+    setMostrarFormCota(true);
+  };
+
+  const abrirDuplicacaoCota = (ct: CotaConsorcioItem) => {
+    abrirEdicaoCota(ct);
+    setEditCotaId('');
+    setCotaNumero('');
+    toast.info('Dados copiados! Informe o número da nova cota (ou vários separados por vírgula).');
+  };
+
+  // Salvar Cota (criar individual/lote ou editar)
+  const salvarCota = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clienteSelId) return;
+    setSalvando(true);
+    try {
+      const vendObj = vendedores.find((v) => v.id === (cotaVendedorId || clienteSel?.vendedorId || ''));
+      const admObj = administradoras.find((a) => a.id === cotaAdminId);
+      const grpCota = gruposWa.find((g) => g.jid === cotaGrupoJid);
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_cota',
+          id: editCotaId || undefined,
+          clienteId: clienteSelId,
+          vendedorId: vendObj?.id || cotaVendedorId || clienteSel?.vendedorId || '',
+          vendedorNome: vendObj?.nome || clienteSel?.vendedorNome || '',
+          administradoraId: admObj?.id || cotaAdminId,
+          administradora: admObj?.nome || cotaAdmin || config.consorciadoraNome,
+          tipoBem: cotaTipoBem,
+          grupo: cotaGrupo,
+          cota: cotaNumero,
+          apelido: cotaApelido,
+          whatsappGrupoJid: cotaGrupoJid,
+          whatsappGrupoNome: grpCota?.nome || '',
+          valorCarta: cotaValorCarta,
+          valorParcela: cotaValorParcela,
+          diaVencimento: cotaDiaVenc,
+          diaAssembleia: cotaDiaAss,
+          parcelasPagas: cotaPagas,
+          prazoTotal: cotaPrazo,
+          status: cotaStatus,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar cota.');
+        return;
+      }
+      if (d.atualizada) {
+        toast.success('Cota atualizada!');
+      } else if (Number(d.criadas) > 1) {
+        toast.success(`${d.criadas} cotas adicionadas em lote à carteira!`);
+      } else {
+        toast.success('Cota adicionada à carteira!');
+      }
+      setMostrarFormCota(false);
+      limparFormCota();
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const atualizarStatusCota = async (id: string, status: StatusCotaConsorcio) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entidade: 'cota_status', id, status }),
+    });
+    if (res.ok) {
+      toast.success('Status da cota atualizado.');
+      carregar();
+    }
+  };
+
+  const excluirRegistro = async (
+    entidade: 'cliente' | 'cota' | 'boleto' | 'vendedor' | 'administradora' | 'reuniao' | 'conhecimento_zoe',
+    id: string
+  ) => {
+    const res = await fetch(`/api/consorcio?entidade=${entidade}&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (res.ok) {
+      toast.success('Registro removido.');
+      carregar();
+    }
+  };
+
+  const salvarConhecimentoZoe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!zoeTitulo.trim() || (!zoeConteudo.trim() && !zoePdfDataUrl)) {
+      toast.error('Informe o título e o conteúdo (ou anexe um PDF) para ensinar a Zoe.');
+      return;
+    }
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_conhecimento_zoe',
+          categoria: zoeCat,
+          titulo: zoeTitulo,
+          conteudo: zoeConteudo,
+          dataUrl: zoePdfDataUrl || undefined,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar ensinamento da Zoe.');
+        return;
+      }
+      toast.success('Zoe aprendeu esse novo conteúdo!');
+      setZoeTitulo('');
+      setZoeConteudo('');
+      setZoePdfDataUrl('');
+      setZoePdfNome('');
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const carregarPlaybookZoe = async () => {
+    setCarregandoPlaybook(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'carregar_playbook_zoe' }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao carregar playbook.');
+        return;
+      }
+      toast.success(
+        d.adicionados > 0
+          ? `${d.adicionados} bloco(s) de inteligência de consórcios carregados na Zoe!`
+          : 'O playbook inicial já está carregado na base da Zoe.'
+      );
+      carregar();
+    } finally {
+      setCarregandoPlaybook(false);
+    }
+  };
+
+  const alternarAtivoConhecimentoZoe = async (id: string, ativo: boolean) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entidade: 'conhecimento_zoe_ativo', id, ativo }),
+    });
+    if (res.ok) {
+      toast.success(ativo ? 'Ensinamento ativado na Zoe.' : 'Ensinamento pausado.');
+      carregar();
+    }
+  };
+
+  const conectarGoogleAgenda = () => {
+    const cid = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
+    if (!cid) {
+      toast.error('Integração Google Agenda não configurada (NEXT_PUBLIC_GOOGLE_CLIENT_ID).');
+      return;
+    }
+    setConectandoGoogle(true);
+    const iniciarOAuth = () => {
+      const googleObj = (window as any).google;
+      if (!googleObj?.accounts?.oauth2) {
+        setConectandoGoogle(false);
+        toast.error('Não foi possível carregar o conector do Google.');
+        return;
+      }
+      const client = googleObj.accounts.oauth2.initCodeClient({
+        client_id: cid,
+        scope: 'https://www.googleapis.com/auth/calendar.events',
+        ux_mode: 'popup',
+        callback: async (resp: any) => {
+          try {
+            if (!resp?.code) return;
+            const res = await fetch('/api/google-calendar/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: resp.code }),
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              toast.error(d.error || 'Erro ao conectar Google Agenda.');
+            } else {
+              toast.success('Google Agenda conectado! Novas reuniões já geram link do Google Meet automaticamente.');
+              setGoogleConnected(true);
+              carregar();
+            }
+          } finally {
+            setConectandoGoogle(false);
+          }
+        },
+        error_callback: () => setConectandoGoogle(false),
+      });
+      client.requestCode();
+    };
+
+    if ((window as any).google?.accounts?.oauth2) {
+      iniciarOAuth();
+    } else {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.onload = iniciarOAuth;
+      script.onerror = () => {
+        setConectandoGoogle(false);
+        toast.error('Falha ao carregar conector Google OAuth.');
+      };
+      document.body.appendChild(script);
+    }
+  };
+
+  const salvarReuniao = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reunLeadNome.trim() || !reunDataHora) return;
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_reuniao',
+          clienteId: reunClienteId,
+          leadNome: reunLeadNome,
+          leadTelefone: reunLeadTel,
+          leadEmail: reunLeadEmail,
+          titulo: reunTitulo || `Conversa de Consórcio · ${reunLeadNome}`,
+          tipoBemInteresse: reunTipoBem,
+          valorCartaInteresse: reunValorCarta,
+          dataHoraIso: reunDataHora,
+          duracaoMin: reunDuracao,
+          observacoes: reunObs,
+          gerarGoogleMeet: reunGerarMeet,
+          enviarWhatsapp: reunEnviarWpp,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao agendar reunião.');
+        return;
+      }
+      const extras = [
+        d.meetLink ? 'Google Meet criado' : null,
+        d.whatsappEnviado ? 'convite enviado no WhatsApp' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      toast.success(`Reunião agendada${extras ? ` (${extras})` : ''}!`);
+      setMostrarFormReuniao(false);
+      setReunClienteId('');
+      setReunLeadNome('');
+      setReunLeadTel('');
+      setReunLeadEmail('');
+      setReunTitulo('');
+      setReunValorCarta('');
+      setReunDataHora('');
+      setReunObs('');
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const atualizarStatusReuniao = async (id: string, status: StatusReuniaoLeadConsorcio) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entidade: 'reuniao_status', id, status }),
+    });
+    if (res.ok) {
+      toast.success('Status da reunião atualizado.');
+      carregar();
+    }
+  };
+
+  const sincronizarReuniaoGoogle = async (id: string) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'sincronizar_reuniao_google', id }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Não foi possível criar no Google Agenda.');
+      return;
+    }
+    toast.success(d.meetLink ? 'Link do Google Meet gerado e salvo no Google Agenda!' : 'Evento criado no Google Agenda!');
+    carregar();
+  };
+
+  const enviarConviteReuniao = async (id: string) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'enviar_convite_reuniao', id }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(d.error || 'Erro ao enviar convite.');
+      return;
+    }
+    if (d.enviado) {
+      toast.success('Convite com link do Meet enviado no WhatsApp do lead!');
+    } else if (d.waMeUrl) {
+      window.open(d.waMeUrl, '_blank', 'noopener,noreferrer');
+      toast.info('WhatsApp offline — aberto link wa.me pronto para envio.');
+    }
+  };
+
+  const salvarConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'salvar_config', ...config }),
+      });
+      if (!res.ok) {
+        toast.error('Erro ao salvar configurações.');
+        return;
+      }
+      toast.success('Configurações da assessoria salvas!');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const dispararResumoMatinalAgora = async () => {
+    setDisparandoRotina('matinal');
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'disparar_resumo_matinal' }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Não foi possível enviar o resumo matinal.');
+        return;
+      }
+      toast.success('Resumo matinal enviado no seu WhatsApp!');
+    } finally {
+      setDisparandoRotina(null);
+    }
+  };
+
+  const dispararAvisosAssembleiaAgora = async () => {
+    setDisparandoRotina('assembleia');
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'disparar_avisos_assembleia' }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao disparar avisos de assembleia.');
+        return;
+      }
+      if (d.enviados > 0) {
+        toast.success(`${d.enviados} aviso(s) pré-assembleia enviado(s) no WhatsApp!`);
+      } else {
+        toast(d.motivo || 'Nenhuma cota elegível para aviso de assembleia nesta janela.');
+      }
+    } finally {
+      setDisparandoRotina(null);
+    }
+  };
+
+  // Assistente Virtual IA — Preenchimento rápido de cadastro
+  const preencherComIA = async () => {
+    if (iaCadastroTxt.trim().length < 3) return;
+    setIaCadastroLoading(true);
+    try {
+      const res = await fetch('/api/consorcio/assistente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modo: 'cadastro', texto: iaCadastroTxt }),
+      });
+      const d = await res.json().catch(() => ({}));
+      const c = d.campos || {};
+      if (c.nome) setCliNome(String(c.nome));
+      if (c.cpfCnpj) setCliCpf(String(c.cpfCnpj));
+      if (c.telefone) setCliTel(String(c.telefone));
+      if (c.administradora) setCotaAdmin(String(c.administradora));
+      if (c.tipoBem) setCotaTipoBem(c.tipoBem as TipoBemConsorcio);
+      if (c.grupo) setCotaGrupo(String(c.grupo));
+      if (c.cota) setCotaNumero(String(c.cota));
+      if (c.valorCarta) setCotaValorCarta(String(c.valorCarta));
+      if (c.valorParcela) setCotaValorParcela(String(c.valorParcela));
+      if (c.diaVencimento) setCotaDiaVenc(String(c.diaVencimento));
+      if (c.diaAssembleia) setCotaDiaAss(String(c.diaAssembleia));
+      toast.success(`${config.nomeAssistente || 'Zoe'} preencheu os campos identificados!`);
+    } finally {
+      setIaCadastroLoading(false);
+    }
+  };
+
+  const consultarAssistente = async (textoCustom?: string, modoCustom?: 'duvida' | 'mensagem' | 'simular_lead') => {
+    const prompt = (textoCustom ?? iaPergunta).trim();
+    const modoExec = modoCustom ?? iaModo;
+    if (prompt.length < 3) return;
+    setIaCarregando(true);
+    try {
+      const res = await fetch('/api/consorcio/assistente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modo: modoExec, texto: prompt }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao consultar assistente.');
+        return;
+      }
+      setIaHistorico((prev) => [
+        { modo: modoExec, pergunta: prompt, resposta: String(d.resposta || '') },
+        ...prev,
+      ]);
+      if (!textoCustom) setIaPergunta('');
+    } finally {
+      setIaCarregando(false);
+    }
+  };
+
+  const clientesFiltrados = useMemo(() => {
+    const q = buscaCliente.trim().toLowerCase();
+    return clientes.filter((c) => {
+      if (filtroCarteira === 'sem_grupo' && c.whatsappGrupoJid) return false;
+      if (filtroCarteira === 'contemplados' && !cotas.some((ct) => ct.clienteId === c.id && ct.status === 'contemplada')) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.nome.toLowerCase().includes(q) ||
+        c.cpfCnpj.includes(q) ||
+        c.telefone.includes(q) ||
+        c.whatsappGrupoNome.toLowerCase().includes(q)
+      );
+    });
+  }, [clientes, cotas, buscaCliente, filtroCarteira]);
+
+  const clienteSel = useMemo(
+    () => clientes.find((c) => c.id === clienteSelId) || null,
+    [clientes, clienteSelId]
+  );
+
+  const cotasDoCliente = useMemo(
+    () => cotas.filter((ct) => ct.clienteId === clienteSelId),
+    [cotas, clienteSelId]
+  );
+
+  const resumoCotasCliente = useMemo(() => {
+    const validas = cotasDoCliente.filter((ct) => ct.status !== 'cancelada');
+    const totalCartas = validas.reduce((s, ct) => s + Number(ct.valorCarta || 0), 0);
+    const totalParcelas = validas
+      .filter((ct) => ct.status !== 'quitada')
+      .reduce((s, ct) => s + Number(ct.valorParcela || 0), 0);
+    const ativas = validas.filter((ct) => ct.status === 'ativa' || ct.status === 'lance_ofertado' || ct.status === 'atrasada').length;
+    const contempladas = validas.filter((ct) => ct.status === 'contemplada').length;
+    const diasAss = validas
+      .filter((ct) => ct.status === 'ativa' || ct.status === 'lance_ofertado')
+      .map((ct) => Number(ct.diaAssembleia || 15))
+      .sort((a, b) => a - b);
+    const hojeDia = new Date().getDate();
+    const proxAss = diasAss.find((d) => d >= hojeDia) ?? diasAss[0] ?? null;
+    return { totalCartas, totalParcelas, ativas, contempladas, total: validas.length, proxAss };
+  }, [cotasDoCliente]);
+
+  const alertasCotasFaltantes = useMemo(
+    () => detectarCotasFaltantesNoLote(previewBoletos, clientes, cotas),
+    [previewBoletos, clientes, cotas]
+  );
+
+  const qtdProntosEnvio = previewBoletos.filter((b) => b.selecionado && b.destinoJid).length;
+
+  const simulacaoAtual = useMemo(
+    () =>
+      simularConsorcioVsFinanciamento({
+        valorCarta: parseValorBR(simValorCarta) || 400000,
+        prazoMeses: Number(simPrazo) || 180,
+        taxaAdmTotalPct: parseValorBR(simTaxaAdm) || 18,
+        fundoReservaPct: parseValorBR(simFundoRes) || 0,
+        lanceEmbutidoPct: parseValorBR(simLanceEmbutidoPct) || 0,
+        lanceProprioValor: parseValorBR(simLanceProprio) || 0,
+        lanceFgtsValor: parseValorBR(simLanceFgts) || 0,
+        taxaFinanciamentoAnualPct: parseValorBR(simTaxaFinAnual) || 11.49,
+        tipoBem: simTipoBem,
+      }),
+    [
+      simValorCarta,
+      simPrazo,
+      simTaxaAdm,
+      simFundoRes,
+      simLanceEmbutidoPct,
+      simLanceProprio,
+      simLanceFgts,
+      simTaxaFinAnual,
+      simTipoBem,
+    ]
+  );
+
+  const radarCarteira = useMemo(
+    () =>
+      calcularRadarOportunidadesConsorcio({
+        clientes,
+        cotas,
+        boletos,
+        reunioes,
+      }),
+    [clientes, cotas, boletos, reunioes]
+  );
+
+  return (
+    <div
+      className="page-body"
+      style={{
+        padding: '24px 32px',
+        background: 'var(--bg-base, #f6f5f2)',
+        minHeight: '100%',
+        overflowX: 'clip',
+      }}
+    >
+      <div className="cli-shell">
+      {/* Cabeçalho Editorial Executivo */}
+      <div className="cli-hero">
+        <div style={{ minWidth: 240, flex: '1 1 320px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <span className="saas-icon-box obsidian" style={{ width: 44, height: 44, borderRadius: 12 }}>
+              <Landmark size={20} />
+            </span>
+            <div>
+              <h2 className="cli-hero-title">{config.nomeAssessoria || 'Assessoria de Consórcios'}</h2>
+              <div className="cli-hero-meta">
+                {config.consorciadoraNome && (
+                  <span style={{ color: '#f5e6c4', fontWeight: 600 }}>Consorciadora: {config.consorciadoraNome}</span>
+                )}
+                <span>
+                  {config.papelUsuario === 'gestor'
+                    ? `Gestor · ${equipeResumo.length} vendedor(es)`
+                    : config.gestorNome
+                      ? `Vendedor · Gestor: ${config.gestorNome}`
+                      : 'Vendedor'}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#dfd0ad' }}>
+                  <Bot size={13} /> Assistente {config.nomeAssistente || 'Zoe'} ativo
+                </span>
+                <span>{gruposWa.length} grupo(s) sincronizado(s)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="cli-hero-actions">
+          <button
+            type="button"
+            onClick={() => (googleConnected ? setAba('agenda') : conectarGoogleAgenda())}
+            disabled={conectandoGoogle}
+            className="cli-hero-btn"
+            style={{
+              background: googleConnected ? 'rgba(29, 78, 216, 0.22)' : undefined,
+              borderColor: googleConnected ? 'rgba(96, 165, 250, 0.42)' : undefined,
+            }}
+          >
+            <CalendarCheck2 size={14} />
+            {conectandoGoogle
+              ? 'Conectando...'
+              : googleConnected
+                ? 'Google Agenda'
+                : 'Conectar Google'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAba('whatsapp')}
+            className="cli-hero-btn"
+            style={{
+              background: waStatus === 'conectado' ? 'rgba(21, 128, 61, 0.22)' : undefined,
+              borderColor: waStatus === 'conectado' ? 'rgba(74, 222, 128, 0.4)' : undefined,
+            }}
+          >
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 99,
+                background:
+                  waStatus === 'conectado'
+                    ? '#4ade80'
+                    : waStatus === 'qrcode' || waStatus === 'conectando'
+                      ? '#fbbf24'
+                      : '#9ca3af',
+              }}
+            />
+            {waStatus === 'conectado' ? <Wifi size={14} /> : <WifiOff size={14} />}
+            <span>{waStatus === 'conectado' ? 'WhatsApp Online' : 'Conectar WhatsApp'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAba('boletos')}
+            className="cli-hero-btn gold"
+          >
+            <Upload size={14} /> Importar Boletos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              carregar();
+              consultarWhatsApp();
+              carregarGruposWa();
+            }}
+            className="cli-hero-btn"
+            style={{ width: 34, padding: 0, justifyContent: 'center' }}
+            title="Atualizar carteira e grupos"
+            aria-label="Atualizar carteira e grupos"
+          >
+            <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {/* Barra de Equipe (visível para Gestor de Consórcios) */}
+      {config.papelUsuario === 'gestor' && equipeResumo.length > 0 && (
+        <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              Visão do Gestor:
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setFiltroGestorVendedorId('');
+                carregar('');
+              }}
+              className={`cli-filter-pill${!filtroGestorVendedorId ? ' solid-active' : ''}`}
+              style={{ height: 30, fontSize: 12 }}
+            >
+              Toda a Equipe ({equipeResumo.length})
+            </button>
+            {equipeResumo.map((ev) => (
+              <button
+                key={ev.userId}
+                type="button"
+                onClick={() => {
+                  setFiltroGestorVendedorId(ev.userId);
+                  carregar(ev.userId);
+                }}
+                className={`cli-filter-pill${filtroGestorVendedorId === ev.userId ? ' active' : ''}`}
+                style={{ height: 30, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+              >
+                {ev.nome} · {ev.totalClientes} cli. ({fmtBRL(ev.volumeCartas)})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Bento KPI Strip */}
+      <div className="saas-bento-kpi-grid" style={{ marginBottom: 0 }}>
+        <div className="saas-obsidian-card">
+          <div className="saas-bento-kpi-top">
+            <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#dfd0ad' }}>
+              Volume em Cartas Ativas
+            </span>
+            <span className="saas-icon-box obsidian">
+              <Landmark size={15} />
+            </span>
+          </div>
+          <div className="saas-bento-kpi-val" style={{ color: '#ffffff' }}>
+            {fmtBRL(resumo.carteiraTotalCartas)}
+          </div>
+          <div style={{ fontSize: 12, color: '#cfcbc1', fontVariantNumeric: 'tabular-nums' }}>
+            Parcelas mensais: {fmtBRL(resumo.carteiraParcelasMensal)} · {resumo.totalCotasAtivas} cota(s)
+          </div>
+        </div>
+
+        <div className="saas-bento-kpi-card" onClick={() => setAba('boletos')} style={{ cursor: 'pointer' }}>
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Boletos Enviados (Mês)</span>
+            <span className="saas-icon-box green">
+              <Send size={15} />
+            </span>
+          </div>
+          <div className="saas-bento-kpi-val">{resumo.boletosEnviadosMes}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {previewBoletos.length > 0
+              ? `${previewBoletos.length} na fila de conferência`
+              : 'Importe PDFs para disparo nos grupos'}
+          </div>
+        </div>
+
+        <div
+          className="saas-bento-kpi-card"
+          onClick={() => {
+            setAba('carteira');
+            setFiltroCarteira(resumo.clientesSemGrupo > 0 ? 'sem_grupo' : 'todos');
+          }}
+          style={{ cursor: 'pointer' }}
+        >
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Carteira de Clientes</span>
+            <span className="saas-icon-box burgundy">
+              <Users size={15} />
+            </span>
+          </div>
+          <div className="saas-bento-kpi-val">
+            {resumo.totalClientes}
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 8 }}>
+              · {resumo.totalContempladas} contempl.
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: resumo.clientesSemGrupo > 0 ? 'var(--yellow)' : 'var(--text-muted)' }}>
+            {resumo.clientesSemGrupo > 0
+              ? `${resumo.clientesSemGrupo} cliente(s) sem grupo WhatsApp`
+              : 'Todos com grupo WhatsApp vinculado'}
+          </div>
+        </div>
+
+        <div className="saas-bento-kpi-card" onClick={() => setAba('assistente')} style={{ cursor: 'pointer' }}>
+          <div className="saas-bento-kpi-top">
+            <span className="saas-bento-kpi-label">Assembleias (7 dias)</span>
+            <span className="saas-icon-box gold">
+              <Calendar size={15} />
+            </span>
+          </div>
+          <div className="saas-bento-kpi-val">{resumo.proximasAssembleias}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Consultar {config.nomeAssistente || 'Zoe'} para avisos e lances
+          </div>
+        </div>
+      </div>
+
+      {/* Abas */}
+      <div className="cli-tabs">
+        {[
+          { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
+          { id: 'carteira', label: 'Carteira & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
+          { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
+          { id: 'agenda', label: 'Agenda Meet', icon: Video, badge: reunioes.filter((r) => r.status !== 'cancelada' && r.status !== 'realizada').length > 0 ? String(reunioes.filter((r) => r.status !== 'cancelada' && r.status !== 'realizada').length) : '' },
+          { id: 'assistente', label: `${config.nomeAssistente || 'Zoe'} IA`, icon: Bot, badge: '' },
+          { id: 'whatsapp', label: 'WhatsApp & Rotina', icon: Smartphone, badge: waStatus === 'conectado' ? 'ON' : '' },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const ativo = aba === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setAba(tab.id as any)}
+              className={`cli-tab-btn${ativo ? ' active' : ''}`}
+            >
+              <Icon size={15} color={ativo ? 'var(--accent)' : undefined} />
+              <span>{tab.label}</span>
+              {tab.badge && (
+                <span
+                  className="cli-tab-count"
+                  style={tab.badge === 'ON' ? { background: 'var(--green-bg)', color: 'var(--green)' } : undefined}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {carregando ? (
+        <div className="cli-card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
+          Carregando painel de consórcios...
+        </div>
+      ) : null}
+
+      {/* ABA 1: IMPORTAR & DISPARAR BOLETOS EM LOTE */}
+      {!carregando && aba === 'boletos' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Dropzone de Boletos PDF */}
+          <div
+            className={`cli-dropzone${dragAtivo ? ' active' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragAtivo(true);
+            }}
+            onDragLeave={() => setDragAtivo(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragAtivo(false);
+              if (e.dataTransfer.files?.length) processarArquivosBoletos(e.dataTransfer.files);
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 340px', minWidth: 240 }}>
+              <span className="saas-icon-box gold" style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0 }}>
+                <Upload size={20} />
+              </span>
+              <div>
+                <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Importar Boletos em Lote (PDF)
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.45 }}>
+                  Arraste vários PDFs de uma vez. O sistema lê CPF/CNPJ, Grupo, Cota, Valor e Vencimento e prepara o disparo nos grupos.
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files?.length) processarArquivosBoletos(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                disabled={analisandoLote}
+                onClick={() => fileInputRef.current?.click()}
+                className="btn btn-primary"
+                style={{ fontWeight: 600, fontSize: 13 }}
+              >
+                <Upload size={14} /> {analisandoLote ? 'Identificando boletos...' : 'Selecionar PDFs'}
+              </button>
+              {gruposWa.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAba('whatsapp')}
+                  className="btn btn-secondary"
+                  style={{ fontSize: 13 }}
+                >
+                  <QrCode size={14} /> Conectar WhatsApp
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Fila de Conferência & Disparo em 1 Clique */}
+          {previewBoletos.length > 0 && (
+            <div className="cli-appt-group">
+              <div className="cli-appt-group-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Conferência de Boletos ({previewBoletos.length})
+                  </span>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-muted)', marginLeft: 10 }}>
+                    {qtdProntosEnvio} pronto(s) para envio nos grupos
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewBoletos([])}
+                    className="cli-icon-action"
+                    style={{ height: 32 }}
+                  >
+                    Limpar Fila
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disparandoLote || qtdProntosEnvio === 0}
+                    onClick={dispararLoteSelecionado}
+                    className="btn btn-primary"
+                    style={{ height: 34, padding: '0 16px', fontSize: 13, fontWeight: 600 }}
+                  >
+                    <Send size={14} />{' '}
+                    {disparandoLote
+                      ? 'Disparando nos grupos...'
+                      : `Disparar ${qtdProntosEnvio} Boleto(s) nos Grupos`}
+                  </button>
+                </div>
+              </div>
+
+              {alertasCotasFaltantes.length > 0 && (
+                <div
+                  style={{
+                    padding: '10px 18px',
+                    background: 'var(--gold-glow)',
+                    borderBottom: '1px solid rgba(168, 137, 72, 0.28)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--yellow)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <AlertTriangle size={14} /> Atenção: existem clientes neste lote com cotas ativas sem boleto importado
+                  </div>
+                  {alertasCotasFaltantes.map((al) => (
+                    <div key={al.clienteId} style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      <strong>{al.clienteNome}</strong> ({al.importadasNoLote}/{al.totalAtivas} no lote) — faltando:{' '}
+                      {al.cotasFaltantes
+                        .map((ct) => `Gr. ${ct.grupo} · Cota ${ct.cota}${ct.apelido ? ` (${ct.apelido})` : ''}`)
+                        .join(', ')}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                {previewBoletos.map((item) => {
+                  const badgeCor =
+                    item.confianca === 'alta'
+                      ? { bg: 'var(--green-bg)', color: 'var(--green)', border: 'var(--green-border)', label: 'Identificado' }
+                      : item.confianca === 'media'
+                        ? { bg: 'var(--yellow-bg)', color: 'var(--yellow)', border: 'rgba(180,83,9,0.28)', label: 'Revisar' }
+                        : { bg: 'var(--red-bg)', color: 'var(--red)', border: 'var(--red-border)', label: 'Não identificado' };
+
+                  return (
+                    <div key={item.tempId} className="cli-appt-row" style={{ alignItems: 'flex-start' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: '1 1 320px', minWidth: 250 }}>
+                        <input
+                          type="checkbox"
+                          checked={item.selecionado}
+                          disabled={!item.destinoJid}
+                          onChange={(e) =>
+                            setPreviewBoletos((prev) =>
+                              prev.map((p) => (p.tempId === item.tempId ? { ...p, selecionado: e.target.checked } : p))
+                            )
+                          }
+                          style={{ marginTop: 4, width: 16, height: 16, cursor: 'pointer' }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+                              {item.arquivoNome}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                padding: '2px 8px',
+                                borderRadius: 99,
+                                background: badgeCor.bg,
+                                color: badgeCor.color,
+                                border: `1px solid ${badgeCor.border}`,
+                              }}
+                            >
+                              {badgeCor.label}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontVariantNumeric: 'tabular-nums' }}>
+                            <span>Pagador PDF: <strong>{item.pagadorExtraido || 'Não lido'}</strong></span>
+                            {item.valor > 0 && <span>Valor: <strong>{fmtBRL(item.valor)}</strong></span>}
+                            {item.vencimento && <span>Venc.: <strong>{item.vencimento.split('-').reverse().join('/')}</strong></span>}
+                            {(item.grupo || item.cota) && (
+                              <span>
+                                G {item.grupo || '-'} · C {item.cota || '-'}
+                                {item.cotaApelido ? ` (${item.cotaApelido})` : ''}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                            {item.motivoMatch}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 8, flex: '1 1 360px', alignItems: 'end' }}>
+                        <div>
+                          <label className="cli-field-label">Cliente da Carteira</label>
+                          <select
+                            className="form-control"
+                            style={{ height: 34, fontSize: 12.5 }}
+                            value={item.clienteId}
+                            onChange={(e) => alterarClienteNoPreview(item.tempId, e.target.value)}
+                          >
+                            <option value="">Selecionar cliente...</option>
+                            {clientes.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Grupo WhatsApp Destino</label>
+                          <select
+                            className="form-control"
+                            style={{ height: 34, fontSize: 12.5 }}
+                            value={item.destinoJid}
+                            onChange={(e) => alterarGrupoNoPreview(item.tempId, e.target.value)}
+                          >
+                            <option value="">Selecionar grupo...</option>
+                            {item.destinoJid && !gruposWa.some((g) => g.jid === item.destinoJid) && (
+                              <option value={item.destinoJid}>{item.destinoNome || item.destinoJid}</option>
+                            )}
+                            {gruposWa.map((g) => (
+                              <option key={g.jid} value={g.jid}>
+                                {g.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setPreviewBoletos((prev) => prev.filter((p) => p.tempId !== item.tempId))}
+                        className="cli-icon-action danger"
+                        style={{ width: 32, height: 32, padding: 0, alignSelf: 'center' }}
+                        title="Remover da fila"
+                        aria-label="Remover da fila"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Histórico de Envios */}
+          <div className="cli-appt-group">
+            <div className="cli-appt-group-head">
+              <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Histórico de Boletos Disparados ({boletos.length})
+              </span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Últimos 120 registros</span>
+            </div>
+            {boletos.length === 0 ? (
+              <div style={{ padding: 32, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                Nenhum boleto disparado ainda. Importe um lote acima para começar.
+              </div>
+            ) : (
+              <div>
+                {boletos.map((b) => (
+                  <div key={b.id} className="cli-appt-row">
+                    <div style={{ minWidth: 220, flex: '1 1 300px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {b.clienteNome || b.pagadorExtraido || b.arquivoNome}
+                        </span>
+                        <span
+                          className={`saas-delta-pill ${b.statusEnvio === 'enviado' ? 'up' : b.statusEnvio === 'erro' ? 'down' : 'neutral'}`}
+                        >
+                          {b.statusEnvio === 'enviado' ? 'Enviado' : b.statusEnvio === 'erro' ? 'Erro' : 'Pendente'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontVariantNumeric: 'tabular-nums' }}>
+                        <span>{b.arquivoNome}</span>
+                        {b.valor > 0 && <span>{fmtBRL(b.valor)}</span>}
+                        {b.vencimento && <span>Venc. {b.vencimento.split('-').reverse().join('/')}</span>}
+                        {b.destinoNome && <span>Grupo: {b.destinoNome}</span>}
+                      </div>
+                      {b.erroEnvio && (
+                        <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 3 }}>{b.erroEnvio}</div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {b.linhaDigitavel && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(b.linhaDigitavel);
+                            toast.success('Linha digitável copiada!');
+                          }}
+                          className="cli-icon-action"
+                          title="Copiar linha digitável"
+                        >
+                          <Copy size={12} /> Código
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => excluirRegistro('boleto', b.id)}
+                        className="cli-icon-action danger"
+                        style={{ width: 30, padding: 0 }}
+                        aria-label="Excluir registro de boleto"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ABA 2: CARTEIRA & COTAS */}
+      {!carregando && aba === 'carteira' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 320px' }}>
+              <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 300 }}>
+                <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input
+                  className="form-control"
+                  style={{ paddingLeft: 32, height: 34 }}
+                  placeholder="Buscar cliente, CPF/CNPJ ou grupo..."
+                  value={buscaCliente}
+                  onChange={(e) => setBuscaCliente(e.target.value)}
+                />
+              </div>
+              {[
+                { id: 'todos', label: 'Todos' },
+                { id: 'sem_grupo', label: `Sem grupo (${resumo.clientesSemGrupo})` },
+                { id: 'contemplados', label: 'Contemplados' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFiltroCarteira(f.id as any)}
+                  className={`cli-filter-pill${filtroCarteira === f.id ? ' active' : ''}`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditClienteId('');
+                setCliNome('');
+                setCliCpf('');
+                setCliTel('');
+                setCliEmail('');
+                setCliGrupoJid('');
+                setCliObs('');
+                setMostrarFormCliente((v) => !v);
+              }}
+              className="btn btn-primary"
+              style={{ height: 34, padding: '0 14px', fontSize: 13, fontWeight: 600 }}
+            >
+              {mostrarFormCliente ? <X size={15} /> : <UserPlus size={15} />}
+              {mostrarFormCliente ? 'Fechar Cadastro' : 'Novo Cliente'}
+            </button>
+          </div>
+
+          {mostrarFormCliente && (
+            <form onSubmit={salvarCliente} className="cli-card">
+              <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
+                {editClienteId ? 'Editar Cliente da Carteira' : 'Cadastrar Cliente de Consórcio'}
+              </div>
+
+              {!editClienteId && (
+                <div className="cli-theo-bar">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 700, color: 'var(--accent)' }}>
+                      <Bot size={14} /> Assistente {config.nomeAssistente || 'Zoe'} · Preenchimento rápido
+                    </div>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Descreva cliente e cota em linguagem natural</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="form-control"
+                      style={{ flex: '1 1 240px', background: 'var(--bg-card)' }}
+                      placeholder='Ex: "João Silva CPF 123.456.789-00 tel 46999887766 Porto Seguro Imóvel 400 mil grupo 1045 cota 88"'
+                      value={iaCadastroTxt}
+                      onChange={(e) => setIaCadastroTxt(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      disabled={iaCadastroLoading || iaCadastroTxt.trim().length < 3}
+                      onClick={preencherComIA}
+                      className="btn"
+                      style={{ background: '#161514', color: '#f5e6c4', border: '1px solid rgba(168,137,72,0.36)', fontSize: 12.5, fontWeight: 600 }}
+                    >
+                      <Wand2 size={13} /> {iaCadastroLoading ? 'Analisando...' : 'Preencher com IA'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="cli-form-section-title">Dados do Cliente</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 195px), 1fr))', gap: 12, alignItems: 'end' }}>
+                <div>
+                  <label className="cli-field-label">Nome completo / Razão Social *</label>
+                  <input className="form-control" required placeholder="Ex: João Carlos Silva" value={cliNome} onChange={(e) => setCliNome(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">CPF ou CNPJ</label>
+                  <input className="form-control" placeholder="000.000.000-00" value={cliCpf} onChange={(e) => setCliCpf(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">WhatsApp com DDD</label>
+                  <input className="form-control" placeholder="46999998888" value={cliTel} onChange={(e) => setCliTel(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">E-mail</label>
+                  <input className="form-control" type="email" placeholder="cliente@email.com" value={cliEmail} onChange={(e) => setCliEmail(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">Grupo WhatsApp (boletos)</label>
+                  <select className="form-control" value={cliGrupoJid} onChange={(e) => setCliGrupoJid(e.target.value)}>
+                    <option value="">Vincular depois...</option>
+                    {gruposWa.map((g) => (
+                      <option key={g.jid} value={g.jid}>
+                        {g.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="cli-field-label">Observações</label>
+                  <input className="form-control" placeholder="Objetivo da carta, estratégia..." value={cliObs} onChange={(e) => setCliObs(e.target.value)} />
+                </div>
+              </div>
+
+              {!editClienteId && (
+                <div style={{ marginTop: 18 }}>
+                  <div className="cli-form-section-title">
+                    Dados da Cota / Consórcio (opcional — ou preenchido pela {config.nomeAssistente || 'Zoe'})
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))', gap: 12, alignItems: 'end' }}>
+                    <div>
+                      <label className="cli-field-label">Tipo de Consórcio</label>
+                      <select className="form-control" value={cotaTipoBem} onChange={(e) => setCotaTipoBem(e.target.value as TipoBemConsorcio)}>
+                        {Object.entries(TIPO_BEM_LABEL).map(([k, lbl]) => (
+                          <option key={k} value={k}>{lbl}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Consorciadora</label>
+                      <input
+                        className="form-control"
+                        placeholder={config.consorciadoraNome || 'Ex: Porto Seguro, Ademicon'}
+                        value={cotaAdmin || config.consorciadoraNome}
+                        onChange={(e) => setCotaAdmin(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Grupo</label>
+                      <input className="form-control" placeholder="Ex: 1045" value={cotaGrupo} onChange={(e) => setCotaGrupo(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Cota(s)</label>
+                      <input className="form-control" placeholder="088 ou 088, 089" value={cotaNumero} onChange={(e) => setCotaNumero(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Objetivo / Apelido</label>
+                      <input className="form-control" placeholder="Ex: Apto Praia" value={cotaApelido} onChange={(e) => setCotaApelido(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Valor da Carta (R$)</label>
+                      <input className="form-control" placeholder="400.000,00" value={cotaValorCarta} onChange={(e) => setCotaValorCarta(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Parcela Mensal (R$)</label>
+                      <input className="form-control" placeholder="2.450,00" value={cotaValorParcela} onChange={(e) => setCotaValorParcela(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Dia Vencimento</label>
+                      <input className="form-control" type="number" min={1} max={31} value={cotaDiaVenc} onChange={(e) => setCotaDiaVenc(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Dia Assembleia</label>
+                      <input className="form-control" type="number" min={1} max={31} value={cotaDiaAss} onChange={(e) => setCotaDiaAss(e.target.value)} />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-light)', display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" disabled={salvando} className="btn btn-primary" style={{ fontWeight: 600, fontSize: 13 }}>
+                  {salvando ? 'Salvando...' : editClienteId ? 'Salvar Alterações' : 'Salvar Cliente e Cota'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Master-Detail: Clientes -> Cotas */}
+          <div className="cli-master-detail">
+            <div className="cli-card" style={{ padding: 16 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em', color: 'var(--text-muted)', marginBottom: 12 }}>
+                Clientes ({clientesFiltrados.length})
+              </div>
+              {clientesFiltrados.length === 0 ? (
+                <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                  Nenhum cliente encontrado.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 560, overflowY: 'auto' }}>
+                  {clientesFiltrados.map((c) => {
+                    const ativo = clienteSelId === c.id;
+                    const qtdCotas = cotas.filter((ct) => ct.clienteId === c.id).length;
+                    return (
+                      <div
+                        key={c.id}
+                        onClick={() => setClienteSelId(c.id)}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: 11,
+                          border: ativo ? '1.5px solid var(--accent)' : '1px solid var(--border-light)',
+                          background: ativo ? 'var(--accent-glow)' : 'var(--bg-card)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 10,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 10,
+                              background: ativo ? 'var(--accent)' : 'var(--bg-secondary)',
+                              color: ativo ? '#ffffff' : 'var(--text-primary)',
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {iniciaisNome(c.nome)}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {c.nome}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                              {qtdCotas} cota(s) · {c.cpfCnpj || 'Sem CPF/CNPJ'}
+                              {c.vendedorNome ? ` · Vend.: ${c.vendedorNome}` : ''}
+                            </div>
+                            <div style={{ fontSize: 11.5, marginTop: 2, color: c.whatsappGrupoJid ? 'var(--green)' : 'var(--yellow)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {c.whatsappGrupoJid ? `Grupo: ${c.whatsappGrupoNome || 'Vinculado'}` : 'Sem grupo WhatsApp'}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditClienteId(c.id);
+                              setCliNome(c.nome);
+                              setCliCpf(c.cpfCnpj);
+                              setCliTel(c.telefone);
+                              setCliEmail(c.email);
+                              setCliGrupoJid(c.whatsappGrupoJid);
+                              setCliObs(c.observacoes);
+                              setMostrarFormCliente(true);
+                            }}
+                            className="cli-icon-action"
+                            style={{ width: 28, height: 28, padding: 0 }}
+                            title="Editar cliente"
+                          >
+                            <Edit3 size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              excluirRegistro('cliente', c.id);
+                            }}
+                            className="cli-icon-action danger"
+                            style={{ width: 28, height: 28, padding: 0 }}
+                            title="Excluir cliente"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="cli-card">
+              {!clienteSel ? (
+                <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
+                  Selecione ou cadastre um cliente para gerenciar suas cotas e vincular o grupo de WhatsApp para disparo de boletos.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div style={{ padding: 16, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border-light)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <div>
+                      <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-primary)' }}>{clienteSel.nome}</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 10, fontVariantNumeric: 'tabular-nums' }}>
+                        {clienteSel.cpfCnpj && <span>{clienteSel.cpfCnpj}</span>}
+                        {clienteSel.telefone && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Phone size={12} /> {clienteSel.telefone}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                      <div style={{ minWidth: 220 }}>
+                        <label className="cli-field-label">Grupo WhatsApp para Boletos</label>
+                        <select
+                          className="form-control"
+                          style={{ height: 34, fontSize: 12.5 }}
+                          value={clienteSel.whatsappGrupoJid}
+                          onChange={(e) => vincularGrupoRapido(clienteSel.id, e.target.value)}
+                        >
+                          <option value="">Sem grupo vinculado</option>
+                          {clienteSel.whatsappGrupoJid && !gruposWa.some((g) => g.jid === clienteSel.whatsappGrupoJid) && (
+                            <option value={clienteSel.whatsappGrupoJid}>
+                              {clienteSel.whatsappGrupoNome || clienteSel.whatsappGrupoJid}
+                            </option>
+                          )}
+                          {gruposWa.map((g) => (
+                            <option key={g.jid} value={g.jid}>
+                              {g.nome}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (mostrarFormCota) {
+                            setMostrarFormCota(false);
+                            limparFormCota();
+                          } else {
+                            limparFormCota();
+                            setMostrarFormCota(true);
+                          }
+                        }}
+                        className="btn btn-primary"
+                        style={{ height: 34, padding: '0 14px', fontSize: 12.5, fontWeight: 600 }}
+                      >
+                        {mostrarFormCota ? <X size={14} /> : <Plus size={14} />}
+                        {mostrarFormCota ? 'Fechar' : 'Nova Cota'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Resumo Consolidado Multi-Cota do Cliente */}
+                  {resumoCotasCliente.total > 0 && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 145px), 1fr))', gap: 10 }}>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)' }}>
+                        <div className="cli-field-label" style={{ marginBottom: 2 }}>Total em Cartas</div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                          {fmtBRL(resumoCotasCliente.totalCartas)}
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)' }}>
+                        <div className="cli-field-label" style={{ marginBottom: 2 }}>Parcelas / Mês</div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                          {fmtBRL(resumoCotasCliente.totalParcelas)}
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)' }}>
+                        <div className="cli-field-label" style={{ marginBottom: 2 }}>Cotas</div>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                          {resumoCotasCliente.total}{' '}
+                          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+                            ({resumoCotasCliente.ativas} atv · {resumoCotasCliente.contempladas} cont.)
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)' }}>
+                        <div className="cli-field-label" style={{ marginBottom: 2 }}>Próx. Assembleia</div>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                          {resumoCotasCliente.proxAss ? `Dia ${resumoCotasCliente.proxAss}` : '—'}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {mostrarFormCota && (
+                    <form onSubmit={salvarCota} style={{ padding: 16, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                          {editCotaId ? `Editar Cota de ${clienteSel.nome}` : `Adicionar Cota(s) para ${clienteSel.nome}`}
+                        </div>
+                        {!editCotaId && (
+                          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            Dica: separe por vírgula em Cota (ex: 088, 089, 090) para criar várias de uma vez
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 10 }}>
+                        <div>
+                          <label className="cli-field-label">Consorciadora *</label>
+                          <input
+                            className="form-control"
+                            required
+                            placeholder={config.consorciadoraNome || 'Consorciadora vinculada'}
+                            value={cotaAdmin || config.consorciadoraNome}
+                            onChange={(e) => setCotaAdmin(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Segmento</label>
+                          <select className="form-control" value={cotaTipoBem} onChange={(e) => setCotaTipoBem(e.target.value as TipoBemConsorcio)}>
+                            {Object.entries(TIPO_BEM_LABEL).map(([k, lbl]) => (
+                              <option key={k} value={k}>{lbl}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Grupo *</label>
+                          <input className="form-control" required placeholder="1045" value={cotaGrupo} onChange={(e) => setCotaGrupo(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">{editCotaId ? 'Cota *' : 'Cota(s) *'}</label>
+                          <input className="form-control" required placeholder={editCotaId ? '088' : '088 ou 088, 089, 090'} value={cotaNumero} onChange={(e) => setCotaNumero(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Objetivo / Apelido</label>
+                          <input className="form-control" placeholder="Ex: Apto Praia, Alavancagem" value={cotaApelido} onChange={(e) => setCotaApelido(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Grupo WhatsApp da Cota (opcional)</label>
+                          <select className="form-control" value={cotaGrupoJid} onChange={(e) => setCotaGrupoJid(e.target.value)}>
+                            <option value="">Usar grupo padrão do cliente</option>
+                            {cotaGrupoJid && !gruposWa.some((g) => g.jid === cotaGrupoJid) && (
+                              <option value={cotaGrupoJid}>{cotaGrupoJid}</option>
+                            )}
+                            {gruposWa.map((g) => (
+                              <option key={g.jid} value={g.jid}>
+                                {g.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Valor da Carta (R$)</label>
+                          <input className="form-control" placeholder="400.000,00" value={cotaValorCarta} onChange={(e) => setCotaValorCarta(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Parcela Mensal (R$)</label>
+                          <input className="form-control" placeholder="2.450,00" value={cotaValorParcela} onChange={(e) => setCotaValorParcela(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Dia Vencimento</label>
+                          <input className="form-control" type="number" min={1} max={31} value={cotaDiaVenc} onChange={(e) => setCotaDiaVenc(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Dia Assembleia</label>
+                          <input className="form-control" type="number" min={1} max={31} value={cotaDiaAss} onChange={(e) => setCotaDiaAss(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Parcelas Pagas</label>
+                          <input className="form-control" type="number" min={0} value={cotaPagas} onChange={(e) => setCotaPagas(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Prazo Total (meses)</label>
+                          <input className="form-control" type="number" min={1} value={cotaPrazo} onChange={(e) => setCotaPrazo(e.target.value)} />
+                        </div>
+                        <div>
+                          <label className="cli-field-label">Status</label>
+                          <select className="form-control" value={cotaStatus} onChange={(e) => setCotaStatus(e.target.value as StatusCotaConsorcio)}>
+                            {Object.entries(STATUS_COTA_META).map(([k, m]) => (
+                              <option key={k} value={k}>{m.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMostrarFormCota(false);
+                            limparFormCota();
+                          }}
+                          className="btn btn-secondary"
+                          style={{ fontSize: 13 }}
+                        >
+                          Cancelar
+                        </button>
+                        <button type="submit" disabled={salvando} className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600 }}>
+                          {salvando ? 'Salvando...' : editCotaId ? 'Atualizar Cota' : 'Salvar Cota(s)'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {cotasDoCliente.length === 0 ? (
+                    <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                      Nenhuma cota cadastrada para este cliente. Clique em <strong>Nova Cota</strong> acima.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 285px), 1fr))', gap: 12 }}>
+                      {cotasDoCliente.map((ct) => {
+                        const meta = STATUS_COTA_META[ct.status] || STATUS_COTA_META.ativa;
+                        const pct = ct.prazoTotal > 0 ? Math.min(100, Math.round((ct.parcelasPagas / ct.prazoTotal) * 100)) : 0;
+                        return (
+                          <div key={ct.id} style={{ padding: 16, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                              <div>
+                                <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                                  {ct.apelido ? `${ct.apelido} · ` : ''}
+                                  {ct.administradora || 'Administradora'} · {TIPO_BEM_LABEL[ct.tipoBem] || ct.tipoBem}
+                                </div>
+                                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', marginTop: 2 }}>
+                                  Grupo <strong>{ct.grupo}</strong> · Cota <strong>{ct.cota}</strong>
+                                  {ct.vendedorNome ? ` · Vend.: ${ct.vendedorNome}` : ''}
+                                </div>
+                                {ct.whatsappGrupoJid && (
+                                  <div style={{ fontSize: 11.5, color: 'var(--green)', marginTop: 3 }}>
+                                    Grupo próprio: {ct.whatsappGrupoNome || ct.whatsappGrupoJid}
+                                  </div>
+                                )}
+                              </div>
+                              <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: meta.bg, color: meta.color, border: `1px solid ${meta.border}` }}>
+                                {meta.label}
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+                              <div>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Crédito</div>
+                                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{fmtBRL(ct.valorCarta)}</div>
+                              </div>
+                              <div style={{ textAlign: 'right' }}>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Parcela</div>
+                                <div style={{ fontWeight: 700, color: 'var(--accent)' }}>{fmtBRL(ct.valorParcela)}</div>
+                              </div>
+                            </div>
+
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4, fontVariantNumeric: 'tabular-nums' }}>
+                                <span>{ct.parcelasPagas}/{ct.prazoTotal} pagas ({pct}%)</span>
+                                <span>Venc. dia {ct.diaVencimento} · Ass. dia {ct.diaAssembleia}</span>
+                              </div>
+                              <div style={{ height: 5, borderRadius: 99, background: 'var(--bg-secondary)', overflow: 'hidden' }}>
+                                <div style={{ height: '100%', width: `${pct}%`, background: 'var(--gold)', borderRadius: 99 }} />
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', paddingTop: 8, borderTop: '1px solid var(--border-light)' }}>
+                              <select
+                                className="form-control"
+                                style={{ height: 30, fontSize: 12, flex: 1 }}
+                                value={ct.status}
+                                onChange={(e) => atualizarStatusCota(ct.id, e.target.value as StatusCotaConsorcio)}
+                              >
+                                {Object.entries(STATUS_COTA_META).map(([k, m]) => (
+                                  <option key={k} value={k}>{m.label}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => abrirEdicaoCota(ct)}
+                                className="cli-icon-action"
+                                style={{ width: 30, height: 30, padding: 0 }}
+                                title="Editar cota"
+                                aria-label="Editar cota"
+                              >
+                                <Edit3 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => abrirDuplicacaoCota(ct)}
+                                className="cli-icon-action"
+                                style={{ width: 30, height: 30, padding: 0 }}
+                                title="Duplicar cota"
+                                aria-label="Duplicar cota"
+                              >
+                                <Copy size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => excluirRegistro('cota', ct.id)}
+                                className="cli-icon-action danger"
+                                style={{ width: 30, height: 30, padding: 0 }}
+                                title="Excluir cota"
+                                aria-label="Excluir cota"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ABA SIMULADOR PATRIMONIAL & RADAR DE OPORTUNIDADES */}
+      {!carregando && aba === 'simulador' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* Estúdio de Simulação Patrimonial: Consórcio × Financiamento */}
+          <div className="cli-settings-grid">
+            {/* Parâmetros agrupados em 2 blocos semânticos */}
+            <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <TrendingUp size={17} color="var(--accent)" /> Simulador Patrimonial · Consórcio × Banco
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                  Simule ao vivo na reunião e gere uma Proposta Executiva em PDF timbrado.
+                </div>
+              </div>
+
+              <div>
+                <div className="cli-form-section-title">Dados da Carta &amp; Financiamento</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))', gap: 10 }}>
+                  <div>
+                    <label className="cli-field-label">Nome do Lead</label>
+                    <input className="form-control" placeholder="Ex: Roberto Almeida" value={simLeadNome} onChange={(e) => setSimLeadNome(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Segmento</label>
+                    <select
+                      className="form-control"
+                      value={simTipoBem}
+                      onChange={(e) => {
+                        const v = e.target.value as TipoBemConsorcio;
+                        setSimTipoBem(v);
+                        setSimTaxaFinAnual(v === 'imovel' ? '11,49' : v === 'veiculo' ? '18,90' : '15,50');
+                      }}
+                    >
+                      {Object.entries(TIPO_BEM_LABEL).map(([k, lbl]) => (
+                        <option key={k} value={k}>{lbl}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Carta Bruta (R$)</label>
+                    <input className="form-control" value={simValorCarta} onChange={(e) => setSimValorCarta(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Prazo (meses)</label>
+                    <input className="form-control" type="number" min={12} max={360} value={simPrazo} onChange={(e) => setSimPrazo(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Taxa Adm. Total (%)</label>
+                    <input className="form-control" value={simTaxaAdm} onChange={(e) => setSimTaxaAdm(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Fundo Reserva (%)</label>
+                    <input className="form-control" value={simFundoRes} onChange={(e) => setSimFundoRes(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Juros Banco (% a.a.)</label>
+                    <input className="form-control" value={simTaxaFinAnual} onChange={(e) => setSimTaxaFinAnual(e.target.value)} />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="cli-form-section-title">Estratégia de Lance</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))', gap: 10 }}>
+                  <div>
+                    <label className="cli-field-label">Lance Embutido (%)</label>
+                    <input className="form-control" value={simLanceEmbutidoPct} onChange={(e) => setSimLanceEmbutidoPct(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Recurso Próprio (R$)</label>
+                    <input className="form-control" value={simLanceProprio} onChange={(e) => setSimLanceProprio(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Uso de FGTS (R$)</label>
+                    <input className="form-control" value={simLanceFgts} onChange={(e) => setSimLanceFgts(e.target.value)} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Resultado Executivo Instantâneo */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="saas-obsidian-card" style={{ padding: '22px 24px', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#dfd0ad' }}>
+                    Economia Real vs Financiamento Bancário
+                  </span>
+                  <span className="saas-delta-pill up" style={{ background: 'rgba(74, 222, 128, 0.16)', color: '#4ade80' }}>
+                    {simulacaoAtual.economiaPct}% mais econômico
+                  </span>
+                </div>
+                <div style={{ fontSize: 32, fontWeight: 700, color: '#4ade80', letterSpacing: '-0.025em', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
+                  {fmtBRL(simulacaoAtual.economiaTotalReais)}
+                </div>
+
+                {/* Barras Comparativas */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#f6f5f2', marginBottom: 4, fontVariantNumeric: 'tabular-nums' }}>
+                      <span>Consórcio (desembolso do bolso)</span>
+                      <strong>{fmtBRL(simulacaoAtual.custoTotalConsorcio)}</strong>
+                    </div>
+                    <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${
+                            simulacaoAtual.custoTotalFinanciamento > 0
+                              ? Math.min(100, Math.max(15, Math.round((simulacaoAtual.custoTotalConsorcio / simulacaoAtual.custoTotalFinanciamento) * 100)))
+                              : 60
+                          }%`,
+                          background: '#4ade80',
+                          borderRadius: 99,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#cfcbc1', marginBottom: 4, fontVariantNumeric: 'tabular-nums' }}>
+                      <span>Financiamento ({simulacaoAtual.taxaFinanciamentoAnualPct}% a.a. · Price)</span>
+                      <strong>{fmtBRL(simulacaoAtual.custoTotalFinanciamento)}</strong>
+                    </div>
+                    <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                      <div style={{ height: '100%', width: '100%', background: '#f87171', borderRadius: 99 }} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: 10 }}>
+                <div className="cli-card" style={{ padding: '14px 16px' }}>
+                  <div className="cli-field-label">Crédito Líquido na Mão</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtBRL(simulacaoAtual.creditoLiquido)}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Lance total: {simulacaoAtual.lanceTotalPct}% ({fmtBRL(simulacaoAtual.lanceTotalValor)})
+                  </div>
+                </div>
+                <div className="cli-card" style={{ padding: '14px 16px' }}>
+                  <div className="cli-field-label">Parcela Consórcio × Banco</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtBRL(simulacaoAtual.parcelaInicialConsorcio)}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                    Pós-lance: {fmtBRL(simulacaoAtual.parcelaPosLanceReduzida)} · Banco: {fmtBRL(simulacaoAtual.parcelaFinanciamentoPrice)}
+                  </div>
+                </div>
+                {simulacaoAtual.rendaAluguelEstimadaMes > 0 && (
+                  <div className="cli-card" style={{ padding: '14px 16px' }}>
+                    <div className="cli-field-label">Alavancagem (Aluguel 0,65%)</div>
+                    <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--green)', fontVariantNumeric: 'tabular-nums' }}>
+                      {fmtBRL(simulacaoAtual.rendaAluguelEstimadaMes)}/mês
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                      Saldo líquido pós-lance: {fmtBRL(simulacaoAtual.fluxoLiquidoAlavancagemMes)}/mês
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ok = abrirImpressaoPropostaConsorcioPdf({
+                      nomeAssessoria: config.nomeAssessoria,
+                      consorciadora: config.consorciadoraNome || config.administradoras,
+                      nomeLead: simLeadNome || 'Cliente',
+                      segmentoLabel: TIPO_BEM_LABEL[simTipoBem] || simTipoBem,
+                      prazoMeses: Number(simPrazo) || 180,
+                      taxaAdmTotalPct: parseValorBR(simTaxaAdm) || 18,
+                      simulacao: simulacaoAtual,
+                    });
+                    if (!ok) toast.info('Habilite pop-ups do navegador para salvar a proposta em PDF.');
+                  }}
+                  className="btn btn-primary"
+                  style={{ fontSize: 13, fontWeight: 600 }}
+                >
+                  <Printer size={14} /> Gerar Proposta PDF Timbrada
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const txt = montarMensagemSimulacaoWhatsApp({
+                      nomeLead: simLeadNome,
+                      consorciadora: config.consorciadoraNome || config.administradoras,
+                      simulacao: simulacaoAtual,
+                      prazoMeses: Number(simPrazo) || 180,
+                    });
+                    navigator.clipboard?.writeText(txt);
+                    toast.success('Resumo persuasivo da simulação copiado para colar no WhatsApp!');
+                  }}
+                  className="btn btn-secondary"
+                  style={{ fontSize: 13 }}
+                >
+                  <Copy size={14} /> Copiar p/ WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (simLeadNome) setReunLeadNome(simLeadNome);
+                    setReunTipoBem(simTipoBem);
+                    setReunValorCarta(simValorCarta);
+                    setReunTitulo(`Apresentação Carta ${TIPO_BEM_LABEL[simTipoBem]} · ${simLeadNome || 'Lead'}`);
+                    setMostrarFormReuniao(true);
+                    setAba('agenda');
+                  }}
+                  className="btn btn-secondary"
+                  style={{ fontSize: 13, color: 'var(--blue)' }}
+                >
+                  <Video size={14} /> Agendar Meet com Lead
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Radar de Oportunidades & Score de Saúde da Carteira */}
+          <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={16} color="var(--gold)" /> Radar de Oportunidades da Carteira
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                  Prioridades automáticas para fechar lances em assembleias, reter cotas em atraso e preparar reuniões do dia.
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Saúde da Carteira:</span>
+                <span
+                  className={`saas-delta-pill ${
+                    radarCarteira.scoreSaude >= 80 ? 'up' : radarCarteira.scoreSaude >= 55 ? 'neutral' : 'down'
+                  }`}
+                  style={{ fontSize: 12.5, padding: '4px 11px' }}
+                >
+                  {radarCarteira.scoreSaude}/100 · {radarCarteira.nivelSaude}
+                </span>
+              </div>
+            </div>
+
+            {radarCarteira.oportunidades.length === 0 ? (
+              <div style={{ padding: 14, borderRadius: 10, background: 'var(--bg-card2)', fontSize: 13, color: 'var(--text-muted)' }}>
+                Carteira 100% em dia — nenhum alerta crítico no momento.
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: 10 }}>
+                {radarCarteira.oportunidades.map((op) => {
+                  const corPrior =
+                    op.prioridade === 'alta'
+                      ? { bg: 'var(--red-bg)', border: 'var(--red-border)', color: 'var(--red)' }
+                      : op.prioridade === 'oportunidade'
+                        ? { bg: 'var(--gold-glow)', border: 'rgba(168, 137, 72, 0.34)', color: 'var(--yellow)' }
+                        : { bg: 'var(--bg-card2)', border: 'var(--border)', color: 'var(--text-secondary)' };
+                  return (
+                    <div
+                      key={op.id}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: 12,
+                        background: corPrior.bg,
+                        border: `1px solid ${corPrior.border}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>{op.titulo}</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.45 }}>
+                          {op.descricao}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 600, color: corPrior.color }}>{op.acaoSugerida}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (op.tipo === 'reuniao_proxima') setAba('agenda');
+                            else if (op.tipo === 'sem_grupo' || op.clienteId) {
+                              if (op.clienteId) setClienteSelId(op.clienteId);
+                              setAba('carteira');
+                            } else {
+                              setAba('assistente');
+                            }
+                          }}
+                          className="cli-icon-action"
+                          style={{ height: 26, fontSize: 11.5 }}
+                        >
+                          Abrir
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ABA AGENDA & LEADS (GOOGLE AGENDA + GOOGLE MEET) */}
+      {!carregando && aba === 'agenda' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Video size={17} color="var(--accent)" /> Agenda de Conversas com Leads &amp; Google Meet
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                Agende apresentações de cartas, gere o link do Google Meet automaticamente e envie o convite no WhatsApp do lead.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                disabled={conectandoGoogle}
+                onClick={conectarGoogleAgenda}
+                className="cli-icon-action"
+                style={{
+                  height: 34,
+                  padding: '0 12px',
+                  color: googleConnected ? 'var(--blue)' : 'var(--text-primary)',
+                  borderColor: googleConnected ? 'rgba(29, 78, 216, 0.28)' : undefined,
+                }}
+              >
+                <CalendarCheck2 size={14} />
+                {conectandoGoogle ? 'Conectando...' : googleConnected ? 'Google Agenda Conectado' : 'Conectar Google Agenda'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMostrarFormReuniao((v) => !v)}
+                className="btn btn-primary"
+                style={{ height: 34, padding: '0 14px', fontSize: 13, fontWeight: 600 }}
+              >
+                {mostrarFormReuniao ? <X size={15} /> : <Plus size={15} />}
+                {mostrarFormReuniao ? 'Fechar Formulário' : 'Agendar Reunião (Meet)'}
+              </button>
+            </div>
+          </div>
+
+          {mostrarFormReuniao && (
+            <form onSubmit={salvarReuniao} className="cli-card">
+              <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Video size={16} color="var(--accent)" /> Nova Reunião com Lead
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 195px), 1fr))', gap: 12 }}>
+                <div>
+                  <label className="cli-field-label">Cliente da carteira (opcional)</label>
+                  <select
+                    className="form-control"
+                    value={reunClienteId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setReunClienteId(id);
+                      const cli = clientes.find((c) => c.id === id);
+                      if (cli) {
+                        setReunLeadNome(cli.nome);
+                        setReunLeadTel(cli.telefone);
+                        setReunLeadEmail(cli.email);
+                      }
+                    }}
+                  >
+                    <option value="">Novo lead (digitar ao lado)...</option>
+                    {clientes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="cli-field-label">Nome do lead *</label>
+                  <input className="form-control" required placeholder="Ex: Rafael Souza" value={reunLeadNome} onChange={(e) => setReunLeadNome(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">WhatsApp do lead</label>
+                  <input className="form-control" placeholder="46999998888" value={reunLeadTel} onChange={(e) => setReunLeadTel(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">E-mail (convite Google Agenda)</label>
+                  <input className="form-control" type="email" placeholder="lead@email.com" value={reunLeadEmail} onChange={(e) => setReunLeadEmail(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">Assunto / Título</label>
+                  <input className="form-control" placeholder="Apresentação Carta Imóvel 400k" value={reunTitulo} onChange={(e) => setReunTitulo(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">Segmento de interesse</label>
+                  <select className="form-control" value={reunTipoBem} onChange={(e) => setReunTipoBem(e.target.value as TipoBemConsorcio)}>
+                    {Object.entries(TIPO_BEM_LABEL).map(([k, lbl]) => (
+                      <option key={k} value={k}>{lbl}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="cli-field-label">Carta estimada (R$)</label>
+                  <input className="form-control" placeholder="350.000,00" value={reunValorCarta} onChange={(e) => setReunValorCarta(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">Data e hora *</label>
+                  <input className="form-control" type="datetime-local" required value={reunDataHora} onChange={(e) => setReunDataHora(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">Duração (min)</label>
+                  <input className="form-control" type="number" min={15} max={240} value={reunDuracao} onChange={(e) => setReunDuracao(e.target.value)} />
+                </div>
+                <div>
+                  <label className="cli-field-label">Observações</label>
+                  <input className="form-control" placeholder="Ex: Comparar lance embutido vs livre" value={reunObs} onChange={(e) => setReunObs(e.target.value)} />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-light)' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={reunGerarMeet} onChange={(e) => setReunGerarMeet(e.target.checked)} />
+                    Gerar link do Google Meet e salvar no Google Agenda {googleConnected ? '(ativo)' : '(conecte o Google)'}
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={reunEnviarWpp} onChange={(e) => setReunEnviarWpp(e.target.checked)} />
+                    Enviar convite + link no WhatsApp do lead
+                  </label>
+                </div>
+                <button type="submit" disabled={salvando} className="btn btn-primary" style={{ fontWeight: 600, fontSize: 13 }}>
+                  {salvando ? 'Agendando...' : 'Agendar e Criar Meet'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="cli-settings-grid">
+            {/* Reuniões com Leads */}
+            <div className="cli-appt-group">
+              <div className="cli-appt-group-head">
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Reuniões Agendadas ({reunioes.length})
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Leads &amp; Fechamentos</span>
+              </div>
+              {reunioes.length === 0 ? (
+                <div style={{ padding: 36, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                  Nenhuma conversa agendada ainda. Clique em <strong>Agendar Reunião (Meet)</strong> acima.
+                </div>
+              ) : (
+                <div>
+                  {reunioes.map((r) => {
+                    const dataBr = r.dataHoraIso.slice(0, 10).split('-').reverse().join('/');
+                    const horaBr = r.dataHoraIso.slice(11, 16) || '--:--';
+                    return (
+                      <div key={r.id} className="cli-appt-row">
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: '1 1 280px', minWidth: 220 }}>
+                          <div className="cli-time-slot" style={{ minWidth: 82 }}>
+                            <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>{horaBr}</div>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{dataBr}</div>
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text-primary)' }}>{r.leadNome}</span>
+                              <span
+                                className={`saas-delta-pill ${
+                                  r.status === 'confirmada' || r.status === 'realizada'
+                                    ? 'up'
+                                    : r.status === 'cancelada'
+                                      ? 'down'
+                                      : 'neutral'
+                                }`}
+                              >
+                                {r.status === 'confirmada'
+                                  ? 'Confirmada'
+                                  : r.status === 'realizada'
+                                    ? 'Realizada'
+                                    : r.status === 'cancelada'
+                                      ? 'Cancelada'
+                                      : 'Agendada'}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '4px 10px', fontVariantNumeric: 'tabular-nums' }}>
+                              <span>{r.titulo}</span>
+                              <span>{TIPO_BEM_LABEL[r.tipoBemInteresse] || r.tipoBemInteresse}</span>
+                              {r.valorCartaInteresse > 0 && <strong>{fmtBRL(r.valorCartaInteresse)}</strong>}
+                              {r.leadTelefone && <span style={{ color: 'var(--text-muted)' }}>{r.leadTelefone}</span>}
+                            </div>
+                            {r.observacoes && (
+                              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>Obs: {r.observacoes}</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                          {r.meetLink ? (
+                            <>
+                              <a
+                                href={r.meetLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn btn-primary"
+                                style={{ height: 30, padding: '0 11px', fontSize: 12, textDecoration: 'none' }}
+                              >
+                                <Video size={13} /> Abrir Meet
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(r.meetLink);
+                                  toast.success('Link do Google Meet copiado!');
+                                }}
+                                className="cli-icon-action"
+                                title="Copiar link do Google Meet"
+                              >
+                                <Copy size={12} /> Link
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => sincronizarReuniaoGoogle(r.id)}
+                              className="cli-icon-action"
+                              style={{ color: 'var(--blue)' }}
+                              title="Criar evento no Google Agenda e gerar link Meet"
+                            >
+                              <CalendarCheck2 size={13} /> Gerar Meet
+                            </button>
+                          )}
+
+                          {r.leadTelefone && (
+                            <button
+                              type="button"
+                              onClick={() => enviarConviteReuniao(r.id)}
+                              className="cli-icon-action"
+                              style={{ color: 'var(--green)' }}
+                              title="Enviar convite com link do Meet no WhatsApp"
+                            >
+                              <Send size={13} /> WhatsApp
+                            </button>
+                          )}
+
+                          {r.status === 'agendada' && (
+                            <button
+                              type="button"
+                              onClick={() => atualizarStatusReuniao(r.id, 'confirmada')}
+                              className="cli-icon-action"
+                              title="Marcar como confirmada"
+                            >
+                              <CheckCircle2 size={13} /> Confirmar
+                            </button>
+                          )}
+                          {r.status !== 'realizada' && r.status !== 'cancelada' && (
+                            <button
+                              type="button"
+                              onClick={() => atualizarStatusReuniao(r.id, 'realizada')}
+                              className="cli-icon-action"
+                            >
+                              Concluir
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => excluirRegistro('reuniao', r.id)}
+                            className="cli-icon-action danger"
+                            style={{ width: 30, padding: 0 }}
+                            aria-label="Excluir reunião"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Próximos eventos do Google Agenda */}
+            <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <CalendarCheck2 size={17} color="var(--blue)" /> Google Agenda
+                </div>
+                <span className={`saas-delta-pill ${googleConnected ? 'up' : 'neutral'}`}>
+                  {googleConnected ? 'Conectado' : 'Desconectado'}
+                </span>
+              </div>
+
+              {!googleConnected ? (
+                <div style={{ padding: 16, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border-light)', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  Conecte sua conta Google para visualizar seus compromissos aqui e gerar automaticamente o link do <strong>Google Meet</strong> ao agendar conversas com leads.
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      disabled={conectandoGoogle}
+                      onClick={conectarGoogleAgenda}
+                      className="btn"
+                      style={{ background: 'var(--blue)', color: '#fff', border: 'none', fontSize: 13, fontWeight: 600 }}
+                    >
+                      <CalendarCheck2 size={14} /> {conectandoGoogle ? 'Conectando...' : 'Conectar Google Agenda'}
+                    </button>
+                  </div>
+                </div>
+              ) : googleEventos.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 0' }}>
+                  Nenhum compromisso nos próximos 14 dias no seu Google Agenda.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
+                  {googleEventos.map((ev) => (
+                    <div
+                      key={ev.id}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        background: 'var(--bg-card2)',
+                        border: '1px solid var(--border-light)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {ev.titulo}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', marginTop: 2 }}>
+                          {ev.dataHoraIso.replace('T', ' às ')}
+                          {ev.local ? ` · ${ev.local}` : ''}
+                        </div>
+                      </div>
+                      <ExternalLink size={13} color="var(--text-muted)" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ABA 3: ENSINAR A ZOE & ASSISTENTE IA */}
+      {!carregando && aba === 'assistente' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Barra de Sub-visão da Zoe */}
+          <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="saas-icon-box gold" style={{ width: 38, height: 38 }}>
+                <Bot size={18} />
+              </span>
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Central da {config.nomeAssistente || 'Zoe'} · Inteligência em Consórcios
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Ensine regras da sua consorciadora, tabelas de grupos, quebra de objeções e teste como ela responde aos leads no WhatsApp.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setSubAbaZoe('ensinar')}
+                className={`cli-filter-pill${subAbaZoe === 'ensinar' ? ' solid-active' : ''}`}
+              >
+                <Sparkles size={13} /> Ensinar a {config.nomeAssistente || 'Zoe'} ({conhecimentosZoe.filter((k) => k.ativo).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubAbaZoe('conversar')}
+                className={`cli-filter-pill${subAbaZoe === 'conversar' ? ' solid-active' : ''}`}
+              >
+                <MessageSquare size={13} /> Testar &amp; Conversar
+              </button>
+            </div>
+          </div>
+
+          {subAbaZoe === 'ensinar' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Card de Inteligência Nativa já embarcada */}
+              <div
+                className="cli-card"
+                style={{
+                  background: 'var(--gold-glow)',
+                  borderColor: 'rgba(168, 137, 72, 0.34)',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 14,
+                }}
+              >
+                <div style={{ flex: '1 1 360px' }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Sparkles size={16} color="var(--gold)" /> Inteligência Nativa de Consórcios já Ativa na {config.nomeAssistente || 'Zoe'}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.55 }}>
+                    A {config.nomeAssistente || 'Zoe'} já domina Lei 11.795/2008 (BACEN), Lance Livre / Fixo / Embutido, uso de FGTS em imóveis, correção INCC/IPCA/FIPE, comparativo Consórcio × Financiamento, pós-contemplação e regras de compliance (nunca promete contemplação garantida).
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={carregandoPlaybook}
+                  onClick={carregarPlaybookZoe}
+                  className="btn btn-primary"
+                  style={{ fontSize: 12.5, fontWeight: 600 }}
+                >
+                  <Wand2 size={14} /> {carregandoPlaybook ? 'Carregando...' : 'Carregar Playbook Comercial (5 blocos)'}
+                </button>
+              </div>
+
+              <div className="cli-settings-grid">
+                {/* Coluna Esquerda: Ensinar novo conhecimento + Personalidade */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <form onSubmit={salvarConhecimentoZoe} className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Plus size={16} color="var(--accent)" /> Ensinar Novo Conhecimento à {config.nomeAssistente || 'Zoe'}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: 10 }}>
+                      <div>
+                        <label className="cli-field-label">Categoria</label>
+                        <select
+                          className="form-control"
+                          value={zoeCat}
+                          onChange={(e) => setZoeCat(e.target.value as CategoriaConhecimentoZoe)}
+                        >
+                          {CATEGORIAS_CONHECIMENTO_ZOE.map((c) => (
+                            <option key={c.id} value={c.id}>{c.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="cli-field-label">Título do ensinamento *</label>
+                        <input
+                          className="form-control"
+                          required
+                          placeholder="Ex: Tabela de Imóveis 2026 ou Lance Embutido 30%"
+                          value={zoeTitulo}
+                          onChange={(e) => setZoeTitulo(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="cli-field-label">Conteúdo / Regra / Script</label>
+                      <textarea
+                        className="form-control"
+                        rows={4}
+                        placeholder="Escreva como a Zoe deve responder, taxas, prazos, grupos em destaque ou argumentos de venda..."
+                        value={zoeConteudo}
+                        onChange={(e) => setZoeConteudo(e.target.value)}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                      <label className="cli-icon-action" style={{ height: 32, cursor: 'pointer' }}>
+                        <Upload size={13} />
+                        <span>{zoePdfNome ? `PDF: ${zoePdfNome}` : 'Ou anexar PDF (tabela / regulamento)'}</span>
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          style={{ display: 'none' }}
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            try {
+                              const url = await lerArquivoDataUrl(f);
+                              setZoePdfDataUrl(url);
+                              setZoePdfNome(f.name);
+                              if (!zoeTitulo.trim()) setZoeTitulo(f.name.replace(/\.pdf$/i, ''));
+                            } catch {
+                              toast.error('Falha ao ler PDF.');
+                            }
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button type="submit" disabled={salvando} className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600 }}>
+                        {salvando ? 'Ensinando...' : `Salvar na ${config.nomeAssistente || 'Zoe'}`}
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Personalidade & Regras de Ouro */}
+                  <form onSubmit={salvarConfig} className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                      Personalidade &amp; Regras de Ouro da {config.nomeAssistente || 'Zoe'}
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Tom de voz no WhatsApp</label>
+                      <select
+                        className="form-control"
+                        value={config.tomVozZoe || 'consultivo_premium'}
+                        onChange={(e) => setConfig((c) => ({ ...c, tomVozZoe: e.target.value }))}
+                      >
+                        <option value="consultivo_premium">Consultivo Premium (foco em planejamento patrimonial)</option>
+                        <option value="comercial_direto">Comercial Direto (objetivo e voltado a fechamento)</option>
+                        <option value="didatico_acolhedor">Didático &amp; Acolhedor (explica simples passo a passo)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="cli-field-label">Regras de ouro (sempre seguidas pela Zoe)</label>
+                      <textarea
+                        className="form-control"
+                        rows={3}
+                        placeholder="Ex: Sempre oferecer reunião de 15 min no Google Meet; destacar que trabalhamos com cartas de Imóveis e Agro; nunca enviar tabela sem entender o objetivo do cliente."
+                        value={config.regrasOuroZoe || ''}
+                        onChange={(e) => setConfig((c) => ({ ...c, regrasOuroZoe: e.target.value }))}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="submit" disabled={salvando} className="btn btn-secondary" style={{ fontSize: 12.5, fontWeight: 600 }}>
+                        Salvar Personalidade
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Coluna Direita: Base de Conhecimento Ensinada */}
+                <div className="cli-appt-group">
+                  <div className="cli-appt-group-head">
+                    <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                      Conhecimentos Ensinados ({conhecimentosZoe.length})
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Ativos no WhatsApp e Painel</span>
+                  </div>
+                  {conhecimentosZoe.length === 0 ? (
+                    <div style={{ padding: 36, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                      Nenhum bloco personalizado ainda. Cadastre ao lado ou clique em <strong>Carregar Playbook Comercial</strong> acima para começar com 5 scripts prontos.
+                    </div>
+                  ) : (
+                    <div>
+                      {conhecimentosZoe.map((k) => {
+                        const catLabel = CATEGORIAS_CONHECIMENTO_ZOE.find((c) => c.id === k.categoria)?.label || k.categoria;
+                        return (
+                          <div key={k.id} className="cli-appt-row" style={{ alignItems: 'flex-start', opacity: k.ativo ? 1 : 0.55 }}>
+                            <div style={{ flex: '1 1 260px', minWidth: 200 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>{k.titulo}</span>
+                                <span className="saas-delta-pill neutral" style={{ fontSize: 11 }}>{catLabel}</span>
+                              </div>
+                              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 5, lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                                {k.conteudo.length > 260 ? `${k.conteudo.slice(0, 260)}...` : k.conteudo}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                              <button
+                                type="button"
+                                onClick={() => alternarAtivoConhecimentoZoe(k.id, !k.ativo)}
+                                className="cli-icon-action"
+                                style={{ color: k.ativo ? 'var(--green)' : 'var(--text-muted)' }}
+                              >
+                                {k.ativo ? 'Ativo' : 'Pausado'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => excluirRegistro('conhecimento_zoe', k.id)}
+                                className="cli-icon-action danger"
+                                style={{ width: 30, padding: 0 }}
+                                aria-label="Excluir ensinamento"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Simular atendimento ou consultar a {config.nomeAssistente || 'Zoe'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setIaModo('simular_lead')}
+                      className={`cli-filter-pill${iaModo === 'simular_lead' ? ' active' : ''}`}
+                    >
+                      <Bot size={13} /> Simular Lead (WhatsApp)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIaModo('duvida')}
+                      className={`cli-filter-pill${iaModo === 'duvida' ? ' active' : ''}`}
+                    >
+                      <Sparkles size={13} /> Consultar Carteira
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIaModo('mensagem')}
+                      className={`cli-filter-pill${iaModo === 'mensagem' ? ' active' : ''}`}
+                    >
+                      <MessageSquare size={13} /> Redigir Mensagem
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {[
+                    { label: 'Testar: "Consórcio não demora muito?"', modo: 'simular_lead' as const, prompt: 'Consórcio não demora muito para contemplar? Não é melhor eu financiar o imóvel logo?' },
+                    { label: 'Testar: "Posso usar meu FGTS?"', modo: 'simular_lead' as const, prompt: 'Como funciona para usar o meu FGTS como lance no consórcio de imóvel?' },
+                    { label: 'Assembleias nos próximos 7 dias', modo: 'duvida' as const, prompt: 'Quais clientes e cotas têm assembleia nos próximos 7 dias?' },
+                    { label: 'Aviso de assembleia + lance', modo: 'mensagem' as const, prompt: 'Redija uma mensagem cordial e executiva lembrando o cliente da assembleia deste mês e convidando para alinharmos uma estratégia de lance.' },
+                  ].map((at) => (
+                    <button
+                      key={at.label}
+                      type="button"
+                      disabled={iaCarregando}
+                      onClick={() => consultarAssistente(at.prompt, at.modo)}
+                      className="cli-filter-pill"
+                      style={{ height: 30, fontSize: 12 }}
+                    >
+                      {at.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    className="form-control"
+                    style={{ flex: '1 1 280px' }}
+                    placeholder={
+                      iaModo === 'simular_lead'
+                        ? 'Digite uma pergunta como se fosse um lead no WhatsApp para testar o treinamento da Zoe...'
+                        : iaModo === 'mensagem'
+                          ? 'Ex: "Escreva um aviso de contemplação parabenizando o cliente"'
+                          : 'Pergunte qualquer coisa sobre sua carteira, cotas, vencimentos ou estratégia de lance...'
+                    }
+                    value={iaPergunta}
+                    onChange={(e) => setIaPergunta(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        consultarAssistente();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={iaCarregando || iaPergunta.trim().length < 3}
+                    onClick={() => consultarAssistente()}
+                    className="btn btn-primary"
+                    style={{ fontWeight: 600, fontSize: 13 }}
+                  >
+                    <Wand2 size={14} /> {iaCarregando ? 'Consultando...' : 'Enviar'}
+                  </button>
+                </div>
+              </div>
+
+              {iaHistorico.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {iaHistorico.map((item, idx) => (
+                    <div key={idx} className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent)' }}>
+                          {item.modo === 'simular_lead' ? '[Simulação de Lead] ' : ''}
+                          {item.pergunta}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(item.resposta);
+                            toast.success('Texto copiado!');
+                          }}
+                          className="cli-icon-action"
+                          style={{ height: 28 }}
+                        >
+                          <Copy size={12} /> Copiar
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.65, whiteSpace: 'pre-line' }}>
+                        {item.resposta}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ABA 4: WHATSAPP, GRUPOS & REGRAS */}
+      {!carregando && aba === 'whatsapp' && (
+        <div className="cli-settings-grid">
+          <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <QrCode size={18} color="var(--accent)" /> WhatsApp Próprio do Assessor
+              </div>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                Conecte seu WhatsApp por QR Code para listar os grupos dos clientes, disparar boletos em PDF automaticamente e ativar o assistente {config.nomeAssistente || 'Zoe'}.
+              </p>
+            </div>
+
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 12,
+                background: waStatus === 'conectado' ? 'var(--green-bg)' : 'var(--bg-card2)',
+                border: waStatus === 'conectado' ? '1px solid var(--green-border)' : '1px solid var(--border)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: waStatus === 'conectado' ? 'var(--green)' : 'var(--text-primary)' }}>
+                  {waStatus === 'conectado'
+                    ? 'WhatsApp Conectado'
+                    : waStatus === 'qrcode'
+                      ? 'QR Code pronto para leitura'
+                      : waStatus === 'conectando'
+                        ? 'Iniciando conexão...'
+                        : 'WhatsApp Desconectado'}
+                </div>
+                {waPhone && (
+                  <div style={{ fontSize: 12.5, color: 'var(--green)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                    Linha ativa: +{waPhone} {waProfile ? `(${waProfile})` : ''}
+                  </div>
+                )}
+              </div>
+              <span className={`saas-delta-pill ${waStatus === 'conectado' ? 'up' : 'neutral'}`}>
+                {waStatus === 'conectado' ? 'Online' : waStatus === 'qrcode' ? 'Aguardando scan' : 'Offline'}
+              </span>
+            </div>
+
+            {waQr && waStatus !== 'conectado' && (
+              <div style={{ textAlign: 'center', padding: 16, background: '#ffffff', border: '1px solid var(--border)', borderRadius: 12 }}>
+                <img src={waQr} alt="QR Code WhatsApp Consórcios" style={{ width: 220, height: 220, margin: '0 auto', display: 'block' }} />
+                <div style={{ fontSize: 12, color: '#4a4945', marginTop: 8 }}>
+                  WhatsApp → Aparelhos Conectados → Conectar aparelho → Ler QR Code.
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" disabled={waCarregando} onClick={gerarQrAssessor} className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600 }}>
+                {waCarregando ? 'Processando...' : waStatus === 'conectado' ? 'Trocar Aparelho' : 'Gerar QR Code'}
+              </button>
+              {waStatus === 'conectado' && (
+                <button type="button" disabled={waCarregando} onClick={desconectarWa} className="btn btn-danger" style={{ fontSize: 13 }}>
+                  Desconectar
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={carregandoGrupos}
+                onClick={() => {
+                  consultarWhatsApp();
+                  carregarGruposWa();
+                }}
+                className="btn btn-secondary"
+                style={{ fontSize: 13 }}
+              >
+                <RefreshCw size={13} className={carregandoGrupos ? 'animate-spin' : ''} /> Sincronizar Grupos
+              </button>
+            </div>
+
+            {/* Grupos Detectados */}
+            <div style={{ paddingTop: 14, borderTop: '1px solid var(--border-light)' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
+                Grupos Encontrados ({gruposWa.length})
+              </div>
+              {gruposWa.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Conecte seu WhatsApp acima e clique em <strong>Sincronizar Grupos</strong> para vincular cada cliente ao seu grupo.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+                  {gruposWa.map((g) => (
+                    <div
+                      key={g.jid}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 9,
+                        background: 'var(--bg-card2)',
+                        border: '1px solid var(--border-light)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{g.nome}</span>
+                      {g.participantes > 0 && (
+                        <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                          {g.participantes} membros
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Configurações da Assessoria & Template de Boleto */}
+          <form onSubmit={salvarConfig} className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Settings2 size={18} color="var(--accent)" /> Identidade &amp; Mensagem de Boletos
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 10 }}>
+              <div>
+                <label className="cli-field-label">Nome da assessoria *</label>
+                <input
+                  className="form-control"
+                  required
+                  value={config.nomeAssessoria}
+                  onChange={(e) => setConfig((c) => ({ ...c, nomeAssessoria: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="cli-field-label">Nome do Assistente Virtual</label>
+                <input
+                  className="form-control"
+                  placeholder="Zoe"
+                  value={config.nomeAssistente}
+                  onChange={(e) => setConfig((c) => ({ ...c, nomeAssistente: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 10 }}>
+              <div>
+                <label className="cli-field-label">Administradoras atendidas</label>
+                <input
+                  className="form-control"
+                  placeholder="Porto Seguro, Ademicon, Sicredi, Rodobens"
+                  value={config.administradoras}
+                  onChange={(e) => setConfig((c) => ({ ...c, administradoras: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="cli-field-label">Horário de atendimento</label>
+                <input
+                  className="form-control"
+                  value={config.horarioAtendimento}
+                  onChange={(e) => setConfig((c) => ({ ...c, horarioAtendimento: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="cli-field-label">WhatsApp do consultor (Modo Consultor + Resumo)</label>
+                <input
+                  className="form-control"
+                  placeholder="Ex: 46999887766"
+                  value={config.telefoneAssessor || ''}
+                  onChange={(e) => setConfig((c) => ({ ...c, telefoneAssessor: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="cli-field-label">Equipe autorizada (WhatsApps p/ comandos Zoe)</label>
+                <input
+                  className="form-control"
+                  placeholder="Ex: 46999112233, 46998445566"
+                  value={config.telefonesEquipe || ''}
+                  onChange={(e) => setConfig((c) => ({ ...c, telefonesEquipe: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="cli-theo-bar" style={{ marginBottom: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Bot size={14} /> Modo Consultor no WhatsApp — fale ou escreva e a {config.nomeAssistente || 'Zoe'} preenche no sistema
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Envie texto ou áudio do seu WhatsApp cadastrado acima:
+                <br />
+                • <strong>Cadastrar cliente + cota:</strong> <em>&quot;Cadastra João Silva, CPF 123.456.789-00, tel 46999887766, imóvel 400 mil, grupo 1045 cota 088, parcela 2.450&quot;</em>
+                <br />
+                • <strong>Atualizar cota:</strong> <em>&quot;Cota 088 do grupo 1045 foi contemplada&quot;</em> (ou atrasada / lance ofertado / quitada)
+                <br />
+                • <strong>Agendar Meet:</strong> <em>&quot;Agenda Meet com Rafael Souza tel 46999112233 amanhã às 15h&quot;</em> · <strong>Carteira:</strong> <em>&quot;Resumo da carteira&quot;</em>
+              </div>
+            </div>
+
+            <div>
+              <label className="cli-field-label">Mensagem padrão no disparo de boletos</label>
+              <textarea
+                className="form-control"
+                rows={5}
+                value={config.mensagemPadraoBoleto}
+                onChange={(e) => setConfig((c) => ({ ...c, mensagemPadraoBoleto: e.target.value }))}
+              />
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                Variáveis disponíveis: <code>{'{cliente}'}</code>, <code>{'{valor}'}</code>, <code>{'{vencimento}'}</code>, <code>{'{grupo_cota}'}</code>, <code>{'{linha_digitavel_bloco}'}</code>, <code>{'{pix_bloco}'}</code>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="cli-form-section-title" style={{ marginBottom: 0 }}>
+                Automações da {config.nomeAssistente || 'Zoe'} (Meet &amp; Rotina WhatsApp)
+              </div>
+
+              <div className="cli-toggle-list">
+                <label className="cli-toggle-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Agendar Google Meet automaticamente
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                      Quando um lead pedir conversa ou simulação no privado, a {config.nomeAssistente || 'Zoe'} verifica a agenda e envia o link do Meet.
+                    </div>
+                  </div>
+                  <span className="cli-switch">
+                    <input
+                      type="checkbox"
+                      checked={config.zoeAgendarMeetAuto !== false}
+                      onChange={(e) => setConfig((c) => ({ ...c, zoeAgendarMeetAuto: e.target.checked }))}
+                    />
+                    <span className="cli-switch-track" />
+                  </span>
+                </label>
+
+                <label className="cli-toggle-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Responder dúvidas nos grupos dos clientes
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                      Permite responder sobre 2ª via de boleto, vencimento e resumo de cotas nos grupos vinculados.
+                    </div>
+                  </div>
+                  <span className="cli-switch">
+                    <input
+                      type="checkbox"
+                      checked={config.responderGruposAuto}
+                      onChange={(e) => setConfig((c) => ({ ...c, responderGruposAuto: e.target.checked }))}
+                    />
+                    <span className="cli-switch-track" />
+                  </span>
+                </label>
+
+                <label className="cli-toggle-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Resumo Matinal no WhatsApp do assessor
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                      Briefing diário com reuniões Meet do dia, assembleias próximas e pendências da carteira.
+                    </div>
+                  </div>
+                  <span className="cli-switch">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(config.resumoMatinalAtivo)}
+                      onChange={(e) => setConfig((c) => ({ ...c, resumoMatinalAtivo: e.target.checked }))}
+                    />
+                    <span className="cli-switch-track" />
+                  </span>
+                </label>
+
+                <div className="cli-toggle-row" style={{ flexWrap: 'wrap' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flex: '1 1 260px', cursor: 'pointer' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Aviso automático pré-assembleia nos grupos
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                        Lembra os clientes ativos antes da assembleia para alinhar lance livre, embutido ou FGTS.
+                      </div>
+                    </div>
+                    <span className="cli-switch">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(config.avisoAssembleiaAuto)}
+                        onChange={(e) => setConfig((c) => ({ ...c, avisoAssembleiaAuto: e.target.checked }))}
+                      />
+                      <span className="cli-switch-track" />
+                    </span>
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Antecedência:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      className="form-control"
+                      style={{ width: 62, height: 30, textAlign: 'center', padding: '0 6px' }}
+                      value={config.diasAntesAssembleia ?? 3}
+                      onChange={(e) =>
+                        setConfig((c) => ({
+                          ...c,
+                          diasAntesAssembleia: Math.min(10, Math.max(1, Number(e.target.value || 3))),
+                        }))
+                      }
+                    />
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>dias</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+                <button
+                  type="button"
+                  disabled={disparandoRotina !== null}
+                  onClick={dispararResumoMatinalAgora}
+                  className="btn btn-secondary"
+                  style={{ fontSize: 12.5, fontWeight: 600 }}
+                >
+                  {disparandoRotina === 'matinal' ? 'Enviando...' : 'Enviar Resumo Matinal Agora'}
+                </button>
+                <button
+                  type="button"
+                  disabled={disparandoRotina !== null}
+                  onClick={dispararAvisosAssembleiaAgora}
+                  className="btn btn-secondary"
+                  style={{ fontSize: 12.5, fontWeight: 600 }}
+                >
+                  {disparandoRotina === 'assembleia' ? 'Disparando...' : 'Disparar Avisos de Assembleia Agora'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 12, borderTop: '1px solid var(--border-light)' }}>
+              <button type="submit" disabled={salvando} className="btn btn-primary" style={{ fontWeight: 600, fontSize: 13 }}>
+                {salvando ? 'Salvando...' : 'Salvar Configurações'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}

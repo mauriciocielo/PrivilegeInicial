@@ -1,0 +1,658 @@
+export type TipoBemConsorcio = 'imovel' | 'veiculo' | 'pesados' | 'servicos' | 'agro' | 'outro';
+
+export type StatusClienteConsorcio = 'ativo' | 'contemplado' | 'inadimplente' | 'inativo';
+
+export type StatusCotaConsorcio =
+  | 'ativa'
+  | 'contemplada'
+  | 'lance_ofertado'
+  | 'atrasada'
+  | 'quitada'
+  | 'cancelada';
+
+export type PapelUsuarioConsorcio = 'vendedor' | 'gestor';
+
+export interface ConfigConsorcioItem {
+  nomeAssessoria: string;
+  consorciadoraNome: string;
+  papelUsuario: PapelUsuarioConsorcio;
+  gestorUserId: string;
+  gestorNome?: string;
+  administradoras: string;
+  telefoneAssessor: string;
+  nomeAssistente: string;
+  tomVozZoe?: string;
+  regrasOuroZoe?: string;
+  horarioAtendimento: string;
+  telefonesEquipe: string;
+  mensagemPadraoBoleto: string;
+  responderGruposAuto: boolean;
+  zoeAgendarMeetAuto?: boolean;
+  resumoMatinalAtivo?: boolean;
+  avisoAssembleiaAuto?: boolean;
+  diasAntesAssembleia?: number;
+}
+
+export interface ResumoVendedorEquipe {
+  userId: string;
+  nome: string;
+  email: string;
+  totalClientes: number;
+  totalCotasAtivas: number;
+  totalContempladas: number;
+  volumeCartas: number;
+  boletosEnviadosMes: number;
+}
+
+export interface VendedorConsorcioItem {
+  id: string;
+  nome: string;
+  telefone: string;
+  email: string;
+  comissaoPct: number;
+  ativo: boolean;
+  createdAt: string;
+}
+
+export interface AdministradoraConsorcioItem {
+  id: string;
+  nome: string;
+  cnpj: string;
+  contato: string;
+  diaAssembleiaPadrao: number;
+  ativo: boolean;
+  createdAt: string;
+}
+
+export interface ClienteConsorcioItem {
+  id: string;
+  nome: string;
+  cpfCnpj: string;
+  telefone: string;
+  email: string;
+  vendedorId: string;
+  vendedorNome: string;
+  whatsappGrupoJid: string;
+  whatsappGrupoNome: string;
+  status: StatusClienteConsorcio;
+  observacoes: string;
+  createdAt: string;
+}
+
+export interface CotaConsorcioItem {
+  id: string;
+  clienteId: string;
+  clienteNome: string;
+  vendedorId: string;
+  vendedorNome: string;
+  administradoraId: string;
+  administradora: string;
+  tipoBem: TipoBemConsorcio;
+  grupo: string;
+  cota: string;
+  apelido?: string;
+  whatsappGrupoJid?: string;
+  whatsappGrupoNome?: string;
+  valorCarta: number;
+  valorParcela: number;
+  diaVencimento: number;
+  diaAssembleia: number;
+  parcelasPagas: number;
+  prazoTotal: number;
+  status: StatusCotaConsorcio;
+  observacoes: string;
+  createdAt: string;
+}
+
+export interface BoletoConsorcioItem {
+  id: string;
+  clienteId: string;
+  clienteNome: string;
+  cotaId: string;
+  grupo: string;
+  cota: string;
+  arquivoNome: string;
+  pagadorExtraido: string;
+  cpfCnpjExtraido: string;
+  valor: number;
+  vencimento: string;
+  linhaDigitavel: string;
+  pixCopiaCola: string;
+  destinoJid: string;
+  destinoNome: string;
+  statusEnvio: 'pendente' | 'enviado' | 'erro';
+  erroEnvio: string;
+  enviadoEm: string;
+  createdAt: string;
+}
+
+export type StatusReuniaoLeadConsorcio = 'agendada' | 'confirmada' | 'realizada' | 'cancelada';
+
+export interface ReuniaoLeadConsorcioItem {
+  id: string;
+  clienteId: string;
+  leadNome: string;
+  leadTelefone: string;
+  leadEmail: string;
+  titulo: string;
+  tipoBemInteresse: TipoBemConsorcio;
+  valorCartaInteresse: number;
+  dataHoraIso: string;
+  duracaoMin: number;
+  status: StatusReuniaoLeadConsorcio;
+  meetLink: string;
+  googleEventId: string;
+  observacoes: string;
+  createdAt: string;
+}
+
+export interface ResumoConsorcio {
+  totalClientes: number;
+  totalCotasAtivas: number;
+  totalContempladas: number;
+  carteiraTotalCartas: number;
+  carteiraParcelasMensal: number;
+  boletosEnviadosMes: number;
+  boletosPendentes: number;
+  clientesSemGrupo: number;
+  proximasAssembleias: number;
+}
+
+export interface DadosBoletoExtraido {
+  pagador: string;
+  cpfCnpj: string;
+  grupo: string;
+  cota: string;
+  valor: number;
+  vencimento: string;
+  linhaDigitavel: string;
+  pixCopiaCola: string;
+}
+
+export interface ResultadoMatchBoleto {
+  clienteId: string;
+  clienteNome: string;
+  cotaId: string;
+  cotaApelido?: string;
+  grupo: string;
+  cota: string;
+  destinoJid: string;
+  destinoNome: string;
+  confianca: 'alta' | 'media' | 'nenhuma';
+  motivoMatch: string;
+}
+
+export interface AlertaCotasFaltantesCliente {
+  clienteId: string;
+  clienteNome: string;
+  totalAtivas: number;
+  importadasNoLote: number;
+  cotasFaltantes: CotaConsorcioItem[];
+}
+
+export const MENSAGEM_PADRAO_BOLETO_CONSORCIO =
+  'Olá, {cliente}! Segue o boleto do seu consórcio{grupo_cota}.\n\n' +
+  'Valor: {valor}\n' +
+  'Vencimento: {vencimento}' +
+  '{linha_digitavel_bloco}' +
+  '{pix_bloco}\n\n' +
+  'Qualquer dúvida sobre assembleia ou lance, é só responder por aqui!';
+
+export function normalizarTextoConsorcio(v: string): string {
+  return String(v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function somenteDigitos(v: string): string {
+  return String(v || '').replace(/\D/g, '');
+}
+
+export function normalizarCodigoCota(v: string): string {
+  const limpo = String(v || '')
+    .trim()
+    .replace(/^0+/, '');
+  return limpo || String(v || '').trim();
+}
+
+export function formatarCpfCnpj(v: string): string {
+  const d = somenteDigitos(v);
+  if (d.length === 11) {
+    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+  }
+  if (d.length === 14) {
+    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+  }
+  return v.trim();
+}
+
+function parseValorMonetarioTexto(raw: string): number {
+  const limpo = String(raw || '')
+    .replace(/[^\d.,]/g, '')
+    .trim();
+  if (!limpo) return 0;
+  if (limpo.includes(',')) {
+    const n = Number(limpo.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+  }
+  const n = Number(limpo);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function parseDataBrParaIso(raw: string): string {
+  const m = String(raw || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!m) return '';
+  const [, dd, mm, yyyy] = m;
+  const dia = Number(dd);
+  const mes = Number(mm);
+  if (dia < 1 || dia > 31 || mes < 1 || mes > 12) return '';
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Extrai informações de um boleto de consórcio a partir do texto do PDF e do nome do arquivo.
+ * Prioriza o CPF/CNPJ próximo ao bloco de Pagador/Sacado/Consorciado para não confundir com o CNPJ do banco/administradora.
+ */
+export function extrairDadosBoletoConsorcio(
+  textoPdf: string,
+  arquivoNome = ''
+): DadosBoletoExtraido {
+  const texto = String(textoPdf || '');
+  const linhas = texto
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  // 1) Linha digitável (47 ou 48 dígitos)
+  let linhaDigitavel = '';
+  const matchLinha =
+    texto.match(/\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}/) ||
+    texto.match(/\d{11,12}[\s-]\d\s+\d{11,12}[\s-]\d\s+\d{11,12}[\s-]\d\s+\d{11,12}[\s-]\d/) ||
+    texto.match(/(?<!\d)\d{47,48}(?!\d)/);
+  if (matchLinha) {
+    linhaDigitavel = matchLinha[0].replace(/\s+/g, ' ').trim();
+  }
+
+  // 2) Pix Copia e Cola (EMV)
+  let pixCopiaCola = '';
+  const matchPix = texto.match(/000201[0-9A-Za-z@.\-_:/+*=\s]{40,320}6304[0-9A-Fa-f]{4}/);
+  if (matchPix) {
+    pixCopiaCola = matchPix[0].replace(/\s+/g, '').trim();
+  }
+
+  // 3) Vencimento
+  let vencimento = '';
+  const matchVenc =
+    texto.match(/(?:data\s+de\s+)?vencimento[:\s\-]*([0-3]\d\/[0-1]\d\/20\d{2})/i) ||
+    texto.match(/venc\.?[:\s\-]*([0-3]\d\/[0-1]\d\/20\d{2})/i);
+  if (matchVenc) {
+    vencimento = parseDataBrParaIso(matchVenc[1]);
+  }
+  if (!vencimento) {
+    for (let i = 0; i < linhas.length; i++) {
+      if (/vencimento/i.test(linhas[i])) {
+        const naLinha = linhas[i].match(/([0-3]\d\/[0-1]\d\/20\d{2})/);
+        if (naLinha) {
+          vencimento = parseDataBrParaIso(naLinha[1]);
+          break;
+        }
+        const naProx = (linhas[i + 1] || '').match(/([0-3]\d\/[0-1]\d\/20\d{2})/);
+        if (naProx) {
+          vencimento = parseDataBrParaIso(naProx[1]);
+          break;
+        }
+      }
+    }
+  }
+
+  // 4) Valor
+  let valor = 0;
+  const regexValores = [
+    /(?:\(=\)\s*)?valor\s+cobrado[:\sR$]*([\d.]+,\d{2})/i,
+    /(?:\(=\)\s*)?valor\s+do\s+documento[:\sR$]*([\d.]+,\d{2})/i,
+    /valor\s+a\s+pagar[:\sR$]*([\d.]+,\d{2})/i,
+    /valor\s+da\s+parcela[:\sR$]*([\d.]+,\d{2})/i,
+  ];
+  for (const rx of regexValores) {
+    const m = texto.match(rx);
+    if (m) {
+      valor = parseValorMonetarioTexto(m[1]);
+      if (valor > 0) break;
+    }
+  }
+  if (valor <= 0) {
+    for (let i = 0; i < linhas.length; i++) {
+      if (/valor\s+(?:do\s+documento|cobrado|parcela)/i.test(linhas[i])) {
+        const cand = (linhas[i] + ' ' + (linhas[i + 1] || '')).match(/R?\$?\s*([\d.]+,\d{2})/);
+        if (cand) {
+          valor = parseValorMonetarioTexto(cand[1]);
+          if (valor > 0) break;
+        }
+      }
+    }
+  }
+
+  // 5) Grupo e Cota
+  let grupo = '';
+  let cota = '';
+  const matchGrupoCotaJunto =
+    texto.match(/grupo\s*\/\s*cota[:\s\-]*([A-Z0-9]{2,10})\s*[\/\-]\s*(\d{1,6})/i) ||
+    arquivoNome.match(/G(\d{2,6})[_\-\s]*C(\d{1,5})/i);
+  if (matchGrupoCotaJunto) {
+    grupo = matchGrupoCotaJunto[1].trim();
+    cota = matchGrupoCotaJunto[2].trim();
+  } else {
+    const mG = texto.match(/\bgrupo[:\s\-]+([A-Z0-9]{2,10})\b/i);
+    const mC = texto.match(/\bcota[:\s\-]+(\d{1,6})\b/i);
+    if (mG) grupo = mG[1].trim();
+    if (mC) cota = mC[1].trim();
+  }
+
+  // 6) Pagador e CPF/CNPJ (foco no bloco Pagador/Sacado/Consorciado)
+  let pagador = '';
+  let cpfCnpj = '';
+
+  const regexDoc = /\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/g;
+
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = linhas[i];
+    if (/\b(pagador|sacado|consorciado|cliente)\b/i.test(linha) && !/benefici[aá]rio|cedente/i.test(linha)) {
+      const bloco = [linha, linhas[i + 1] || '', linhas[i + 2] || ''].join(' ');
+      const docMatch = bloco.match(/\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/);
+      if (docMatch && !cpfCnpj) {
+        cpfCnpj = somenteDigitos(docMatch[1]);
+      }
+
+      const inlineNome = linha.match(/(?:pagador|sacado|consorciado|cliente)\s*[:\-]\s*(.+)$/i);
+      let candidato = inlineNome ? inlineNome[1] : linhas[i + 1] || '';
+      candidato = candidato
+        .replace(/\b(?:cpf|cnpj)\b.*$/i, '')
+        .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b.*$/, '')
+        .replace(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b.*$/, '')
+        .replace(/[\s\-–—|:]+$/, '')
+        .trim();
+
+      if (candidato.length >= 4 && !/^(cpf|cnpj|endere|cep|banco|ag[eê]ncia)/i.test(candidato) && !pagador) {
+        pagador = candidato;
+      }
+      if (pagador && cpfCnpj) break;
+    }
+  }
+
+  // Fallback CPF/CNPJ: se houver múltiplos documentos no boleto, o último costuma ser o Pagador (o primeiro é o Beneficiário)
+  if (!cpfCnpj) {
+    const todosDocs = Array.from(texto.matchAll(regexDoc)).map((m) => somenteDigitos(m[1]));
+    if (todosDocs.length > 0) {
+      cpfCnpj = todosDocs[todosDocs.length - 1];
+    }
+  }
+
+  // Fallback nome pelo nome do arquivo se o PDF não trouxe Pagador legível
+  if (!pagador && arquivoNome) {
+    const base = arquivoNome
+      .replace(/\.pdf$/i, '')
+      .replace(/\b(boleto|consorcio|parcela|fatura|cota|grupo|g\d+|c\d+|\d{2,4})\b/gi, ' ')
+      .replace(/[_\-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (base.length >= 4) pagador = base;
+  }
+
+  return {
+    pagador,
+    cpfCnpj,
+    grupo,
+    cota,
+    valor,
+    vencimento,
+    linhaDigitavel,
+    pixCopiaCola,
+  };
+}
+
+/**
+ * Identifica a qual cliente (e grupo de WhatsApp) um boleto pertence.
+ * Ordem de prioridade:
+ * 1) CPF/CNPJ exato (confiança alta)
+ * 2) Grupo + Cota exatos (confiança alta)
+ * 3) Similaridade de nome do pagador ou nome do arquivo (alta se >= 0.78, média se >= 0.5)
+ */
+export function identificarClienteDoBoleto(
+  dados: DadosBoletoExtraido,
+  clientes: ClienteConsorcioItem[],
+  cotas: CotaConsorcioItem[],
+  arquivoNome = ''
+): ResultadoMatchBoleto {
+  const vazio: ResultadoMatchBoleto = {
+    clienteId: '',
+    clienteNome: '',
+    cotaId: '',
+    grupo: dados.grupo,
+    cota: dados.cota,
+    destinoJid: '',
+    destinoNome: '',
+    confianca: 'nenhuma',
+    motivoMatch: 'Não identificado automaticamente — selecione o cliente',
+  };
+
+  const docAlvo = somenteDigitos(dados.cpfCnpj);
+  if (docAlvo.length === 11 || docAlvo.length === 14) {
+    const cli = clientes.find((c) => somenteDigitos(c.cpfCnpj) === docAlvo);
+    if (cli) {
+      const cotaMatch =
+        cotas.find(
+          (ct) =>
+            ct.clienteId === cli.id &&
+            dados.grupo &&
+            dados.cota &&
+            normalizarCodigoCota(ct.grupo) === normalizarCodigoCota(dados.grupo) &&
+            normalizarCodigoCota(ct.cota) === normalizarCodigoCota(dados.cota)
+        ) || cotas.find((ct) => ct.clienteId === cli.id && ct.status !== 'cancelada');
+      return {
+        clienteId: cli.id,
+        clienteNome: cli.nome,
+        cotaId: cotaMatch?.id || '',
+        cotaApelido: cotaMatch?.apelido || '',
+        grupo: dados.grupo || cotaMatch?.grupo || '',
+        cota: dados.cota || cotaMatch?.cota || '',
+        destinoJid: cotaMatch?.whatsappGrupoJid || cli.whatsappGrupoJid || '',
+        destinoNome: cotaMatch?.whatsappGrupoJid
+          ? cotaMatch.whatsappGrupoNome || cotaMatch.whatsappGrupoJid
+          : cli.whatsappGrupoNome || '',
+        confianca: 'alta',
+        motivoMatch: `CPF/CNPJ conferido (${formatarCpfCnpj(docAlvo)})`,
+      };
+    }
+  }
+
+  // 2) Grupo + Cota
+  if (dados.grupo && dados.cota) {
+    const gNorm = normalizarCodigoCota(dados.grupo);
+    const cNorm = normalizarCodigoCota(dados.cota);
+    const cotaHit = cotas.find(
+      (ct) => normalizarCodigoCota(ct.grupo) === gNorm && normalizarCodigoCota(ct.cota) === cNorm
+    );
+    if (cotaHit) {
+      const cli = clientes.find((c) => c.id === cotaHit.clienteId);
+      if (cli) {
+        return {
+          clienteId: cli.id,
+          clienteNome: cli.nome,
+          cotaId: cotaHit.id,
+          cotaApelido: cotaHit.apelido || '',
+          grupo: cotaHit.grupo,
+          cota: cotaHit.cota,
+          destinoJid: cotaHit.whatsappGrupoJid || cli.whatsappGrupoJid || '',
+          destinoNome: cotaHit.whatsappGrupoJid
+            ? cotaHit.whatsappGrupoNome || cotaHit.whatsappGrupoJid
+            : cli.whatsappGrupoNome || '',
+          confianca: 'alta',
+          motivoMatch: `Grupo ${cotaHit.grupo} · Cota ${cotaHit.cota}`,
+        };
+      }
+    }
+  }
+
+  // 3) Similaridade de nome (pagador extraído ou nome do arquivo)
+  const fontes = [normalizarTextoConsorcio(dados.pagador), normalizarTextoConsorcio(arquivoNome.replace(/\.pdf$/i, ''))].filter(Boolean);
+  let melhorScore = 0;
+  let melhorCli: ClienteConsorcioItem | null = null;
+
+  for (const cli of clientes) {
+    const nomeNorm = normalizarTextoConsorcio(cli.nome);
+    if (!nomeNorm) continue;
+    const tokensCli = nomeNorm.split(' ').filter((t) => t.length >= 2);
+    if (tokensCli.length === 0) continue;
+
+    for (const fonte of fontes) {
+      if (fonte === nomeNorm || fonte.includes(nomeNorm) || nomeNorm.includes(fonte)) {
+        if (fonte.length >= 5) {
+          melhorScore = 1;
+          melhorCli = cli;
+          break;
+        }
+      }
+      const tokensFonte = new Set(fonte.split(' ').filter((t) => t.length >= 2));
+      const acertos = tokensCli.filter((t) => tokensFonte.has(t)).length;
+      const ratio = acertos / tokensCli.length;
+      if (acertos >= 2 && ratio > melhorScore) {
+        melhorScore = ratio;
+        melhorCli = cli;
+      }
+    }
+    if (melhorScore >= 1) break;
+  }
+
+  if (melhorCli && melhorScore >= 0.5) {
+    const cotaMatch =
+      cotas.find(
+        (ct) =>
+          ct.clienteId === melhorCli!.id &&
+          dados.grupo &&
+          dados.cota &&
+          normalizarCodigoCota(ct.grupo) === normalizarCodigoCota(dados.grupo) &&
+          normalizarCodigoCota(ct.cota) === normalizarCodigoCota(dados.cota)
+      ) || cotas.find((ct) => ct.clienteId === melhorCli!.id && ct.status !== 'cancelada');
+    return {
+      clienteId: melhorCli.id,
+      clienteNome: melhorCli.nome,
+      cotaId: cotaMatch?.id || '',
+      cotaApelido: cotaMatch?.apelido || '',
+      grupo: dados.grupo || cotaMatch?.grupo || '',
+      cota: dados.cota || cotaMatch?.cota || '',
+      destinoJid: cotaMatch?.whatsappGrupoJid || melhorCli.whatsappGrupoJid || '',
+      destinoNome: cotaMatch?.whatsappGrupoJid
+        ? cotaMatch.whatsappGrupoNome || cotaMatch.whatsappGrupoJid
+        : melhorCli.whatsappGrupoNome || '',
+      confianca: melhorScore >= 0.78 ? 'alta' : 'media',
+      motivoMatch:
+        melhorScore >= 0.78
+          ? `Nome identificado (${melhorCli.nome})`
+          : `Nome parecido — confirmar (${melhorCli.nome})`,
+    };
+  }
+
+  return vazio;
+}
+
+/**
+ * Para clientes presentes na fila de importação de boletos, verifica se existem
+ * outras cotas ativas que ainda não foram importadas neste lote.
+ */
+export function detectarCotasFaltantesNoLote(
+  itensLote: Array<{ clienteId: string; cotaId?: string; grupo?: string; cota?: string }>,
+  clientes: ClienteConsorcioItem[],
+  cotas: CotaConsorcioItem[]
+): AlertaCotasFaltantesCliente[] {
+  const clientesNoLote = Array.from(new Set(itensLote.map((i) => i.clienteId).filter(Boolean)));
+  const alertas: AlertaCotasFaltantesCliente[] = [];
+
+  for (const cliId of clientesNoLote) {
+    const cotasAtivasCli = cotas.filter(
+      (ct) => ct.clienteId === cliId && ct.status !== 'cancelada' && ct.status !== 'quitada'
+    );
+    if (cotasAtivasCli.length <= 1) continue;
+
+    const itensCli = itensLote.filter((i) => i.clienteId === cliId);
+    const idsPresentes = new Set(itensCli.map((i) => i.cotaId).filter(Boolean));
+    const chavesPresentes = new Set(
+      itensCli
+        .filter((i) => i.grupo && i.cota)
+        .map((i) => `${normalizarCodigoCota(i.grupo!)}:${normalizarCodigoCota(i.cota!)}`)
+    );
+
+    const faltantes = cotasAtivasCli.filter((ct) => {
+      if (idsPresentes.has(ct.id)) return false;
+      const chave = `${normalizarCodigoCota(ct.grupo)}:${normalizarCodigoCota(ct.cota)}`;
+      if (chavesPresentes.has(chave)) return false;
+      return true;
+    });
+
+    if (faltantes.length > 0) {
+      const cli = clientes.find((c) => c.id === cliId);
+      alertas.push({
+        clienteId: cliId,
+        clienteNome: cli?.nome || cotasAtivasCli[0]?.clienteNome || 'Cliente',
+        totalAtivas: cotasAtivasCli.length,
+        importadasNoLote: cotasAtivasCli.length - faltantes.length,
+        cotasFaltantes: faltantes,
+      });
+    }
+  }
+
+  return alertas;
+}
+
+export function montarMensagemBoletoConsorcio(params: {
+  template?: string;
+  clienteNome: string;
+  valor: number;
+  vencimento: string;
+  grupo?: string;
+  cota?: string;
+  apelido?: string;
+  linhaDigitavel?: string;
+  pixCopiaCola?: string;
+}): string {
+  const tpl = (params.template || '').trim() || MENSAGEM_PADRAO_BOLETO_CONSORCIO;
+  const valorFmt =
+    params.valor > 0
+      ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(params.valor)
+      : 'conforme PDF anexo';
+  const vencFmt =
+    params.vencimento && /^\d{4}-\d{2}-\d{2}$/.test(params.vencimento)
+      ? params.vencimento.split('-').reverse().join('/')
+      : params.vencimento || 'conforme PDF anexo';
+  const sufApelido = params.apelido ? ` — ${params.apelido}` : '';
+  const grupoCota =
+    params.grupo && params.cota
+      ? ` (Grupo ${params.grupo} · Cota ${params.cota}${sufApelido})`
+      : params.grupo
+        ? ` (Grupo ${params.grupo}${sufApelido})`
+        : params.apelido
+          ? ` (${params.apelido})`
+          : '';
+  const linhaBloco = params.linhaDigitavel
+    ? `\n\nLinha digitável:\n${params.linhaDigitavel}`
+    : '';
+  const pixBloco = params.pixCopiaCola
+    ? `\n\nPix Copia e Cola:\n${params.pixCopiaCola}`
+    : '';
+
+  return tpl
+    .replace(/\{cliente\}/gi, params.clienteNome || 'cliente')
+    .replace(/\{valor\}/gi, valorFmt)
+    .replace(/\{vencimento\}/gi, vencFmt)
+    .replace(/\{grupo\}/gi, params.grupo || '')
+    .replace(/\{cota\}/gi, params.cota || '')
+    .replace(/\{grupo_cota\}/gi, grupoCota)
+    .replace(/\{linha_digitavel\}/gi, params.linhaDigitavel || '')
+    .replace(/\{linha_digitavel_bloco\}/gi, linhaBloco)
+    .replace(/\{pix\}/gi, params.pixCopiaCola || '')
+    .replace(/\{pix_bloco\}/gi, pixBloco)
+    .trim();
+}

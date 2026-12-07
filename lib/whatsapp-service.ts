@@ -2273,6 +2273,32 @@ export async function processIncomingMessage(params: {
     }
   }
 
+  // Assistente Virtual de Consórcios (sessão própria do assessor de consórcios)
+  if (ownerId && ownerId !== 'default' && cleanText) {
+    try {
+      const { processarMensagemConsorcioWhatsApp } = await import('./consorcio-service');
+      const sendTarget = params.remoteJid || params.phone;
+      const respostaConsorcio = await processarMensagemConsorcioWhatsApp({
+        donoUserId: ownerId,
+        remoteJid: sendTarget,
+        telefoneRemetente: params.phone,
+        texto: cleanText,
+      });
+      if (respostaConsorcio) {
+        await dispatchBotReply({
+          chatId: params.chatId || sendTarget,
+          text: respostaConsorcio,
+          config,
+          isIncomingAudio: false,
+          ownerId,
+        });
+        return { source: 'ai' };
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Falha no atendimento de consórcios:', err);
+    }
+  }
+
   // Fallback seguro: paciente respondendo a lembrete de consulta enviado pelo WhatsApp padrão ('default')
   if (!ehGrupo && params.phone && cleanText && !ownerId.startsWith('clinica_')) {
     try {

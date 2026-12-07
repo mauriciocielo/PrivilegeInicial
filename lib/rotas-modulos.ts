@@ -4,17 +4,21 @@
 export const ROTA_SOMENTE_OBRAS = 'somente-obras';
 export const ROTA_SOMENTE_AGRO = 'somente-agro';
 export const ROTA_SOMENTE_CLINICA = 'somente-clinica';
+export const ROTA_SOMENTE_CONSORCIO = 'somente-consorcio';
 
 const ROTAS_MODULO_OBRAS_AGRO = new Set([
   ROTA_SOMENTE_OBRAS,
   ROTA_SOMENTE_AGRO,
   ROTA_SOMENTE_CLINICA,
+  ROTA_SOMENTE_CONSORCIO,
   '/cliente/obras',
   '/cliente/agro',
   '/cliente/clinica',
+  '/cliente/consorcio',
   '/consultor/obras',
   '/consultor/agro',
   '/consultor/clinica',
+  '/consultor/consorcio',
 ]);
 
 // Usuários exclusivos do módulo de Clínicas recebem somente Clínicas, WhatsApp da Clínica e Emissão de NFS-e.
@@ -26,6 +30,15 @@ const ROTAS_MODULO_CLINICA = new Set([
   '/consultor/clinica',
   '/consultor/whatsapp',
   '/consultor/nfse',
+]);
+
+// Assessores exclusivos de Consórcios recebem somente Consórcios e WhatsApp próprio.
+const ROTAS_MODULO_CONSORCIO = new Set([
+  ROTA_SOMENTE_CONSORCIO,
+  '/cliente/consorcio',
+  '/cliente/whatsapp',
+  '/consultor/consorcio',
+  '/consultor/whatsapp',
 ]);
 
 const ROTAS_STANDALONE_SEM_EMPRESA = new Set([
@@ -50,10 +63,22 @@ export function ehSomenteClinica(allowedRoutes?: string[] | null): boolean {
   return routes.every((r) => ROTAS_MODULO_CLINICA.has(r));
 }
 
+export function ehSomenteConsorcio(allowedRoutes?: string[] | null): boolean {
+  const routes = limparWaScopeRoutes(allowedRoutes);
+  if (routes.length === 0) return false;
+  const temConsorcio =
+    routes.includes(ROTA_SOMENTE_CONSORCIO) ||
+    routes.includes('/cliente/consorcio') ||
+    routes.includes('/consultor/consorcio');
+  if (!temConsorcio) return false;
+  return routes.every((r) => ROTAS_MODULO_CONSORCIO.has(r));
+}
+
 export function ehSomenteObrasOuAgro(allowedRoutes?: string[] | null): boolean {
   const routes = limparWaScopeRoutes(allowedRoutes);
   if (routes.length === 0) return false;
   if (ehSomenteClinica(routes)) return true;
+  if (ehSomenteConsorcio(routes)) return true;
   return routes.every((r) => ROTAS_MODULO_OBRAS_AGRO.has(r));
 }
 
@@ -79,16 +104,18 @@ export function ehUsuarioStandaloneSemEmpresa(allowedRoutes?: string[] | null): 
   const routes = limparWaScopeRoutes(allowedRoutes);
   if (routes.length === 0) return false;
   if (ehSomenteClinica(routes)) return true;
+  if (ehSomenteConsorcio(routes)) return true;
   return routes.every((r) => ROTAS_STANDALONE_SEM_EMPRESA.has(r));
 }
 
 export function modoRestritoPainelPf(
   allowedRoutes?: string[] | null
-): 'obras' | 'agro' | 'clinica' | 'obras_agro' | null {
+): 'obras' | 'agro' | 'clinica' | 'consorcio' | 'obras_agro' | null {
   if (!ehSomenteObrasOuAgro(allowedRoutes)) return null;
   if (ehSomenteObras(allowedRoutes)) return 'obras';
   if (ehSomenteAgro(allowedRoutes)) return 'agro';
   if (ehSomenteClinica(allowedRoutes)) return 'clinica';
+  if (ehSomenteConsorcio(allowedRoutes)) return 'consorcio';
   return 'obras_agro';
 }
 
@@ -104,8 +131,10 @@ export function destinoPosLoginUsuario(
     if (ehSomenteObras(routes)) return '/consultor/obras';
     if (ehSomenteAgro(routes)) return '/consultor/agro';
     if (ehSomenteClinica(routes)) return '/consultor/clinica';
+    if (ehSomenteConsorcio(routes)) return '/consultor/consorcio';
     if (ehSomenteObrasOuAgro(routes)) {
       if (routes.includes('/consultor/clinica') || routes.includes(ROTA_SOMENTE_CLINICA)) return '/consultor/clinica';
+      if (routes.includes('/consultor/consorcio') || routes.includes(ROTA_SOMENTE_CONSORCIO)) return '/consultor/consorcio';
       return '/consultor/obras';
     }
     if (routes.includes('/consultor/dashboard') && !routes.includes('somente-painel-fiscal')) {
@@ -118,8 +147,10 @@ export function destinoPosLoginUsuario(
   if (ehSomenteObras(routes)) return '/cliente/obras';
   if (ehSomenteAgro(routes)) return '/cliente/agro';
   if (ehSomenteClinica(routes)) return '/cliente/clinica';
+  if (ehSomenteConsorcio(routes)) return '/cliente/consorcio';
   if (ehSomenteObrasOuAgro(routes)) {
     if (routes.includes('/cliente/clinica') || routes.includes(ROTA_SOMENTE_CLINICA)) return '/cliente/clinica';
+    if (routes.includes('/cliente/consorcio') || routes.includes(ROTA_SOMENTE_CONSORCIO)) return '/cliente/consorcio';
     return '/cliente/obras';
   }
   if (routes.length === 1 && routes[0] === '/cliente/financas-pessoais') return '/cliente/financas-pessoais';

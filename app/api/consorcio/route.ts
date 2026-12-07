@@ -1,0 +1,718 @@
+import { NextResponse } from 'next/server';
+import crypto from 'crypto';
+import db from '../../../lib/prisma';
+import { requireAuth } from '../../../lib/api-auth';
+import { captureError } from '../../../lib/sentry-helper';
+import { parseValorBR } from '../../../lib/valor-br';
+import {
+  carregarPainelConsorcio,
+  ensureConsorcioTables,
+  executarAvisosAssembleiaConsorcio,
+  executarRotinaMatinalConsorcio,
+} from '../../../lib/consorcio-service';
+import { MENSAGEM_PADRAO_BOLETO_CONSORCIO, formatarCpfCnpj, somenteDigitos } from '../../../lib/consorcio-utils';
+import { PLAYBOOK_INICIAL_ZOE } from '../../../lib/consorcio-inteligencia';
+import { extrairTextoPdfServidor } from '../../../lib/financas-pessoais-fatura';
+import { criarEventoGoogleMeetUsuario } from '../../../lib/financas-pessoais-assessor';
+import { sendBaileysLiveMessage } from '../../../lib/baileys-manager';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    const { searchParams } = new URL(request.url);
+    const filtroVendedor = String(searchParams.get('vendedorUserId') || '').trim() || undefined;
+    const dados = await carregarPainelConsorcio(auth.session.userId, filtroVendedor);
+    return NextResponse.json({ ok: true, ...dados });
+  } catch (error) {
+    console.error('Erro em GET /api/consorcio:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao carregar carteira de consórcios.' }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await ensureConsorcioTables();
+    const donoId = auth.session.userId;
+    const body = await request.json().catch(() => ({}));
+    const acao = String(body?.acao || '').trim();
+
+    if (acao === 'salvar_config') {
+      const nomeAssessoria = String(body?.nomeAssessoria || 'Minha Carteira de Consórcios').trim();
+      const administradoras = String(body?.administradoras || '').trim();
+      const telefoneAssessor = String(body?.telefoneAssessor || '').trim();
+      const nomeAssistente = String(body?.nomeAssistente || 'Zoe').trim();
+      const tomVozZoe = String(body?.tomVozZoe || 'consultivo_premium').trim();
+      const regrasOuroZoe = String(body?.regrasOuroZoe || '').trim();
+      const horarioAtendimento = String(body?.horarioAtendimento || 'Seg a Sex, 08:00 às 18:00').trim();
+      const telefonesEquipe = String(body?.telefonesEquipe || '').trim();
+      const mensagemPadraoBoleto =
+        String(body?.mensagemPadraoBoleto || '').trim() || MENSAGEM_PADRAO_BOLETO_CONSORCIO;
+      const responderGruposAuto = Boolean(body?.responderGruposAuto);
+      const zoeAgendarMeetAuto = body?.zoeAgendarMeetAuto !== false;
+      const resumoMatinalAtivo = Boolean(body?.resumoMatinalAtivo);
+      const avisoAssembleiaAuto = Boolean(body?.avisoAssembleiaAuto);
+      const diasAntesAssembleia = Math.min(10, Math.max(1, Math.trunc(Number(body?.diasAntesAssembleia || 3))));
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO consorcio_config
+          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
+         ON CONFLICT (dono_user_id) DO UPDATE SET
+          nome_assessoria = EXCLUDED.nome_assessoria,
+          administradoras = EXCLUDED.administradoras,
+          telefone_assessor = EXCLUDED.telefone_assessor,
+          nome_assistente = EXCLUDED.nome_assistente,
+          tom_voz_zoe = EXCLUDED.tom_voz_zoe,
+          regras_ouro_zoe = EXCLUDED.regras_ouro_zoe,
+          horario_atendimento = EXCLUDED.horario_atendimento,
+          telefones_equipe = EXCLUDED.telefones_equipe,
+          mensagem_padrao_boleto = EXCLUDED.mensagem_padrao_boleto,
+          responder_grupos_auto = EXCLUDED.responder_grupos_auto,
+          zoe_agendar_meet_auto = EXCLUDED.zoe_agendar_meet_auto,
+          resumo_matinal_ativo = EXCLUDED.resumo_matinal_ativo,
+          aviso_assembleia_auto = EXCLUDED.aviso_assembleia_auto,
+          dias_antes_assembleia = EXCLUDED.dias_antes_assembleia,
+          updated_at = NOW()`,
+        donoId,
+        nomeAssessoria,
+        administradoras,
+        telefoneAssessor,
+        nomeAssistente,
+        tomVozZoe,
+        regrasOuroZoe,
+        horarioAtendimento,
+        telefonesEquipe,
+        mensagemPadraoBoleto,
+        responderGruposAuto,
+        zoeAgendarMeetAuto,
+        resumoMatinalAtivo,
+        avisoAssembleiaAuto,
+        diasAntesAssembleia
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'salvar_conhecimento_zoe') {
+      const titulo = String(body?.titulo || '').trim();
+      let conteudo = String(body?.conteudo || '').trim();
+      const dataUrl = String(body?.dataUrl || '').trim();
+      if (!conteudo && dataUrl) {
+        conteudo = (await extrairTextoPdfServidor(dataUrl)).slice(0, 6000);
+      }
+      if (!titulo || !conteudo) {
+        return NextResponse.json({ error: 'Informe o título e o conteúdo (ou envie um PDF) para ensinar a Zoe.' }, { status: 400 });
+      }
+      const id = String(body?.id || '').trim() || crypto.randomUUID();
+      const categoria = String(body?.categoria || 'faq').trim();
+
+      const existe = await db.$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_zoe_conhecimento WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      if (Array.isArray(existe) && existe.length > 0) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_zoe_conhecimento
+             SET categoria = $1, titulo = $2, conteudo = $3, updated_at = NOW()
+           WHERE id = $4 AND dono_user_id = $5`,
+          categoria,
+          titulo,
+          conteudo,
+          id,
+          donoId
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_zoe_conhecimento
+            (id, dono_user_id, categoria, titulo, conteudo, ativo, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,TRUE,NOW(),NOW())`,
+          id,
+          donoId,
+          categoria,
+          titulo,
+          conteudo
+        );
+      }
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'carregar_playbook_zoe') {
+      const existentes = await db.$queryRawUnsafe<any[]>(
+        `SELECT titulo FROM consorcio_zoe_conhecimento WHERE dono_user_id = $1`,
+        donoId
+      ).catch(() => []);
+      const titulosSet = new Set((Array.isArray(existentes) ? existentes : []).map((r) => String(r.titulo || '').toLowerCase()));
+      let adicionados = 0;
+      for (const item of PLAYBOOK_INICIAL_ZOE) {
+        if (titulosSet.has(item.titulo.toLowerCase())) continue;
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_zoe_conhecimento
+            (id, dono_user_id, categoria, titulo, conteudo, ativo, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,TRUE,NOW(),NOW())`,
+          crypto.randomUUID(),
+          donoId,
+          item.categoria,
+          item.titulo,
+          item.conteudo
+        );
+        adicionados++;
+      }
+      return NextResponse.json({ ok: true, adicionados });
+    }
+
+    if (acao === 'salvar_vendedor') {
+      const nome = String(body?.nome || '').trim();
+      if (!nome) return NextResponse.json({ error: 'Informe o nome do vendedor.' }, { status: 400 });
+      const id = String(body?.id || '').trim() || crypto.randomUUID();
+      const telefone = String(body?.telefone || '').trim();
+      const email = String(body?.email || '').trim().toLowerCase();
+      const comissaoPct = Math.max(0, Math.min(100, parseValorBR(body?.comissaoPct) || 0));
+      const ativo = body?.ativo !== false;
+
+      const existe = await db.$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_vendedores WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      if (Array.isArray(existe) && existe.length > 0) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_vendedores
+             SET nome = $1, telefone = $2, email = $3, comissao_pct = $4, ativo = $5, updated_at = NOW()
+           WHERE id = $6 AND dono_user_id = $7`,
+          nome,
+          telefone,
+          email,
+          comissaoPct,
+          ativo,
+          id,
+          donoId
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_vendedores
+            (id, dono_user_id, nome, telefone, email, comissao_pct, ativo, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),NOW())`,
+          id,
+          donoId,
+          nome,
+          telefone,
+          email,
+          comissaoPct,
+          ativo
+        );
+      }
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'salvar_administradora') {
+      const nome = String(body?.nome || '').trim();
+      if (!nome) return NextResponse.json({ error: 'Informe o nome da consorciadora.' }, { status: 400 });
+      const id = String(body?.id || '').trim() || crypto.randomUUID();
+      const cnpj = body?.cnpj ? formatarCpfCnpj(String(body.cnpj)) : '';
+      const contato = String(body?.contato || '').trim();
+      const diaAssembleiaPadrao = Math.min(31, Math.max(1, Math.trunc(Number(body?.diaAssembleiaPadrao || 15))));
+      const ativo = body?.ativo !== false;
+
+      const existe = await db.$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_administradoras WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      if (Array.isArray(existe) && existe.length > 0) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_administradoras
+             SET nome = $1, cnpj = $2, contato = $3, dia_assembleia_padrao = $4, ativo = $5, updated_at = NOW()
+           WHERE id = $6 AND dono_user_id = $7`,
+          nome,
+          cnpj,
+          contato,
+          diaAssembleiaPadrao,
+          ativo,
+          id,
+          donoId
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_administradoras
+            (id, dono_user_id, nome, cnpj, contato, dia_assembleia_padrao, ativo, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),NOW())`,
+          id,
+          donoId,
+          nome,
+          cnpj,
+          contato,
+          diaAssembleiaPadrao,
+          ativo
+        );
+      }
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'salvar_cliente') {
+      const nome = String(body?.nome || '').trim();
+      if (!nome) {
+        return NextResponse.json({ error: 'Informe o nome do cliente.' }, { status: 400 });
+      }
+      const id = String(body?.id || '').trim() || crypto.randomUUID();
+      const cpfCnpj = body?.cpfCnpj ? formatarCpfCnpj(String(body.cpfCnpj)) : '';
+      const telefone = String(body?.telefone || '').trim();
+      const email = String(body?.email || '').trim().toLowerCase();
+      const vendedorId = String(body?.vendedorId || '').trim();
+      const vendedorNome = String(body?.vendedorNome || '').trim();
+      const whatsappGrupoJid = String(body?.whatsappGrupoJid || '').trim();
+      const whatsappGrupoNome = String(body?.whatsappGrupoNome || '').trim();
+      const status = String(body?.status || 'ativo').trim();
+      const observacoes = String(body?.observacoes || '').trim();
+
+      const existe = await db.$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_clientes WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+
+      if (Array.isArray(existe) && existe.length > 0) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_clientes
+             SET nome = $1, cpf_cnpj = $2, telefone = $3, email = $4,
+                 vendedor_id = $5, vendedor_nome = $6,
+                 whatsapp_grupo_jid = $7, whatsapp_grupo_nome = $8,
+                 status = $9, observacoes = $10, updated_at = NOW()
+           WHERE id = $11 AND dono_user_id = $12`,
+          nome,
+          cpfCnpj,
+          telefone,
+          email,
+          vendedorId,
+          vendedorNome,
+          whatsappGrupoJid,
+          whatsappGrupoNome,
+          status,
+          observacoes,
+          id,
+          donoId
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_clientes
+            (id, dono_user_id, nome, cpf_cnpj, telefone, email, vendedor_id, vendedor_nome, whatsapp_grupo_jid, whatsapp_grupo_nome, status, observacoes, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW())`,
+          id,
+          donoId,
+          nome,
+          cpfCnpj,
+          telefone,
+          email,
+          vendedorId,
+          vendedorNome,
+          whatsappGrupoJid,
+          whatsappGrupoNome,
+          status,
+          observacoes
+        );
+      }
+      return NextResponse.json({ ok: true, id });
+    }
+
+    if (acao === 'salvar_cota') {
+      const clienteId = String(body?.clienteId || '').trim();
+      if (!clienteId) {
+        return NextResponse.json({ error: 'Selecione o cliente da cota.' }, { status: 400 });
+      }
+      const idInformado = String(body?.id || '').trim();
+      const id = idInformado || crypto.randomUUID();
+      const vendedorId = String(body?.vendedorId || '').trim();
+      const vendedorNome = String(body?.vendedorNome || '').trim();
+      const administradoraId = String(body?.administradoraId || '').trim();
+      const administradora = String(body?.administradora || '').trim();
+      const tipoBem = String(body?.tipoBem || 'imovel').trim();
+      const grupo = String(body?.grupo || '').trim();
+      const cotaRaw = String(body?.cota || '').trim();
+      const apelido = String(body?.apelido || '').trim();
+      const whatsappGrupoJid = String(body?.whatsappGrupoJid || '').trim();
+      const whatsappGrupoNome = String(body?.whatsappGrupoNome || '').trim();
+      const valorCarta = Math.max(0, parseValorBR(body?.valorCarta) || 0);
+      const valorParcela = Math.max(0, parseValorBR(body?.valorParcela) || 0);
+      const diaVencimento = Math.min(31, Math.max(1, Math.trunc(Number(body?.diaVencimento || 10))));
+      const diaAssembleia = Math.min(31, Math.max(1, Math.trunc(Number(body?.diaAssembleia || 15))));
+      const parcelasPagas = Math.max(0, Math.trunc(Number(body?.parcelasPagas || 0)));
+      const prazoTotal = Math.max(1, Math.trunc(Number(body?.prazoTotal || 180)));
+      const status = String(body?.status || 'ativa').trim();
+      const observacoes = String(body?.observacoes || '').trim();
+
+      const existe = idInformado
+        ? await db.$queryRawUnsafe<any[]>(
+            `SELECT id FROM consorcio_cotas WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+            id,
+            donoId
+          )
+        : [];
+
+      if (Array.isArray(existe) && existe.length > 0) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_cotas
+             SET cliente_id = $1, vendedor_id = $2, vendedor_nome = $3, administradora_id = $4, administradora = $5,
+                 tipo_bem = $6, grupo = $7, cota = $8, apelido = $9, whatsapp_grupo_jid = $10, whatsapp_grupo_nome = $11,
+                 valor_carta = $12, valor_parcela = $13, dia_vencimento = $14, dia_assembleia = $15,
+                 parcelas_pagas = $16, prazo_total = $17, status = $18, observacoes = $19, updated_at = NOW()
+           WHERE id = $20 AND dono_user_id = $21`,
+          clienteId,
+          vendedorId,
+          vendedorNome,
+          administradoraId,
+          administradora,
+          tipoBem,
+          grupo,
+          cotaRaw,
+          apelido,
+          whatsappGrupoJid,
+          whatsappGrupoNome,
+          valorCarta,
+          valorParcela,
+          diaVencimento,
+          diaAssembleia,
+          parcelasPagas,
+          prazoTotal,
+          status,
+          observacoes,
+          id,
+          donoId
+        );
+        return NextResponse.json({ ok: true, id, criadas: 0, atualizada: true });
+      } else {
+        // Suporta cadastro em lote: "088, 089, 090" cria 3 cotas idênticas de uma vez
+        const codigosCota = cotaRaw
+          .split(/[,;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const lista = codigosCota.length > 0 ? codigosCota.slice(0, 20) : [''];
+        const idsCriados: string[] = [];
+
+        for (let idx = 0; idx < lista.length; idx++) {
+          const cod = lista[idx];
+          const novoId = idx === 0 ? id : crypto.randomUUID();
+          const apelidoItem =
+            apelido && lista.length > 1 ? `${apelido} #${idx + 1}` : apelido;
+          await db.$executeRawUnsafe(
+            `INSERT INTO consorcio_cotas
+              (id, dono_user_id, cliente_id, vendedor_id, vendedor_nome, administradora_id, administradora, tipo_bem, grupo, cota, apelido, whatsapp_grupo_jid, whatsapp_grupo_nome, valor_carta, valor_parcela, dia_vencimento, dia_assembleia, parcelas_pagas, prazo_total, status, observacoes, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NOW(),NOW())`,
+            novoId,
+            donoId,
+            clienteId,
+            vendedorId,
+            vendedorNome,
+            administradoraId,
+            administradora,
+            tipoBem,
+            grupo,
+            cod,
+            apelidoItem,
+            whatsappGrupoJid,
+            whatsappGrupoNome,
+            valorCarta,
+            valorParcela,
+            diaVencimento,
+            diaAssembleia,
+            parcelasPagas,
+            prazoTotal,
+            status,
+            observacoes
+          );
+          idsCriados.push(novoId);
+        }
+        return NextResponse.json({ ok: true, id: idsCriados[0], criadas: idsCriados.length });
+      }
+    }
+
+    if (acao === 'salvar_reuniao') {
+      const leadNome = String(body?.leadNome || '').trim();
+      const dataHoraIso = String(body?.dataHoraIso || '').trim();
+      if (!leadNome || !dataHoraIso) {
+        return NextResponse.json({ error: 'Informe o nome do lead e a data/hora da reunião.' }, { status: 400 });
+      }
+      const id = String(body?.id || '').trim() || crypto.randomUUID();
+      const clienteId = String(body?.clienteId || '').trim();
+      const leadTelefone = String(body?.leadTelefone || '').trim();
+      const leadEmail = String(body?.leadEmail || '').trim().toLowerCase();
+      const titulo = String(body?.titulo || '').trim() || `Conversa de Consórcio · ${leadNome}`;
+      const tipoBemInteresse = String(body?.tipoBemInteresse || 'imovel').trim();
+      const valorCartaInteresse = Math.max(0, parseValorBR(body?.valorCartaInteresse) || 0);
+      const duracaoMin = Math.min(240, Math.max(15, Math.trunc(Number(body?.duracaoMin || 45))));
+      const observacoes = String(body?.observacoes || '').trim();
+      const gerarGoogleMeet = body?.gerarGoogleMeet !== false;
+      const enviarWhatsapp = Boolean(body?.enviarWhatsapp);
+
+      let meetLink = String(body?.meetLink || '').trim();
+      let googleEventId = String(body?.googleEventId || '').trim();
+
+      if (gerarGoogleMeet && !googleEventId) {
+        const gRes = await criarEventoGoogleMeetUsuario({
+          userId: donoId,
+          titulo,
+          dataHoraIso,
+          duracaoMin,
+          descricao: `Lead: ${leadNome}${leadTelefone ? ` | Tel: ${leadTelefone}` : ''}${valorCartaInteresse > 0 ? ` | Interesse: R$ ${valorCartaInteresse.toLocaleString('pt-BR')}` : ''}${observacoes ? `\n${observacoes}` : ''}`,
+          attendeesEmails: leadEmail ? [leadEmail] : [],
+          gerarMeet: true,
+        });
+        if (gRes) {
+          googleEventId = gRes.eventId;
+          meetLink = gRes.meetLink || meetLink;
+        }
+      }
+
+      await db.$executeRawUnsafe(
+        `INSERT INTO consorcio_reunioes
+          (id, dono_user_id, cliente_id, lead_nome, lead_telefone, lead_email, titulo, tipo_bem_interesse, valor_carta_interesse, data_hora_iso, duracao_min, status, meet_link, google_event_id, observacoes, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'agendada',$12,$13,$14,NOW(),NOW())`,
+        id,
+        donoId,
+        clienteId,
+        leadNome,
+        leadTelefone,
+        leadEmail,
+        titulo,
+        tipoBemInteresse,
+        valorCartaInteresse,
+        dataHoraIso,
+        duracaoMin,
+        meetLink,
+        googleEventId,
+        observacoes
+      );
+
+      let whatsappEnviado = false;
+      const telLimpo = somenteDigitos(leadTelefone);
+      if (enviarWhatsapp && telLimpo.length >= 10) {
+        const dataBr = dataHoraIso.slice(0, 10).split('-').reverse().join('/');
+        const horaBr = dataHoraIso.slice(11, 16);
+        const msgConvite =
+          `Olá, ${leadNome}! Sua conversa de consórcio está agendada:\n\n` +
+          `• *Assunto:* ${titulo}\n` +
+          `• *Data:* ${dataBr} às ${horaBr}\n` +
+          (meetLink ? `• *Link Google Meet:* ${meetLink}\n` : '') +
+          `\nNos vemos lá! Qualquer imprevisto, pode avisar por aqui.`;
+        const destino = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
+        const env = await sendBaileysLiveMessage(destino, msgConvite, undefined, donoId).catch(() => null);
+        whatsappEnviado = Boolean(env?.sent || env?.queued);
+      }
+
+      return NextResponse.json({
+        ok: true,
+        id,
+        meetLink,
+        googleEventId,
+        whatsappEnviado,
+      });
+    }
+
+    if (acao === 'sincronizar_reuniao_google') {
+      const id = String(body?.id || '').trim();
+      if (!id) return NextResponse.json({ error: 'ID da reunião obrigatório.' }, { status: 400 });
+      const rows = await db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM consorcio_reunioes WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      const r = Array.isArray(rows) ? rows[0] : null;
+      if (!r) return NextResponse.json({ error: 'Reunião não encontrada.' }, { status: 404 });
+
+      const gRes = await criarEventoGoogleMeetUsuario({
+        userId: donoId,
+        titulo: String(r.titulo || `Conversa · ${r.lead_nome}`),
+        dataHoraIso: String(r.data_hora_iso || ''),
+        duracaoMin: Number(r.duracao_min || 45),
+        descricao: `Lead: ${r.lead_nome}${r.observacoes ? `\n${r.observacoes}` : ''}`,
+        attendeesEmails: r.lead_email ? [String(r.lead_email)] : [],
+        gerarMeet: true,
+      });
+      if (!gRes) {
+        return NextResponse.json(
+          { error: 'Google Agenda não conectado. Clique em "Conectar Google" no topo da tela.' },
+          { status: 400 }
+        );
+      }
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_reunioes SET google_event_id = $1, meet_link = $2, updated_at = NOW() WHERE id = $3 AND dono_user_id = $4`,
+        gRes.eventId,
+        gRes.meetLink,
+        id,
+        donoId
+      );
+      return NextResponse.json({ ok: true, googleEventId: gRes.eventId, meetLink: gRes.meetLink });
+    }
+
+    if (acao === 'enviar_convite_reuniao') {
+      const id = String(body?.id || '').trim();
+      if (!id) return NextResponse.json({ error: 'ID da reunião obrigatório.' }, { status: 400 });
+      const rows = await db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM consorcio_reunioes WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      const r = Array.isArray(rows) ? rows[0] : null;
+      if (!r) return NextResponse.json({ error: 'Reunião não encontrada.' }, { status: 404 });
+
+      const telLimpo = somenteDigitos(String(r.lead_telefone || ''));
+      if (telLimpo.length < 10) {
+        return NextResponse.json({ error: 'Lead sem telefone WhatsApp cadastrado.' }, { status: 400 });
+      }
+      const dataIso = String(r.data_hora_iso || '');
+      const dataBr = dataIso.slice(0, 10).split('-').reverse().join('/');
+      const horaBr = dataIso.slice(11, 16);
+      const msgConvite =
+        `Olá, ${r.lead_nome}! Passando para confirmar nossa conversa:\n\n` +
+        `• *Assunto:* ${r.titulo}\n` +
+        `• *Data:* ${dataBr} às ${horaBr}\n` +
+        (r.meet_link ? `• *Link Google Meet:* ${r.meet_link}\n` : '') +
+        `\nTe aguardo!`;
+      const destino = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
+      const env = await sendBaileysLiveMessage(destino, msgConvite, undefined, donoId).catch(() => null);
+      if (env?.sent || env?.queued) {
+        return NextResponse.json({ ok: true, enviado: true });
+      }
+      const waMeUrl = `https://wa.me/${destino}?text=${encodeURIComponent(msgConvite)}`;
+      return NextResponse.json({ ok: true, enviado: false, waMeUrl });
+    }
+
+    if (acao === 'disparar_resumo_matinal') {
+      const r = await executarRotinaMatinalConsorcio(donoId, true);
+      if (!r.enviado) {
+        return NextResponse.json({ error: r.motivo || 'Não foi possível enviar o resumo matinal.' }, { status: 400 });
+      }
+      return NextResponse.json({ ok: true, enviado: true, mensagem: r.mensagem });
+    }
+
+    if (acao === 'disparar_avisos_assembleia') {
+      const r = await executarAvisosAssembleiaConsorcio(donoId, true);
+      return NextResponse.json({ ok: true, ...r });
+    }
+
+    return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
+  } catch (error) {
+    console.error('Erro em POST /api/consorcio:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao salvar dados de consórcio.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await ensureConsorcioTables();
+    const donoId = auth.session.userId;
+    const body = await request.json().catch(() => ({}));
+    const entidade = String(body?.entidade || '').trim();
+    const id = String(body?.id || '').trim();
+    if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
+
+    if (entidade === 'cliente_grupo') {
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_clientes
+            SET whatsapp_grupo_jid = $1, whatsapp_grupo_nome = $2, updated_at = NOW()
+          WHERE id = $3 AND dono_user_id = $4`,
+        String(body?.whatsappGrupoJid || '').trim(),
+        String(body?.whatsappGrupoNome || '').trim(),
+        id,
+        donoId
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entidade === 'cota_status') {
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_cotas SET status = $1, updated_at = NOW() WHERE id = $2 AND dono_user_id = $3`,
+        String(body?.status || 'ativa').trim(),
+        id,
+        donoId
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entidade === 'reuniao_status') {
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_reunioes SET status = $1, updated_at = NOW() WHERE id = $2 AND dono_user_id = $3`,
+        String(body?.status || 'agendada').trim(),
+        id,
+        donoId
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entidade === 'conhecimento_zoe_ativo') {
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_zoe_conhecimento SET ativo = $1, updated_at = NOW() WHERE id = $2 AND dono_user_id = $3`,
+        Boolean(body?.ativo),
+        id,
+        donoId
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: 'Entidade inválida.' }, { status: 400 });
+  } catch (error) {
+    console.error('Erro em PATCH /api/consorcio:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao atualizar registro.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    await ensureConsorcioTables();
+    const donoId = auth.session.userId;
+    const { searchParams } = new URL(request.url);
+    const entidade = String(searchParams.get('entidade') || '').trim();
+    const id = String(searchParams.get('id') || '').trim();
+    if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
+
+    if (entidade === 'cliente') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_cotas WHERE cliente_id = $1 AND dono_user_id = $2`, id, donoId);
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_clientes WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'cota') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_cotas WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'boleto') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_boletos WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'vendedor') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_vendedores WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'administradora') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_administradoras WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'reuniao') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_reunioes WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'conhecimento_zoe') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_zoe_conhecimento WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: 'Entidade inválida.' }, { status: 400 });
+  } catch (error) {
+    console.error('Erro em DELETE /api/consorcio:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao excluir registro.' }, { status: 500 });
+  }
+}

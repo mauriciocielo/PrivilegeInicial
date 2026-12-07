@@ -1,0 +1,103 @@
+import { NextResponse } from 'next/server';
+import db from '../../../../lib/prisma';
+import { requireAuth } from '../../../../lib/api-auth';
+import { captureError } from '../../../../lib/sentry-helper';
+import {
+  ensureConsorcioTables,
+  executarAvisosAssembleiaConsorcio,
+  executarRotinaMatinalConsorcio,
+} from '../../../../lib/consorcio-service';
+
+export const dynamic = 'force-dynamic';
+
+async function rodarRotinasConsorcioTodos() {
+  await ensureConsorcioTables();
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT dono_user_id, resumo_matinal_ativo, aviso_assembleia_auto
+         FROM consorcio_config
+        WHERE resumo_matinal_ativo = TRUE OR aviso_assembleia_auto = TRUE`
+    )
+    .catch(() => []);
+
+  let resumosEnviados = 0;
+  let avisosAssembleiaEnviados = 0;
+  let erros = 0;
+
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const donoId = String(row.dono_user_id || '').trim();
+    if (!donoId) continue;
+
+    if (Boolean(row.resumo_matinal_ativo)) {
+      const r = await executarRotinaMatinalConsorcio(donoId, false).catch(() => ({
+        enviado: false,
+      }));
+      if (r.enviado) resumosEnviados++;
+    }
+
+    if (Boolean(row.aviso_assembleia_auto)) {
+      const a = await executarAvisosAssembleiaConsorcio(donoId, false).catch(() => ({
+        enviados: 0,
+        pulados: 0,
+        erros: 1,
+      }));
+      avisosAssembleiaEnviados += a.enviados;
+      erros += a.erros;
+    }
+  }
+
+  return {
+    ok: true,
+    assessoresProcessados: Array.isArray(rows) ? rows.length : 0,
+    resumosEnviados,
+    avisosAssembleiaEnviados,
+    erros,
+  };
+}
+
+/**
+ * GET /api/cron/consorcio-rotina
+ * Chamado por agendador externo (cron) protegido por CRON_SECRET.
+ */
+export async function GET(request: Request) {
+  try {
+    const cronSecret = process.env.CRON_SECRET || '';
+    const url = new URL(request.url);
+    const authHeader = request.headers.get('authorization') || '';
+    const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    const querySecret = url.searchParams.get('secret') || '';
+
+    if (cronSecret && bearer !== cronSecret && querySecret !== cronSecret) {
+      return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+    }
+
+    const res = await rodarRotinasConsorcioTodos();
+    return NextResponse.json(res);
+  } catch (error) {
+    console.error('Erro em GET /api/cron/consorcio-rotina:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao executar rotina de consórcios.' }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/cron/consorcio-rotina
+ * Disparo manual pelo painel administrativo.
+ */
+export async function POST(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+    const role = String(auth.session.role || '').toLowerCase();
+    if (!['consultor', 'administrador', 'admin', 'superadmin'].includes(role)) {
+      return NextResponse.json({ error: 'Acesso restrito.' }, { status: 403 });
+    }
+
+    const res = await rodarRotinasConsorcioTodos();
+    return NextResponse.json(res);
+  } catch (error) {
+    console.error('Erro em POST /api/cron/consorcio-rotina:', error);
+    captureError(error);
+    return NextResponse.json({ error: 'Erro ao disparar rotina de consórcios.' }, { status: 500 });
+  }
+}
