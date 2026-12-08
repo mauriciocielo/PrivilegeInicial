@@ -2,11 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   detectarCotasFaltantesNoLote,
   extrairDadosBoletoConsorcio,
+  extrairUserIdDeOwnerConsorcio,
   identificarClienteDoBoleto,
   montarMensagemBoletoConsorcio,
+  ownerIdWhatsAppConsorcio,
   type ClienteConsorcioItem,
   type CotaConsorcioItem,
 } from './consorcio-utils';
+import {
+  calcularComissoesCarteiraConsorcio,
+  detectarComprovantePagamentoConsorcio,
+  gerarCsvModeloCarteiraConsorcio,
+  parsearPlanilhaCarteiraConsorcio,
+} from './consorcio-carteira-pro';
+import { resolveWhatsAppOwnerId } from './whatsapp-owner';
 import { extrairCadastroConsorcioHeuristico } from './consorcio-service';
 import {
   CATEGORIAS_CONHECIMENTO_ZOE,
@@ -349,5 +358,86 @@ describe('Módulo Assessores de Consórcio — Parser de Boletos, Match Automát
     expect(cmdMeet.agendamento?.dataHoraIso).toBe('2026-12-08T15:00');
 
     expect(classificarComandoConsultorZoe('Me passa o resumo da carteira', base).tipo).toBe('resumo_carteira');
+  });
+
+  it('unifica sessão WhatsApp isolada consorcio_<userId> entre plataforma WhatsApp e módulo Consórcios', () => {
+    const owner = ownerIdWhatsAppConsorcio('usr-abc-123');
+    expect(owner).toBe('consorcio_usr-abc-123');
+    expect(extrairUserIdDeOwnerConsorcio(owner)).toBe('usr-abc-123');
+
+    const req = new Request('http://localhost:3000/api/whatsapp/chats', {
+      headers: { 'x-whatsapp-owner': 'consorcio' },
+    });
+    const resolved = resolveWhatsAppOwnerId(req, {
+      userId: 'usr-abc-123',
+      role: 'cliente',
+    });
+    expect(resolved).toBe('consorcio_usr-abc-123');
+  });
+
+  it('importa planilha Excel/CSV, calcula comissões/estorno/ranking e detecta comprovante de pagamento pela Zoe', () => {
+    const csvModelo = gerarCsvModeloCarteiraConsorcio();
+    expect(csvModelo).toContain('Cliente;CPF_CNPJ');
+
+    const linhas = parsearPlanilhaCarteiraConsorcio(
+      [
+        {
+          Cliente: 'Maria Fernanda Souza',
+          CPF: '11122233344',
+          WhatsApp: '(46) 99911-2233',
+          Segmento: 'Imóvel',
+          Grupo: '3050',
+          Cota: '112',
+          Apelido: 'Casa Nova',
+          'Valor Carta': '500.000,00',
+          Parcela: '2.900,00',
+          Vencimento: '12',
+          Assembleia: '18',
+          Pagas: '2',
+          Prazo: '200',
+          Status: 'Ativa',
+          'Comissao %': '2,0',
+          'Parcelas Comissao': '4',
+        },
+      ],
+      'Ademicon'
+    );
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0].cpfCnpj).toBe('111.222.333-44');
+    expect(linhas[0].administradora).toBe('Ademicon');
+    expect(linhas[0].valorCarta).toBe(500000);
+    expect(linhas[0].comissaoPct).toBe(2);
+    expect(linhas[0].comissaoParcelas).toBe(4);
+
+    // Comissão total: 2% de 500k = 10.000 em 4 parcelas (2.500/mês); 2 pagas => 5.000 recebida, 5.000 a receber, 2.500 previsão mês, em risco de estorno (< 3 pagas)
+    const relCom = calcularComissoesCarteiraConsorcio([
+      {
+        ...COTAS_MOCK[0],
+        id: 'c-com-1',
+        valorCarta: 500000,
+        parcelasPagas: 2,
+        comissaoPct: 2,
+        comissaoParcelas: 4,
+        status: 'ativa',
+        vendedorNome: 'Carlos Mendes',
+      },
+    ]);
+    expect(relCom.comissaoTotalCarteira).toBe(10000);
+    expect(relCom.comissaoRecebida).toBe(5000);
+    expect(relCom.comissaoAReceber).toBe(5000);
+    expect(relCom.previsaoMesAtual).toBe(2500);
+    expect(relCom.cotasEmRiscoEstorno).toBe(1);
+    expect(relCom.rankingVendedores[0].vendedorNome).toBe('Carlos Mendes');
+
+    const compOk = detectarComprovantePagamentoConsorcio(
+      'Segue o comprovante do pagamento da cota 088 grupo 1045 valor R$ 2.450,50'
+    );
+    expect(compOk.ehComprovante).toBe(true);
+    expect(compOk.cotaDetectada).toBe('088');
+    expect(compOk.grupoDetectado).toBe('1045');
+    expect(compOk.valorDetectado).toBe(2450.5);
+
+    const naoComp = detectarComprovantePagamentoConsorcio('Oi Zoe, manda a 2ª via do meu boleto?');
+    expect(naoComp.ehComprovante).toBe(false);
   });
 });

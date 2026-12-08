@@ -5,8 +5,9 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Calendar, Clock, CheckCircle2, User, Building2, Phone, Mail,
-  Video, MapPin, ArrowRight, ArrowLeft, ShieldCheck, Globe, MessageSquare, ExternalLink,
+  Video, MapPin, ArrowRight, ArrowLeft, ShieldCheck, Globe, ExternalLink,
 } from 'lucide-react';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
 
 interface DiaDisponivel {
   dateStr: string;
@@ -318,7 +319,7 @@ export default function AgendarPublicoPage() {
                 className="btn btn-secondary"
                 style={{ flex: '1 1 180px', justifyContent: 'center' }}
               >
-                <MessageSquare size={15} /> Falar no WhatsApp
+                <WhatsAppIcon size={15} color="#ffffff" /> Falar no WhatsApp
               </a>
             </div>
           </div>

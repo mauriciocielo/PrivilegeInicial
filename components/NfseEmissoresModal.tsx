@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { Building2, KeyRound, Search, UploadCloud, ShieldCheck, RefreshCw, Users, X, CheckCircle2 } from 'lucide-react';
 import { TIPO_EMPRESA_SO_EMISSOR, extrairCnpjs, formatarCnpj } from '../lib/nfse/emissor';
 import NfseAcessoClienteModal from './NfseAcessoClienteModal';
 
@@ -132,6 +133,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
   const [progressoLoteCert, setProgressoLoteCert] = useState<{ feitas: number; total: number } | null>(null);
   const [resultadosLoteCert, setResultadosLoteCert] = useState<ResultadoLoteCert[]>([]);
   const [arrastandoCert, setArrastandoCert] = useState(false);
+  const [abaModal, setAbaModal] = useState<'empresas' | 'procuracoes' | 'certificados'>('empresas');
 
   const carregar = useCallback(async (): Promise<EmpresaEmissora[] | null> => {
     setErro('');
@@ -408,336 +410,652 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
   };
 
   const ocupado = !!progresso || !!verificando || !!progressoImportacao || !!progressoLoteCert;
+  const totalProntas = useMemo(() => (empresas || []).filter(empresaProntaParaEmitir).length, [empresas]);
 
   return (
-    <div className="modal-overlay nfse-ui">
-      <div className="modal modal-lg" style={{ maxWidth: 900, maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="modal-header">
-          <div>
-            <h2 className="modal-title">Emissores por procuração</h2>
-            {escritorioNome && (
-              <div style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700, marginTop: 2 }}>
-                Ambiente isolado: {escritorioNome}
-              </div>
-            )}
-          </div>
-          <button className="modal-close" onClick={onFechar} disabled={ocupado}>✕</button>
-        </div>
-
-        <div style={{ background: 'var(--bg-card2)', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid var(--border-light)' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Certificado do contador</div>
-          {certificado ? (
-            <div style={{ fontSize: 14.5, marginBottom: podeAlterar ? 10 : 0 }}>
-              <strong>{certificado.titular}</strong><br />
-              <span style={{ color: certVencido ? 'var(--red)' : 'var(--text-muted)' }}>
-                {certVencido ? 'Vencido em' : 'Válido até'} {new Date(certificado.validoAte).toLocaleDateString('pt-BR')}
-              </span>
-            </div>
-          ) : (
-            <div style={{ fontSize: 14.5, marginBottom: 10 }}>Nenhum certificado enviado.</div>
-          )}
-          {podeAlterar ? (
-            // Flex próprio (não .form-row): o input de arquivo nativo cortava o nome e desalinhava os rótulos.
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
-              <div className="form-group" style={{ flex: '1.4 1 260px', minWidth: 0, marginBottom: 0 }}>
-                <label className="form-label">{certificado ? 'Substituir (.pfx)' : 'Arquivo (.pfx) *'}</label>
-                <label className="form-control" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 0 }}>
-                  <input type="file" accept=".pfx,.p12" style={{ display: 'none' }} onChange={e => setArquivo(e.target.files?.[0] || null)} />
-                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>Escolher arquivo</span>
-                  <span style={{ color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                    {arquivo ? arquivo.name : 'nenhum selecionado'}
-                  </span>
-                </label>
-              </div>
-              <div className="form-group" style={{ flex: '1 1 180px', minWidth: 0, marginBottom: 0 }}>
-                <label className="form-label">Senha</label>
-                <input type="password" className="form-control" autoComplete="new-password" value={senha} onChange={e => setSenha(e.target.value)} disabled={!arquivo} />
-              </div>
-              <button className="btn btn-primary" style={{ flex: '0 0 auto' }} onClick={salvarCertificado} disabled={!arquivo || salvando}>
-                {salvando ? 'Salvando...' : 'Salvar'}
-              </button>
-            </div>
-          ) : !certificado && (
-            <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>Peça a um administrador para enviar o certificado.</div>
-          )}
-        </div>
-
-        {podeAlterar && (
-          <div style={{ background: 'var(--bg-card2)', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid var(--border-light)' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Enviar Certificados A1 dos clientes em lote (sem cadastrar antes)
-            </div>
-            <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.5 }}>
-              Arraste ou selecione vários arquivos <strong>.pfx / .p12</strong> de uma vez. O sistema lê automaticamente o <strong>CNPJ</strong>, busca razão social, município IBGE e regime na Receita Federal, cadastra a empresa e salva o certificado pronto para emitir NFS-e e buscar NF-e.
-            </div>
-
-            <div
-              onDragOver={(e) => { e.preventDefault(); setArrastandoCert(true); }}
-              onDragLeave={() => setArrastandoCert(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setArrastandoCert(false);
-                if (e.dataTransfer.files?.length) adicionarArquivosLote(e.dataTransfer.files);
-              }}
+    <div className="modal-overlay nfse-ui" onClick={(e) => { if (e.target === e.currentTarget && !ocupado) onFechar(); }}>
+      <div
+        className="modal modal-lg nfse-workbench-frame"
+        style={{
+          maxWidth: 1040,
+          width: '96vw',
+          maxHeight: '90vh',
+          padding: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          borderRadius: 14,
+          border: '1px solid var(--border, #e6e4de)',
+          boxShadow: '0 22px 60px rgba(20, 20, 19, 0.28)',
+        }}
+      >
+        {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
+        <div
+          style={{
+            background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+            color: 'var(--text-primary, #141413)',
+            padding: '12px 18px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            borderBottom: '1px solid var(--border, #e6e4de)',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <span
               style={{
-                border: `2px dashed ${arrastandoCert ? 'var(--accent)' : 'var(--border-dark, #cbd5e1)'}`,
-                background: arrastandoCert ? 'rgba(96,0,0,0.05)' : 'var(--bg-card, #fff)',
-                borderRadius: 10,
-                padding: '14px 16px',
-                display: 'flex',
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: 'rgba(96, 0, 0, 0.08)',
+                border: '1px solid rgba(96, 0, 0, 0.18)',
+                color: 'var(--accent, #600000)',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
+                justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                <strong>Arraste os arquivos .pfx / .p12 aqui</strong> ou clique para selecionar vários de uma vez
+              <Building2 size={16} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                Trocar Empresa · Emissores NFS-e
               </div>
-              <label className="btn btn-secondary" style={{ cursor: 'pointer', margin: 0, fontSize: 13.5 }}>
-                Selecionar Certificados (.pfx/.p12)
-                <input
-                  type="file"
-                  accept=".pfx,.p12"
-                  multiple
-                  disabled={!!progressoLoteCert}
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    if (e.target.files?.length) adicionarArquivosLote(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', marginTop: 1 }}>
+                {escritorioNome
+                  ? `Ambiente isolado: ${escritorioNome} · ${totalProntas} pronta(s) para emitir`
+                  : `${totalProntas} empresa(s) pronta(s) para emitir de ${(empresas || []).length} cadastrada(s)`}
+              </div>
             </div>
-
-            {filaCerts.length > 0 && (
-              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 220 }}>
-                    <label className="form-label" style={{ fontSize: 12.5 }}>
-                      Senha padrão (opcional — usada nos arquivos sem senha individual)
-                    </label>
-                    <input
-                      type="password"
-                      className="form-control"
-                      autoComplete="new-password"
-                      placeholder="Ex.: 123456"
-                      value={senhaPadraoLote}
-                      onChange={(e) => setSenhaPadraoLote(e.target.value)}
-                      disabled={!!progressoLoteCert}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={!!progressoLoteCert}
-                    onClick={() => setFilaCerts([])}
-                    style={{ fontSize: 13 }}
-                  >
-                    Limpar lista
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={ocupado || filaCerts.length === 0}
-                    onClick={importarCertificadosEmLote}
-                  >
-                    {progressoLoteCert
-                      ? `Importando ${Math.min(progressoLoteCert.feitas + 1, progressoLoteCert.total)} de ${progressoLoteCert.total}...`
-                      : `Importar ${filaCerts.length} certificado(s)`}
-                  </button>
-                </div>
-
-                <div style={{ maxHeight: 190, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {filaCerts.map((item) => (
-                    <div
-                      key={item.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        background: 'var(--bg-card, #fff)',
-                        border: '1px solid var(--border-light)',
-                        borderRadius: 8,
-                        padding: '6px 10px',
-                      }}
-                    >
-                      <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.arquivo.name}>
-                        {item.arquivo.name}
-                      </span>
-                      <input
-                        type="password"
-                        className="form-control"
-                        autoComplete="new-password"
-                        placeholder={senhaPadraoLote ? 'Usa senha padrão' : 'Senha deste .pfx'}
-                        value={item.senha}
-                        disabled={!!progressoLoteCert}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFilaCerts((prev) => prev.map((x) => (x.id === item.id ? { ...x, senha: val } : x)));
-                        }}
-                        style={{ width: 180, fontSize: 13, padding: '4px 8px' }}
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={!!progressoLoteCert}
-                        onClick={() => setFilaCerts((prev) => prev.filter((x) => x.id !== item.id))}
-                        title="Remover da lista"
-                        style={{ padding: '4px 8px', fontSize: 12 }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {resultadosLoteCert.length > 0 && (
-              <div style={{ marginTop: 10, fontSize: 13.5, maxHeight: 150, overflowY: 'auto' }}>
-                {resultadosLoteCert.map((r) => (
-                  <div key={r.id} style={{ color: r.ok ? 'var(--green)' : 'var(--red)', marginBottom: 3 }}>
-                    {r.ok ? '✓' : '✕'} {r.texto}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
-        )}
 
-        {podeAlterar && (
-          <div style={{ background: 'var(--bg-card2)', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid var(--border-light)' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Buscar empresas com procuração</div>
-            <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.5 }}>
-              Nenhuma API oficial lista quem outorgou procuração. Cole os CNPJs da aba <strong>Recebidas</strong> em Minhas Autorizações de Acesso (Portal de Serviços da Receita). O sistema confirma cada procuração e preenche município, regime e serviços pelas notas já emitidas, sem cadastrar a empresa como cliente.
-            </div>
-            <textarea ref={cnpjsTextareaRef} className="form-control" rows={3} style={{ fontSize: 15, lineHeight: 1.6, fontVariantNumeric: 'tabular-nums', resize: 'vertical' }}
-              placeholder="Cole aqui os CNPJs, em qualquer formato..." value={textoCnpjs} onChange={e => setTextoCnpjs(e.target.value)} disabled={!!progressoImportacao} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
-                {cnpjsColados.validos.length} CNPJ(s) válido(s)
-                {qtdJaAdicionados > 0 && <span style={{ color: 'var(--green)' }}> · {qtdJaAdicionados} já adicionado(s)</span>}
-                {cnpjsNovos.length > 0 && <span> · <strong>{cnpjsNovos.length} novo(s) para buscar</strong></span>}
-                {cnpjsColados.invalidos.length > 0 && <span style={{ color: 'var(--red)' }}> · inválidos: {cnpjsColados.invalidos.join(', ')}</span>}
-              </span>
-              <button className="btn btn-primary" style={{ marginLeft: 'auto' }} onClick={buscarEmpresas} disabled={ocupado || cnpjsNovos.length === 0 || !certificado || certVencido}>
-                {progressoImportacao ? `Consultando ${Math.min(progressoImportacao.feitas + 1, progressoImportacao.total)} de ${progressoImportacao.total}...` : `Buscar ${cnpjsNovos.length > 0 ? `(${cnpjsNovos.length})` : ''}`}
-              </button>
-            </div>
-            {resultados.length > 0 && (
-              <div style={{ marginTop: 10, fontSize: 14, maxHeight: 130, overflowY: 'auto' }}>
-                {resultados.map(r => (
-                  <div key={r.cnpj} style={{ color: r.ok ? 'var(--green)' : 'var(--red)', marginBottom: 2 }}>{r.ok ? '✓' : '✕'} {r.texto}</div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {erro && <div style={{ fontSize: 14.5, color: 'var(--red)', marginBottom: 12 }}>{erro}</div>}
-
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-          <div className="search-bar" style={{ flex: 1, minWidth: 200 }}>
-            <input placeholder="Buscar por nome ou CNPJ..." value={busca} onChange={e => setBusca(e.target.value)} />
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14.5, cursor: 'pointer' }}>
-            <input type="checkbox" checked={soAtivas} onChange={e => setSoAtivas(e.target.checked)} />
-            Só prontas para emitir (procuração ou A1)
-          </label>
-          <button className="btn btn-secondary" onClick={verificarTodas} disabled={ocupado || !certificado || certVencido || visiveis.length === 0}>
-            {progresso ? `Verificando ${progresso.feitas + 1} de ${progresso.total}...` : `Verificar ${visiveis.length} empresa(s)`}
+          <button
+            type="button"
+            onClick={onFechar}
+            disabled={ocupado}
+            aria-label="Fechar"
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              background: 'var(--bg-card2, #faf9f6)',
+              border: '1px solid var(--border, #e6e4de)',
+              color: 'var(--text-secondary, #4a4945)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: ocupado ? 'not-allowed' : 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <X size={15} />
           </button>
         </div>
 
-        <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto' }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Empresa</th>
-                <th>CNPJ</th>
-                <th>Situação</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {empresas === null ? (
-                <tr><td colSpan={4} style={{ fontSize: 14.5 }}>{erro ? '—' : 'Carregando...'}</td></tr>
-              ) : visiveis.length === 0 ? (
-                <tr><td colSpan={4} style={{ fontSize: 14.5 }}>{soAtivas ? 'Nenhuma empresa com procuração confirmada ainda. Cole os CNPJs acima ou desmarque o filtro para verificar o cadastro.' : 'Nenhuma empresa encontrada.'}</td></tr>
-              ) : visiveis.map(e => {
-                const c = e.nfseConfig;
-                return (
-                  <tr key={e.id} style={{ background: e.id === empresaAtualId ? 'rgba(96,0,0,0.04)' : undefined }}>
-                    <td>
-                      <div style={{ fontWeight: 500 }}>{e.nomeFantasia || e.razaoSocial}</div>
-                      {c?.usarProcuracao === false && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Emite com certificado próprio</div>}
-                      {e.tipo === TIPO_EMPRESA_SO_EMISSOR && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Só emissor, não é cliente</div>}
-                      {!!c?.dadosImportadosEm && (
-                        <div style={{ fontSize: 13, color: c.codigoMunicipio ? 'var(--text-muted)' : 'var(--red)' }}>
-                          {c.codigoMunicipio ? `IBGE ${c.codigoMunicipio}` : 'Falta o código IBGE'} · {(c.servicosConhecidos || []).length} serviço(s)
-                        </div>
-                      )}
-                      {(e.usuariosCliente?.length || 0) > 0 ? (
-                        <div style={{ fontSize: 13, color: 'var(--green)', marginTop: 2 }}>
-                          Login cliente: {e.usuariosCliente!.map(u => u.email).join(', ')}
-                        </div>
-                      ) : (
-                        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                          Sem login de cliente criado
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{e.cnpj}</td>
-                    <td>
-                      {c?.usarProcuracao === false && c?.certValidoAte ? (
-                        <>
-                          {new Date(c.certValidoAte).getTime() >= Date.now() ? (
-                            <span className="badge badge-green">Certificado A1 próprio</span>
-                          ) : (
-                            <span className="badge badge-red">Certificado A1 vencido</span>
-                          )}
-                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                            Válido até {new Date(c.certValidoAte).toLocaleDateString('pt-BR')}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          {badgeStatus(c?.procuracaoStatus)}
-                          {c?.procuracaoVerificadaEm && (
-                            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3, whiteSpace: 'nowrap' }}
-                              title={`Verificada em ${new Date(c.procuracaoVerificadaEm).toLocaleString('pt-BR')}`}>
-                              Verificada {dataCurta(c.procuracaoVerificadaEm)}
+        {/* 2. Barra de Abas Compacta */}
+        <div
+          style={{
+            padding: '8px 16px',
+            background: 'var(--bg-card2, #faf9f6)',
+            borderBottom: '1px solid var(--border, #e6e4de)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            flexWrap: 'wrap',
+            flexShrink: 0,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setAbaModal('empresas')}
+            style={{
+              height: 30,
+              padding: '0 12px',
+              borderRadius: 8,
+              fontSize: 12,
+              fontWeight: abaModal === 'empresas' ? 700 : 500,
+              background: abaModal === 'empresas' ? '#ffffff' : 'transparent',
+              color: abaModal === 'empresas' ? 'var(--accent, #600000)' : 'var(--text-secondary)',
+              border: abaModal === 'empresas' ? '1px solid var(--border)' : '1px solid transparent',
+              boxShadow: abaModal === 'empresas' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Building2 size={13} /> Empresas ({(empresas || []).length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaModal('procuracoes')}
+            style={{
+              height: 30,
+              padding: '0 12px',
+              borderRadius: 8,
+              fontSize: 12,
+              fontWeight: abaModal === 'procuracoes' ? 700 : 500,
+              background: abaModal === 'procuracoes' ? '#ffffff' : 'transparent',
+              color: abaModal === 'procuracoes' ? 'var(--accent, #600000)' : 'var(--text-secondary)',
+              border: abaModal === 'procuracoes' ? '1px solid var(--border)' : '1px solid transparent',
+              boxShadow: abaModal === 'procuracoes' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <ShieldCheck size={13} /> Certificado &amp; Procurações (e-CAC)
+          </button>
+
+          {podeAlterar && (
+            <button
+              type="button"
+              onClick={() => setAbaModal('certificados')}
+              style={{
+                height: 30,
+                padding: '0 12px',
+                borderRadius: 8,
+                fontSize: 12,
+                fontWeight: abaModal === 'certificados' ? 700 : 500,
+                background: abaModal === 'certificados' ? '#ffffff' : 'transparent',
+                color: abaModal === 'certificados' ? 'var(--accent, #600000)' : 'var(--text-secondary)',
+                border: abaModal === 'certificados' ? '1px solid var(--border)' : '1px solid transparent',
+                boxShadow: abaModal === 'certificados' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <UploadCloud size={13} /> Importar Certificados A1 em Lote
+              {filaCerts.length > 0 && (
+                <span style={{ background: 'var(--accent)', color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 10.5, fontWeight: 700 }}>
+                  {filaCerts.length}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* 3. Conteúdo Dinâmico das Abas */}
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', background: 'var(--bg-card, #ffffff)' }}>
+          {erro && (
+            <div style={{ padding: '8px 16px', background: '#fef2f2', borderBottom: '1px solid #fecaca', fontSize: 12.5, color: '#991b1b' }}>
+              {erro}
+            </div>
+          )}
+
+          {/* ABA 1: TROCAR EMPRESA (LISTA RÁPIDA DE ALTA DENSIDADE) */}
+          {abaModal === 'empresas' && (
+            <>
+              <div
+                style={{
+                  padding: '10px 16px',
+                  background: 'var(--bg-card2, #faf9f6)',
+                  borderBottom: '1px solid var(--border, #e6e4de)',
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ position: 'relative', flex: '1 1 280px', minWidth: 200 }}>
+                  <Search size={13} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                  <input
+                    className="form-control"
+                    autoFocus
+                    style={{ height: 31, paddingLeft: 30, fontSize: 12 }}
+                    placeholder="Buscar empresa por razão social, nome fantasia ou CNPJ..."
+                    value={busca}
+                    onChange={e => setBusca(e.target.value)}
+                  />
+                </div>
+
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12,
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    padding: '0 8px',
+                    height: 31,
+                    borderRadius: 7,
+                    background: '#ffffff',
+                    border: '1px solid var(--border)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <input type="checkbox" checked={soAtivas} onChange={e => setSoAtivas(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
+                  Só prontas ({totalProntas})
+                </label>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={verificarTodas}
+                  disabled={ocupado || !certificado || certVencido || visiveis.length === 0}
+                >
+                  <RefreshCw size={12} className={progresso ? 'animate-spin' : ''} />
+                  {progresso ? `Verificando ${progresso.feitas + 1}/${progresso.total}...` : `Verificar (${visiveis.length})`}
+                </button>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', minHeight: 300 }}>
+                <table className="data-table nfse-table" style={{ width: '100%' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ fontSize: 11.5, padding: '8px 14px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2 }}>Empresa</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, whiteSpace: 'nowrap' }}>CNPJ</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, whiteSpace: 'nowrap' }}>Situação</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 14px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, textAlign: 'right', whiteSpace: 'nowrap' }}>Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {empresas === null ? (
+                      <tr><td colSpan={4} style={{ padding: '28px 16px', textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>{erro ? '—' : 'Carregando empresas...'}</td></tr>
+                    ) : visiveis.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} style={{ padding: '32px 18px', textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                          {soAtivas
+                            ? 'Nenhuma empresa com procuração ou A1 confirmada ainda. Desmarque "Só prontas" ou importe na aba Certificado & Procurações.'
+                            : 'Nenhuma empresa encontrada para este filtro.'}
+                        </td>
+                      </tr>
+                    ) : visiveis.map((e, idx) => {
+                      const c = e.nfseConfig;
+                      const ehAtual = e.id === empresaAtualId;
+                      return (
+                        <tr
+                          key={e.id}
+                          onClick={() => { if (!ocupado && !ehAtual) onSelecionar(e); }}
+                          style={{
+                            cursor: ocupado || ehAtual ? 'default' : 'pointer',
+                            background: ehAtual
+                              ? 'rgba(96, 0, 0, 0.06)'
+                              : idx % 2 === 0
+                                ? 'var(--bg-card)'
+                                : 'rgba(246, 245, 242, 0.45)',
+                          }}
+                        >
+                          <td style={{ padding: '7px 14px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text-primary)' }}>
+                                {e.razaoSocial || e.nomeFantasia}
+                              </span>
+                              {ehAtual && (
+                                <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 99, background: 'var(--accent)', color: '#fff' }}>
+                                  ATUAL
+                                </span>
+                              )}
                             </div>
-                          )}
-                          {c?.procuracaoStatus === 'indeterminada' && c.procuracaoMensagem && (
-                            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 3, maxWidth: 260 }}>{c.procuracaoMensagem}</div>
-                          )}
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        <button className="btn btn-secondary btn-sm" style={{ fontSize: 13, padding: '4px 10px' }}
-                          onClick={() => verificar(e.id)} disabled={ocupado || !certificado || certVencido}>
-                          {verificando === e.id ? 'Verificando...' : 'Verificar'}
-                        </button>
-                        <button className="btn btn-secondary btn-sm" style={{ fontSize: 13, padding: '4px 10px' }}
-                          onClick={() => setEmpresaAcessoModal(e)} disabled={ocupado}
-                          title="Criar ou gerenciar o login para o cliente emitir NFS-e desta empresa">
-                          Login Cliente {(e.usuariosCliente?.length || 0) > 0 ? `(${e.usuariosCliente!.length})` : ''}
-                        </button>
-                        <button className="btn btn-primary btn-sm" style={{ fontSize: 13, padding: '4px 10px' }}
-                          onClick={() => onSelecionar(e)} disabled={ocupado || e.id === empresaAtualId}>
-                          {e.id === empresaAtualId ? 'Emissor atual' : 'Emitir por esta'}
-                        </button>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 2, fontSize: 11, color: 'var(--text-muted)' }}>
+                              {e.nomeFantasia && e.nomeFantasia !== e.razaoSocial && <span>{e.nomeFantasia}</span>}
+                              {c?.usarProcuracao === false && <span>· Cert. próprio</span>}
+                              {e.tipo === TIPO_EMPRESA_SO_EMISSOR && <span>· Só emissor</span>}
+                              {!!c?.dadosImportadosEm && (
+                                <span style={{ color: c.codigoMunicipio ? 'var(--text-muted)' : 'var(--red)' }}>
+                                  · {c.codigoMunicipio ? `IBGE ${c.codigoMunicipio}` : 'Falta IBGE'} ({(c.servicosConhecidos || []).length} serv.)
+                                </span>
+                              )}
+                              {(e.usuariosCliente?.length || 0) > 0 && (
+                                <span style={{ color: '#15803d' }}>
+                                  · Login: {e.usuariosCliente!.map(u => u.email).join(', ')}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td style={{ padding: '7px 10px', fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
+                            {formatarCnpj(e.cnpj)}
+                          </td>
+                          <td style={{ padding: '7px 10px', whiteSpace: 'nowrap' }}>
+                            {c?.usarProcuracao === false && c?.certValidoAte ? (
+                              <>
+                                {new Date(c.certValidoAte).getTime() >= Date.now() ? (
+                                  <span className="badge badge-green" style={{ fontSize: 11 }}>Certificado A1</span>
+                                ) : (
+                                  <span className="badge badge-red" style={{ fontSize: 11 }}>A1 vencido</span>
+                                )}
+                                <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                                  Até {new Date(c.certValidoAte).toLocaleDateString('pt-BR')}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                {badgeStatus(c?.procuracaoStatus)}
+                                {c?.procuracaoVerificadaEm && (
+                                  <div
+                                    style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2, whiteSpace: 'nowrap' }}
+                                    title={`Verificada em ${new Date(c.procuracaoVerificadaEm).toLocaleString('pt-BR')}`}
+                                  >
+                                    {dataCurta(c.procuracaoVerificadaEm)}
+                                  </div>
+                                )}
+                                {c?.procuracaoStatus === 'indeterminada' && c.procuracaoMensagem && (
+                                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2, maxWidth: 210, whiteSpace: 'normal' }}>{c.procuracaoMensagem}</div>
+                                )}
+                              </>
+                            )}
+                          </td>
+                          <td style={{ padding: '7px 14px', textAlign: 'right', whiteSpace: 'nowrap' }} onClick={ev => ev.stopPropagation()}>
+                            <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6 }}
+                                onClick={() => verificar(e.id)}
+                                disabled={ocupado || !certificado || certVencido}
+                              >
+                                {verificando === e.id ? '...' : 'Verificar'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                                onClick={() => setEmpresaAcessoModal(e)}
+                                disabled={ocupado}
+                                title="Criar ou gerenciar o login para o cliente emitir NFS-e desta empresa"
+                              >
+                                <Users size={11} /> Login {(e.usuariosCliente?.length || 0) > 0 ? `(${e.usuariosCliente!.length})` : ''}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                style={{ fontSize: 11.5, padding: '3px 11px', borderRadius: 6, fontWeight: 600 }}
+                                onClick={() => onSelecionar(e)}
+                                disabled={ocupado || ehAtual}
+                              >
+                                {ehAtual ? 'Atual' : 'Selecionar'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {/* ABA 2: CERTIFICADO DO CONTADOR & BUSCAR PROCURAÇÕES */}
+          {abaModal === 'procuracoes' && (
+            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ background: 'var(--bg-card2)', borderRadius: 10, padding: 14, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <KeyRound size={13} /> Certificado Digital A1 do Contador
+                </div>
+                {certificado ? (
+                  <div style={{ fontSize: 13, marginBottom: podeAlterar ? 10 : 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <CheckCircle2 size={14} color={certVencido ? 'var(--red)' : '#15803d'} />
+                    <strong>{certificado.titular}</strong>
+                    <span style={{ color: certVencido ? 'var(--red)' : 'var(--text-muted)' }}>
+                      ({certVencido ? 'Vencido em' : 'Válido até'} {new Date(certificado.validoAte).toLocaleDateString('pt-BR')})
+                    </span>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13, marginBottom: 10, color: 'var(--text-muted)' }}>Nenhum certificado do contador enviado.</div>
+                )}
+                {podeAlterar ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 }}>
+                    <div className="form-group" style={{ flex: '1.4 1 260px', minWidth: 0, marginBottom: 0 }}>
+                      <label className="form-label" style={{ fontSize: 12 }}>{certificado ? 'Substituir (.pfx / .p12)' : 'Arquivo (.pfx / .p12) *'}</label>
+                      <label className="form-control" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 0, height: 34, fontSize: 12.5 }}>
+                        <input type="file" accept=".pfx,.p12" style={{ display: 'none' }} onChange={e => setArquivo(e.target.files?.[0] || null)} />
+                        <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>Escolher arquivo</span>
+                        <span style={{ color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                          {arquivo ? arquivo.name : 'nenhum selecionado'}
+                        </span>
+                      </label>
+                    </div>
+                    <div className="form-group" style={{ flex: '1 1 180px', minWidth: 0, marginBottom: 0 }}>
+                      <label className="form-label" style={{ fontSize: 12 }}>Senha</label>
+                      <input type="password" className="form-control" style={{ height: 34, fontSize: 12.5 }} autoComplete="new-password" value={senha} onChange={e => setSenha(e.target.value)} disabled={!arquivo} />
+                    </div>
+                    <button className="btn btn-primary" style={{ height: 34, padding: '0 16px', fontSize: 12.5 }} onClick={salvarCertificado} disabled={!arquivo || salvando}>
+                      {salvando ? 'Salvando...' : 'Salvar Certificado'}
+                    </button>
+                  </div>
+                ) : !certificado && (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Peça a um administrador para enviar o certificado.</div>
+                )}
+              </div>
+
+              {podeAlterar && (
+                <div style={{ background: 'var(--bg-card2)', borderRadius: 10, padding: 14, border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    Buscar empresas com procuração (e-CAC)
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.5 }}>
+                    Cole os CNPJs da aba <strong>Recebidas</strong> em Minhas Autorizações de Acesso (Portal de Serviços da Receita). O sistema confirma cada procuração e preenche município, regime e serviços automaticamente.
+                  </div>
+                  <textarea
+                    ref={cnpjsTextareaRef}
+                    className="form-control"
+                    rows={4}
+                    style={{ fontSize: 13, lineHeight: 1.55, fontVariantNumeric: 'tabular-nums', resize: 'vertical' }}
+                    placeholder="Cole aqui os CNPJs, em qualquer formato..."
+                    value={textoCnpjs}
+                    onChange={e => setTextoCnpjs(e.target.value)}
+                    disabled={!!progressoImportacao}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {cnpjsColados.validos.length} CNPJ(s) válido(s)
+                      {qtdJaAdicionados > 0 && <span style={{ color: '#15803d' }}> · {qtdJaAdicionados} já adicionado(s)</span>}
+                      {cnpjsNovos.length > 0 && <span> · <strong>{cnpjsNovos.length} novo(s)</strong></span>}
+                      {cnpjsColados.invalidos.length > 0 && <span style={{ color: 'var(--red)' }}> · inválidos: {cnpjsColados.invalidos.join(', ')}</span>}
+                    </span>
+                    <button
+                      className="btn btn-primary"
+                      style={{ marginLeft: 'auto', height: 32, padding: '0 14px', fontSize: 12.5 }}
+                      onClick={buscarEmpresas}
+                      disabled={ocupado || cnpjsNovos.length === 0 || !certificado || certVencido}
+                    >
+                      {progressoImportacao
+                        ? `Consultando ${Math.min(progressoImportacao.feitas + 1, progressoImportacao.total)} de ${progressoImportacao.total}...`
+                        : `Buscar ${cnpjsNovos.length > 0 ? `(${cnpjsNovos.length})` : ''}`}
+                    </button>
+                  </div>
+                  {resultados.length > 0 && (
+                    <div style={{ marginTop: 10, fontSize: 12, maxHeight: 160, overflowY: 'auto', background: '#fff', border: '1px solid var(--border-light)', borderRadius: 8, padding: 10 }}>
+                      {resultados.map(r => (
+                        <div key={r.cnpj} style={{ color: r.ok ? '#15803d' : 'var(--red)', marginBottom: 3 }}>{r.ok ? '✓' : '✕'} {r.texto}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ABA 3: IMPORTAR CERTIFICADOS A1 EM LOTE */}
+          {abaModal === 'certificados' && podeAlterar && (
+            <div style={{ padding: 16 }}>
+              <div style={{ background: 'var(--bg-card2)', borderRadius: 10, padding: 14, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Enviar Certificados A1 dos clientes em lote (sem cadastrar antes)
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.5 }}>
+                  Arraste ou selecione vários arquivos <strong>.pfx / .p12</strong> de uma vez. O sistema lê automaticamente o <strong>CNPJ</strong>, busca razão social, município IBGE e regime na Receita Federal, cadastra a empresa e salva o certificado pronto para emitir NFS-e.
+                </div>
+
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setArrastandoCert(true); }}
+                  onDragLeave={() => setArrastandoCert(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setArrastandoCert(false);
+                    if (e.dataTransfer.files?.length) adicionarArquivosLote(e.dataTransfer.files);
+                  }}
+                  style={{
+                    border: `2px dashed ${arrastandoCert ? 'var(--accent)' : 'var(--border-dark, #cbd5e1)'}`,
+                    background: arrastandoCert ? 'rgba(96,0,0,0.05)' : 'var(--bg-card, #fff)',
+                    borderRadius: 10,
+                    padding: '16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    <strong>Arraste os arquivos .pfx / .p12 aqui</strong> ou clique para selecionar vários de uma vez
+                  </div>
+                  <label className="btn btn-secondary" style={{ cursor: 'pointer', margin: 0, height: 32, padding: '0 12px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center' }}>
+                    Selecionar Certificados (.pfx/.p12)
+                    <input
+                      type="file"
+                      accept=".pfx,.p12"
+                      multiple
+                      disabled={!!progressoLoteCert}
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        if (e.target.files?.length) adicionarArquivosLote(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {filaCerts.length > 0 && (
+                  <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <label className="form-label" style={{ fontSize: 11.5 }}>
+                          Senha padrão (opcional — usada nos arquivos sem senha individual)
+                        </label>
+                        <input
+                          type="password"
+                          className="form-control"
+                          style={{ height: 32, fontSize: 12.5 }}
+                          autoComplete="new-password"
+                          placeholder="Ex.: 123456"
+                          value={senhaPadraoLote}
+                          onChange={(e) => setSenhaPadraoLote(e.target.value)}
+                          disabled={!!progressoLoteCert}
+                        />
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={!!progressoLoteCert}
+                        onClick={() => setFilaCerts([])}
+                        style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+                      >
+                        Limpar lista
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ height: 32, padding: '0 14px', fontSize: 12.5 }}
+                        disabled={ocupado || filaCerts.length === 0}
+                        onClick={importarCertificadosEmLote}
+                      >
+                        {progressoLoteCert
+                          ? `Importando ${Math.min(progressoLoteCert.feitas + 1, progressoLoteCert.total)} de ${progressoLoteCert.total}...`
+                          : `Importar ${filaCerts.length} certificado(s)`}
+                      </button>
+                    </div>
+
+                    <div style={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      {filaCerts.map((item) => (
+                        <div
+                          key={item.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            background: 'var(--bg-card, #fff)',
+                            border: '1px solid var(--border-light)',
+                            borderRadius: 8,
+                            padding: '5px 10px',
+                          }}
+                        >
+                          <span style={{ flex: 1, fontSize: 12.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.arquivo.name}>
+                            {item.arquivo.name}
+                          </span>
+                          <input
+                            type="password"
+                            className="form-control"
+                            autoComplete="new-password"
+                            placeholder={senhaPadraoLote ? 'Usa senha padrão' : 'Senha deste .pfx'}
+                            value={item.senha}
+                            disabled={!!progressoLoteCert}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFilaCerts((prev) => prev.map((x) => (x.id === item.id ? { ...x, senha: val } : x)));
+                            }}
+                            style={{ width: 170, height: 29, fontSize: 12, padding: '0 8px' }}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={!!progressoLoteCert}
+                            onClick={() => setFilaCerts((prev) => prev.filter((x) => x.id !== item.id))}
+                            title="Remover da lista"
+                            style={{ padding: '3px 7px', fontSize: 11 }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {resultadosLoteCert.length > 0 && (
+                  <div style={{ marginTop: 10, fontSize: 12, maxHeight: 160, overflowY: 'auto', background: '#fff', border: '1px solid var(--border-light)', borderRadius: 8, padding: 10 }}>
+                    {resultadosLoteCert.map((r) => (
+                      <div key={r.id} style={{ color: r.ok ? '#15803d' : 'var(--red)', marginBottom: 3 }}>
+                        {r.ok ? '✓' : '✕'} {r.texto}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Barra de Status Inferior */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            padding: '7px 16px',
+            background: 'var(--bg-card2, #faf9f6)',
+            borderTop: '1px solid var(--border, #e6e4de)',
+            fontSize: 11.5,
+            color: 'var(--text-muted)',
+            flexShrink: 0,
+          }}
+        >
+          <span>
+            {certificado ? (
+              <>
+                Certificado contador: <strong style={{ color: certVencido ? 'var(--red)' : 'var(--text-primary)' }}>{certificado.titular.replace(/:\d+$/, '')}</strong>
+                {' · '}
+                {certVencido ? 'Vencido' : `Válido até ${new Date(certificado.validoAte).toLocaleDateString('pt-BR')}`}
+              </>
+            ) : (
+              'Nenhum certificado do contador configurado'
+            )}
+          </span>
+          <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {visiveis.length} exibida(s) · {totalProntas} pronta(s) para emitir
+          </span>
         </div>
       </div>
       {empresaAcessoModal && (

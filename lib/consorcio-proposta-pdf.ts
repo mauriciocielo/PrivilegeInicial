@@ -18,6 +18,7 @@ function esc(v: string): string {
  */
 export function abrirImpressaoPropostaConsorcioPdf(params: {
   nomeAssessoria: string;
+  consultorNome?: string;
   consorciadora?: string;
   nomeLead: string;
   segmentoLabel: string;
@@ -31,6 +32,8 @@ export function abrirImpressaoPropostaConsorcioPdf(params: {
 
   const s = params.simulacao;
   const hojeBr = new Date().toLocaleDateString('pt-BR');
+  const ehAdemicon = !params.consorciadora || /ademicon/i.test(params.consorciadora);
+  const logoAdemiconUrl = `${window.location.origin}/images/ademicon-logo.png`;
   const pctBarraCons =
     s.custoTotalFinanciamento > 0
       ? Math.min(100, Math.max(18, Math.round((s.custoTotalConsorcio / s.custoTotalFinanciamento) * 100)))
@@ -101,15 +104,20 @@ export function abrirImpressaoPropostaConsorcioPdf(params: {
   <div class="sheet">
     <div class="hero">
       <div>
-        <div class="gold">${esc(params.consorciadora || params.nomeAssessoria)} · Estudo Patrimonial</div>
+        <div class="gold">${esc(params.consorciadora || 'Ademicon')} · Estudo Patrimonial</div>
         <h1>Proposta Estratégica de Consórcio</h1>
         <div style="font-size: 13px; color: #cfcbc1; margin-top: 6px;">
           Preparado para <strong>${esc(params.nomeLead || 'Cliente')}</strong> · ${esc(params.segmentoLabel)} · ${params.prazoMeses} meses
         </div>
       </div>
-      <div style="text-align: right; font-size: 12px; color: #cfcbc1;">
-        <div>${esc(params.nomeAssessoria)}</div>
-        <div>Emitido em ${hojeBr}</div>
+      <div style="text-align: right; font-size: 12px; color: #cfcbc1; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+        ${
+          ehAdemicon
+            ? `<div style="background: #ffffff; padding: 6px 12px; border-radius: 9px; display: inline-flex; align-items: center;"><img src="${logoAdemiconUrl}" alt="Ademicon" style="height: 24px; width: auto; display: block;" /></div>`
+            : ''
+        }
+        ${params.consultorNome ? `<div style="color: #f5e6c4; font-weight: 600;">Consultor: ${esc(params.consultorNome)}</div>` : ''}
+        <div>${esc(params.nomeAssessoria)} · ${hojeBr}</div>
       </div>
     </div>
 

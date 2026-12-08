@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, ChevronRight, DollarSign, Clock, BarChart3, ShieldCheck, MessageCircle, Phone } from 'lucide-react';
+import { ArrowLeft, ChevronRight, DollarSign, Clock, BarChart3, ShieldCheck, Phone } from 'lucide-react';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
 
 const PAGE_TITLE = 'BPO Financeiro em Francisco Beltrão';
 const PAGE_DESC =
@@ -125,7 +126,7 @@ export default function BpoFinanceiroPage() {
                 gap: '8px',
               }}
             >
-              <MessageCircle size={16} /> Falar no WhatsApp
+              <WhatsAppIcon size={16} color="#ffffff" /> Falar no WhatsApp
             </a>
           </div>
         </div>
@@ -174,7 +175,7 @@ export default function BpoFinanceiroPage() {
                 boxShadow: '0 4px 14px rgba(96,0,0,0.25)',
               }}
             >
-              <MessageCircle size={20} /> Solicitar Diagnóstico de BPO Gratuito
+              <WhatsAppIcon size={20} color="#ffffff" /> Solicitar Diagnóstico de BPO Gratuito
             </a>
             <a
               href="tel:+554630351018"
@@ -325,7 +326,7 @@ export default function BpoFinanceiroPage() {
               gap: '10px',
             }}
           >
-            <MessageCircle size={20} /> Falar com um Consultor no WhatsApp
+            <WhatsAppIcon size={20} color="#ffffff" /> Falar com um Consultor no WhatsApp
           </a>
         </section>
       </main>

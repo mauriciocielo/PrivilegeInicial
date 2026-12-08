@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Building2, CheckCircle2, Landmark, MessageSquare, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Building2, CheckCircle2, Landmark, Sparkles, TrendingUp, X } from 'lucide-react';
+import WhatsAppIcon from './WhatsAppIcon';
 import { toast } from 'sonner';
 
 export interface OportunidadePrivilegeProps {
@@ -264,7 +265,7 @@ export default function OportunidadePrivilegeCard({
                   className="btn btn-success btn-sm"
                   style={{ textDecoration: 'none' }}
                 >
-                  <MessageSquare size={14} /> Abrir no WhatsApp
+                  <WhatsAppIcon size={14} color="#ffffff" /> Abrir no WhatsApp
                 </a>
               </div>
             ) : (
@@ -275,7 +276,7 @@ export default function OportunidadePrivilegeCard({
                 className="btn btn-primary"
                 style={{ width: '100%', justifyContent: 'center', borderRadius: 10 }}
               >
-                <MessageSquare size={15} />
+                <WhatsAppIcon size={15} color="#ffffff" />
                 {enviando ? 'Enviando para o especialista...' : `Simular ${fmtBRL(valorGiro)} com a Privilege`}
               </button>
             )}
@@ -375,7 +376,7 @@ export default function OportunidadePrivilegeCard({
                     gap: 5,
                   }}
                 >
-                  <MessageSquare size={14} /> Abrir no WhatsApp
+                  <WhatsAppIcon size={14} color="#ffffff" /> Abrir no WhatsApp
                 </a>
               </div>
             ) : (
@@ -399,7 +400,7 @@ export default function OportunidadePrivilegeCard({
                   gap: 6,
                 }}
               >
-                <MessageSquare size={15} />
+                <WhatsAppIcon size={15} color="#ffffff" />
                 {enviando ? 'Enviando para o especialista...' : `Receber proposta de ${fmtBRL(valorCarta)}`}
               </button>
             )}

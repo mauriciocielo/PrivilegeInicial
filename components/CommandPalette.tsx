@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import {
   Search, Building2, CornerDownLeft, X, type LucideIcon,
 } from 'lucide-react';
 import type { Empresa } from '../lib/store';
 import { formatarCpfCnpj } from '../lib/formatar-documento';
 
+type PaletteIcon = LucideIcon | ComponentType<{ size?: number; color?: string; className?: string; style?: CSSProperties }>;
+
 export interface CommandNavSection {
   section: string;
-  items: { label: string; href: string; icon: LucideIcon }[];
+  items: { label: string; href: string; icon: PaletteIcon }[];
 }
 
 interface CommandItem {
@@ -20,7 +22,7 @@ interface CommandItem {
   label: string;
   subtitle: string;
   keywords: string;
-  icon: LucideIcon;
+  icon: PaletteIcon;
   active?: boolean;
   onSelect: () => void;
 }

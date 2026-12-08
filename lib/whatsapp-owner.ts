@@ -35,6 +35,9 @@ export function resolveWhatsAppOwnerId(
       if (cleanScope === 'clinica' || cleanScope === `clinica_${cleanUserId}`) {
         return `clinica_${cleanUserId}`;
       }
+      if (cleanScope === 'consorcio' || cleanScope === `consorcio_${cleanUserId}`) {
+        return `consorcio_${cleanUserId}`;
+      }
       if (cleanScope === 'linha2' || cleanScope === `${baseOwner}_linha2`) {
         return `${baseOwner}_linha2`;
       }

@@ -2273,13 +2273,14 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  // Assistente Virtual de Consórcios (sessão própria do assessor de consórcios)
-  if (ownerId && ownerId !== 'default' && cleanText) {
+  // Assistente Virtual de Consórcios (sessão própria do assessor de consórcios: consorcio_<userId>)
+  if (ownerId && ownerId !== 'default' && !ownerId.startsWith('clinica_') && cleanText) {
     try {
       const { processarMensagemConsorcioWhatsApp } = await import('./consorcio-service');
+      const { extrairUserIdDeOwnerConsorcio } = await import('./consorcio-utils');
       const sendTarget = params.remoteJid || params.phone;
       const respostaConsorcio = await processarMensagemConsorcioWhatsApp({
-        donoUserId: ownerId,
+        donoUserId: extrairUserIdDeOwnerConsorcio(ownerId),
         remoteJid: sendTarget,
         telefoneRemetente: params.phone,
         texto: cleanText,

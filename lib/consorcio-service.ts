@@ -14,6 +14,7 @@ import {
   extrairIntencaoAgendamentoZoe,
   sugerirHorariosLivresZoe,
 } from './consorcio-rotina';
+import { detectarComprovantePagamentoConsorcio } from './consorcio-carteira-pro';
 import {
   INTELIGENCIA_NATIVA_CONSORCIOS,
   type CategoriaConhecimentoZoe,
@@ -21,9 +22,11 @@ import {
 } from './consorcio-inteligencia';
 import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
+  assinaturaAssistenteConsorcio,
   formatarCpfCnpj,
   normalizarCodigoCota,
   normalizarTextoConsorcio,
+  ownerIdWhatsAppConsorcio,
   somenteDigitos,
   type AdministradoraConsorcioItem,
   type BoletoConsorcioItem,
@@ -245,6 +248,8 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS apelido TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS whatsapp_grupo_jid TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS whatsapp_grupo_nome TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS comissao_pct NUMERIC(6,2) NOT NULL DEFAULT 0`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS comissao_parcelas INT NOT NULL DEFAULT 1`);
 
   tabelasGarantidas = true;
 }
@@ -303,16 +308,35 @@ export async function carregarPainelConsorcio(
       ? await Promise.resolve(
           db.user.findMany({
             where: { id: { in: idsParaBuscarUsuario } },
-            select: { id: true, name: true, email: true },
+            select: { id: true, name: true, email: true, empresaIds: true },
           })
         ).catch(() => [])
       : [];
-  const usuarioMap = new Map<string, { name: string; email: string }>(
+  const usuarioMap = new Map<string, { name: string; email: string; empresaIds: string[] }>(
     (Array.isArray(usuariosDb) ? usuariosDb : []).map((u: any) => [
       String(u.id),
-      { name: String(u.name || ''), email: String(u.email || '') },
+      {
+        name: String(u.name || ''),
+        email: String(u.email || ''),
+        empresaIds: Array.isArray(u.empresaIds) ? u.empresaIds.map(String) : [],
+      },
     ])
   );
+
+  // Razão social da empresa vinculada ao consultor logado
+  const donoEmpresaIds = usuarioMap.get(donoUserId)?.empresaIds || [];
+  const empresaConsultor =
+    typeof db.empresa?.findFirst === 'function' && donoEmpresaIds.length > 0
+      ? await Promise.resolve(
+          db.empresa.findFirst({
+            where: { id: { in: donoEmpresaIds } },
+            select: { razaoSocial: true, nomeFantasia: true },
+          })
+        ).catch(() => null)
+      : null;
+  const razaoSocialConsultor = String(
+    empresaConsultor?.razaoSocial || empresaConsultor?.nomeFantasia || ''
+  ).trim();
 
   const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, googleToken] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
@@ -351,8 +375,21 @@ export async function carregarPainelConsorcio(
     ? await listarEventosGoogleCalendarUsuario({ userId: donoUserId, dias: 14 }).catch(() => [])
     : [];
 
+  const consultorNome = usuarioMap.get(donoUserId)?.name || '';
+  const nomeSalvoRaw = String(c0?.nome_assessoria || '').trim();
+  const ehNomeGenerico =
+    !nomeSalvoRaw ||
+    /^minha carteira de cons[oó]rcios$/i.test(nomeSalvoRaw) ||
+    /^assessoria de cons[oó]rcios$/i.test(nomeSalvoRaw);
+  const nomeAssessoriaFinal =
+    !ehNomeGenerico
+      ? nomeSalvoRaw
+      : razaoSocialConsultor || consultorNome || (consorciadoraNome ? `Consórcios · ${consorciadoraNome}` : 'Ademicon · Consórcio e Investimento');
+
   const config: ConfigConsorcioItem = {
-    nomeAssessoria: String(c0?.nome_assessoria || (consorciadoraNome ? `Consórcios · ${consorciadoraNome}` : 'Minha Carteira de Consórcios')),
+    nomeAssessoria: nomeAssessoriaFinal,
+    consultorNome,
+    razaoSocialConsultor,
     consorciadoraNome,
     papelUsuario,
     gestorUserId,
@@ -440,6 +477,8 @@ export async function carregarPainelConsorcio(
       diaAssembleia: Number(r.dia_assembleia || 15),
       parcelasPagas: Number(r.parcelas_pagas || 0),
       prazoTotal: Number(r.prazo_total || 180),
+      comissaoPct: Number(r.comissao_pct || 0),
+      comissaoParcelas: Math.max(1, Number(r.comissao_parcelas || 1)),
       status: (String(r.status || 'ativa') as StatusCotaConsorcio) || 'ativa',
       observacoes: String(r.observacoes || ''),
       createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
@@ -690,7 +729,11 @@ export async function executarAssistenteConsorcio(params: {
     .filter(Boolean)
     .join('\n');
 
+  const assinaturaIA = assinaturaAssistenteConsorcio(painel.config);
+  const nomeConsultor = painel.config.consultorNome || 'seu consultor';
+
   const contextoCarteira = [
+    `Consultor titular: ${nomeConsultor}`,
     `Assessoria: ${painel.config.nomeAssessoria}`,
     `Consorciadora vinculada: ${painel.config.consorciadoraNome || painel.config.administradoras || 'não informada'}`,
     `Clientes cadastrados: ${painel.resumo.totalClientes} (${painel.resumo.clientesSemGrupo} sem grupo WhatsApp vinculado)`,
@@ -708,14 +751,14 @@ export async function executarAssistenteConsorcio(params: {
 
   const instrucaoModo =
     params.modo === 'mensagem'
-      ? `Redija uma mensagem limpa, cordial e profissional em português pronta para copiar e enviar no grupo de WhatsApp do cliente (objetiva e persuasiva, respeitando o tom de voz configurado).`
+      ? `Redija uma mensagem limpa, cordial e profissional em português pronta para copiar e enviar no grupo de WhatsApp do cliente (objetiva e persuasiva, respeitando o tom de voz configurado, assinando como ${assinaturaIA}).`
       : params.modo === 'simular_lead'
-        ? `Você está ATENDENDO UM LEAD/CLIENTE NO WHATSAPP agora. Responda diretamente ao lead em primeira pessoa como ${nomeIA}, de forma natural, clara, quebrando objeções com a base de inteligência e ensinamentos abaixo, sem revelar dados internos de outros clientes, e convidando para uma conversa rápida no Google Meet quando fizer sentido.`
-        : `Responda com precisão executiva ao assessor usando a inteligência de consórcios, os ensinamentos cadastrados e os dados reais da carteira abaixo.`;
+        ? `Você está ATENDENDO UM LEAD/CLIENTE NO WHATSAPP agora. Responda diretamente ao lead em primeira pessoa apresentando-se como ${assinaturaIA}, de forma natural e consultiva, quebrando objeções com a base de inteligência e ensinamentos abaixo, sem revelar dados internos de outros clientes, e convidando para uma conversa rápida no Google Meet com ${nomeConsultor} quando fizer sentido.`
+        : `Responda com precisão executiva ao consultor ${nomeConsultor} usando a inteligência de consórcios, os ensinamentos cadastrados e os dados reais da carteira abaixo.`;
 
   try {
     const r = await generateText({
-      system: `Você é ${nomeIA}, assistente virtual especialista sênior em consórcios.\n${instrucaoModo}\n\n${blocoTreinamento}\n\nDADOS REAIS DA CARTEIRA:\n${contextoCarteira}`,
+      system: `Você é ${assinaturaIA}, especialista sênior em consórcios.\n${instrucaoModo}\n\n${blocoTreinamento}\n\nDADOS REAIS DA CARTEIRA:\n${contextoCarteira}`,
       messages: [{ role: 'user', content: params.texto }],
       maxTokens: 750,
       temperature: 0.35,
@@ -1047,7 +1090,7 @@ export async function processarMensagemConsorcioWhatsApp(params: {
         const livres = sugerirHorariosLivresZoe(diaAlvo, ocupados, 3);
         const diaFmt = diaAlvo.split('-').reverse().join('/');
         return (
-          `Olá${cliente ? `, ${cliente.nome}` : ''}! Aqui é ${nomeIA}, assistente de ${painel.config.nomeAssessoria}.\n\n` +
+          `Olá${cliente ? `, ${cliente.nome}` : ''}! Aqui é ${assinaturaAssistenteConsorcio(painel.config)}.\n\n` +
           `Posso agendar nossa conversa online com link do *Google Meet* agora mesmo! ` +
           (livres.length > 0
             ? `Para *${diaFmt}*, tenho horários livres às *${livres.join('*, *')}*.\n\n`
@@ -1135,6 +1178,74 @@ export async function processarMensagemConsorcioWhatsApp(params: {
   const cotasCli = painel.cotas.filter((c) => c.clienteId === cliente.id && c.status !== 'cancelada');
   const boletosCli = painel.boletos.filter((b) => b.clienteId === cliente.id);
 
+  // Leitura automática de comprovante de pagamento enviado pelo cliente no grupo ou privado
+  const comp = detectarComprovantePagamentoConsorcio(texto);
+  if (comp.ehComprovante && cotasCli.length > 0) {
+    const elegiveis = cotasCli.filter((c) => c.status !== 'quitada');
+    let cotaAlvo =
+      (comp.cotaDetectada
+        ? elegiveis.find(
+            (c) =>
+              normalizarCodigoCota(c.cota) === normalizarCodigoCota(comp.cotaDetectada) &&
+              (!comp.grupoDetectado || normalizarCodigoCota(c.grupo) === normalizarCodigoCota(comp.grupoDetectado))
+          )
+        : undefined) ||
+      (comp.valorDetectado > 0
+        ? elegiveis.find(
+            (c) =>
+              c.valorParcela > 0 &&
+              Math.abs(c.valorParcela - comp.valorDetectado) / c.valorParcela <= 0.15
+          )
+        : undefined) ||
+      elegiveis.find((c) => c.status === 'atrasada') ||
+      elegiveis[0];
+
+    if (cotaAlvo) {
+      const { anoMes } = agoraBrasiliaPartes();
+      const chaveComp = `${anoMes}:${cotaAlvo.id}`;
+      const jaBaixou = await db
+        .$queryRawUnsafe<any[]>(
+          `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'comprovante_pago' AND chave = $2 LIMIT 1`,
+          params.donoUserId,
+          chaveComp
+        )
+        .catch(() => []);
+
+      if (Array.isArray(jaBaixou) && jaBaixou.length > 0) {
+        return (
+          `Recebido, ${cliente.nome}! O pagamento deste mês da *Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}* já estava registrado no sistema (${cotaAlvo.parcelasPagas}/${cotaAlvo.prazoTotal} pagas). Obrigado!`
+        );
+      }
+
+      const novasPagas = Math.min(cotaAlvo.prazoTotal, Number(cotaAlvo.parcelasPagas || 0) + 1);
+      const novoStatus: StatusCotaConsorcio = cotaAlvo.status === 'atrasada' ? 'ativa' : cotaAlvo.status;
+
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_cotas SET parcelas_pagas = $1, status = $2, updated_at = NOW() WHERE id = $3 AND dono_user_id = $4`,
+        novasPagas,
+        novoStatus,
+        cotaAlvo.id,
+        params.donoUserId
+      );
+      await db
+        .$executeRawUnsafe(
+          `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave) VALUES ($1,$2,'comprovante_pago',$3) ON CONFLICT DO NOTHING`,
+          crypto.randomUUID(),
+          params.donoUserId,
+          chaveComp
+        )
+        .catch(() => {});
+
+      return (
+        `✅ Comprovante registrado, ${cliente.nome}! Aqui é a *${assinaturaAssistenteConsorcio(painel.config)}*.\n\n` +
+        `• *Cota atualizada:* Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}${cotaAlvo.apelido ? ` (${cotaAlvo.apelido})` : ''}\n` +
+        `• *Parcelas pagas:* ${novasPagas}/${cotaAlvo.prazoTotal}` +
+        (cotaAlvo.status === 'atrasada' ? `\n• *Situação:* regularizada para *Ativa* ✅` : '') +
+        `\n\nO consultor ${painel.config.consultorNome || 'responsável'} já visualiza o pagamento em dia no painel!`
+      );
+    }
+  }
+
   if (/\b(boleto|2a via|segunda via|pix|linha digitavel|codigo de barras)\b/.test(tNorm)) {
     if (boletosCli.length > 0) {
       // Verifica se o cliente mencionou um número de cota específico (ex: "boleto da cota 088")
@@ -1176,21 +1287,22 @@ export async function processarMensagemConsorcioWhatsApp(params: {
         ).trim();
       });
 
+      const assinaturaCli = assinaturaAssistenteConsorcio(painel.config);
       const cabecalho =
         listaFinal.length > 1
-          ? `Olá, ${cliente.nome}! Aqui é ${nomeIA}, assistente de ${painel.config.nomeAssessoria}.\n\nEncontrei os boletos mais recentes das suas ${listaFinal.length} cotas:`
-          : `Olá, ${cliente.nome}! Aqui é ${nomeIA}, assistente de ${painel.config.nomeAssessoria}.\n\nÚltimo boleto registrado:`;
+          ? `Olá, ${cliente.nome}! Aqui é ${assinaturaCli}.\n\nEncontrei os boletos mais recentes das suas ${listaFinal.length} cotas:`
+          : `Olá, ${cliente.nome}! Aqui é ${assinaturaCli}.\n\nÚltimo boleto registrado:`;
 
       return (
         `${cabecalho}\n\n${blocos.join('\n\n')}\n\n` +
-        `Se precisar de uma 2ª via atualizada em PDF, já avisei seu assessor para encaminhar aqui!`
+        `Se precisar de uma 2ª via atualizada em PDF, já avisei ${painel.config.consultorNome ? `o consultor ${painel.config.consultorNome}` : 'seu consultor'} para encaminhar aqui!`
       ).trim();
     }
-    return `Olá, ${cliente.nome}! Ainda não encontrei um boleto importado para este mês no sistema. Já sinalizei seu assessor em ${painel.config.nomeAssessoria} para enviar a 2ª via por aqui.`;
+    return `Olá, ${cliente.nome}! Ainda não encontrei um boleto importado para este mês no sistema. Já sinalizei ${painel.config.consultorNome ? `o consultor ${painel.config.consultorNome}` : `seu assessor em ${painel.config.nomeAssessoria}`} para enviar a 2ª via por aqui.`;
   }
 
   if (cotasCli.length === 0) {
-    return `Olá, ${cliente.nome}! Aqui é ${nomeIA} (${painel.config.nomeAssessoria}). Recebi sua mensagem e já encaminhei para seu assessor responder em instantes.`;
+    return `Olá, ${cliente.nome}! Aqui é ${assinaturaAssistenteConsorcio(painel.config)}. Recebi sua mensagem e já encaminhei para ${painel.config.consultorNome || 'seu consultor'} responder em instantes.`;
   }
 
   const fmt = (v: number) =>
@@ -1206,9 +1318,9 @@ export async function processarMensagemConsorcioWhatsApp(params: {
     .join('\n\n');
 
   return (
-    `Olá, ${cliente.nome}! Aqui é ${nomeIA}, assistente de ${painel.config.nomeAssessoria}.\n\n` +
+    `Olá, ${cliente.nome}! Aqui é ${assinaturaAssistenteConsorcio(painel.config)}.\n\n` +
     `Resumo da(s) sua(s) cota(s):\n\n${resumoCotas}\n\n` +
-    `Para ofertar lance ou tirar dúvidas específicas, responda aqui que seu assessor acompanha!`
+    `Para ofertar lance ou tirar dúvidas específicas, responda aqui que ${painel.config.consultorNome || 'seu consultor'} acompanha!`
   );
 }
 
@@ -1290,7 +1402,7 @@ export async function executarRotinaMatinalConsorcio(
   const dataBr = `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
   const nomeIA = cfg.nomeAssistente || 'Zoe';
   const linhas: string[] = [
-    `Bom dia! Aqui é a *${nomeIA}* (${cfg.nomeAssessoria}).`,
+    `Bom dia${cfg.consultorNome ? `, *${cfg.consultorNome}*` : ''}! Aqui é a *${nomeIA}*, sua assistente virtual (${cfg.consorciadoraNome || cfg.nomeAssessoria}).`,
     `Seu resumo executivo de *${dataBr}*:\n`,
   ];
 
@@ -1331,7 +1443,7 @@ export async function executarRotinaMatinalConsorcio(
   const mensagem = linhas.join('\n').trim();
 
   const destino = telRaw.startsWith('55') ? telRaw : `55${telRaw}`;
-  const env = await sendBaileysLiveMessage(destino, mensagem, undefined, donoUserId).catch(() => null);
+  const env = await sendBaileysLiveMessage(destino, mensagem, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
   if (!env?.sent && !env?.queued) {
     return {
       enviado: false,
@@ -1442,11 +1554,11 @@ export async function executarAvisosAssembleiaConsorcio(
       .join('\n');
 
     const msg =
-      `Olá, ${cliente.nome}! Aqui é a *${nomeIA}*, assistente de *${cfg.nomeAssessoria}*.\n\n` +
+      `Olá, ${cliente.nome}! Aqui é a *${assinaturaAssistenteConsorcio(cfg)}*.\n\n` +
       `Passando para lembrar que a assembleia da sua cota está chegando:\n${linhasCotas}\n\n` +
-      `Se quiser alinhar uma estratégia de *lance livre, lance embutido ou uso de FGTS* antes do fechamento, é só responder por aqui que organizamos tudo com seu assessor!`;
+      `Se quiser alinhar uma estratégia de *lance livre, lance embutido ou uso de FGTS* antes do fechamento, é só responder por aqui que organizamos tudo com ${cfg.consultorNome || 'seu consultor'}!`;
 
-    const env = await sendBaileysLiveMessage(destino, msg, undefined, donoUserId).catch(() => null);
+    const env = await sendBaileysLiveMessage(destino, msg, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
     if (env?.sent || env?.queued) {
       enviados++;
       await db

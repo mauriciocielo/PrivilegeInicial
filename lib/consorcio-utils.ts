@@ -14,6 +14,8 @@ export type PapelUsuarioConsorcio = 'vendedor' | 'gestor';
 
 export interface ConfigConsorcioItem {
   nomeAssessoria: string;
+  consultorNome?: string;
+  razaoSocialConsultor?: string;
   consorciadoraNome: string;
   papelUsuario: PapelUsuarioConsorcio;
   gestorUserId: string;
@@ -99,6 +101,8 @@ export interface CotaConsorcioItem {
   diaAssembleia: number;
   parcelasPagas: number;
   prazoTotal: number;
+  comissaoPct?: number;
+  comissaoParcelas?: number;
   status: StatusCotaConsorcio;
   observacoes: string;
   createdAt: string;
@@ -210,6 +214,43 @@ export function normalizarTextoConsorcio(v: string): string {
 
 export function somenteDigitos(v: string): string {
   return String(v || '').replace(/\D/g, '');
+}
+
+/**
+ * Namespace unificado da sessão Baileys/WhatsApp do assessor de consórcios,
+ * compartilhado entre a Central de Conversas (/cliente/whatsapp e /consultor/whatsapp)
+ * e os disparos de boletos, rotina matinal e avisos de assembleia.
+ */
+export function ownerIdWhatsAppConsorcio(userId: string): string {
+  const clean = String(userId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `consorcio_${clean}`;
+}
+
+export function extrairUserIdDeOwnerConsorcio(ownerId: string): string {
+  const raw = String(ownerId || '').trim();
+  if (raw.startsWith('consorcio_')) return raw.slice('consorcio_'.length);
+  if (raw.startsWith('user_')) return raw.slice('user_'.length);
+  return raw;
+}
+
+/**
+ * Monta a assinatura oficial da Zoe vinculada ao consultor titular cadastrado no usuário.
+ * Ex.: "Zoe, assistente virtual do consultor Carlos Mendes (Ademicon)"
+ */
+export function assinaturaAssistenteConsorcio(config: {
+  nomeAssistente?: string;
+  consultorNome?: string;
+  consorciadoraNome?: string;
+  nomeAssessoria?: string;
+}): string {
+  const nomeIA = (config.nomeAssistente || 'Zoe').trim();
+  const consultor = (config.consultorNome || '').trim();
+  const consorciadora = (config.consorciadoraNome || '').trim();
+  if (consultor) {
+    return `${nomeIA}, assistente virtual do consultor ${consultor}${consorciadora ? ` (${consorciadora})` : ''}`;
+  }
+  const assessoria = (config.nomeAssessoria || 'sua assessoria de consórcios').trim();
+  return `${nomeIA}, assistente virtual de ${assessoria}${consorciadora ? ` (${consorciadora})` : ''}`;
 }
 
 export function normalizarCodigoCota(v: string): string {

@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
-import { MessageSquare, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import WhatsAppIcon from './WhatsAppIcon';
 import { store } from '@/lib/store';
 
 interface ToastNotification {
@@ -311,7 +312,7 @@ export default function WhatsAppGlobalNotifier({
                 flexShrink: 0,
               }}
             >
-              <MessageSquare size={20} />
+              <WhatsAppIcon size={20} />
             </div>
           )}
 

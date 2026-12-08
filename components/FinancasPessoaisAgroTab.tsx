@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import WhatsAppIcon from './WhatsAppIcon';
 import {
   BookOpenCheck,
   Calculator,
@@ -2351,7 +2352,7 @@ export default function FinancasPessoaisAgroTab() {
 
           <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <MessageSquare size={16} /> Comandos Agro & LCDPR pelo WhatsApp
+              <WhatsAppIcon size={16} /> Comandos Agro & LCDPR pelo WhatsApp
             </h3>
             <ul style={{ fontSize: 13, color: '#1b1b18', lineHeight: 1.85, paddingLeft: 18 }}>
               <li><strong>Plantio & Diário de Campo:</strong> <code>Comecei o plantio da soja</code>, <code>Apliquei fungicida em 30 ha</code>, <code>Terminei o plantio 100%</code> ou mande uma foto da lavoura com legenda!</li>

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, ChevronRight, Building2, FileCheck, Zap, Award, MessageCircle, Phone } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Building2, FileCheck, Zap, Award, Phone } from 'lucide-react';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
 
 const PAGE_TITLE = 'Abertura de Empresa em Francisco Beltrão';
 const PAGE_DESC =
@@ -125,7 +126,7 @@ export default function AberturaEmpresaPage() {
                 gap: '8px',
               }}
             >
-              <MessageCircle size={16} /> Falar no WhatsApp
+              <WhatsAppIcon size={16} color="#ffffff" /> Falar no WhatsApp
             </a>
           </div>
         </div>
@@ -174,7 +175,7 @@ export default function AberturaEmpresaPage() {
                 boxShadow: '0 4px 14px rgba(96,0,0,0.25)',
               }}
             >
-              <MessageCircle size={20} /> Iniciar Abertura de Empresa
+              <WhatsAppIcon size={20} color="#ffffff" /> Iniciar Abertura de Empresa
             </a>
             <a
               href="tel:+554630351018"
@@ -326,7 +327,7 @@ export default function AberturaEmpresaPage() {
               gap: '10px',
             }}
           >
-            <MessageCircle size={20} /> Iniciar Abertura no WhatsApp
+            <WhatsAppIcon size={20} color="#ffffff" /> Iniciar Abertura no WhatsApp
           </a>
         </section>
       </main>

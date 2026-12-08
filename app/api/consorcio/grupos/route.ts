@@ -3,6 +3,7 @@ import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { listarGruposBaileys, peekBaileysSessionStatus } from '../../../../lib/baileys-manager';
 import { getEmailDbPool } from '../../../../lib/email-db';
+import { ownerIdWhatsAppConsorcio } from '../../../../lib/consorcio-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
 
-    const ownerId = auth.session.userId;
+    const ownerId = ownerIdWhatsAppConsorcio(auth.session.userId);
     const status = peekBaileysSessionStatus(ownerId);
     const mapa = new Map<string, { jid: string; nome: string; participantes: number }>();
 

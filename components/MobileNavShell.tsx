@@ -1,15 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import {
-  X, ChevronDown, LayoutDashboard, NotebookPen, ReceiptText, MessageSquare, Menu,
+  X, ChevronDown, LayoutDashboard, NotebookPen, ReceiptText, Menu,
   Building2, LogOut, Search, BarChart3, type LucideIcon,
 } from 'lucide-react';
+import WhatsAppIcon from './WhatsAppIcon';
 import type { Empresa } from '../lib/store';
+
+export type NavIconComp = LucideIcon | ComponentType<{ size?: number; color?: string; className?: string }>;
 
 export interface MobileNavSection {
   section: string;
-  items: { label: string; href: string; icon: LucideIcon }[];
+  items: { label: string; href: string; icon: NavIconComp }[];
 }
 
 interface MobileNavShellProps {
@@ -26,7 +29,8 @@ interface MobileNavShellProps {
   selectableEmpresas: Empresa[];
   selectedEmpresaId: string;
   onSelectEmpresa: (id: string) => void;
-  onNavigate: (href: string) => void;  onLogout: () => void;
+  onNavigate: (href: string) => void;
+  onLogout: () => void;
 }
 
 export default function MobileNavShell({
@@ -43,24 +47,25 @@ export default function MobileNavShell({
   selectableEmpresas,
   selectedEmpresaId,
   onSelectEmpresa,
-  onNavigate,  onLogout,
+  onNavigate,
+  onLogout,
 }: MobileNavShellProps) {
   const [expandedSection, setExpandedSection] = useState<string>(navSections[0]?.section || '');
   const prefixo = role === 'cliente' ? '/cliente' : '/consultor';
 
   const bottomTabs = role === 'cliente'
     ? [
-        { label: 'Início', href: `${prefixo}/dashboard`, icon: LayoutDashboard },
-        { label: 'Lançam.', href: `${prefixo}/lancamentos`, icon: NotebookPen },
-        { label: 'NFS-e', href: `${prefixo}/nfse`, icon: ReceiptText },
-        { label: 'Relatórios', href: `${prefixo}/relatorios`, icon: BarChart3 },
-      ]
+      { label: 'Início', href: `${prefixo}/dashboard`, icon: LayoutDashboard },
+      { label: 'Lançam.', href: `${prefixo}/lancamentos`, icon: NotebookPen },
+      { label: 'NFS-e', href: `${prefixo}/nfse`, icon: ReceiptText },
+      { label: 'Relatórios', href: `${prefixo}/relatorios`, icon: BarChart3 },
+    ]
     : [
-        { label: 'Início', href: `${prefixo}/dashboard`, icon: LayoutDashboard },
-        { label: 'Lançam.', href: `${prefixo}/lancamentos`, icon: NotebookPen },
-        { label: 'NFS-e', href: `${prefixo}/nfse`, icon: ReceiptText },
-        { label: 'WhatsApp', href: `${prefixo}/whatsapp`, icon: MessageSquare },
-      ];
+      { label: 'Início', href: `${prefixo}/dashboard`, icon: LayoutDashboard },
+      { label: 'Lançam.', href: `${prefixo}/lancamentos`, icon: NotebookPen },
+      { label: 'NFS-e', href: `${prefixo}/nfse`, icon: ReceiptText },
+      { label: 'WhatsApp', href: `${prefixo}/whatsapp`, icon: WhatsAppIcon },
+    ];
 
   return (
     <>

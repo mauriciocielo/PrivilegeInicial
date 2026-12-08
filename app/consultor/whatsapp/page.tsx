@@ -5,7 +5,7 @@ import { io } from 'socket.io-client';
 import { toast } from 'sonner';
 import { WHATSAPP_SHARE_STORAGE_KEY, WhatsAppSharePayload } from '@/lib/whatsapp-share';
 import { store } from '@/lib/store';
-import { ehSomenteClinica } from '@/lib/rotas-modulos';
+import { ehSomenteClinica, ehSomenteConsorcio } from '@/lib/rotas-modulos';
 import './whatsapp.css';
 import {
   MessageSquare,
@@ -200,13 +200,26 @@ function getContactAvatarUrl(chat: WhatsAppChat): string {
 export default function WhatsAppPage() {
   const modoClinicaInicial =
     typeof window !== 'undefined' ? ehSomenteClinica(store.getCurrentUser()?.allowedRoutes) : false;
+  const modoConsorcioInicial =
+    typeof window !== 'undefined'
+      ? ehSomenteConsorcio(store.getCurrentUser()?.allowedRoutes) ||
+        window.location.pathname.includes('/consorcio')
+      : false;
   const [modoClinica, setModoClinica] = useState(modoClinicaInicial);
   const modoClinicaRef = useRef(modoClinicaInicial);
+  const [modoConsorcio, setModoConsorcio] = useState(modoConsorcioInicial);
+  const modoConsorcioRef = useRef(modoConsorcioInicial);
 
   useEffect(() => {
-    const cli = ehSomenteClinica(store.getCurrentUser()?.allowedRoutes);
+    const routes = store.getCurrentUser()?.allowedRoutes;
+    const cli = ehSomenteClinica(routes);
+    const cons =
+      ehSomenteConsorcio(routes) ||
+      (typeof window !== 'undefined' && window.location.pathname.includes('/consorcio'));
     modoClinicaRef.current = cli;
     setModoClinica(cli);
+    modoConsorcioRef.current = cons;
+    setModoConsorcio(cons);
   }, []);
 
   const [selectedLine, setSelectedLine] = useState<'1' | '2'>(() => {
@@ -222,6 +235,8 @@ export default function WhatsAppPage() {
     const headers = new Headers(init?.headers || {});
     if (modoClinicaRef.current) {
       headers.set('x-whatsapp-owner', 'clinica');
+    } else if (modoConsorcioRef.current) {
+      headers.set('x-whatsapp-owner', 'consorcio');
     } else if (selectedLineRef.current === '2') {
       headers.set('x-whatsapp-owner', 'linha2');
     }
@@ -480,8 +495,10 @@ export default function WhatsAppPage() {
   useEffect(() => {
     loadConfig();
     loadChats();
-    if (!modoClinicaRef.current) {
+    if (!modoClinicaRef.current && !modoConsorcioRef.current) {
       loadLessons();
+    }
+    if (!modoClinicaRef.current) {
       loadCampaigns();
     }
 
@@ -2169,7 +2186,13 @@ export default function WhatsAppPage() {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <h1 className="wa-title">WhatsApp, Assistente com Aprendizado & CRM</h1>
+              <h1 className="wa-title">
+                {modoConsorcio
+                  ? 'Central WhatsApp · Consórcios & Zoe'
+                  : modoClinica
+                    ? 'Central WhatsApp · Clínica & Théo'
+                    : 'WhatsApp, Assistente com Aprendizado & CRM'}
+              </h1>
               {config?.status === 'conectado' ? (
                 <span className="wa-status-pill online">
                   <span className="wa-pulse-dot" />
@@ -2197,6 +2220,23 @@ export default function WhatsAppPage() {
                   }}
                 >
                   🩺 WhatsApp Próprio da Clínica (Théo)
+                </span>
+              ) : modoConsorcio ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 12px',
+                    borderRadius: 99,
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    background: 'rgba(168, 137, 72, 0.14)',
+                    border: '1px solid rgba(168, 137, 72, 0.38)',
+                    color: '#600000',
+                  }}
+                >
+                  🏛️ WhatsApp da Carteira (Zoe)
                 </span>
               ) : (
                 <div
@@ -2262,7 +2302,11 @@ export default function WhatsAppPage() {
               </button>
             </div>
             <p className="wa-subtitle">
-              Privilege Contabilidade & Consultoria · Atendimento multicanal, base de conhecimento treinável, conexão MCP e follow-up CRM
+              {modoConsorcio
+                ? 'Atendimento ao vivo de clientes e grupos, transmissão em massa, CRM e conexão QR Code exclusiva da sua carteira de consórcios'
+                : modoClinica
+                  ? 'Atendimento ao vivo de pacientes e conexão QR Code exclusiva da sua clínica'
+                  : 'Privilege Contabilidade & Consultoria · Atendimento multicanal, base de conhecimento treinável, conexão MCP e follow-up CRM'}
             </p>
           </div>
         </div>
@@ -2274,37 +2318,37 @@ export default function WhatsAppPage() {
             className={`wa-tab-btn ${activeTab === 'inbox' ? 'active' : ''}`}
           >
             <MessageSquare size={16} />
-            <span>{modoClinica ? 'Conversas com Pacientes' : 'Conversas ao Vivo'}</span>
+            <span>{modoClinica ? 'Conversas com Pacientes' : modoConsorcio ? 'Conversas & Grupos' : 'Conversas ao Vivo'}</span>
             {totalUnreadCount > 0 && <span className="wa-badge-count">{totalUnreadCount}</span>}
           </button>
 
-          {!modoClinica && (
-            <>
-              <button
-                onClick={() => setActiveTab('knowledge')}
-                className={`wa-tab-btn ${activeTab === 'knowledge' ? 'active' : ''}`}
-                style={activeTab === 'knowledge' ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
-              >
-                <GraduationCap size={16} />
-                <span>Ensinar Assistente</span>
-                <span className="wa-badge-count" style={{ background: 'var(--gold)' }}>
-                  {lessons.length}
-                </span>
-              </button>
+          {!modoClinica && !modoConsorcio && (
+            <button
+              onClick={() => setActiveTab('knowledge')}
+              className={`wa-tab-btn ${activeTab === 'knowledge' ? 'active' : ''}`}
+              style={activeTab === 'knowledge' ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+            >
+              <GraduationCap size={16} />
+              <span>Ensinar Assistente</span>
+              <span className="wa-badge-count" style={{ background: 'var(--gold)' }}>
+                {lessons.length}
+              </span>
+            </button>
+          )}
 
-              <button
-                onClick={() => setActiveTab('campaigns')}
-                className={`wa-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
-              >
-                <Send size={16} />
-                <span>Transmissão em Massa</span>
-                {campaigns.some(c => c.status === 'em_andamento') && (
-                  <span className="wa-badge-count" style={{ background: 'var(--green)' }}>
-                    Ao Vivo
-                  </span>
-                )}
-              </button>
-            </>
+          {!modoClinica && (
+            <button
+              onClick={() => setActiveTab('campaigns')}
+              className={`wa-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
+            >
+              <Send size={16} />
+              <span>Transmissão em Massa</span>
+              {campaigns.some(c => c.status === 'em_andamento') && (
+                <span className="wa-badge-count" style={{ background: 'var(--green)' }}>
+                  Ao Vivo
+                </span>
+              )}
+            </button>
           )}
 
           <button
@@ -2315,7 +2359,7 @@ export default function WhatsAppPage() {
             <span>Conexão QR Code</span>
           </button>
 
-          {!modoClinica && (
+          {!modoClinica && !modoConsorcio && (
             <button
               onClick={() => {
                 setActiveTab('knowledge');

@@ -3,28 +3,30 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { MessageSquare, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
 import { store } from '@/lib/store';
-import { ehSomenteClinica } from '@/lib/rotas-modulos';
+import { ehSomenteClinica, ehSomenteConsorcio } from '@/lib/rotas-modulos';
 
-const WhatsAppClinicaPainel = dynamic(() => import('../../consultor/whatsapp/page'), {
+const WhatsAppPlataformaPainel = dynamic(() => import('../../consultor/whatsapp/page'), {
   ssr: false,
   loading: () => (
     <div className="page-body" style={{ textAlign: 'center', paddingTop: 64, color: 'var(--text-muted)' }}>
-      Carregando WhatsApp da Clínica...
+      Carregando Central de WhatsApp...
     </div>
   ),
 });
 
 export default function ClienteWhatsAppPage() {
   const router = useRouter();
-  const [modoClinica, setModoClinica] = useState<boolean | null>(null);
+  const [temPainelProprio, setTemPainelProprio] = useState<boolean | null>(null);
 
   useEffect(() => {
-    setModoClinica(ehSomenteClinica(store.getCurrentUser()?.allowedRoutes));
+    const routes = store.getCurrentUser()?.allowedRoutes;
+    setTemPainelProprio(ehSomenteClinica(routes) || ehSomenteConsorcio(routes));
   }, []);
 
-  if (modoClinica === null) {
+  if (temPainelProprio === null) {
     return (
       <div className="page-body" style={{ textAlign: 'center', paddingTop: 64, color: 'var(--text-muted)' }}>
         Carregando...
@@ -32,8 +34,8 @@ export default function ClienteWhatsAppPage() {
     );
   }
 
-  if (modoClinica) {
-    return <WhatsAppClinicaPainel />;
+  if (temPainelProprio) {
+    return <WhatsAppPlataformaPainel />;
   }
 
   return (
@@ -52,7 +54,7 @@ export default function ClienteWhatsAppPage() {
             marginBottom: 14,
           }}
         >
-          <MessageSquare size={26} />
+          <WhatsAppIcon size={26} />
         </div>
         <h2 style={{ fontSize: 19, fontWeight: 700, margin: '0 0 8px' }}>Atendimento Privilege</h2>
         <p style={{ fontSize: 15, color: 'var(--text-muted)', lineHeight: 1.5, margin: '0 0 20px' }}>
@@ -74,7 +76,7 @@ export default function ClienteWhatsAppPage() {
             className="btn btn-primary"
             style={{ background: '#15803d', borderColor: '#15803d', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <MessageSquare size={15} /> Falar no WhatsApp Oficial
+            <WhatsAppIcon size={15} color="#ffffff" /> Falar no WhatsApp Oficial
           </a>
         </div>
       </div>

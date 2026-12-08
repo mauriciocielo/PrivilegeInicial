@@ -5,6 +5,7 @@
 import type { Prisma } from '@prisma/client';
 import db from '../prisma';
 import type { SessionPayload } from '../session';
+import { ehSomenteClinica, ehSomenteConsorcio } from '../rotas-modulos';
 import { TIPO_EMPRESA_SO_EMISSOR } from './emissor';
 import {
   idsEmpresasDeTerceiros,
@@ -38,7 +39,10 @@ const EMPRESA_DO_CERTIFICADO: Prisma.EmpresaWhereInput = {
 /** Lido do banco, e não da sessão, que não carrega as telas do usuário. */
 async function temTelaNfse(userId: string): Promise<boolean> {
   const usuario = await db.user.findUnique({ where: { id: userId }, select: { allowedRoutes: true } });
-  return !!usuario?.allowedRoutes?.some(rota => ROTA_NFSE_CONSULTOR.startsWith(rota));
+  const routes = usuario?.allowedRoutes || [];
+  // Usuários exclusivos de Consórcios ou Clínicas emitem NFS-e somente para a própria empresa vinculada (empresaIds)
+  if (ehSomenteConsorcio(routes) || ehSomenteClinica(routes)) return false;
+  return routes.some(rota => ROTA_NFSE_CONSULTOR.startsWith(rota));
 }
 
 /** Empresas do certificado que este usuário opera: nenhuma, se ele não tem a tela de NFS-e. */

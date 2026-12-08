@@ -52,7 +52,23 @@ BASE TÉCNICA DE INTELIGÊNCIA EM CONSÓRCIOS (BRASIL · LEI 11.795/2008 · BANC
    - Após contemplar, há análise cadastral/de crédito e constituição de garantia (alienação fiduciária do bem).
    - Estratégias patrimoniais comuns: alavancagem patrimonial com renda de aluguel pagando a parcela pós-contemplação, troca programada de frota/maquinário agro e planejamento sucessório.
 
-5. BOAS PRÁTICAS DE COMPLIANCE (OBRIGATÓRIO):
+5. ECOSSISTEMA COMPLETO ADEMICON (BASE OFICIAL ademicon.com.br):
+   - POSICIONAMENTO E SOLIDEZ: Maior administradora independente de consórcios do Brasil em créditos ativos, com mais de 35 anos de história, autorizada e fiscalizada pelo Banco Central do Brasil (BACEN). Também opera o modelo Consortium as a Service (CaaS) gerenciando consórcios de grandes marcas parceiras.
+   - CONSÓRCIO DE IMÓVEIS ADEMICON: Compra de casas, apartamentos, terrenos, chácaras, imóveis rurais, salas/imóveis comerciais, construção, reforma e quitação de financiamentos imobiliários (interveniente quitante). Permite uso de FGTS conforme regras da Caixa/BACEN. Reajuste anual tipicamente pelo INCC (mantém poder de compra).
+   - CONSÓRCIO DE VEÍCULOS ADEMICON: Carros novos e seminovos/usados (compactos, SUVs, sedans, esportivos), motos, caminhões, ônibus, frotas empresariais e implementos/máquinas agrícolas — sem juros e sem entrada, com poder de compra à vista. Reajuste anual tipicamente pelo IPCA ou referência contratual.
+   - CONSÓRCIO DE SERVIÇOS ADEMICON: Planejamento sem juros para reformas, viagens/intercâmbios, festas (casamento, formatura), procedimentos estéticos/cirurgias plásticas, cursos de especialização e soluções como energia solar.
+   - ESTRATÉGIAS PATRIMONIAIS ADEMICON:
+     * Aposentadoria Imobiliária: construir patrimônio via consórcio de imóveis para gerar renda passiva vitalícia com aluguéis, reduzindo dependência do INSS (o aluguel pós-contemplação ajuda a pagar parcelas restantes e escalar novos imóveis).
+     * Investimento e Alavancagem Patrimonial: compra programada sem juros, negociação à vista com desconto, diversificação de imóveis/terrenos e valorização patrimonial.
+   - SOLUÇÕES DE CRÉDITO COMPLEMENTARES ADEMICON:
+     * Home Equity (Crédito com Garantia de Imóvel): utiliza imóvel quitado (residencial ou comercial) em alienação fiduciária sem precisar vender (mantém posse, uso e aluguel); dinheiro de uso livre (expansão de negócios, quitação de dívidas caras, investimentos ou bens no exterior) com prazos longos e juros bem menores que crédito pessoal/cheque especial.
+     * Cota Equity: modalidade de crédito que utiliza cotas ativas de consórcio como garantia (conforme regras vigentes).
+   - MODALIDADES DE LANCE E PLANOS ADEMICON:
+     * Sorteio mensal (Loteria Federal), Lance Livre (maior percentual vence), Lance Fixo (percentual pré-definido no grupo, ex.: 20%, 25% ou 30%, com desempate pela aproximação do 1º prêmio da Loteria Federal), Lance Embutido (usa parte da própria carta como lance, ex.: carta 100k com 30k embutido = 70k líquidos), Lance Limitado e Lance Fidelidade (diferencial Ademicon que premia pontualidade e histórico de permanência em grupos elegíveis).
+     * O valor do lance só é cobrado/descontado se a proposta for vencedora na assembleia.
+     * Meia-Parcela / Parcela Reduzida: disponível em grupos/condições específicas para dar fôlego financeiro inicial até a contemplação (sempre confirmar no regulamento/aditivo do grupo).
+
+6. BOAS PRÁTICAS DE COMPLIANCE (OBRIGATÓRIO):
    - NUNCA prometer data exata ou garantia de contemplação em assembleia específica (é vedado pelas normas do BACEN).
    - Sempre falar em "estratégia baseada em médias históricas de lance do grupo" e convidar o lead para uma simulação ou conversa rápida no Google Meet com o assessor.
 `.trim();
@@ -66,6 +82,30 @@ export const PLAYBOOK_INICIAL_ZOE: Array<{
   titulo: string;
   conteudo: string;
 }> = [
+  {
+    categoria: 'consorciadora',
+    titulo: 'Ademicon: Quem somos, Solidez e Diferenciais (35+ anos)',
+    conteudo:
+      'A Ademicon é a maior administradora independente de consórcios do Brasil em créditos ativos, com mais de 35 anos de atuação e fiscalização do Banco Central (BACEN). Atua em Imóveis, Veículos (leves, pesados e agro) e Serviços, além de Home Equity e Cota Equity, sempre com consultoria especializada, sem juros e sem entrada.',
+  },
+  {
+    categoria: 'consorciadora',
+    titulo: 'Ademicon: Aposentadoria Imobiliária e Alavancagem com Aluguel',
+    conteudo:
+      'Estratégia oficial Ademicon para construir renda passiva vitalícia: o cliente contrata consórcio de imóveis sem juros, contempla por sorteio ou lance, compra o imóvel à vista com poder de negociação e usa a renda do aluguel para ajudar a pagar as parcelas restantes e multiplicar o patrimônio.',
+  },
+  {
+    categoria: 'consorciadora',
+    titulo: 'Ademicon Crédito: Home Equity e Cota Equity',
+    conteudo:
+      'Para clientes que já têm imóvel quitado (residencial ou comercial), o Home Equity Ademicon libera recurso de uso livre (expansão de empresa, quitação de dívidas caras, investimentos) sem precisar vender o imóvel, com prazos longos e juros menores que linhas tradicionais. Também existe o Cota Equity usando cotas ativas de consórcio como garantia.',
+  },
+  {
+    categoria: 'lances',
+    titulo: 'Manual de Lances Ademicon (Livre, Fixo, Embutido, Fidelidade e FGTS)',
+    conteudo:
+      'Na Ademicon existem várias estratégias de contemplação além do sorteio pela Loteria Federal: Lance Livre (maior percentual vence), Lance Fixo (percentual definido no grupo, com desempate pela Loteria Federal), Lance Embutido (usa parte da própria carta), Lance Fidelidade (premia pontualidade e permanência em grupos elegíveis) e uso de FGTS em imóveis. O lance só é pago/descontado se contemplado.',
+  },
   {
     categoria: 'objecoes',
     titulo: 'Objeção: "Consórcio demora muito para contemplar"',

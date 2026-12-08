@@ -40,15 +40,17 @@ const CertidaoFederalModal = dynamic(() => import('./CertidaoFederalModal'), { s
 const NfseInsights = dynamic(() => import('./NfseInsights'), { ssr: false });
 const NfseRelatorios = dynamic(() => import('./NfseRelatorios'), { ssr: false });
 import {
-  Search, Download, FileCode, FileText, ArrowLeftRight, RefreshCw, Sparkles,
+  Search, Download, FileCode, FileText, ArrowLeft, ArrowLeftRight, RefreshCw, Sparkles,
   ChevronDown, ChevronRight, SlidersHorizontal, Settings, Plus, KeyRound, Users, Trash2,
-  CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, MessageSquare, CalendarClock,
-  Inbox, Clock, XCircle
+  CheckCircle2, AlertTriangle, ShieldCheck, Copy, UploadCloud, CalendarClock,
+  Inbox, Clock, XCircle, ReceiptText, FileSpreadsheet, Printer, Archive, Layers
 } from 'lucide-react';
 import {
   SEM_RETENCAO, TRIBUTOS_RETIDOS, calcularRetidos, escolherRegra, percentuaisDosValores, totalRetidoFederal, type ValoresRetidos,
 } from '../lib/nfse/retencao';
 import { formatarCpfCnpj } from '../lib/formatar-documento';
+
+import WhatsAppIcon from './WhatsAppIcon';
 
 /** "2026-11" → "11/2026" */
 const competenciaBr = (c?: string | null) => (c && /^\d{4}-\d{2}/.test(c) ? `${c.slice(5, 7)}/${c.slice(0, 4)}` : c || '—');
@@ -245,7 +247,25 @@ function ehNotaTomada(n: NfsE, cnpjEmpresa: string): boolean {
 }
 
 /** Tela de NFS-e independente da empresa selecionada no restante do sistema (para consultor/admin). Para cliente, trava na empresa dele. */
-export default function NfsePainel({ modoCliente: modoClienteProp = false }: { modoCliente?: boolean }) {
+export default function NfsePainel({
+  modoCliente: modoClienteProp = false,
+  embutido = false,
+  headerTabs,
+  empresaInicialId,
+  onEmpresaChange,
+  onAbrirConsolidado,
+  abrirNovaNotaAuto = false,
+  onConsumirAbrirNovaNota,
+}: {
+  modoCliente?: boolean;
+  embutido?: boolean;
+  headerTabs?: ReactNode;
+  empresaInicialId?: string;
+  onEmpresaChange?: (empresaId: string) => void;
+  onAbrirConsolidado?: () => void;
+  abrirNovaNotaAuto?: boolean;
+  onConsumirAbrirNovaNota?: () => void;
+}) {
   const [ehClienteSessao, setEhClienteSessao] = useState(modoClienteProp);
   useEffect(() => {
     const u = store.getCurrentUser();
@@ -294,11 +314,17 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMenuFerramentas, setShowMenuFerramentas] = useState(false);
   const menuFerramentasRef = useRef<HTMLDivElement>(null);
+  const [showTrocaRapida, setShowTrocaRapida] = useState(false);
+  const [buscaTrocaRapida, setBuscaTrocaRapida] = useState('');
+  const trocaRapidaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const fecharAoClicarFora = (e: MouseEvent) => {
       if (menuFerramentasRef.current && !menuFerramentasRef.current.contains(e.target as Node)) {
         setShowMenuFerramentas(false);
+      }
+      if (trocaRapidaRef.current && !trocaRapidaRef.current.contains(e.target as Node)) {
+        setShowTrocaRapida(false);
       }
     };
     document.addEventListener('mousedown', fecharAoClicarFora);
@@ -511,10 +537,23 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     sessionStorage.setItem(CHAVE_EMISSOR_NFSE, JSON.stringify(registro));
     setSelecionadas(new Set());
     load(registro.id, registro);
+    onEmpresaChange?.(registro.id);
     carregarConfig(registro.id);
     carregarNotasServidor(registro.id);
     sincronizarNotasAdnSilencioso(registro.id);
-  }, [load, carregarConfig, carregarNotasServidor, sincronizarNotasAdnSilencioso]);
+  }, [load, onEmpresaChange, carregarConfig, carregarNotasServidor, sincronizarNotasAdnSilencioso]);
+
+  // Propaga empresaId ativa para o container unificado (Emissor ↔ Resumo Contador)
+  useEffect(() => {
+    if (empresaId) onEmpresaChange?.(empresaId);
+  }, [empresaId, onEmpresaChange]);
+
+  // Se o usuário trocou de empresa na aba Resumo Contador e voltou para o Emissor, sincroniza automaticamente
+  useEffect(() => {
+    if (!empresaInicialId || empresaInicialId === empresaId || modoCliente) return;
+    const encontrada = empresasDisponiveis.find(e => e.id === empresaInicialId);
+    if (encontrada) selecionarEmissorProprio(encontrada);
+  }, [empresaInicialId, empresaId, empresasDisponiveis, modoCliente, selecionarEmissorProprio]);
 
   // Polling automático e suave a cada 3 minutos para manter notas emitidas e tomadas sempre atualizadas
   useEffect(() => {
@@ -898,6 +937,23 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   const [buscandoAliquotaMun, setBuscandoAliquotaMun] = useState(false);
   const [infoAliquotaMun, setInfoAliquotaMun] = useState<string | null>(null);
 
+  const salvarUltimaAliquotaIss = useCallback((eId: string, valor: number) => {
+    if (!eId || !Number.isFinite(valor) || valor <= 0 || valor > 100) return;
+    try {
+      localStorage.setItem(`cf_nfse_ultima_aliquota_iss_${eId}`, String(valor));
+    } catch { /* ignore storage quota */ }
+  }, []);
+
+  const obterUltimaAliquotaIss = useCallback((eId: string): number => {
+    if (!eId) return 0;
+    try {
+      const salva = Number(localStorage.getItem(`cf_nfse_ultima_aliquota_iss_${eId}`) || 0);
+      if (Number.isFinite(salva) && salva > 0 && salva <= 100) return salva;
+    } catch { /* ignore */ }
+    const ultimaComAliquota = nfseList.find(n => !ehNotaTomada(n, cnpjEmpresaAtual) && Number(n.aliquotaIss) > 0);
+    return ultimaComAliquota ? Number(ultimaComAliquota.aliquotaIss) : 0;
+  }, [nfseList, cnpjEmpresaAtual]);
+
   const buscarAliquotaMunicipio = useCallback(async (silencioso = false) => {
     const codMun = apenasDigitos(form.municipioPrestacao || parametros?.codigoMunicipio || '');
     const codServ = apenasDigitos(form.codigoServico || '');
@@ -916,7 +972,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       const res = await fetch(`/api/nfse/aliquota-municipio?${qs.toString()}`);
       const data = await res.json();
       if (res.ok && data.sucesso && Number(data.aliquota) > 0) {
-        setForm(f => ({ ...f, aliquotaIss: Number(data.aliquota) }));
+        const aliq = Number(data.aliquota);
+        setForm(f => ({ ...f, aliquotaIss: aliq }));
+        salvarUltimaAliquotaIss(empresaId, aliq);
         setInfoAliquotaMun(data.detalhe || `Município (${codMun}): ${data.aliquota}%`);
         if (!silencioso) toast.success(`Alíquota ISS do município carregada: ${data.aliquota}%`);
       } else if (!silencioso) {
@@ -927,7 +985,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     } finally {
       setBuscandoAliquotaMun(false);
     }
-  }, [empresaId, form.municipioPrestacao, form.codigoServico, form.dataCompetencia, parametros?.codigoMunicipio]);
+  }, [empresaId, form.municipioPrestacao, form.codigoServico, form.dataCompetencia, parametros?.codigoMunicipio, salvarUltimaAliquotaIss]);
 
   // Para empresas fora do Simples Nacional (Regime Normal), busca automaticamente a alíquota do município
   // quando o usuário seleciona/digita o código de serviço (6 dígitos) + município IBGE (7 dígitos).
@@ -950,7 +1008,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       if (data.sucesso && data.aliquota > 0) {
         setAliquotaSimplesDigitada(String(data.aliquota));
         if (data.aliquotaIss && Number(data.aliquotaIss) > 0) {
-          setForm(f => ({ ...f, aliquotaIss: Number(data.aliquotaIss) }));
+          const aliqIss = Number(data.aliquotaIss);
+          setForm(f => ({ ...f, aliquotaIss: aliqIss }));
+          salvarUltimaAliquotaIss(empresaId, aliqIss);
         }
         const parteIss = data.aliquotaIss ? ` · ISS: ${data.aliquotaIss}%` : '';
         const det = data.rpa && data.valorDevido
@@ -1040,7 +1100,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
       prestadorInscricaoMunicipal: parametros?.inscricaoMunicipal || '',
       valorServicos: 0,
       valorDeducoes: 0,
-      aliquotaIss: 0,
+      aliquotaIss: obterUltimaAliquotaIss(empresaId),
       issRetido: false,
       codigoServico: parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '',
       cTribMun: (parametros?.cTribMunPadrao && parametros.cTribMunPadrao.length <= 3 && parametros.cTribMunPadrao !== parametros?.cTribNacPadrao) ? parametros.cTribMunPadrao : '',
@@ -1054,6 +1114,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     });
     setModalMode('novo');
   };
+
+  // Quando o usuário clica em "+ Nova Nota" na visão consolidada de Todas as Empresas
+  useEffect(() => {
+    if (!abrirNovaNotaAuto || !empresaId) return;
+    onConsumirAbrirNovaNota?.();
+    openNovo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirNovaNotaAuto, empresaId]);
 
   // Ponte 1-clique vinda do módulo Clínicas: pré-preenche tomador, CPF, WhatsApp, serviço e valor
   useEffect(() => {
@@ -1091,7 +1159,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         prestadorInscricaoMunicipal: parametros?.inscricaoMunicipal || '',
         valorServicos: Number(p.valorServicos || 0),
         valorDeducoes: 0,
-        aliquotaIss: 0,
+        aliquotaIss: obterUltimaAliquotaIss(empresaId),
         issRetido: false,
         codigoServico: parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '',
         cTribMun: (parametros?.cTribMunPadrao && parametros.cTribMunPadrao.length <= 3 && parametros.cTribMunPadrao !== parametros?.cTribNacPadrao) ? parametros.cTribMunPadrao : '',
@@ -1280,9 +1348,11 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     openNovo();
     setCopiaDeNumero(origem.numero);
     const copia = copiarParaCompetencia(origem, hojeBrasilia().slice(0, 7), true);
+    const aliquotaFallback = obterUltimaAliquotaIss(empresaId);
     setForm(f => ({
       ...f,
       ...copia,
+      aliquotaIss: Number(copia.aliquotaIss) > 0 ? Number(copia.aliquotaIss) : aliquotaFallback,
       obraCodigo: origem.obraCodigo,
       obraInscImobFisc: origem.obraInscImobFisc,
       obraCep: origem.obraCep,
@@ -1435,6 +1505,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
     if (emitir && ehSimples && !aliquotaSimplesValida(aliquotaSimples)) { toast.error(AVISO_ALIQUOTA_SIMPLES); return; }
 
     const rascunho = montarRascunho();
+    if (aliquotaForm > 0) salvarUltimaAliquotaIss(empresaId, aliquotaForm);
     store.saveNfsE(rascunho);
     setNfseList(store.getNfsE(empresaId));
     await salvarAliquotaSimples(aliquotaSimples);
@@ -2065,110 +2136,182 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
   }, [empresasDisponiveis, buscaEmpresaRapida]);
 
   if (!empresaId) return (
-    <div className="page-body nfse-ui" style={{ background: '#fdfdfd', minHeight: '100%' }}>
+    <div
+      className="nfse-ui"
+      style={{
+        padding: embutido ? 0 : '14px 20px 24px',
+        background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+        minHeight: embutido ? undefined : '100%',
+      }}
+    >
       <div
-        className="nfse-escolha-card"
+        className="nfse-escolha-card nfse-workbench-frame"
         style={{
-          maxWidth: 780,
-          margin: '48px auto',
-          padding: '40px',
-          background: '#fff',
-          border: '1px solid #e5e5e5',
-          borderRadius: 24,
-          boxShadow: '0 4px 6px -1px rgba(0,0,0,0.03)',
+          maxWidth: 1480,
+          margin: '0 auto',
+          borderRadius: 14,
+          border: '1px solid var(--border, #e6e4de)',
+          background: 'var(--bg-card, #ffffff)',
+          boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
+          overflow: 'hidden',
         }}
       >
         {modoCliente ? (
-          <>
-            <div style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#600000', marginBottom: 8 }}>
-              Emissor Nacional
+          <div style={{ padding: 28 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 6 }}>
+              Emissor Nacional NFS-e
             </div>
-            <h3 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: '#000', margin: '0 0 18px' }}>
+            <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 16px' }}>
               Carregando dados da empresa...
             </h3>
             <TableSkeleton rows={5} cols={6} />
-          </>
+          </div>
         ) : (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#600000', marginBottom: 6 }}>
-                  Módulo Independente • Emissor Nacional NFS-e
+            {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
+            <div
+              style={{
+                background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+                color: 'var(--text-primary, #141413)',
+                padding: '11px 18px',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                borderBottom: '1px solid var(--border, #e6e4de)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 8,
+                      background: 'rgba(96, 0, 0, 0.08)',
+                      border: '1px solid rgba(96, 0, 0, 0.18)',
+                      color: 'var(--accent, #600000)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ReceiptText size={16} />
+                  </span>
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                      Emissor NFS-e · Selecione a Empresa
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                      Módulo independente — escolha qualquer cliente ou emissor por procuração para operar
+                    </div>
+                  </div>
                 </div>
-                <h3 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: '#000', margin: '0 0 6px', lineHeight: 1.1 }}>
-                  Escolha a empresa para operar NFS-e
-                </h3>
-                <p style={{ fontSize: 15.5, color: '#525252', margin: 0, lineHeight: 1.5 }}>
-                  Esta tela é independente da empresa selecionada no restante do sistema. Escolha abaixo qualquer cliente ou emissor por procuração.
-                </p>
+                {headerTabs}
               </div>
+
               <button
-                className="btn"
-                style={{ background: '#600000', color: '#fff', padding: '10px 18px', borderRadius: 8, fontWeight: 500, fontSize: 15, border: 'none' }}
+                type="button"
+                className="btn btn-primary"
+                style={{ height: 31, padding: '0 13px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 onClick={() => setShowEmissoresModal(true)}
               >
-                Gerenciar Procurações ({empresasDisponiveis.filter(e => e.nfseConfig?.procuracaoStatus === 'ativa').length || empresasDisponiveis.length})
+                <KeyRound size={13} />
+                Gerenciar Procurações &amp; Certificados ({empresasDisponiveis.filter(e => e.nfseConfig?.procuracaoStatus === 'ativa').length || empresasDisponiveis.length})
               </button>
             </div>
 
+            {/* 2. Faixa de Busca Compacta */}
             <div
-              className="search-bar"
               style={{
-                background: '#f9fafb',
-                border: '1px solid #e5e5e5',
-                borderRadius: 12,
-                padding: '10px 14px',
-                marginBottom: 16,
+                padding: '10px 16px',
+                background: 'var(--bg-card2, #faf9f6)',
+                borderBottom: '1px solid var(--border, #e6e4de)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
               }}
             >
-              <Search size={16} style={{ color: '#525252' }} />
-              <input
-                placeholder="Pesquisar empresa por razão social, nome fantasia ou CNPJ..."
-                value={buscaEmpresaRapida}
-                onChange={e => setBuscaEmpresaRapida(e.target.value)}
-              />
+              <div style={{ position: 'relative', flex: '1 1 320px', minWidth: 220 }}>
+                <Search size={13} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input
+                  className="form-control"
+                  style={{ height: 31, paddingLeft: 30, fontSize: 12 }}
+                  placeholder="Pesquisar empresa por razão social, nome fantasia ou CNPJ..."
+                  value={buscaEmpresaRapida}
+                  onChange={e => setBuscaEmpresaRapida(e.target.value)}
+                />
+              </div>
+              {buscaEmpresaRapida && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 10px', fontSize: 12 }}
+                  onClick={() => setBuscaEmpresaRapida('')}
+                >
+                  Limpar
+                </button>
+              )}
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                {emissoresAtivos.length} empresa(s) disponível(is)
+              </span>
             </div>
 
-            <div style={{ maxHeight: 380, overflowY: 'auto', border: '1px solid #e5e5e5', borderRadius: 14 }}>
+            {/* 3. Tabela de Empresas de Alta Densidade */}
+            <div style={{ minHeight: 320, maxHeight: 'calc(100vh - 300px)', overflowY: 'auto', overflowX: 'auto', background: 'var(--bg-card)' }}>
               {emissoresAtivos.length === 0 ? (
-                <div style={{ padding: '32px 20px', textAlign: 'center', color: '#525252', fontSize: 15 }}>
-                  Nenhuma empresa encontrada. Clique em <strong>Gerenciar Procurações</strong> para importar ou verificar CNPJs.
+                <div style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                  Nenhuma empresa encontrada. Clique em <strong>Gerenciar Procurações &amp; Certificados</strong> no topo para importar ou verificar CNPJs.
                 </div>
               ) : (
-                <table className="nfse-escolha-tabela" style={{ width: '100%' }}>
+                <table className="data-table nfse-table nfse-escolha-tabela" style={{ width: '100%' }}>
                   <thead>
                     <tr>
-                      <th>Empresa</th>
-                      <th>CNPJ</th>
-                      <th>Situação</th>
-                      <th style={{ textAlign: 'right' }}>Ação</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 14px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2 }}>Empresa</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 12px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, whiteSpace: 'nowrap' }}>CNPJ</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 12px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, whiteSpace: 'nowrap' }}>Situação Fiscal</th>
+                      <th style={{ fontSize: 11.5, padding: '8px 14px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, textAlign: 'right', whiteSpace: 'nowrap' }}>Ação</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {emissoresAtivos.slice(0, 80).map(e => (
-                      <tr key={e.id} style={{ cursor: 'pointer' }} onClick={() => selecionarEmissorProprio(e)}>
-                        <td>
-                          <div style={{ fontWeight: 600, fontSize: 15, color: '#171717' }}>{e.razaoSocial}</div>
+                    {emissoresAtivos.slice(0, 120).map((e, idx) => (
+                      <tr
+                        key={e.id}
+                        style={{
+                          cursor: 'pointer',
+                          background: idx % 2 === 0 ? 'var(--bg-card)' : 'rgba(246, 245, 242, 0.45)',
+                        }}
+                        onClick={() => selecionarEmissorProprio(e)}
+                      >
+                        <td style={{ padding: '7px 14px' }}>
+                          <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text-primary)' }}>{e.razaoSocial}</div>
                           {e.nomeFantasia && e.nomeFantasia !== e.razaoSocial && (
-                            <div style={{ fontSize: 13.5, color: '#525252' }}>{e.nomeFantasia}</div>
+                            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{e.nomeFantasia}</div>
                           )}
-                          <div className="nfse-escolha-cnpj-celular" style={{ display: 'none', fontSize: 13.5, color: '#525252', fontVariantNumeric: 'tabular-nums' }}>
+                          <div className="nfse-escolha-cnpj-celular" style={{ display: 'none', fontSize: 11.5, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
                             {formatarCnpj(e.cnpj)}
                           </div>
                         </td>
-                        <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: '#525252' }}>{formatarCnpj(e.cnpj)}</td>
-                        <td>
+                        <td style={{ padding: '7px 12px', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {formatarCnpj(e.cnpj)}
+                        </td>
+                        <td style={{ padding: '7px 12px', whiteSpace: 'nowrap' }}>
                           {e.nfseConfig?.procuracaoStatus === 'ativa' ? (
-                            <span className="badge badge-green" style={{ whiteSpace: 'nowrap' }}>Procuração ativa</span>
+                            <span className="badge badge-green" style={{ whiteSpace: 'nowrap', fontSize: 11 }}>Procuração ativa</span>
+                          ) : e.nfseConfig?.usarProcuracao === false && e.nfseConfig?.certValidoAte ? (
+                            <span className="badge badge-green" style={{ whiteSpace: 'nowrap', fontSize: 11 }}>Certificado A1</span>
                           ) : (
-                            <span className="badge" style={{ background: '#f3f4f6', color: '#525252' }}>Cadastrada</span>
+                            <span className="badge" style={{ background: 'var(--bg-card2)', color: 'var(--text-secondary)', fontSize: 11 }}>Cadastrada</span>
                           )}
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td style={{ padding: '7px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
-                            style={{ background: '#600000', borderColor: '#600000', fontSize: 14, padding: '5px 12px' }}
+                            style={{ fontSize: 11.5, padding: '4px 12px', borderRadius: 6 }}
                             onClick={ev => { ev.stopPropagation(); selecionarEmissorProprio(e); }}
                           >
                             Selecionar
@@ -2180,6 +2323,26 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 </table>
               )}
             </div>
+
+            {/* 4. Barra de Status Inferior */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                padding: '7px 16px',
+                background: 'var(--bg-card2, #faf9f6)',
+                borderTop: '1px solid var(--border, #e6e4de)',
+                fontSize: 11.5,
+                color: 'var(--text-muted)',
+              }}
+            >
+              <span>Clique em qualquer linha para abrir o emissor da empresa</span>
+              <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                Total cadastradas: {empresasDisponiveis.length}
+              </span>
+            </div>
           </>
         )}
       </div>
@@ -2189,483 +2352,594 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
 
   return (
     <>
-      <div className="page-header nfse-hero-header nfse-ui">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
-            <span
-              style={{
-                background: 'var(--accent-glow, rgba(96, 0, 0, 0.08))',
-                color: 'var(--accent, #600000)',
-                border: '1px solid rgba(96, 0, 0, 0.18)',
-                fontSize: 11.5,
-                fontWeight: 700,
-                letterSpacing: '0.07em',
-                textTransform: 'uppercase',
-                padding: '3px 10px',
-                borderRadius: 99,
-              }}
-            >
-              Sefin Nacional • NFS-e
-            </span>
-            {emProducao ? (
-              <span className="saas-delta-pill up">
-                <CheckCircle2 size={12} /> Produção Oficial
-              </span>
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 12,
-                  color: '#b45309',
-                  background: '#fffbeb',
-                  border: '1px solid #fde68a',
-                  padding: '2px 8px',
-                  borderRadius: 99,
-                  fontWeight: 600,
-                }}
-              >
-                <AlertTriangle size={12} /> Ambiente de Testes
-              </span>
-            )}
-          </div>
-          <h1 className="page-title" style={{ margin: 0 }}>
-            Notas Fiscais de Serviço
-          </h1>
-          {modoCliente && acessoCliente.empresas.length > 1 ? (
-            <select
-              className="form-control"
-              style={{ marginTop: 8, maxWidth: 360, fontWeight: 500 }}
-              aria-label="Empresa emissora"
-              value={empresaId}
-              onChange={e => {
-                const escolhida = acessoCliente.empresas.find(x => x.id === e.target.value);
-                if (escolhida) selecionarEmpresaCliente(escolhida);
-              }}
-            >
-              {acessoCliente.empresas.map(e => (
-                <option key={e.id} value={e.id}>
-                  {e.nomeFantasia || e.razaoSocial}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-              <div style={{ fontSize: 14.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 600 }}>
-                {empresa?.razaoSocial || empresa?.nomeFantasia}
-                {empresa?.cnpj ? <span style={{ fontWeight: 400, color: 'var(--text-muted, #6e6c66)' }}>{` · CNPJ ${formatarCnpj(empresa.cnpj)}`}</span> : ''}
-              </div>
-              {!modoCliente && (
-                <button
-                  type="button"
-                  onClick={() => setShowEmissoresModal(true)}
-                  className="btn btn-secondary btn-sm"
-                  style={{ borderRadius: 99, padding: '3px 11px', fontSize: 13 }}
-                >
-                  <ArrowLeftRight size={12} /> Trocar Empresa
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="header-actions nfse-hero-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
-          <button
-            type="button"
-            className="btn btn-primary nfse-hero-primary-btn"
-            style={{ borderRadius: 10, padding: '9px 18px', fontWeight: 600 }}
-            onClick={openNovo}
-          >
-            <Plus size={16} /> Nova Nota Manual
-          </button>
-
-          {ultimaNotaEmitida && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ borderRadius: 10 }}
-              onClick={() => copiarNota(ultimaNotaEmitida)}
-              title={`Nova nota com os dados da nº ${ultimaNotaEmitida.numero} (${ultimaNotaEmitida.tomadorRazaoSocial}). Você só ajusta o que mudou.`}
-            >
-              <Copy size={14} /> Copiar última nota
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ borderRadius: 10 }}
-            onClick={() => setShowBuscarNotas(true)}
-            disabled={!config}
-            title="Sincronizar notas emitidas e tomadas diretamente no ADN Nacional (em segundo plano)"
-          >
-            <RefreshCw size={14} className={buscaAdnBg ? 'animate-spin' : ''} />{' '}
-            {buscaAdnBg ? `Buscando ADN... (${buscaAdnBg.criadas})` : 'Buscar no ADN'}
-          </button>
-
-          {/* Menu Dropdown de Ferramentas e Gestão */}
-          <div style={{ position: 'relative' }} ref={menuFerramentasRef}>
-            <button
-              type="button"
-              onClick={() => setShowMenuFerramentas(!showMenuFerramentas)}
-              className="btn btn-secondary"
-              style={{ borderRadius: 10 }}
-            >
-              <SlidersHorizontal size={14} /> Ferramentas <ChevronDown size={14} />
-            </button>
-
-            {showMenuFerramentas && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  right: 0,
-                  zIndex: 100,
-                  background: '#ffffff',
-                  border: '1px solid var(--border, #e6e4de)',
-                  borderRadius: 14,
-                  padding: '8px',
-                  minWidth: 260,
-                  boxShadow: '0 14px 28px -6px rgba(20,20,19,0.12)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 3,
-                }}
-              >
-                {!modoCliente && (
-                  <>
-                    <button
-                      type="button"
-                      style={itemMenuDropdownStyle}
-                      onClick={() => { setShowMenuFerramentas(false); setShowConfigModal(true); }}
-                      disabled={!config}
-                    >
-                      <Settings size={15} color="#374151" /> Configurar Emissor
-                    </button>
-
-                    <button
-                      type="button"
-                      style={itemMenuDropdownStyle}
-                      onClick={() => { setShowMenuFerramentas(false); setShowEmissoresModal(true); }}
-                    >
-                      <KeyRound size={15} color="#374151" /> Emissores por Procuração
-                    </button>
-
-                    <button
-                      type="button"
-                      style={itemMenuDropdownStyle}
-                      onClick={() => { setShowMenuFerramentas(false); setShowAcessoClienteModal(true); }}
-                      disabled={!empresa}
-                    >
-                      <Users size={15} color="#374151" /> Login do Cliente
-                    </button>
-
-                    <button
-                      type="button"
-                      style={itemMenuDropdownStyle}
-                      onClick={() => { setShowMenuFerramentas(false); setShowCndModal(true); }}
-                    >
-                      <ShieldCheck size={15} color="#0284c7" /> Situação Federal (SITFIS)
-                    </button>
-                  </>
-                )}
-
-                {modoCliente && (
-                  <button
-                    type="button"
-                    style={itemMenuDropdownStyle}
-                    onClick={() => { setShowMenuFerramentas(false); setShowCertClienteModal(true); }}
-                    disabled={!empresa}
-                  >
-                    <KeyRound size={15} color="#0284c7" /> Meu Certificado Digital A1
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  style={itemMenuDropdownStyle}
-                  onClick={() => { setShowMenuFerramentas(false); setShowRecorrenciasModal(true); }}
-                >
-                  <CalendarClock size={15} color="#600000" /> Contratos Mensais (Recorrência)
-                </button>
-
-                <button
-                  type="button"
-                  style={itemMenuDropdownStyle}
-                  onClick={() => {
-                    setShowMenuFerramentas(false);
-                    setMesExportacao(mesFiltro || hojeBrasilia().slice(0, 7));
-                    setPapelExportacao(papelFiltro);
-                    setShowExportarModal(true);
-                  }}
-                >
-                  <Download size={15} color="#374151" /> Exportar Mês
-                </button>
-
-                <button
-                  type="button"
-                  style={itemMenuDropdownStyle}
-                  onClick={() => { setShowMenuFerramentas(false); handleEnviarFechamentoWhatsapp(); }}
-                  disabled={enviandoFechamentoWpp}
-                >
-                  <MessageSquare size={15} color="#15803d" /> {enviandoFechamentoWpp ? 'Enviando Fechamento...' : 'Fechamento Mensal no WhatsApp'}
-                </button>
-
-                <button
-                  type="button"
-                  style={itemMenuDropdownStyle}
-                  onClick={() => { setShowMenuFerramentas(false); setShowCopiarModal(true); }}
-                >
-                  <Copy size={15} color="#374151" /> Copiar Notas em Lote
-                </button>
-
-                <button
-                  type="button"
-                  style={itemMenuDropdownStyle}
-                  onClick={() => { setShowMenuFerramentas(false); setShowImportarModal(true); }}
-                >
-                  <UploadCloud size={15} color="#374151" /> Importar Lista
-                </button>
-
-                {emProducao && (
-                  <button
-                    type="button"
-                    style={itemMenuDropdownStyle}
-                    onClick={() => { setShowMenuFerramentas(false); handleSincronizarSequenciaOficial(); }}
-                    disabled={sincronizandoSequencia}
-                  >
-                    <RefreshCw size={15} color="#16a34a" /> Sincronizar Sequência (#{parametros?.proximoNDpsProducao || 1})
-                  </button>
-                )}
-
-                {!modoCliente && (
-                  <button
-                    type="button"
-                    style={{ ...itemMenuDropdownStyle, color: '#b91c1c' }}
-                    onClick={() => { setShowMenuFerramentas(false); handleLimparSemChave(); }}
-                  >
-                    <Trash2 size={15} color="#b91c1c" /> Limpar Rascunhos
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="page-body nfse-ui">
-        {/* Faixa de Situação da Integração — sóbria e sem listras laterais */}
-        {erroConfig ? (
-          <div
-            style={{
-              background: '#fef2f2',
-              border: '1px solid #fecaca',
-              borderRadius: 12,
-              padding: '12px 16px',
-              marginBottom: 18,
-              fontSize: 14.5,
-              color: '#991b1b',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-            <span>{erroConfig}</span>
-          </div>
-        ) : config && (
-          <div
-            style={{
-              background: 'var(--bg-card, #ffffff)',
-              border: '1px solid var(--border, #e6e4de)',
-              borderRadius: 12,
-              padding: '12px 18px',
-              marginBottom: 18,
-              fontSize: 14,
-              color: 'var(--text-secondary, #4a4945)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: emProducao ? '#15803d' : '#b45309',
-                  display: 'inline-block',
-                  flexShrink: 0,
-                }}
-              />
-              <div>
-                <strong style={{ color: 'var(--text-primary, #141413)' }}>
-                  {emProducao ? 'Produção Oficial' : 'Produção Restrita (Testes)'}
-                </strong>
-                {emProducao && (
-                  <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 99, fontSize: 12.5, fontWeight: 700, background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }}>
-                    Próxima DPS: #{parametros?.proximoNDpsProducao || 1}
-                  </span>
-                )}
-                {' — '}
-                {modoCliente ? (
-                  <>
-                    {certificado && !certVencido && `Emissão por procuração (${certificado.titular?.replace(/:\d+$/, '') || 'seu contador'}). `}
-                    {!prontoParaEmitir && AVISO_FALE_COM_ESCRITORIO}
-                  </>
-                ) : (
-                  <>
-                    {!certificado && (porProcuracao ? 'Envie o certificado do contador em Emissores por Procuração. ' : 'Envie o certificado da empresa em Configurar Emissor. ')}
-                    {certVencido && 'Certificado digital vencido. '}
-                    {certificado && !certVencido && porProcuracao && `Por procuração (válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}). `}
-                    {certificado && !certVencido && !porProcuracao && `Certificado próprio (válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}). `}
-                    {porProcuracao && parametros?.procuracaoStatus === 'sem_procuracao' && (
-                      <strong style={{ color: '#b91c1c' }}>O contador não possui procuração ativa desta empresa. </strong>
-                    )}
-                    {porProcuracao && !parametros?.procuracaoStatus && 'Procuração ainda não verificada. '}
-                    {!parametros?.codigoMunicipio && 'Informe o código IBGE do município em Configurar Emissor.'}
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <NfseRelatorios
-          notas={notasPrestadasNoPeriodo}
-          empresa={empresa}
-          ambiente={parametros?.ambiente ?? null}
-          periodo={rotuloPeriodo}
-          analiseIaVisivel={analiseIaVisivel}
-          onAlternarAnaliseIa={alternarAnaliseIa}
-        />
-
-        {/* Análise automática com IA: escondida até o usuário pedir no botão dos relatórios. */}
-        {analiseIaVisivel && <NfseInsights
-          notas={nfseList}
-          empresa={empresa}
-          config={config}
-          papelFiltro={papelFiltro}
-          mesFiltro={mesFiltro}
-          onFiltrarRascunhos={() => {
-            setPapelFiltro('prestadas');
-            setStatusFiltro('rascunho');
-          }}
-          onFiltrarTomadas={() => {
-            setPapelFiltro('tomadas');
-            setStatusFiltro('');
-          }}
-          onFiltrarPrestadas={() => {
-            setPapelFiltro('prestadas');
-            setStatusFiltro('');
-          }}
-          onBuscarTomador={(termo: string) => {
-            setSearch(termo);
-          }}
-          onAbrirConfig={() => setShowConfigModal(true)}
-          onAbrirCopilot={() => window.dispatchEvent(new CustomEvent('abrirCopilotoFiscal'))}
-        />}
-
-        {/* Resumo Private Banking: cartões clicáveis que filtram a lista. */}
-        <div className="saas-bento-kpi-grid" style={{ marginBottom: 20 }}>
-          <CartaoResumoNfse
-            rotulo="Notas Emitidas (Prestadas)"
-            valor={fmt.currency(totais.emitidas)}
-            sub={`${totais.qtdEmitidasPrestadas} nota(s) autorizada(s) no período`}
-            obsidian
-            icone={<CheckCircle2 size={16} />}
-            onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro('emitida'); }}
-          />
-          <CartaoResumoNfse
-            rotulo="Serviços Tomados (Recebidas)"
-            valor={fmt.currency(totais.tomadasValor)}
-            sub={`${totais.qtdTomadas} nota(s) tomada(s) de fornecedores`}
-            icone={<Inbox size={16} />}
-            tomIcone="blue"
-            onClick={() => { setPapelFiltro('tomadas'); setStatusFiltro(''); }}
-          />
-          <CartaoResumoNfse
-            rotulo="Em Rascunho"
-            valor={fmt.currency(totais.pendentes)}
-            sub={`${totais.qtdRascunhos} nota(s) pendente(s) de envio`}
-            acento={totais.qtdRascunhos > 0 ? '#b45309' : undefined}
-            icone={<Clock size={16} />}
-            tomIcone="gold"
-            badge={totais.qtdRascunhos > 0 ? { texto: `${totais.qtdRascunhos} a enviar`, cor: '#b45309', fundo: '#fef3c7' } : null}
-            onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro('rascunho'); }}
-          />
-          <CartaoResumoNfse
-            rotulo="Canceladas"
-            valor={totais.qtdCanceladasAba}
-            sub="Notas canceladas na visão atual"
-            acento={totais.qtdCanceladasAba > 0 ? '#600000' : undefined}
-            icone={<XCircle size={16} />}
-            tomIcone="burgundy"
-            onClick={() => setStatusFiltro('cancelada')}
-          />
-        </div>
-
-        {/* Seletor principal: Notas Emitidas (Prestador) vs Serviços Tomados (Tomador) + Filtro de Período em Tela */}
+      {modalMode !== 'novo' && (
+      <div
+        className="nfse-ui"
+        style={{
+          padding: embutido ? 0 : '14px 20px 24px',
+          background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+          minHeight: embutido ? undefined : '100%',
+        }}
+      >
         <div
+          className="nfse-workbench-frame"
           style={{
-            background: 'var(--bg-card, #ffffff)',
-            border: '1px solid var(--border, #e6e4de)',
+            maxWidth: 1480,
+            margin: '0 auto',
             borderRadius: 14,
-            padding: '12px 16px',
-            marginBottom: 16,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
+            border: '1px solid var(--border, #e6e4de)',
+            background: 'var(--bg-card, #ffffff)',
+            boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
+            overflow: 'visible',
           }}
         >
-          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary, #efede8)', padding: 4, borderRadius: 10, gap: 4, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro(''); }}
-              style={{
-                background: papelFiltro === 'prestadas' ? 'var(--accent, #600000)' : 'transparent',
-                color: papelFiltro === 'prestadas' ? '#fff' : 'var(--text-secondary, #4a4945)',
-                border: 'none',
-                padding: '7px 14px',
-                borderRadius: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Notas Emitidas — Prestador ({notasPrestadasNoPeriodo.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => { setPapelFiltro('tomadas'); if (statusFiltro === 'rascunho') setStatusFiltro(''); }}
-              style={{
-                background: papelFiltro === 'tomadas' ? 'var(--accent, #600000)' : 'transparent',
-                color: papelFiltro === 'tomadas' ? '#fff' : 'var(--text-secondary, #4a4945)',
-                border: 'none',
-                padding: '7px 14px',
-                borderRadius: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Serviços Tomados — Tomador ({notasTomadasNoPeriodo.length})
-            </button>
+          {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
+          <div
+            style={{
+              background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+              color: 'var(--text-primary, #141413)',
+              padding: '11px 18px',
+              borderRadius: '13px 13px 0 0',
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              borderBottom: '1px solid var(--border, #e6e4de)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <span
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
+                    background: 'rgba(96, 0, 0, 0.08)',
+                    border: '1px solid rgba(96, 0, 0, 0.18)',
+                    color: 'var(--accent, #600000)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ReceiptText size={16} />
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                      NFS-e · Emissão &amp; Conferência
+                    </span>
+                    {emProducao ? (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: '#15803d',
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          padding: '1px 7px',
+                          borderRadius: 99,
+                        }}
+                      >
+                        <CheckCircle2 size={10} /> Produção
+                      </span>
+                    ) : (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: '#b45309',
+                          background: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          padding: '1px 7px',
+                          borderRadius: 99,
+                        }}
+                      >
+                        <AlertTriangle size={10} /> Homologação
+                      </span>
+                    )}
+                  </div>
+                  {modoCliente && acessoCliente.empresas.length > 1 ? (
+                    <select
+                      className="form-control"
+                      style={{
+                        marginTop: 4,
+                        height: 26,
+                        maxWidth: 340,
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        padding: '0 8px',
+                        background: '#ffffff',
+                        color: 'var(--text-primary, #141413)',
+                        borderColor: 'var(--border, #e6e4de)',
+                        borderRadius: 6,
+                      }}
+                      aria-label="Empresa emissora"
+                      value={empresaId}
+                      onChange={e => {
+                        const escolhida = acessoCliente.empresas.find(x => x.id === e.target.value);
+                        if (escolhida) selecionarEmpresaCliente(escolhida);
+                      }}
+                    >
+                      {acessoCliente.empresas.map(e => (
+                        <option key={e.id} value={e.id}>
+                          {e.nomeFantasia || e.razaoSocial}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div style={{ position: 'relative', marginTop: 2 }} ref={trocaRapidaRef}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!modoCliente) {
+                            setShowTrocaRapida(v => !v);
+                            setBuscaTrocaRapida('');
+                          }
+                        }}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          fontSize: 11.5,
+                          color: 'var(--text-secondary, #4a4945)',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          cursor: modoCliente ? 'default' : 'pointer',
+                        }}
+                        title={modoCliente ? undefined : 'Clique para trocar rapidamente de empresa'}
+                      >
+                        <span>{empresa?.razaoSocial || empresa?.nomeFantasia}</span>
+                        {empresa?.cnpj && (
+                          <span style={{ fontWeight: 400, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums' }}>
+                            · {formatarCnpj(empresa.cnpj)}
+                          </span>
+                        )}
+                        {!modoCliente && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 2,
+                              color: 'var(--accent, #600000)',
+                              background: 'rgba(96, 0, 0, 0.06)',
+                              border: '1px solid rgba(96, 0, 0, 0.16)',
+                              borderRadius: 99,
+                              padding: '0 6px',
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                            }}
+                          >
+                            Trocar <ChevronDown size={10} />
+                          </span>
+                        )}
+                      </button>
+
+                      {/* Dropdown de Troca Rápida em 1 Clique */}
+                      {!modoCliente && showTrocaRapida && (() => {
+                        const termo = buscaTrocaRapida.trim().toLowerCase();
+                        const dig = apenasDigitos(buscaTrocaRapida);
+                        const filtradas = empresasDisponiveis
+                          .filter(e =>
+                            !termo
+                            || e.razaoSocial.toLowerCase().includes(termo)
+                            || (e.nomeFantasia || '').toLowerCase().includes(termo)
+                            || (!!dig && apenasDigitos(e.cnpj).includes(dig)),
+                          )
+                          .slice(0, 40);
+                        return (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              top: 'calc(100% + 6px)',
+                              left: 0,
+                              zIndex: 120,
+                              width: 390,
+                              maxWidth: '90vw',
+                              background: '#ffffff',
+                              border: '1px solid var(--border, #e6e4de)',
+                              borderRadius: 12,
+                              boxShadow: '0 16px 36px -6px rgba(20, 20, 19, 0.18)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border-light)', background: 'var(--bg-card2)' }}>
+                              <div style={{ position: 'relative' }}>
+                                <Search size={12} color="var(--text-muted)" style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)' }} />
+                                <input
+                                  autoFocus
+                                  className="form-control"
+                                  style={{ height: 30, paddingLeft: 27, fontSize: 12 }}
+                                  placeholder="Buscar empresa ou CNPJ..."
+                                  value={buscaTrocaRapida}
+                                  onChange={ev => setBuscaTrocaRapida(ev.target.value)}
+                                />
+                              </div>
+                            </div>
+                            <div style={{ maxHeight: 260, overflowY: 'auto' }}>
+                              {filtradas.length === 0 ? (
+                                <div style={{ padding: '16px 12px', textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+                                  Nenhuma empresa encontrada.
+                                </div>
+                              ) : filtradas.map(emp => {
+                                const ativa = emp.id === empresaId;
+                                return (
+                                  <button
+                                    key={emp.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setShowTrocaRapida(false);
+                                      if (!ativa) selecionarEmissorProprio(emp);
+                                    }}
+                                    style={{
+                                      width: '100%',
+                                      textAlign: 'left',
+                                      padding: '7px 12px',
+                                      border: 'none',
+                                      borderBottom: '1px solid var(--border-light)',
+                                      background: ativa ? 'rgba(96, 0, 0, 0.06)' : '#ffffff',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                    }}
+                                  >
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontSize: 12, fontWeight: ativa ? 700 : 600, color: ativa ? 'var(--accent)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {emp.razaoSocial}
+                                      </div>
+                                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                                        {formatarCnpj(emp.cnpj)}
+                                      </div>
+                                    </div>
+                                    {ativa ? (
+                                      <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}>Atual</span>
+                                    ) : emp.nfseConfig?.procuracaoStatus === 'ativa' ? (
+                                      <span style={{ fontSize: 10, fontWeight: 600, color: '#15803d', flexShrink: 0 }}>Procuração</span>
+                                    ) : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div style={{ padding: '7px 10px', background: 'var(--bg-card2)', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{empresasDisponiveis.length} empresa(s)</span>
+                              <button
+                                type="button"
+                                onClick={() => { setShowTrocaRapida(false); setShowEmissoresModal(true); }}
+                                style={{
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: 'var(--accent)',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                }}
+                              >
+                                <KeyRound size={11} /> Procurações &amp; Certificados
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {headerTabs}
+            </div>
+
+            <div className="nfse-hero-actions" style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
+              {onAbrirConsolidado && !modoCliente && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={onAbrirConsolidado}
+                  title="Ver resumo consolidado de todas as empresas do escritório"
+                >
+                  <Layers size={13} /> Todas Empresas
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-primary nfse-hero-primary-btn"
+                style={{ height: 31, padding: '0 13px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={openNovo}
+              >
+                <Plus size={14} /> Nova Nota Manual
+              </button>
+
+              {ultimaNotaEmitida && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={() => copiarNota(ultimaNotaEmitida)}
+                  title={`Nova nota com os dados da nº ${ultimaNotaEmitida.numero} (${ultimaNotaEmitida.tomadorRazaoSocial}). Você só ajusta o que mudou.`}
+                >
+                  <Copy size={13} /> Copiar última
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={() => setShowBuscarNotas(true)}
+                disabled={!config}
+                title="Sincronizar notas emitidas e tomadas diretamente no ADN Nacional (em segundo plano)"
+              >
+                <RefreshCw size={13} className={buscaAdnBg ? 'animate-spin' : ''} />{' '}
+                {buscaAdnBg ? `ADN... (${buscaAdnBg.criadas})` : 'Buscar no ADN'}
+              </button>
+
+              {/* Menu Dropdown de Ferramentas e Gestão */}
+              <div style={{ position: 'relative' }} ref={menuFerramentasRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowMenuFerramentas(!showMenuFerramentas)}
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <SlidersHorizontal size={13} /> Ferramentas <ChevronDown size={13} />
+                </button>
+
+                {showMenuFerramentas && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 8px)',
+                      right: 0,
+                      zIndex: 100,
+                      background: '#ffffff',
+                      border: '1px solid var(--border, #e6e4de)',
+                      borderRadius: 12,
+                      padding: '6px',
+                      minWidth: 255,
+                      boxShadow: '0 14px 28px -6px rgba(20,20,19,0.18)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2,
+                    }}
+                  >
+                    {!modoCliente && (
+                      <>
+                        <button
+                          type="button"
+                          style={itemMenuDropdownStyle}
+                          onClick={() => { setShowMenuFerramentas(false); setShowConfigModal(true); }}
+                          disabled={!config}
+                        >
+                          <Settings size={15} color="#374151" /> Configurar Emissor
+                        </button>
+
+                        <button
+                          type="button"
+                          style={itemMenuDropdownStyle}
+                          onClick={() => { setShowMenuFerramentas(false); setShowEmissoresModal(true); }}
+                        >
+                          <KeyRound size={15} color="#374151" /> Emissores por Procuração
+                        </button>
+
+                        <button
+                          type="button"
+                          style={itemMenuDropdownStyle}
+                          onClick={() => { setShowMenuFerramentas(false); setShowAcessoClienteModal(true); }}
+                          disabled={!empresa}
+                        >
+                          <Users size={15} color="#374151" /> Login do Cliente
+                        </button>
+
+                        <button
+                          type="button"
+                          style={itemMenuDropdownStyle}
+                          onClick={() => { setShowMenuFerramentas(false); setShowCndModal(true); }}
+                        >
+                          <ShieldCheck size={15} color="#0284c7" /> Situação Federal (SITFIS)
+                        </button>
+                      </>
+                    )}
+
+                    {modoCliente && (
+                      <button
+                        type="button"
+                        style={itemMenuDropdownStyle}
+                        onClick={() => { setShowMenuFerramentas(false); setShowCertClienteModal(true); }}
+                        disabled={!empresa}
+                      >
+                        <KeyRound size={15} color="#0284c7" /> Meu Certificado Digital A1
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      style={itemMenuDropdownStyle}
+                      onClick={() => { setShowMenuFerramentas(false); setShowRecorrenciasModal(true); }}
+                    >
+                      <CalendarClock size={15} color="#600000" /> Contratos Mensais (Recorrência)
+                    </button>
+
+                    <button
+                      type="button"
+                      style={itemMenuDropdownStyle}
+                      onClick={() => {
+                        setShowMenuFerramentas(false);
+                        setMesExportacao(mesFiltro || hojeBrasilia().slice(0, 7));
+                        setPapelExportacao(papelFiltro);
+                        setShowExportarModal(true);
+                      }}
+                    >
+                      <Download size={15} color="#374151" /> Exportar Mês
+                    </button>
+
+                    <button
+                      type="button"
+                      style={itemMenuDropdownStyle}
+                      onClick={() => { setShowMenuFerramentas(false); handleEnviarFechamentoWhatsapp(); }}
+                      disabled={enviandoFechamentoWpp}
+                    >
+                      <WhatsAppIcon size={15} /> {enviandoFechamentoWpp ? 'Enviando Fechamento...' : 'Fechamento Mensal no WhatsApp'}
+                    </button>
+
+                    <button
+                      type="button"
+                      style={itemMenuDropdownStyle}
+                      onClick={() => { setShowMenuFerramentas(false); setShowCopiarModal(true); }}
+                    >
+                      <Copy size={15} color="#374151" /> Copiar Notas em Lote
+                    </button>
+
+                    <button
+                      type="button"
+                      style={itemMenuDropdownStyle}
+                      onClick={() => { setShowMenuFerramentas(false); setShowImportarModal(true); }}
+                    >
+                      <UploadCloud size={15} color="#374151" /> Importar Lista
+                    </button>
+
+                    {emProducao && (
+                      <button
+                        type="button"
+                        style={itemMenuDropdownStyle}
+                        onClick={() => { setShowMenuFerramentas(false); handleSincronizarSequenciaOficial(); }}
+                        disabled={sincronizandoSequencia}
+                      >
+                        <RefreshCw size={15} color="#16a34a" /> Sincronizar Sequência (#{parametros?.proximoNDpsProducao || 1})
+                      </button>
+                    )}
+
+                    {!modoCliente && (
+                      <button
+                        type="button"
+                        style={{ ...itemMenuDropdownStyle, color: '#b91c1c' }}
+                        onClick={() => { setShowMenuFerramentas(false); handleLimparSemChave(); }}
+                      >
+                        <Trash2 size={15} color="#b91c1c" /> Limpar Rascunhos
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>Mês:</span>
+          {/* Alerta crítico de configuração (só aparece se houver erro) */}
+          {erroConfig && (
+            <div
+              style={{
+                background: '#fef2f2',
+                borderBottom: '1px solid #fecaca',
+                padding: '8px 16px',
+                fontSize: 12.5,
+                color: '#991b1b',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+              <span>{erroConfig}</span>
+            </div>
+          )}
+
+          {/* 2. Faixa de Filtros Compacta em 2 Linhas (Estilo Workbench Contábil) */}
+          <div
+            style={{
+              padding: '10px 16px',
+              background: 'var(--bg-card2, #faf9f6)',
+              borderBottom: '1px solid var(--border, #e6e4de)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            {/* Linha 1: Pílulas Papel + Período Rápido + Situação + Datas */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, alignItems: 'center' }}>
+              <div className="nfse-seg">
+                <button
+                  type="button"
+                  onClick={() => { setPapelFiltro('prestadas'); setStatusFiltro(''); }}
+                  className={`nfse-seg-btn${papelFiltro === 'prestadas' ? ' active' : ''}`}
+                >
+                  Emitidas ({notasPrestadasNoPeriodo.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPapelFiltro('tomadas'); if (statusFiltro === 'rascunho') setStatusFiltro(''); }}
+                  className={`nfse-seg-btn${papelFiltro === 'tomadas' ? ' active' : ''}`}
+                >
+                  Tomadas ({notasTomadasNoPeriodo.length})
+                </button>
+              </div>
+
+              {(() => {
+                const mesAtual = hojeBrasilia().slice(0, 7);
+                const [anoA, mesA] = mesAtual.split('-').map(Number);
+                const dtAnt = new Date(anoA, mesA - 2, 1);
+                const mesAnterior = `${dtAnt.getFullYear()}-${String(dtAnt.getMonth() + 1).padStart(2, '0')}`;
+                return (
+                  <div className="nfse-seg">
+                    <button
+                      type="button"
+                      onClick={() => { setMesFiltro(mesAtual); setDataInicioFiltro(''); setDataFimFiltro(''); }}
+                      className={`nfse-seg-btn${mesFiltro === mesAtual && !dataInicioFiltro && !dataFimFiltro ? ' active' : ''}`}
+                    >
+                      Este mês
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setMesFiltro(mesAnterior); setDataInicioFiltro(''); setDataFimFiltro(''); }}
+                      className={`nfse-seg-btn${mesFiltro === mesAnterior && !dataInicioFiltro && !dataFimFiltro ? ' active' : ''}`}
+                    >
+                      Mês anterior
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setMesFiltro(''); setDataInicioFiltro(''); setDataFimFiltro(''); }}
+                      className={`nfse-seg-btn${!mesFiltro && !dataInicioFiltro && !dataFimFiltro ? ' active' : ''}`}
+                    >
+                      Tudo
+                    </button>
+                  </div>
+                );
+              })()}
+
+              <select
+                className="form-control"
+                style={{ height: 31, fontSize: 12, width: 155, padding: '0 8px' }}
+                value={statusFiltro}
+                onChange={e => setStatusFiltro(e.target.value as '' | 'rascunho' | 'emitida' | 'cancelada')}
+              >
+                <option value="">Todas situações ({basePapel.length})</option>
+                {papelFiltro === 'prestadas' && (
+                  <option value="rascunho">Rascunhos ({totais.qtdRascunhos})</option>
+                )}
+                <option value="emitida">
+                  {papelFiltro === 'tomadas' ? `Autorizadas (${totais.qtdEmitidasAba})` : `Emitidas (${totais.qtdEmitidasAba})`}
+                </option>
+                <option value="cancelada">Canceladas ({totais.qtdCanceladasAba})</option>
+              </select>
+
               <input
                 type="month"
                 className="form-control"
-                style={{ width: 155, padding: '6px 10px', fontSize: 14, height: 34 }}
+                title="Filtrar por mês"
+                style={{ height: 31, fontSize: 12, width: 136, padding: '0 8px' }}
                 value={mesFiltro}
                 onChange={e => {
                   setMesFiltro(e.target.value);
@@ -2675,258 +2949,211 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   }
                 }}
               />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>De:</span>
+
               <input
                 type="date"
                 className="form-control"
-                style={{ width: 140, padding: '6px 10px', fontSize: 14, height: 34 }}
+                title="Data inicial"
+                style={{ height: 31, fontSize: 12, width: 126, padding: '0 8px' }}
                 value={dataInicioFiltro}
                 onChange={e => {
                   setDataInicioFiltro(e.target.value);
                   if (e.target.value) setMesFiltro('');
                 }}
               />
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>Até:</span>
+
               <input
                 type="date"
                 className="form-control"
-                style={{ width: 140, padding: '6px 10px', fontSize: 14, height: 34 }}
+                title="Data final"
+                style={{ height: 31, fontSize: 12, width: 126, padding: '0 8px' }}
                 value={dataFimFiltro}
                 onChange={e => {
                   setDataFimFiltro(e.target.value);
                   if (e.target.value) setMesFiltro('');
                 }}
               />
-            </div>
-            {(mesFiltro || dataInicioFiltro || dataFimFiltro) && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ fontSize: 13.5, padding: '5px 10px', height: 34 }}
-                onClick={() => {
-                  setMesFiltro('');
-                  setDataInicioFiltro('');
-                  setDataFimFiltro('');
-                }}
-              >
-                Limpar período
-              </button>
-            )}
-          </div>
-        </div>
 
-        {/* Barra de Busca e Abas de Situação */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 14,
-            flexWrap: 'wrap',
-            marginBottom: 18,
-          }}
-        >
-          <div
-            className="search-bar"
-            style={{
-              flex: 1,
-              minWidth: 260,
-              maxWidth: 460,
-              background: 'var(--bg-card, #ffffff)',
-              border: '1px solid var(--border, #e6e4de)',
-              borderRadius: 10,
-              padding: '8px 14px',
-            }}
-          >
-            <Search size={15} style={{ color: 'var(--text-muted, #6e6c66)' }} />
-            <input
-              placeholder={
-                papelFiltro === 'tomadas'
-                  ? 'Buscar por número, chave, prestador/fornecedor ou descrição...'
-                  : 'Buscar por número, chave, tomador ou descrição...'
-              }
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-
-          <div
-            style={{
-              background: 'var(--bg-secondary, #efede8)',
-              padding: 4,
-              borderRadius: 10,
-              display: 'inline-flex',
-              gap: 4,
-              border: '1px solid var(--border, #e6e4de)',
-              flexWrap: 'wrap',
-            }}
-          >
-            {(papelFiltro === 'tomadas'
-              ? ([
-                  { key: '', label: `Todas (${basePapel.length})` },
-                  { key: 'emitida', label: `Autorizadas (${totais.qtdEmitidasAba})` },
-                  { key: 'cancelada', label: `Canceladas (${totais.qtdCanceladasAba})` },
-                ] as const)
-              : ([
-                  { key: '', label: `Todas (${basePapel.length})` },
-                  { key: 'rascunho', label: `Rascunhos (${totais.qtdRascunhos})` },
-                  { key: 'emitida', label: `Emitidas (${totais.qtdEmitidasAba})` },
-                  { key: 'cancelada', label: `Canceladas (${totais.qtdCanceladasAba})` },
-                ] as const)
-            ).map(item => {
-              const ativo = statusFiltro === item.key;
-              return (
+              {(mesFiltro || dataInicioFiltro || dataFimFiltro || statusFiltro || search) && (
                 <button
-                  key={item.key}
                   type="button"
-                  onClick={() => setStatusFiltro(item.key)}
-                  style={{
-                    background: ativo ? '#ffffff' : 'transparent',
-                    color: ativo ? 'var(--text-primary, #141413)' : 'var(--text-secondary, #4a4945)',
-                    border: 'none',
-                    padding: '6px 14px',
-                    borderRadius: 8,
-                    fontSize: 13.5,
-                    fontWeight: ativo ? 700 : 500,
-                    cursor: 'pointer',
-                    boxShadow: ativo ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
-                    transition: 'all 0.16s ease',
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 10px', fontSize: 12 }}
+                  onClick={() => {
+                    setMesFiltro('');
+                    setDataInicioFiltro('');
+                    setDataFimFiltro('');
+                    setStatusFiltro('');
+                    setSearch('');
                   }}
                 >
-                  {item.label}
+                  Limpar
                 </button>
-              );
-            })}
-          </div>
-        </div>
+              )}
 
-        {/* Barra de Transmissão em Lote */}
-        {notasSelecionadas.length > 0 && (
-          <div
-            style={{
-              padding: '14px 20px',
-              marginBottom: 20,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              flexWrap: 'wrap',
-              background: '#fff',
-              border: '1px solid #171717',
-              borderRadius: 14,
-            }}
-          >
-            <span style={{ fontSize: 15, color: '#171717' }}>
-              <strong>{notasSelecionadas.length}</strong> nota(s) selecionada(s) —{' '}
-              <strong>{fmt.currency(notasSelecionadas.reduce((soma, n) => soma + n.valorServicos, 0))}</strong>
-            </span>
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {exportaveisSelecionadas.length > 0 && (
-                <>
-                  <select
-                    className="form-control"
-                    aria-label="Formato da exportação"
-                    style={{ width: 'auto', fontSize: 14.5, padding: '7px 10px' }}
-                    value={formatoExportacao}
-                    onChange={e => setFormatoExportacao(e.target.value as typeof formatoExportacao)}
-                    disabled={exportando}
-                  >
-                    <option value="ambos">PDF e XML (ZIP)</option>
-                    <option value="pdf">Só PDF (ZIP)</option>
-                    <option value="xml">Só XML (ZIP)</option>
-                    <option value="pdf_unico">Um único PDF</option>
-                  </select>
+              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={alternarAnaliseIa}
+                  className="btn btn-secondary"
+                  style={{
+                    height: 31,
+                    padding: '0 11px',
+                    fontSize: 12,
+                    borderColor: analiseIaVisivel ? 'var(--accent, #600000)' : undefined,
+                    color: analiseIaVisivel ? 'var(--accent, #600000)' : undefined,
+                  }}
+                >
+                  <Sparkles size={12} /> {analiseIaVisivel ? 'Ocultar IA' : 'Análise IA'}
+                </button>
+              </div>
+            </div>
+
+            {/* Linha 2: Busca rápida */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, alignItems: 'center' }}>
+              <div style={{ position: 'relative', flex: '1 1 320px', minWidth: 220 }}>
+                <Search size={13} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input
+                  className="form-control"
+                  style={{ height: 31, paddingLeft: 30, fontSize: 12 }}
+                  placeholder={
+                    papelFiltro === 'tomadas'
+                      ? 'Procurar por número, chave, prestador/fornecedor, CNPJ ou descrição...'
+                      : 'Procurar por número, chave, tomador/cliente, CNPJ/CPF ou descrição...'
+                  }
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                />
+              </div>
+
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                {filtered.length} nota(s) no filtro
+              </span>
+            </div>
+          </div>
+
+          {/* Análise automática com IA (quando ativada pelo botão) */}
+          {analiseIaVisivel && (
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', background: 'var(--bg-card)' }}>
+              <NfseRelatorios
+                notas={notasPrestadasNoPeriodo}
+                empresa={empresa}
+                ambiente={parametros?.ambiente ?? null}
+                periodo={rotuloPeriodo}
+                analiseIaVisivel={analiseIaVisivel}
+                onAlternarAnaliseIa={alternarAnaliseIa}
+              />
+              <NfseInsights
+                notas={nfseList}
+                empresa={empresa}
+                config={config}
+                papelFiltro={papelFiltro}
+                mesFiltro={mesFiltro}
+                onFiltrarRascunhos={() => {
+                  setPapelFiltro('prestadas');
+                  setStatusFiltro('rascunho');
+                }}
+                onFiltrarTomadas={() => {
+                  setPapelFiltro('tomadas');
+                  setStatusFiltro('');
+                }}
+                onFiltrarPrestadas={() => {
+                  setPapelFiltro('prestadas');
+                  setStatusFiltro('');
+                }}
+                onBuscarTomador={(termo: string) => {
+                  setSearch(termo);
+                }}
+                onAbrirConfig={() => setShowConfigModal(true)}
+                onAbrirCopilot={() => window.dispatchEvent(new CustomEvent('abrirCopilotoFiscal'))}
+              />
+            </div>
+          )}
+
+          {/* Barra de Transmissão / Ações em Lote */}
+          {notasSelecionadas.length > 0 && (
+            <div
+              style={{
+                padding: '9px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                background: 'rgba(96, 0, 0, 0.05)',
+                borderBottom: '1px solid rgba(96, 0, 0, 0.18)',
+              }}
+            >
+              <span style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                <strong>{notasSelecionadas.length}</strong> nota(s) selecionada(s) —{' '}
+                <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(notasSelecionadas.reduce((soma, n) => soma + n.valorServicos, 0))}</strong>
+              </span>
+              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {exportaveisSelecionadas.length > 0 && (
+                  <>
+                    <select
+                      className="form-control"
+                      aria-label="Formato da exportação"
+                      style={{ width: 'auto', height: 29, fontSize: 12, padding: '0 8px' }}
+                      value={formatoExportacao}
+                      onChange={e => setFormatoExportacao(e.target.value as typeof formatoExportacao)}
+                      disabled={exportando}
+                    >
+                      <option value="ambos">PDF e XML (ZIP)</option>
+                      <option value="pdf">Só PDF (ZIP)</option>
+                      <option value="xml">Só XML (ZIP)</option>
+                      <option value="pdf_unico">Um único PDF</option>
+                    </select>
+                    <button
+                      className="btn btn-secondary"
+                      style={{ height: 29, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      onClick={handleExportarSelecionadas}
+                      disabled={exportando || !!progressoLote}
+                    >
+                      <Download size={12} />
+                      {exportando ? 'Gerando...' : `Baixar (${exportaveisSelecionadas.length})`}
+                    </button>
+                  </>
+                )}
+                {excluiveisSelecionadas.length > 0 && (
                   <button
                     className="btn btn-secondary"
-                    style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 8, fontSize: 14.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    onClick={handleExportarSelecionadas}
-                    disabled={exportando || !!progressoLote}
+                    style={{ height: 29, padding: '0 10px', borderColor: '#fca5a5', color: '#b91c1c', fontSize: 12 }}
+                    onClick={() => handleExcluirSemChave(excluiveisSelecionadas)}
+                    disabled={!!transmitindoId || !!progressoLote}
                   >
-                    <Download size={13} />
-                    {exportando ? 'Gerando...' : `Baixar (${exportaveisSelecionadas.length})`}
+                    Excluir ({excluiveisSelecionadas.length})
                   </button>
-                </>
-              )}
-              {excluiveisSelecionadas.length > 0 && (
+                )}
+                {rascunhosSelecionados.length > 0 && (
+                  <button
+                    className="btn btn-primary"
+                    style={{ height: 29, padding: '0 14px', fontSize: 12, fontWeight: 600 }}
+                    onClick={handleTransmitirLote}
+                    disabled={!!transmitindoId || !!progressoLote}
+                  >
+                    {progressoLote
+                      ? `Transmitindo ${progressoLote.feitas + 1} de ${progressoLote.total}...`
+                      : `${emProducao ? 'Emitir Selecionadas' : 'Emitir Selecionadas (Teste)'} (${rascunhosSelecionados.length})`}
+                  </button>
+                )}
                 <button
                   className="btn btn-secondary"
-                  style={{ background: '#fff', border: '1px solid #fca5a5', color: '#b91c1c', borderRadius: 8, fontSize: 14.5 }}
-                  onClick={() => handleExcluirSemChave(excluiveisSelecionadas)}
-                  disabled={!!transmitindoId || !!progressoLote}
+                  style={{ height: 29, padding: '0 10px', fontSize: 12 }}
+                  onClick={() => setSelecionadas(new Set())}
+                  disabled={!!progressoLote}
                 >
-                  Excluir ({excluiveisSelecionadas.length})
+                  Limpar seleção
                 </button>
-              )}
-              {rascunhosSelecionados.length > 0 && (
-                <button
-                  className="btn"
-                  style={{ background: '#600000', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 500, padding: '8px 18px', fontSize: 14.5 }}
-                  onClick={handleTransmitirLote}
-                  disabled={!!transmitindoId || !!progressoLote}
-                >
-                  {progressoLote
-                    ? `Transmitindo ${progressoLote.feitas + 1} de ${progressoLote.total}...`
-                    : `${emProducao ? 'Emitir Selecionadas' : 'Emitir Selecionadas (Teste)'} (${rascunhosSelecionados.length})`}
-                </button>
-              )}
+              </div>
             </div>
-            <button
-              className="btn btn-secondary"
-              style={{ background: '#fff', border: '1px solid #e5e5e5', color: '#525252', borderRadius: 8, fontSize: 14.5 }}
-              onClick={() => setSelecionadas(new Set())}
-              disabled={!!progressoLote}
-            >
-              Limpar seleção
-            </button>
-          </div>
-        )}
+          )}
 
-        <ComercialExportBar
-          title={papelFiltro === 'tomadas' ? 'Relatório de NFS-e Tomadas (Serviços Contratados)' : 'Relatório de NFS-e Emitidas (Serviços Prestados)'}
-          fileNameBase={papelFiltro === 'tomadas' ? 'relatorio_nfse_tomadas' : 'relatorio_nfse_emitidas'}
-          empresaNome={empresa?.razaoSocial || empresa?.nomeFantasia || undefined}
-          empresaLogoData={empresa?.logoData ?? null}
-          kpis={[
-            { label: 'Notas no Filtro', value: String(filtered.length) },
-            { label: 'Valor Serviços', value: fmt.currency(filtered.reduce((a, n) => a + (n.valorServicos || 0), 0)) },
-            { label: 'Valor Líquido', value: fmt.currency(filtered.reduce((a, n) => a + (n.valorLiquido || 0), 0)) },
-          ]}
-          columns={[
-            { header: 'Número', key: 'numero' },
-            { header: 'Emissão', key: 'emissao' },
-            { header: papelFiltro === 'tomadas' ? 'Prestador' : 'Tomador', key: 'contraparte' },
-            { header: 'CNPJ/CPF', key: 'doc' },
-            { header: 'Status', key: 'status' },
-            { header: 'Serviços', key: 'valorServicos' },
-            { header: 'Líquido', key: 'valorLiquido' },
-          ]}
-          rows={filtered.map(n => ({
-            numero: n.numero || 'Rascunho',
-            emissao: n.dataEmissao || '—',
-            contraparte: papelFiltro === 'tomadas' ? (n.prestadorRazaoSocial || '—') : (n.tomadorRazaoSocial || '—'),
-            doc: papelFiltro === 'tomadas' ? (n.prestadorCnpj || '—') : (n.tomadorCnpjCpf || '—'),
-            status: n.status,
-            valorServicos: fmt.currency(n.valorServicos || 0),
-            valorLiquido: fmt.currency(n.valorLiquido || 0),
-          }))}
-        />
-
-        {/* Tabela Principal */}
-        <div
-          style={{
-            background: 'var(--bg-card, #ffffff)',
-            border: '1px solid var(--border, #e6e4de)',
-            borderRadius: 14,
-            overflow: 'hidden',
-            boxShadow: '0 1px 2px rgba(20,20,19,0.025)',
-          }}
-        >
-          <div className="table-wrap nfse-desktop-table">
-            <table>
+          {/* 3. Tabela Principal de Alta Densidade (Estrela da Tela — idêntica ao Resumo Contador) */}
+          <div className="nfse-desktop-table" style={{ minHeight: 340, maxHeight: 'calc(100vh - 420px)', overflowY: 'auto', overflowX: 'auto', background: 'var(--bg-card)' }}>
+            <table className="data-table nfse-table" style={{ width: '100%' }}>
               <thead>
                 <tr>
-                  <th style={{ width: 32 }}>
+                  <th style={{ width: 32, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2 }}>
                     <input
                       type="checkbox"
                       aria-label="Selecionar todas as notas da lista"
@@ -2936,26 +3163,26 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                       onChange={e => setSelecionadas(e.target.checked ? new Set(filtered.map(n => n.id)) : new Set())}
                     />
                   </th>
-                  <th>Número</th>
-                  <th>Emissão / Comp.</th>
-                  <th>{papelFiltro === 'tomadas' ? 'Prestador (Fornecedor)' : 'Tomador (Cliente)'}</th>
-                  <th>Serviço</th>
-                  <th>Situação</th>
-                  <th style={{ textAlign: 'right' }}>Valor Líquido</th>
-                  <th style={{ textAlign: 'right' }}>Ações</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, whiteSpace: 'nowrap' }}>NFS-e</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, whiteSpace: 'nowrap' }}>Emissão / Comp.</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2 }}>{papelFiltro === 'tomadas' ? 'Prestador (Fornecedor)' : 'Tomador (Cliente)'}</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2 }}>Serviço</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2 }}>Situação</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, textAlign: 'right', whiteSpace: 'nowrap' }}>Valor Líquido</th>
+                  <th style={{ fontSize: 11.5, padding: '8px 10px', background: 'var(--bg-card2)', position: 'sticky', top: 0, zIndex: 2, textAlign: 'right', whiteSpace: 'nowrap' }}>Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={8}>
-                      <div style={{ padding: '56px 24px', textAlign: 'center' }}>
-                        <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--text-primary, #141413)', marginBottom: 6 }}>
+                      <div style={{ padding: '44px 20px', textAlign: 'center' }}>
+                        <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', marginBottom: 4 }}>
                           {papelFiltro === 'tomadas'
                             ? 'Nenhum serviço tomado encontrado neste período'
                             : 'Nenhuma nota fiscal emitida encontrada neste período'}
                         </h3>
-                        <p style={{ fontSize: 14.5, color: 'var(--text-muted, #6e6c66)', margin: 0 }}>
+                        <p style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', margin: 0 }}>
                           {papelFiltro === 'tomadas'
                             ? 'Clique em "Buscar no ADN" no topo para sincronizar os serviços tomados.'
                             : 'Crie uma nota manual, busque notas no ADN ou ajuste o filtro de período.'}
@@ -2964,7 +3191,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     </td>
                   </tr>
                 ) : (
-                  notasPaginadas.map(n => {
+                  notasPaginadas.map((n, idx) => {
                     const tomada = ehNotaTomada(n, cnpjEmpresaAtual);
                     const nomeContraparte = tomada ? (n.prestadorRazaoSocial || 'Prestador') : n.tomadorRazaoSocial;
                     const docContraparte = tomada ? n.prestadorCnpj : n.tomadorCnpjCpf;
@@ -2974,8 +3201,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                       if (entregasMap[n.id].whatsappEnviadoEm) enviadas.push('WhatsApp');
                     }
                     return (
-                      <tr key={n.id} style={{ opacity: n.status === 'cancelada' || ehSimulada(n) ? 0.6 : 1 }}>
-                        <td>
+                      <tr
+                        key={n.id}
+                        style={{
+                          opacity: n.status === 'cancelada' || ehSimulada(n) ? 0.6 : 1,
+                          background: idx % 2 === 0 ? 'var(--bg-card)' : 'rgba(246, 245, 242, 0.45)',
+                        }}
+                      >
+                        <td style={{ padding: '6px 10px' }}>
                           <input
                             type="checkbox"
                             aria-label={`Selecionar nota de ${nomeContraparte}`}
@@ -2984,43 +3217,65 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             onChange={() => alternarSelecao(n.id)}
                           />
                         </td>
-                        <td style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)', fontVariantNumeric: 'tabular-nums' }}>
+                        <td style={{ padding: '6px 10px', fontWeight: 700, fontSize: 12.5, color: 'var(--text-primary, #141413)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                           {n.status === 'rascunho' ? <span style={{ color: 'var(--text-muted, #9ca3af)' }}>—</span> : n.numero}
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <div style={{ fontSize: 14, color: 'var(--text-primary, #141413)', fontWeight: 500 }}>{fmt.date(n.dataEmissao)}</div>
-                          <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>Comp. {competenciaBr(n.dataCompetencia)}</div>
+                        <td style={{ padding: '6px 10px', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontSize: 12, color: 'var(--text-primary, #141413)', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmt.date(n.dataEmissao)}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums' }}>{competenciaBr(n.dataCompetencia)}</div>
                         </td>
-                        <td>
-                          <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 14.5 }}>{nomeContraparte}</div>
-                          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatarCpfCnpj(docContraparte)}</div>
+                        <td style={{ padding: '6px 10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: 16,
+                                height: 16,
+                                borderRadius: 4,
+                                fontSize: 10,
+                                fontWeight: 800,
+                                flexShrink: 0,
+                                background: tomada ? 'rgba(96, 0, 0, 0.1)' : 'rgba(12, 91, 168, 0.12)',
+                                color: tomada ? 'var(--accent, #600000)' : '#0c5ba8',
+                              }}
+                              title={tomada ? 'Prestador (Serviço Tomado)' : 'Tomador (Serviço Prestado)'}
+                            >
+                              {tomada ? 'P' : 'T'}
+                            </span>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 12.5, lineHeight: 1.25 }}>{nomeContraparte}</div>
+                              <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatarCpfCnpj(docContraparte)}</div>
+                            </div>
+                          </div>
                         </td>
-                        <td style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', maxWidth: 250 }}>
-                          <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)' }}>{n.codigoServico}</div>
-                          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.discriminacao}</div>
+                        <td style={{ padding: '6px 10px', fontSize: 12, color: 'var(--text-secondary, #4a4945)', maxWidth: 230 }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 11.5 }}>{n.codigoServico}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.discriminacao}</div>
                         </td>
-                        <td>
+                        <td style={{ padding: '6px 10px' }}>
                           {statusBadge(n)}
                           {enviadas.length > 0 && (
-                            <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginTop: 4 }}>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
                               Enviada: {enviadas.join(' · ')}
                             </div>
                           )}
                           {n.chaveAcesso && n.ambiente === 'homologacao' && (
-                            <div style={{ fontSize: 13, color: '#b45309', marginTop: 3 }}>Teste, sem valor fiscal</div>
+                            <div style={{ fontSize: 10.5, color: '#b45309', marginTop: 2 }}>Teste, sem valor fiscal</div>
                           )}
                           {n.gerarContaReceber && (
-                            <div style={{ fontSize: 13, color: '#525252', marginTop: 3 }}>
+                            <div style={{ fontSize: 10.5, color: '#525252', marginTop: 2 }}>
                               {n.lancamentoId ? 'Conta a receber gerada' : 'Gera conta a receber'}
                             </div>
                           )}
                           {n.status === 'rascunho' && n.ultimoErro && (() => {
                             const diag = diagnosticarErroNfse(n.ultimoErro);
                             return (
-                              <div style={{ fontSize: 13, color: '#b91c1c', marginTop: 4, maxWidth: 260 }}>
+                              <div style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 4, maxWidth: 240 }}>
                                 <div>{n.ultimoErro}</div>
                                 {diag && (
-                                  <div style={{ marginTop: 4, padding: '5px 8px', borderRadius: 6, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13 }}>
+                                  <div style={{ marginTop: 4, padding: '4px 7px', borderRadius: 6, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 11.5 }}>
                                     <div><strong>Como resolver:</strong> {diag.dica}</div>
                                     <button
                                       type="button"
@@ -3036,12 +3291,12 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                                       }}
                                       style={{
                                         marginTop: 4,
-                                        padding: '2px 8px',
+                                        padding: '2px 7px',
                                         borderRadius: 5,
                                         border: '1px solid #d97706',
                                         background: '#ffffff',
                                         color: '#b45309',
-                                        fontSize: 13,
+                                        fontSize: 11.5,
                                         fontWeight: 700,
                                         cursor: 'pointer',
                                       }}
@@ -3054,14 +3309,14 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             );
                           })()}
                         </td>
-                        <td style={{ textAlign: 'right', fontWeight: 600, fontSize: 15, color: n.status === 'cancelada' ? '#b91c1c' : '#171717' }}>
+                        <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: n.status === 'cancelada' ? '#b91c1c' : 'var(--text-primary, #141413)' }}>
                           {fmt.currency(n.valorLiquido)}
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                        <td style={{ padding: '6px 10px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', gap: 2, justifyContent: 'flex-end', alignItems: 'center' }}>
                             <button
-                              className="btn btn-secondary btn-sm"
-                              style={{ fontSize: 14, padding: '5px 10px', background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 6 }}
+                              type="button"
+                              className="nfse-act-btn"
                               onClick={() => { setViewItem(n); setModalMode('ver'); }}
                             >
                               Ver
@@ -3069,44 +3324,43 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             {n.chaveAcesso && (
                               <>
                                 <a
-                                  className="btn btn-secondary btn-sm"
-                                  style={{ fontSize: 13.5, padding: '5px 8px', background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 6, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                  className="nfse-act-btn pdf"
                                   href={`/api/nfse/${n.id}/danfse?baixar=1`}
                                   title="Baixar DANFSe em PDF"
                                 >
-                                  <FileText size={12} /> PDF
+                                  <FileText size={11} /> PDF
                                 </a>
                                 <a
-                                  className="btn btn-secondary btn-sm"
-                                  style={{ fontSize: 13.5, padding: '5px 8px', background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 6, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                  className="nfse-act-btn xml"
                                   href={`/api/nfse/${n.id}/xml`}
                                   download
                                   title="Baixar XML Oficial"
                                 >
-                                  <FileCode size={12} /> XML
+                                  <FileCode size={11} /> XML
                                 </a>
                               </>
                             )}
                             {!tomada && n.status === 'rascunho' && (
                               <>
                                 <button
-                                  className="btn btn-secondary btn-sm"
-                                  style={{ fontSize: 14, padding: '5px 10px', background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 6 }}
+                                  type="button"
+                                  className="nfse-act-btn"
                                   onClick={() => abrirEdicao(n)}
                                 >
                                   Editar
                                 </button>
                                 <button
-                                  className="btn btn-secondary btn-sm"
-                                  style={{ fontSize: 14, padding: '5px 10px', background: '#fff', border: '1px solid #fca5a5', color: '#b91c1c', borderRadius: 6 }}
+                                  type="button"
+                                  className="nfse-act-btn danger"
                                   onClick={() => handleExcluirSemChave([n])}
                                   disabled={!!transmitindoId || !!progressoLote}
                                 >
                                   Excluir
                                 </button>
                                 <button
-                                  className="btn btn-sm"
-                                  style={{ fontSize: 14, padding: '5px 12px', background: '#600000', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 500 }}
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  style={{ fontSize: 11, padding: '2px 9px', height: 24, borderRadius: 6, fontWeight: 600, marginLeft: 2 }}
                                   onClick={() => handleTransmitir(n)}
                                   disabled={!!transmitindoId}
                                 >
@@ -3116,29 +3370,22 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             )}
                             {podeEmitirBoleto && !tomada && n.status === 'emitida' && (
                               <button
-                                className="btn btn-secondary btn-sm"
-                                style={{
-                                  fontSize: 14,
-                                  padding: '5px 10px',
-                                  background: n.cobrancaBrcode ? 'rgba(0, 168, 89, 0.12)' : '#fff',
-                                  border: '1px solid #00a859',
-                                  color: '#008a49',
-                                  borderRadius: 6,
-                                  fontWeight: 600,
-                                }}
+                                type="button"
+                                className="nfse-act-btn success"
+                                style={n.cobrancaBrcode ? { background: '#f0fdf4', borderColor: '#bbf7d0' } : undefined}
                                 onClick={() => abrirModalCobrancaNfse(n, false)}
                                 title="Emitir ou visualizar Boleto / Cobrança Pix Sicoob vinculada a esta NFS-e"
                               >
-                                {n.cobrancaBrcode ? '✓ Boleto / Pix' : 'Emitir Boleto'}
+                                {n.cobrancaBrcode ? '✓ Boleto' : 'Boleto'}
                               </button>
                             )}
                             {tomada && n.status !== 'cancelada' && (
                               chavesTomadasLancadas.has(n.chaveAcesso || n.id) ? (
                                 <span
                                   style={{
-                                    fontSize: 12.5,
+                                    fontSize: 11,
                                     fontWeight: 700,
-                                    padding: '4px 9px',
+                                    padding: '2px 7px',
                                     borderRadius: 6,
                                     background: '#dcfce7',
                                     color: '#166534',
@@ -3151,17 +3398,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                               ) : (
                                 <button
                                   type="button"
-                                  className="btn btn-secondary btn-sm"
-                                  style={{
-                                    fontSize: 13.5,
-                                    padding: '5px 9px',
-                                    background: '#f0fdf4',
-                                    border: '1px solid #86efac',
-                                    color: '#15803d',
-                                    borderRadius: 6,
-                                    fontWeight: 600,
-                                    whiteSpace: 'nowrap',
-                                  }}
+                                  className="nfse-act-btn success"
                                   onClick={() =>
                                     setNotaTomadaParaPagar({
                                       origem: 'nfse',
@@ -3180,45 +3417,45 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                                   }
                                   title="Cadastrar fornecedor e lançar esta NFS-e tomada no Contas a Pagar"
                                 >
-                                  + Contas a Pagar
+                                  + Pagar
                                 </button>
                               )
                             )}
                             {!tomada && n.status === 'emitida' && n.chaveAcesso && (
                               <button
-                                className="btn btn-secondary btn-sm"
-                                style={{ fontSize: 13.5, padding: '5px 9px', background: '#f0fdf4', border: '1px solid #86efac', color: '#15803d', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                                type="button"
+                                className="nfse-act-btn success"
                                 onClick={() => handleReenviarWhatsappNota(n)}
                                 disabled={reenviandoWppId === n.id}
                                 title="Enviar/reenviar PDF da NFS-e no WhatsApp do cliente via (46) 99980-0010"
                               >
-                                <MessageSquare size={12} /> {reenviandoWppId === n.id ? 'Enviando...' : 'WhatsApp'}
+                                <WhatsAppIcon size={12} /> {reenviandoWppId === n.id ? '...' : 'WhatsApp'}
                               </button>
                             )}
                             {!tomada && n.status !== 'rascunho' && (
                               <button
-                                className="btn btn-secondary btn-sm"
-                                style={{ fontSize: 14, padding: '5px 10px', background: '#fff', border: '1px solid #e5e5e5', color: '#171717', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                type="button"
+                                className="nfse-act-btn"
                                 onClick={() => copiarNota(n)}
                                 title="Criar uma nova nota com os mesmos dados"
                               >
-                                <Copy size={12} /> Copiar
+                                <Copy size={11} /> Copiar
                               </button>
                             )}
                             {!tomada && n.status === 'emitida' && n.chaveAcesso && !n.cancelamentoEmAnalise && (
                               <button
-                                className="btn btn-secondary btn-sm"
-                                style={{ fontSize: 13.5, padding: '5px 9px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                                type="button"
+                                className="nfse-act-btn warn"
                                 onClick={() => substituirNota(n)}
                                 title="Substituir oficialmente esta NFS-e (emite a nova e cancela a anterior no SEFIN)"
                               >
-                                <ArrowLeftRight size={12} /> Substituir
+                                <ArrowLeftRight size={11} /> Substituir
                               </button>
                             )}
                             {!tomada && n.status === 'emitida' && !n.cancelamentoEmAnalise && (
                               <button
-                                className="btn btn-secondary btn-sm"
-                                style={{ fontSize: 14, padding: '5px 10px', background: '#fff', border: '1px solid #fca5a5', color: '#b91c1c', borderRadius: 6 }}
+                                type="button"
+                                className="nfse-act-btn danger"
                                 onClick={() => abrirCancelamento(n)}
                               >
                                 Cancelar
@@ -3394,17 +3631,337 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             )}
           </div>
 
-          <PaginationBar
-            page={paginaNotas}
-            pageSize={itensPorPagina}
-            totalItems={filtered.length}
-            onPageChange={setPaginaNotas}
-            onPageSizeChange={size => { setItensPorPagina(size); setPaginaNotas(1); }}
-            pageSizeOptions={[30, 50, 100]}
-            itemLabel="notas fiscais"
-          />
+          <div style={{ borderTop: '1px solid var(--border-light, #efede8)', padding: '6px 14px', background: 'var(--bg-card)' }}>
+            <PaginationBar
+              page={paginaNotas}
+              pageSize={itensPorPagina}
+              totalItems={filtered.length}
+              onPageChange={setPaginaNotas}
+              onPageSizeChange={size => { setItensPorPagina(size); setPaginaNotas(1); }}
+              pageSizeOptions={[30, 50, 100]}
+              itemLabel="notas fiscais"
+            />
+          </div>
+
+          {/* 4. Barra Centralizada de Exportação Contábil (Planilha · Relação · DANFSe · Zip) */}
+          {(() => {
+            const regulares = filtered.filter(n => n.status === 'emitida');
+            const rascunhosQtd = filtered.filter(n => n.status === 'rascunho').length;
+            const canceladasQtd = filtered.filter(n => n.status === 'cancelada').length;
+            const vServ = regulares.reduce((s, n) => s + (Number(n.valorServicos) || 0), 0);
+            const vDeducoes = regulares.reduce((s, n) => s + (Number(n.valorDeducoes) || 0), 0);
+            const vIssRet = regulares.reduce((s, n) => s + (n.issRetido ? (Number(n.valorIss) || 0) : 0), 0);
+            const vRetCP = regulares.reduce((s, n) => s + (Number(n.valorInss) || 0), 0);
+            const vRetIRRF = regulares.reduce((s, n) => s + (Number(n.valorIr) || 0), 0);
+            const vRetCSLL = regulares.reduce((s, n) => s + (Number(n.valorCsll) || 0), 0);
+            const vTotalRet = vIssRet + vRetCP + vRetIRRF + vRetCSLL + regulares.reduce((s, n) => s + (Number(n.valorPis) || 0) + (Number(n.valorCofins) || 0), 0);
+            const vLiq = regulares.reduce((s, n) => s + (Number(n.valorLiquido) || 0), 0);
+            const vIss = regulares.reduce((s, n) => s + (Number(n.valorIss) || 0), 0);
+            const vPis = regulares.reduce((s, n) => s + (Number(n.valorPis) || 0), 0);
+            const vCofins = regulares.reduce((s, n) => s + (Number(n.valorCofins) || 0), 0);
+            const totalImp = vIss + vPis + vCofins;
+            const fmtN = (v: number) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const vSt = (v: number, cor?: string) =>
+              !v || Math.abs(v) < 0.005
+                ? ({ color: 'var(--text-muted)', opacity: 0.5, fontWeight: 400 } as const)
+                : ({ color: cor || 'var(--text-primary)', fontWeight: 700 } as const);
+
+            const baixarLoteFiltrado = async (formato: 'pdf_unico' | 'ambos') => {
+              const comChave = filtered.filter(n => !!n.chaveAcesso);
+              if (comChave.length === 0) {
+                toast.info('Nenhuma nota autorizada no filtro atual para baixar.');
+                return;
+              }
+              setExportando(true);
+              try {
+                const params = new URLSearchParams({ formato, ids: comChave.map(n => n.id).join(',') });
+                await baixarExportacao(params, `NFSe-${mesFiltro || 'filtro'}`);
+                toast.success(`${comChave.length} nota(s) exportada(s)!`);
+              } catch {
+                toast.error('Erro ao gerar pacote de exportação.');
+              } finally {
+                setExportando(false);
+              }
+            };
+
+            const exportarExcelTela = async () => {
+              if (filtered.length === 0) { toast.info('Nenhuma nota no filtro.'); return; }
+              const XLSX = await import('xlsx');
+              const rows = filtered.map(n => {
+                const tom = ehNotaTomada(n, cnpjEmpresaAtual);
+                return {
+                  'Emissão': n.dataEmissao ? fmt.date(n.dataEmissao) : '—',
+                  'Competência': competenciaBr(n.dataCompetencia),
+                  'Papel': tom ? 'Tomada' : 'Emitida',
+                  'Contraparte': tom ? (n.prestadorRazaoSocial || '') : (n.tomadorRazaoSocial || ''),
+                  'CNPJ/CPF': tom ? (n.prestadorCnpj || '') : (n.tomadorCnpjCpf || ''),
+                  'NFS-e': n.numero || 'Rascunho',
+                  'Serviço': n.codigoServico || '',
+                  'Situação': n.status,
+                  'vServ': Number(n.valorServicos) || 0,
+                  'vDeducoes': Number(n.valorDeducoes) || 0,
+                  'vISSQN': Number(n.valorIss) || 0,
+                  'vLiq': Number(n.valorLiquido) || 0,
+                };
+              });
+              const wb = XLSX.utils.book_new();
+              XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'NFS-e');
+              XLSX.writeFile(wb, `nfse-${empresa?.cnpj?.replace(/\D/g, '') || 'relatorio'}-${mesFiltro || 'geral'}.xlsx`);
+              toast.success('Planilha Excel gerada!');
+            };
+
+            const imprimirRelacaoTela = () => {
+              if (filtered.length === 0) { toast.info('Nenhuma nota no filtro.'); return; }
+              const w = window.open('', '_blank', 'width=1050,height=740');
+              if (!w) return;
+              const linhas = filtered.map(n => {
+                const tom = ehNotaTomada(n, cnpjEmpresaAtual);
+                return `<tr>
+                  <td>${n.dataEmissao ? fmt.date(n.dataEmissao) : '—'}</td>
+                  <td>${competenciaBr(n.dataCompetencia)}</td>
+                  <td>${tom ? (n.prestadorRazaoSocial || '—') : (n.tomadorRazaoSocial || '—')}</td>
+                  <td style="text-align:right">${n.numero || 'Rasc.'}</td>
+                  <td style="text-align:right">${fmtN(n.valorServicos)}</td>
+                  <td style="text-align:right">${fmtN(n.valorLiquido)}</td>
+                  <td>${n.status}</td>
+                </tr>`;
+              }).join('');
+              w.document.write(`<!doctype html><html><head><title>Relação NFS-e</title><style>
+                body{font-family:Inter,Arial,sans-serif;font-size:11px;color:#141413;margin:20px}
+                h2{margin:0 0 4px;font-size:15px}
+                p{margin:0 0 12px;color:#6e6c66}
+                table{width:100%;border-collapse:collapse}
+                th,td{border-bottom:1px solid #e6e4de;padding:5px 7px;text-align:left}
+                th{background:#faf9f6;font-weight:700}
+              </style></head><body>
+                <h2>Relação de NFS-e — ${empresa?.razaoSocial || ''}</h2>
+                <p>${rotuloPeriodo || 'Período geral'} · ${filtered.length} registro(s) · Líquido Regular: R$ ${fmtN(vLiq)}</p>
+                <table><thead><tr><th>Emissão</th><th>Comp.</th><th>Tomador / Prestador</th><th style="text-align:right">NFS-e</th><th style="text-align:right">Serviços</th><th style="text-align:right">Líquido</th><th>Situação</th></tr></thead>
+                <tbody>${linhas}</tbody></table>
+                <script>window.onload=function(){window.print();}</script>
+              </body></html>`);
+              w.document.close();
+            };
+
+            return (
+              <>
+                <div
+                  style={{
+                    padding: '8px 16px',
+                    background: 'var(--bg-card2, #faf9f6)',
+                    borderTop: '1px solid var(--border, #e6e4de)',
+                    borderBottom: '1px solid var(--border, #e6e4de)',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr auto 1fr',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <div />
+                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <button type="button" onClick={exportarExcelTela} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: '#15803d', fontWeight: 600, background: 'var(--bg-card)' }}>
+                      <FileSpreadsheet size={13} /> Planilha
+                    </button>
+                    <button type="button" onClick={imprimirRelacaoTela} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: '#b91c1c', fontWeight: 600, background: 'var(--bg-card)' }}>
+                      <Printer size={13} /> Relação
+                    </button>
+                    <button type="button" disabled={exportando} onClick={() => baixarLoteFiltrado('pdf_unico')} className="cli-icon-action" style={{ height: 29, padding: '0 12px', fontWeight: 600, background: 'var(--bg-card)' }}>
+                      <FileText size={13} /> DANFSe
+                    </button>
+                    <button type="button" disabled={exportando} onClick={() => baixarLoteFiltrado('ambos')} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: 'var(--accent)', fontWeight: 600, background: 'var(--bg-card)' }}>
+                      <Archive size={13} /> Zip
+                    </button>
+                  </div>
+                  <div style={{ textAlign: 'right', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                    {filtered.length} registro(s)
+                  </div>
+                </div>
+
+                {/* 5. Balancete Fiscal de 5 Colunas (Estilo Resumo Contador — Clicável para Filtrar) */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 1, background: 'var(--border-light)' }}>
+                  {/* 1. Documentos */}
+                  <div style={{ padding: '11px 15px', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Documentos</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        {([
+                          { key: 'emitida' as const, label: 'Regular / Emitida', qtd: regulares.length, cor: '#15803d' },
+                          { key: 'rascunho' as const, label: 'Rascunho', qtd: rascunhosQtd, cor: '#b45309' },
+                          { key: 'cancelada' as const, label: 'Cancelada', qtd: canceladasQtd, cor: '#b91c1c' },
+                        ]).map(it => {
+                          const ativo = statusFiltro === it.key;
+                          return (
+                            <button
+                              key={it.key}
+                              type="button"
+                              onClick={() => setStatusFiltro(ativo ? '' : it.key)}
+                              style={{
+                                display: 'flex', justifyContent: 'space-between', width: '100%', border: 'none', borderRadius: 5,
+                                padding: '2px 5px', margin: '0 -5px', background: ativo ? 'rgba(96,0,0,0.08)' : 'transparent',
+                                cursor: 'pointer', fontSize: 12, textAlign: 'left',
+                              }}
+                            >
+                              <span style={{ color: ativo ? 'var(--accent)' : 'var(--text-secondary)', fontWeight: ativo ? 700 : 400 }}>{it.label}</span>
+                              <span style={vSt(it.qtd, it.cor)}>{it.qtd}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStatusFiltro('')}
+                      style={{ display: 'flex', justifyContent: 'space-between', width: '100%', border: 'none', borderTop: '1px solid var(--border-light)', padding: '6px 0 0', marginTop: 6, background: 'transparent', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      <span>Total</span>
+                      <span>{filtered.length}</span>
+                    </button>
+                  </div>
+
+                  {/* 2. Totais (só Regular) */}
+                  <div style={{ padding: '11px 15px', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Totais (só Regular)</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vServ</span><span style={vSt(vServ)}>{fmtN(vServ)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vDR (Deduções)</span><span style={vSt(vDeducoes)}>{fmtN(vDeducoes)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vTotalRet</span><span style={vSt(vTotalRet, '#b45309')}>{fmtN(vTotalRet)}</span></div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 6, marginTop: 6, fontSize: 13, fontWeight: 800, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                      <span>vLiq</span>
+                      <span>{fmtN(vLiq)}</span>
+                    </div>
+                  </div>
+
+                  {/* 3. Retenções (só Regular) */}
+                  <div style={{ padding: '11px 15px', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Retenções (só Regular)</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vISSQN retido</span><span style={vSt(vIssRet, '#b45309')}>{fmtN(vIssRet)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vRetCP (INSS)</span><span style={vSt(vRetCP, '#b45309')}>{fmtN(vRetCP)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vRetIRRF</span><span style={vSt(vRetIRRF, '#b45309')}>{fmtN(vRetIRRF)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vRetCSLL</span><span style={vSt(vRetCSLL, '#b45309')}>{fmtN(vRetCSLL)}</span></div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 6, marginTop: 6, fontSize: 12.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      <span>Total</span>
+                      <span style={vSt(vIssRet + vRetCP + vRetIRRF + vRetCSLL, '#b45309')}>{fmtN(vIssRet + vRetCP + vRetIRRF + vRetCSLL)}</span>
+                    </div>
+                  </div>
+
+                  {/* 4. Impostos (só Regular) */}
+                  <div style={{ padding: '11px 15px', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Impostos (só Regular)</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vISSQN</span><span style={vSt(vIss, '#0c5ba8')}>{fmtN(vIss)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vPis</span><span style={vSt(vPis, '#0c5ba8')}>{fmtN(vPis)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>vCofins</span><span style={vSt(vCofins, '#0c5ba8')}>{fmtN(vCofins)}</span></div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 6, marginTop: 6, fontSize: 12.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      <span>Total</span>
+                      <span style={vSt(totalImp, '#0c5ba8')}>{fmtN(totalImp)}</span>
+                    </div>
+                  </div>
+
+                  {/* 5. Tomados & Pendentes */}
+                  <div style={{ padding: '11px 15px', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Carteira no Período</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>Emitidas ({totais.qtdEmitidasPrestadas})</span><span style={vSt(totais.emitidas, '#15803d')}>{fmtN(totais.emitidas)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>Tomadas ({totais.qtdTomadas})</span><span style={vSt(totais.tomadasValor, '#0c5ba8')}>{fmtN(totais.tomadasValor)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>Rascunhos ({totais.qtdRascunhos})</span><span style={vSt(totais.pendentes, '#b45309')}>{fmtN(totais.pendentes)}</span></div>
+                      </div>
+                    </div>
+                    {onAbrirConsolidado && !modoCliente ? (
+                      <button
+                        type="button"
+                        onClick={onAbrirConsolidado}
+                        style={{ display: 'flex', justifyContent: 'space-between', width: '100%', border: 'none', borderTop: '1px solid var(--border-light)', padding: '6px 0 0', marginTop: 6, background: 'transparent', cursor: 'pointer', fontSize: 11.5, fontWeight: 700, color: 'var(--accent)' }}
+                      >
+                        <span>Ver IBS/CBS &amp; Todas Empresas →</span>
+                      </button>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 6, marginTop: 6, fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        <span>Total Período</span>
+                        <span>{fmtN(totais.emitidas + totais.tomadasValor)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+
+          {/* 6. Barra de Status Inferior (Integração Sefin + Certificado Digital) */}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              padding: '7px 16px',
+              background: 'var(--bg-card2, #faf9f6)',
+              borderTop: '1px solid var(--border, #e6e4de)',
+              borderRadius: '0 0 13px 13px',
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: emProducao ? '#15803d' : '#b45309',
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+              <strong style={{ color: 'var(--text-primary)' }}>
+                {emProducao ? 'Produção Oficial' : 'Produção Restrita (Testes)'}
+              </strong>
+              {emProducao && (
+                <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 700, background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }}>
+                  Próxima DPS: #{parametros?.proximoNDpsProducao || 1}
+                </span>
+              )}
+              {config && (
+                <span>
+                  {modoCliente ? (
+                    <>
+                      {certificado && !certVencido && `· Emissão por procuração (${certificado.titular?.replace(/:\d+$/, '') || 'seu contador'})`}
+                      {!prontoParaEmitir && ` · ${AVISO_FALE_COM_ESCRITORIO}`}
+                    </>
+                  ) : (
+                    <>
+                      {!certificado && (porProcuracao ? '· Envie o certificado do contador em Emissores por Procuração' : '· Envie o certificado da empresa em Configurar Emissor')}
+                      {certVencido && '· Certificado digital vencido'}
+                      {certificado && !certVencido && porProcuracao && `· Procuração válida até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}`}
+                      {certificado && !certVencido && !porProcuracao && `· Certificado próprio válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}`}
+                      {porProcuracao && parametros?.procuracaoStatus === 'sem_procuracao' && (
+                        <strong style={{ color: '#b91c1c' }}> · Sem procuração ativa</strong>
+                      )}
+                      {!parametros?.codigoMunicipio && ' · Informe o código IBGE em Configurar Emissor'}
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {filtered.length} registro(s) · {rotuloPeriodo || 'Período geral'}
+            </span>
+          </div>
         </div>
       </div>
+      )}
 
       {/* ======================== MODAL EXPORTAR MÊS (XML / PDF) ======================== */}
       {showExportarModal && (
@@ -3592,43 +4149,169 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
         />
       )}
 
-      {/* ======================== MODAL NOVA / EDITAR (NÃO FECHA AO CLICAR FORA) ======================== */}
+      {/* ======================== TELA CHEIA: NOVA NOTA MANUAL / CÓPIA / EDITAR RASCUNHO (MESMO LAYOUT WORKBENCH) ======================== */}
       {modalMode === 'novo' && (
-        <div className="modal-overlay nfse-ui">
-          <div className="modal modal-lg" style={{ maxWidth: 860, maxHeight: '92vh', overflowY: 'auto' }}>
-            <div className="modal-header" style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10 }}>
-              <h2 className="modal-title">
-                {substituicaoForm
-                  ? `Substituir NFS-e nº ${substituicaoForm.numeroSubstituida}`
-                  : form.id
-                    ? 'Editar rascunho de NFS-e'
-                    : copiaDeNumero
-                      ? `Nova nota (cópia da nº ${copiaDeNumero})`
-                      : 'Nova nota manual'}
-              </h2>
-              <button className="modal-close" onClick={() => { setModalMode(null); setSubstituicaoForm(null); }}>✕</button>
+        <div
+          className="nfse-ui nfse-emissao-modal"
+          style={{
+            padding: embutido ? 0 : '14px 20px 24px',
+            background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+            minHeight: embutido ? undefined : '100%',
+          }}
+        >
+          <div
+            className="nfse-workbench-frame"
+            style={{
+              maxWidth: 1480,
+              margin: '0 auto',
+              borderRadius: 14,
+              border: '1px solid var(--border, #e6e4de)',
+              background: 'var(--bg-card, #ffffff)',
+              boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            {/* 1. Barra Superior Compacta (idêntica ao Emissor e Resumo Contador) */}
+            <div
+              style={{
+                background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+                padding: '11px 18px',
+                borderBottom: '1px solid var(--border, #e6e4de)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 31, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={() => { setModalMode(null); setSubstituicaoForm(null); }}
+                >
+                  <ArrowLeft size={13} /> Voltar
+                </button>
+
+                <span
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
+                    background: 'rgba(96, 0, 0, 0.08)',
+                    border: '1px solid rgba(96, 0, 0, 0.18)',
+                    color: 'var(--accent, #600000)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ReceiptText size={16} />
+                </span>
+
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                      {substituicaoForm
+                        ? `Substituir NFS-e nº ${substituicaoForm.numeroSubstituida}`
+                        : form.id
+                          ? 'Editar Rascunho de NFS-e'
+                          : copiaDeNumero
+                            ? `Nova NFS-e · Cópia da nº ${copiaDeNumero}`
+                            : 'Nova Nota Manual'}
+                    </h2>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        padding: '1px 7px',
+                        borderRadius: 99,
+                        background: emProducao ? '#f0fdf4' : '#fffbeb',
+                        color: emProducao ? '#15803d' : '#b45309',
+                        border: emProducao ? '1px solid #bbf7d0' : '1px solid #fde68a',
+                      }}
+                    >
+                      {emProducao ? 'Produção' : 'Homologação'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1 }}>
+                    Prestador: <strong style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{empresa?.razaoSocial || empresa?.nomeFantasia}</strong>
+                    {empresa?.cnpj ? ` · ${formatarCnpj(empresa.cnpj)}` : ''}
+                  </div>
+                </div>
+                {headerTabs}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                {form.id && !form.chaveAcesso && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 31, padding: '0 11px', fontSize: 12, borderColor: '#fca5a5', color: '#b91c1c' }}
+                    onClick={async () => {
+                      const salva = store.getNfsE(empresaId).find(n => n.id === form.id);
+                      if (salva && await handleExcluirSemChave([salva])) setModalMode(null);
+                    }}
+                    disabled={!!transmitindoId}
+                  >
+                    Excluir rascunho
+                  </button>
+                )}
+              </div>
             </div>
 
+            {/* Banner informativo quando é Cópia de Nota */}
+            {copiaDeNumero && !substituicaoForm && !form.id && (
+              <div
+                style={{
+                  padding: '8px 18px',
+                  background: '#eff6ff',
+                  borderBottom: '1px solid #bfdbfe',
+                  fontSize: 12,
+                  color: '#1e40af',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <Copy size={13} style={{ flexShrink: 0 }} />
+                <span>
+                  Dados preenchidos a partir da <strong>NFS-e nº {copiaDeNumero}</strong>. Revise competência, descrição ou valor e clique em emitir.
+                </span>
+              </div>
+            )}
+
+            {/* 2. Grade Workbench em 2 Colunas (Formulário à Esquerda + Balancete Fiscal ao Vivo à Direita) */}
+            <div className="nfse-emissao-grid">
+              <div style={{ padding: '16px 20px', background: 'var(--bg-base, #f6f5f2)', borderRight: '1px solid var(--border, #e6e4de)' }}>
+
             {substituicaoForm && (
-              <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 16 }}>
+              <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#92400e', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <ArrowLeftRight size={15} /> Substituição Oficial (NFS-e nº {substituicaoForm.numeroSubstituida})
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#92400e', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <ArrowLeftRight size={14} /> Substituição Oficial (NFS-e nº {substituicaoForm.numeroSubstituida})
                   </div>
                   <button
                     type="button"
                     onClick={() => setSubstituicaoForm(null)}
-                    style={{ background: 'transparent', border: 'none', color: '#92400e', fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}
+                    style={{ background: 'transparent', border: 'none', color: '#92400e', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}
                   >
                     Emitir como nota normal (desvincular)
                   </button>
                 </div>
-                <p style={{ margin: '0 0 10px', fontSize: 13, color: '#78350f' }}>
+                <p style={{ margin: '0 0 10px', fontSize: 12, color: '#78350f' }}>
                   Ao transmitir, o SEFIN emitirá esta nova nota e cancelará automaticamente a nota nº {substituicaoForm.numeroSubstituida}.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 10 }}>
                   <div>
-                    <label style={{ fontSize: 12.5, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Motivo da Substituição *</label>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Motivo da Substituição *</label>
                     <select
                       className="form-control"
                       value={substituicaoForm.codigoMotivo}
@@ -3640,7 +4323,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     </select>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12.5, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Descrição do motivo (opcional)</label>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Descrição do motivo (opcional)</label>
                     <input
                       className="form-control"
                       value={substituicaoForm.motivo}
@@ -3655,10 +4338,10 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             {form.ultimoErro && (() => {
               const diag = diagnosticarErroNfse(form.ultimoErro);
               return (
-                <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 14.5 }}>
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: 12.5, color: '#991b1b' }}>
                   <div><strong>Última rejeição do Sefin:</strong> {form.ultimoErro}</div>
                   {diag && (
-                    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 6, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 14 }}>
+                    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '7px 10px', borderRadius: 7, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12 }}>
                       <span><strong>Sugestão:</strong> {diag.dica}</span>
                       {diag.acaoTipo === 'zerar_deducao' && (
                         <button
@@ -3673,7 +4356,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             border: 'none',
                             background: '#b45309',
                             color: '#ffffff',
-                            fontSize: 13.5,
+                            fontSize: 12,
                             fontWeight: 700,
                             cursor: 'pointer',
                           }}
@@ -3691,7 +4374,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                             border: 'none',
                             background: '#600000',
                             color: '#ffffff',
-                            fontSize: 13.5,
+                            fontSize: 12,
                             fontWeight: 700,
                             cursor: 'pointer',
                           }}
@@ -3706,11 +4389,28 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             })()}
 
             {/* O prestador é a empresa do cabeçalho: o Sefin usa o nome e o endereço do cadastro nacional. */}
-            {/* tomador */}
-            <div style={secaoStyle}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#171717', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Tomador (Cliente)</div>
+            {/* 1. Tomador */}
+            <div className="nfse-emissao-card">
+              <div className="nfse-emissao-card-title" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="nfse-emissao-step">1</span>
+                  <span>Tomador (Cliente)</span>
+                </div>
+                {!form.semTomador && clientes.length > 0 && (
+                  <select
+                    aria-label="Selecionar cliente cadastrado"
+                    className="form-control"
+                    style={{ width: 'auto', minWidth: 230, maxWidth: 340, height: 29, minHeight: 29, padding: '0 8px', fontSize: 12, fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}
+                    value={form.clienteId || ''}
+                    onChange={e => { if (e.target.value) fillTomador(e.target.value); else setForm(f => ({ ...f, clienteId: undefined })); }}
+                  >
+                    <option value="">Puxar cliente cadastrado...</option>
+                    {clientes.map(c => <option key={c.id} value={c.id}>{c.nomeFantasia || c.nome} — {c.cpfCnpj}</option>)}
+                  </select>
+                )}
+              </div>
               {(parametros?.permitirSemTomador || form.semTomador) && (
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, cursor: 'pointer' }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, cursor: 'pointer', fontSize: 12.5 }}>
                   <input
                     type="checkbox"
                     checked={!!form.semTomador}
@@ -3725,7 +4425,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               )}
               {form.semTomador ? (
                 <>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
                     A nota sai sem CPF/CNPJ do tomador e aparece como &quot;{NOME_CONSUMIDOR_NAO_IDENTIFICADO}&quot;. Sem ISS retido e sem retenção federal.
                     {!parametros?.permitirSemTomador && <span style={{ color: 'var(--red)' }}> Esta empresa não está mais liberada para emitir assim: desmarque e informe o tomador.</span>}
                   </div>
@@ -3741,25 +4441,18 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   </div>
                 </>
               ) : (<>
-              <div className="form-group" style={{ marginBottom: 12 }}>
-                <label className="form-label">Selecionar cliente cadastrado</label>
-                <select className="form-control" value={form.clienteId || ''} onChange={e => { if (e.target.value) fillTomador(e.target.value); else setForm(f => ({ ...f, clienteId: undefined })); }}>
-                  <option value="">— Preencher manualmente —</option>
-                  {clientes.map(c => <option key={c.id} value={c.id}>{c.nomeFantasia || c.nome} — {c.cpfCnpj}</option>)}
-                </select>
-              </div>
-              <div className="form-row">
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(190px, 230px) minmax(0, 1fr)', gap: 10 }}>
                 <div className="form-group">
                   <label className="form-label">CNPJ / CPF *</label>
                   <input
                     className="form-control"
-                    placeholder="Digite o CNPJ para preencher os dados"
+                    style={{ fontVariantNumeric: 'tabular-nums' }}
+                    placeholder="00.000.000/0000-00"
                     value={form.tomadorCnpjCpf || ''}
                     onChange={e => {
                       const documento = e.target.value;
                       const digitos = apenasDigitos(documento);
                       setForm(f => {
-                        // Outro documento já não é aquele cliente: a nota não pode ficar vinculada a ele.
                         const cliente = clientes.find(c => c.id === f.clienteId);
                         const continuaCliente = cliente && apenasDigitos(cliente.cpfCnpj) === digitos;
                         return { ...f, tomadorCnpjCpf: documento, clienteId: continuaCliente ? f.clienteId : undefined };
@@ -3768,22 +4461,22 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                       else if (buscandoTomador) { ultimaConsultaTomador.current = ''; setBuscandoTomador(false); }
                     }}
                   />
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                    {buscandoTomador ? 'Consultando o CNPJ...' : 'Com CNPJ, o cadastro e o endereço são preenchidos sozinhos.'}
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                    {buscandoTomador ? 'Consultando CNPJ...' : 'Preenche cadastro e endereço automaticamente.'}
                   </div>
                 </div>
-                <div className="form-group" style={{ flex: 2 }}>
+                <div className="form-group">
                   <label className="form-label">Razão Social / Nome *</label>
                   <input className="form-control" value={form.tomadorRazaoSocial || ''} onChange={e => setForm(f => ({ ...f, tomadorRazaoSocial: e.target.value }))} />
                 </div>
               </div>
-              <div className="form-row">
-                <div className="form-group" style={{ flex: 1.5 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 10 }}>
+                <div className="form-group">
                   <label className="form-label">E-mail</label>
-                  <input type="email" className="form-control" value={form.tomadorEmail || ''} onChange={e => setForm(f => ({ ...f, tomadorEmail: e.target.value }))} />
+                  <input type="email" className="form-control" placeholder="cliente@empresa.com.br" value={form.tomadorEmail || ''} onChange={e => setForm(f => ({ ...f, tomadorEmail: e.target.value }))} />
                 </div>
-                <div className="form-group" style={{ flex: 1.2 }}>
-                  <label className="form-label">WhatsApp do cliente</label>
+                <div className="form-group">
+                  <label className="form-label">WhatsApp do cliente <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(recebe PDF)</span></label>
                   <input
                     type="tel"
                     className="form-control"
@@ -3791,9 +4484,6 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                     value={form.tomadorTelefone || ''}
                     onChange={e => setForm(f => ({ ...f, tomadorTelefone: e.target.value }))}
                   />
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                    Recebe o PDF da nota ao emitir.
-                  </div>
                 </div>
               </div>
               <MaisDetalhes
@@ -3856,25 +4546,34 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               </>)}
             </div>
 
-            {/* serviço */}
-            <div style={secaoStyle}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#171717', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Serviço</div>
-              {(parametros?.servicosConhecidos?.length || 0) > 0 && (
-                <div className="form-group" style={{ marginBottom: 12 }}>
-                  <label className="form-label">Serviços que esta empresa já emitiu</label>
-                  <select className="form-control" value={String(parametros?.servicosConhecidos?.findIndex(s =>
-                    s.cTribNac === (form.codigoServico || '').replace(/\D/g, '') && (s.cTribMun || '') === (form.cTribMun || '') && (s.cNbs || '') === (form.cNbs || ''),
-                  ) ?? -1)} onChange={e => {
-                    const s = parametros?.servicosConhecidos?.[Number(e.target.value)];
-                    if (s) setForm(f => ({ ...f, codigoServico: s.cTribNac, cTribMun: s.cTribMun || '', cNbs: s.cNbs || '', discriminacao: f.discriminacao || s.descricao }));
-                  }}>
-                    <option value="-1">— Selecionar para preencher os códigos —</option>
-                    {parametros?.servicosConhecidos?.map((s, i) => (
-                      <option key={`${s.cTribNac}-${s.cTribMun}-${s.cNbs}`} value={i}>{s.cTribNac}{s.cTribMun ? ` / ${s.cTribMun}` : ''} — {s.descricao.slice(0, 70)} ({s.quantidade}x)</option>
-                    ))}
-                  </select>
+            {/* 2. Serviço */}
+            <div className="nfse-emissao-card">
+              <div className="nfse-emissao-card-title">
+                <span className="nfse-emissao-step">2</span>
+                <span>Serviço &amp; Discriminação</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: (parametros?.servicosConhecidos?.length || 0) > 0 ? 'minmax(0, 1fr) 175px' : '175px', gap: 10 }}>
+                {(parametros?.servicosConhecidos?.length || 0) > 0 && (
+                  <div className="form-group">
+                    <label className="form-label">Serviços que esta empresa já emitiu</label>
+                    <select className="form-control" value={String(parametros?.servicosConhecidos?.findIndex(s =>
+                      s.cTribNac === (form.codigoServico || '').replace(/\D/g, '') && (s.cTribMun || '') === (form.cTribMun || '') && (s.cNbs || '') === (form.cNbs || ''),
+                    ) ?? -1)} onChange={e => {
+                      const s = parametros?.servicosConhecidos?.[Number(e.target.value)];
+                      if (s) setForm(f => ({ ...f, codigoServico: s.cTribNac, cTribMun: s.cTribMun || '', cNbs: s.cNbs || '', discriminacao: f.discriminacao || s.descricao }));
+                    }}>
+                      <option value="-1">— Selecionar para preencher os códigos —</option>
+                      {parametros?.servicosConhecidos?.map((s, i) => (
+                        <option key={`${s.cTribNac}-${s.cTribMun}-${s.cNbs}`} value={i}>{s.cTribNac}{s.cTribMun ? ` / ${s.cTribMun}` : ''} — {s.descricao.slice(0, 70)} ({s.quantidade}x)</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="form-group">
+                  <label className="form-label">Competência *</label>
+                  <input type="month" className="form-control" max={hojeBrasilia().slice(0, 7)} value={form.dataCompetencia || ''} onChange={e => setForm(f => ({ ...f, dataCompetencia: e.target.value }))} />
                 </div>
-              )}
+              </div>
               <MaisDetalhes
                 rotulo="Códigos do serviço"
                 aberto={mostrarCodigos}
@@ -3964,15 +4663,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                 </div>
               </div>
               </MaisDetalhes>
-              <div className="form-row" style={{ marginTop: 10 }}>
-                <div className="form-group" style={{ maxWidth: 260 }}>
-                  <label className="form-label">Competência *</label>
-                  <input type="month" className="form-control" max={hojeBrasilia().slice(0, 7)} value={form.dataCompetencia || ''} onChange={e => setForm(f => ({ ...f, dataCompetencia: e.target.value }))} />
-                </div>
-              </div>
-              <div className="form-group">
+              <div className="form-group" style={{ marginTop: 8, marginBottom: 0 }}>
                 <label className="form-label">Descrição do serviço *</label>
-                <textarea className="form-control" rows={4} maxLength={2000} style={{ resize: 'vertical', fontSize: 15, lineHeight: 1.6 }}
+                <textarea className="form-control" rows={3} maxLength={2000} style={{ resize: 'vertical' }}
                   placeholder="Descreva os serviços prestados (aparece na NFS-e)..."
                   value={form.discriminacao || ''} onChange={e => setForm(f => ({ ...f, discriminacao: e.target.value }))} />
               </div>
@@ -3984,15 +4677,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               const temAlgumCampoObra = !!(form.obraCodigo || form.obraCep || form.obraLogradouro || form.obraBairro || form.obraInscImobFisc);
               const aberto = exigeObra || mostrarDadosObra || temAlgumCampoObra;
 
-              if (!aberto) {
-                return (
-                  <div style={{ marginBottom: 10 }}>
-                    <MaisDetalhes rotulo="Dados da obra" resumo="só para construção civil" aberto={false} onAlternar={() => setMostrarDadosObra(true)}>
-                      {null}
-                    </MaisDetalhes>
-                  </div>
-                );
-              }
+              if (!aberto) return null;
 
               return (
                 <div
@@ -4143,16 +4828,30 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               );
             })()}
 
-            {/* valores */}
-            <div style={secaoStyle}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#600000', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Valores e Retenções</div>
-              <div className="form-row">
+            {/* 3. Valores */}
+            <div className="nfse-emissao-card">
+              <div className="nfse-emissao-card-title">
+                <span className="nfse-emissao-step">3</span>
+                <span>Valores &amp; Tributos</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: ehSimples ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: 10, alignItems: 'start' }}>
                 <div className="form-group">
-                  <label className="form-label">Valor do serviço (R$) *</label>
-                  <input type="number" step="0.01" min="0" className="form-control" value={form.valorServicos ?? ''} onChange={e => setForm(f => ({ ...f, valorServicos: Number(e.target.value) }))} />
+                  <div style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 4 }}>
+                    <label className="form-label" style={{ marginBottom: 0 }}>Valor do serviço (R$) *</label>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    className="form-control"
+                    style={{ fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-primary)' }}
+                    placeholder="0,00"
+                    value={form.valorServicos ?? ''}
+                    onChange={e => setForm(f => ({ ...f, valorServicos: Number(e.target.value) }))}
+                  />
                 </div>
                 <div className="form-group">
-                  <div className="form-label-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 20, marginBottom: 4, gap: 6 }}>
                     <label className="form-label" style={{ marginBottom: 0 }}>Alíquota ISS (%){aliquotaObrigatoria ? ' *' : ''}</label>
                     {!ehSimples && (
                       <button
@@ -4160,56 +4859,66 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                         onClick={() => buscarAliquotaMunicipio(false)}
                         disabled={buscandoAliquotaMun}
                         style={{
-                          background: '#600000',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: 4,
-                          padding: '3px 8px',
-                          fontSize: 13,
-                          fontWeight: 600,
+                          background: 'rgba(96, 0, 0, 0.08)',
+                          color: 'var(--accent)',
+                          border: '1px solid rgba(96, 0, 0, 0.2)',
+                          borderRadius: 5,
+                          padding: '1px 7px',
+                          fontSize: 11,
+                          fontWeight: 700,
                           cursor: buscandoAliquotaMun ? 'not-allowed' : 'pointer',
                         }}
                         title="Consulta a alíquota oficial de ISS cadastrada pelo município no ADN"
                       >
-                        {buscandoAliquotaMun ? 'Consultando...' : 'Buscar'}
+                        {buscandoAliquotaMun ? '...' : 'Buscar'}
                       </button>
                     )}
                   </div>
-                  <input type="number" step="any" min="0" className="form-control" value={form.aliquotaIss ?? ''} onChange={e => { setForm(f => ({ ...f, aliquotaIss: Number(e.target.value) })); setInfoAliquotaMun(null); }} />
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    className="form-control"
+                    style={{ fontVariantNumeric: 'tabular-nums' }}
+                    value={form.aliquotaIss ?? ''}
+                    onChange={e => {
+                      const val = Number(e.target.value);
+                      setForm(f => ({ ...f, aliquotaIss: val }));
+                      if (val > 0) salvarUltimaAliquotaIss(empresaId, val);
+                      setInfoAliquotaMun(null);
+                    }}
+                  />
                   {infoAliquotaMun && !ehSimples && (
-                    <div style={{ fontSize: 13, color: '#15803d', marginTop: 4, fontWeight: 600 }}>
+                    <div style={{ fontSize: 11, color: '#15803d', marginTop: 3, fontWeight: 600 }}>
                       ✓ {infoAliquotaMun}
                     </div>
                   )}
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                    {aliquotaObrigatoria ? 'Obrigatória neste regime.' : 'Só estimativa: vale a do município.'}
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                    {aliquotaObrigatoria ? 'Obrigatória neste regime.' : 'Estimativa: vale a do município.'}
                   </div>
                 </div>
                 {ehSimples && (
                   <div className="form-group">
-                    <div className="form-label-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                      <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Alíquota do Simples Nacional (%)">Alíquota do Simples (%) *</label>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 20, marginBottom: 4, gap: 6 }}>
+                      <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Alíquota do Simples Nacional (%)">Alíquota Simples (%) *</label>
                       <button
                         type="button"
                         onClick={buscarAliquotaIntegraContador}
                         disabled={buscandoAliquotaSerpro}
                         style={{
-                          background: '#600000',
+                          background: 'rgba(96, 0, 0, 0.08)',
                           whiteSpace: 'nowrap',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: 4,
-                          padding: '3px 8px',
-                          fontSize: 13,
-                          fontWeight: 600,
+                          color: 'var(--accent)',
+                          border: '1px solid rgba(96, 0, 0, 0.2)',
+                          borderRadius: 5,
+                          padding: '1px 7px',
+                          fontSize: 11,
+                          fontWeight: 700,
                           cursor: buscandoAliquotaSerpro ? 'not-allowed' : 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
                         }}
                         title="Busca a alíquota apurada na Receita Federal via Integra Contador (SERPRO)"
                       >
-                        {buscandoAliquotaSerpro ? 'Buscando...' : 'Buscar'}
+                        {buscandoAliquotaSerpro ? '...' : 'Buscar'}
                       </button>
                     </div>
                     <input
@@ -4218,6 +4927,7 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                       min="0"
                       max="100"
                       className="form-control"
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
                       value={aliquotaSimplesForm}
                       onChange={e => {
                         setAliquotaSimplesDigitada(e.target.value);
@@ -4225,14 +4935,12 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                       }}
                     />
                     {infoAliquotaSerpro && (
-                      <div style={{ fontSize: 13, color: '#059669', fontWeight: 600, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, color: '#059669', fontWeight: 600, marginTop: 3 }}>
                         ✓ {infoAliquotaSerpro}
                       </div>
                     )}
-                    <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                      {modoCliente
-                        ? 'Vale para esta emissão.'
-                        : 'Fica salvo para as próximas notas.'}
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                      {modoCliente ? 'Vale para esta emissão.' : 'Fica salvo para as próximas notas.'}
                     </div>
                   </div>
                 )}
@@ -4330,50 +5038,54 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
               </MaisDetalhes>
               <div style={{ height: 10 }} />
 
-              <div style={{ background: 'var(--bg-base)', borderRadius: 8, padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>Valor Bruto</div>
-                  <div style={{ fontSize: 18, fontWeight: 700 }}>{fmt.currency(valorForm)}</div>
-                </div>
-                {deducoesForm > 0 && (
-                  <div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>Base de Cálculo ISS</div>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{fmt.currency(estimativa.valorBaseCalculo)}</div>
-                    <div style={{ fontSize: 12.5, color: '#b45309' }}>Dedução: -{fmt.currency(deducoesForm)}</div>
-                  </div>
-                )}
-                <div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-                    {issRetidoForm ? 'ISS retido pelo tomador' : 'ISS a recolher pelo prestador'} ({aliquotaForm}%)
-                  </div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: issRetidoForm ? '#b45309' : undefined }}>
-                    {issRetidoForm ? '-' : ''}{fmt.currency(estimativa.valorIss)}
-                  </div>
-                </div>
-                {totalRetidoFederal(retidosForm) > 0 && (
-                  <div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>Federais retidos</div>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: '#b45309' }}>-{fmt.currency(totalRetidoFederal(retidosForm))}</div>
-                  </div>
-                )}
-                <div>
-                  <div style={{ fontSize: 12.5, color: 'var(--green)', fontWeight: 700 }}>Líquido estimado</div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--green)' }}>{fmt.currency(estimativa.valorLiquido)}</div>
-                </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
+                Os valores oficiais são confirmados pelo Sefin Nacional no momento da autorização.
               </div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>Os valores oficiais são os devolvidos pelo Sefin na autorização.</div>
             </div>
 
-            {/* financeiro e envio por WhatsApp: opcionais, fechados até alguém usar */}
-            <MaisDetalhes
-              rotulo="Conta a receber e WhatsApp"
-              aberto={mostrarExtrasNota}
-              forcado={!!financeiroForm.gerarContaReceber || enviarWppEmissor}
-              onAlternar={() => setMostrarExtrasNota(v => !v)}
-              resumo="opcional"
-            >
-            <div style={secaoStyle}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#171717', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>Financeiro (opcional)</div>
+            {/* Pílulas opcionais lado a lado (Dados da Obra + Conta a receber / WhatsApp) */}
+            {(() => {
+              const obraAberta = servicoExigeObra(form.codigoServico) || mostrarDadosObra || !!(form.obraCodigo || form.obraCep || form.obraLogradouro || form.obraBairro || form.obraInscImobFisc);
+              const extrasAberto = mostrarExtrasNota || !!financeiroForm.gerarContaReceber || enviarWppEmissor;
+              return (
+                <>
+                  {(!obraAberta || !extrasAberto) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: extrasAberto ? 10 : 0 }}>
+                      {!obraAberta && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ height: 30, padding: '0 12px', fontSize: 12, borderStyle: 'dashed', color: 'var(--text-secondary)' }}
+                          onClick={() => setMostrarDadosObra(true)}
+                        >
+                          <Plus size={12} /> Dados da Obra (construção civil)
+                        </button>
+                      )}
+                      {!extrasAberto && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ height: 30, padding: '0 12px', fontSize: 12, borderStyle: 'dashed', color: 'var(--text-secondary)' }}
+                          onClick={() => setMostrarExtrasNota(true)}
+                        >
+                          <Plus size={12} /> Conta a receber &amp; WhatsApp
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {extrasAberto && (
+                    <MaisDetalhes
+                      rotulo="Conta a receber e WhatsApp"
+                      aberto={true}
+                      forcado={!!financeiroForm.gerarContaReceber || enviarWppEmissor}
+                      onAlternar={() => setMostrarExtrasNota(false)}
+                      resumo="opcional"
+                    >
+            <div className="nfse-emissao-card">
+              <div className="nfse-emissao-card-title">
+                <span className="nfse-emissao-step">4</span>
+                <span>Financeiro (Opcional)</span>
+              </div>
               <NfseFinanceiroCampos
                 valor={financeiroForm}
                 portadores={portadores}
@@ -4384,9 +5096,9 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
             </div>
 
             {/* envio automático do PDF da NFS-e no WhatsApp do usuário emissor */}
-            <div style={{ ...secaoStyle, background: enviarWppEmissor ? '#f0fdf4' : secaoStyle.background, borderColor: enviarWppEmissor ? '#bbf7d0' : 'var(--border-light)' }}>
+            <div className="nfse-emissao-card" style={{ background: enviarWppEmissor ? '#f0fdf4' : undefined, borderColor: enviarWppEmissor ? '#bbf7d0' : undefined }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: enviarWppEmissor ? 10 : 0 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14.5, fontWeight: 600, color: '#171717' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#171717' }}>
                   <input
                     type="checkbox"
                     checked={enviarWppEmissor}
@@ -4394,13 +5106,13 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                   />
                   <span>Receber PDF da NFS-e no meu WhatsApp ao emitir</span>
                 </label>
-                <span style={{ fontSize: 13, fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: '#dcfce7', color: '#15803d' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: '#dcfce7', color: '#15803d' }}>
                   Envio via (46) 99980-0010
                 </span>
               </div>
               {enviarWppEmissor && (
                 <div>
-                  <label className="form-label" style={{ fontSize: 14 }}>Seu WhatsApp para receber o PDF (DDD + número) *</label>
+                  <label className="form-label">Seu WhatsApp para receber o PDF (DDD + número) *</label>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <input
                       type="tel"
@@ -4408,45 +5120,197 @@ export default function NfsePainel({ modoCliente: modoClienteProp = false }: { m
                       placeholder="Ex.: (46) 99999-9999"
                       value={wppEmissorNumero}
                       onChange={e => salvarPrefWppEmissor(true, e.target.value)}
-                      style={{ maxWidth: 240 }}
+                      style={{ maxWidth: 220 }}
                     />
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       disabled={testandoWppEmissor || apenasDigitos(wppEmissorNumero).length < 10}
                       onClick={testarEnvioWppEmissor}
-                      style={{ borderColor: '#16a34a', color: '#15803d', fontWeight: 600 }}
+                      style={{ borderColor: '#16a34a', color: '#15803d', fontWeight: 600, height: 34, padding: '0 12px', fontSize: 12 }}
                     >
                       {testandoWppEmissor ? 'Enviando teste...' : 'Testar envio'}
                     </button>
                   </div>
-                  <div style={{ fontSize: 13, color: '#525252', marginTop: 4 }}>
-                    Assim que a nota for autorizada, o PDF oficial chega no seu WhatsApp pronto para encaminhar ao cliente. Sua escolha fica salva para as próximas notas.
+                  <div style={{ fontSize: 11.5, color: '#525252', marginTop: 4 }}>
+                    Assim que a nota for autorizada, o PDF oficial chega no seu WhatsApp pronto para encaminhar ao cliente.
                   </div>
                 </div>
               )}
             </div>
-            </MaisDetalhes>
+                    </MaisDetalhes>
+                  )}
+                </>
+              );
+            })()}
+              </div>
 
-            <div className="form-actions" style={{ marginTop: 24, gap: 10 }}>
-              {form.id && !form.chaveAcesso && (
-                <button
-                  className="btn btn-secondary"
-                  style={{ marginRight: 'auto', border: '1px solid #fca5a5', color: '#b91c1c' }}
-                  onClick={async () => {
-                    const salva = store.getNfsE(empresaId).find(n => n.id === form.id);
-                    if (salva && await handleExcluirSemChave([salva])) setModalMode(null);
-                  }}
-                  disabled={!!transmitindoId}
-                >
-                  Excluir rascunho
-                </button>
-              )}
-              <button className="btn btn-secondary" onClick={() => setModalMode(null)}>Cancelar</button>
-              <button className="btn btn-secondary" onClick={() => handleSave(false)} disabled={!!transmitindoId}>Salvar Rascunho</button>
-              <button className="btn btn-primary" style={{ background: '#600000', borderColor: '#600000' }} onClick={() => handleSave(true)} disabled={!!transmitindoId}>
-                {transmitindoId ? 'Transmitindo ao Sefin...' : emProducao ? 'Emitir Nota Real' : 'Emitir Nota de Teste'}
-              </button>
+              {/* Coluna Direita: Painel Lateral Fixo de Conferência Fiscal (Estilo Resumo Contador) */}
+              <div style={{ padding: '16px 18px', background: 'var(--bg-card, #ffffff)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--accent)', marginBottom: 4 }}>
+                      Resumo da Emissão
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Conferência em tempo real antes de transmitir ao Sefin Nacional.
+                    </div>
+                  </div>
+
+                  {/* Resumo das Partes */}
+                  <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border-light)', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Tomador</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', marginTop: 1 }}>
+                        {form.semTomador
+                          ? NOME_CONSUMIDOR_NAO_IDENTIFICADO
+                          : (form.tomadorRazaoSocial || 'Aguardando preenchimento...')}
+                      </div>
+                      {!form.semTomador && form.tomadorCnpjCpf && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                          {formatarCpfCnpj(form.tomadorCnpjCpf)}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: 7, display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+                      <span style={{ color: 'var(--text-muted)' }}>Competência</span>
+                      <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{competenciaBr(form.dataCompetencia)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+                      <span style={{ color: 'var(--text-muted)' }}>Código Serviço</span>
+                      <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{form.codigoServico || '—'}</strong>
+                    </div>
+                  </div>
+
+                  {/* Balancete Fiscal ao Vivo */}
+                  <div style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+                    <div style={{ padding: '7px 12px', background: 'var(--bg-card2)', borderBottom: '1px solid var(--border-light)', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                      Balancete Fiscal (Estimado)
+                    </div>
+                    <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Valor Bruto (vServ)</span>
+                        <strong>{fmt.currency(valorForm)}</strong>
+                      </div>
+                      {deducoesForm > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>Deduções</span>
+                          <span style={{ color: '#b45309', fontWeight: 600 }}>-{fmt.currency(deducoesForm)}</span>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Base ISS</span>
+                        <span>{fmt.currency(estimativa.valorBaseCalculo)}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>{issRetidoForm ? `ISS Retido (${aliquotaForm}%)` : `ISS (${aliquotaForm}%)`}</span>
+                        <span style={{ color: issRetidoForm ? '#b45309' : 'var(--text-primary)', fontWeight: 600 }}>
+                          {issRetidoForm ? '-' : ''}{fmt.currency(estimativa.valorIss)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Retenções Federais</span>
+                        <span style={{ color: totalRetidoFederal(retidosForm) > 0 ? '#b45309' : 'var(--text-muted)', opacity: totalRetidoFederal(retidosForm) > 0 ? 1 : 0.55, fontWeight: totalRetidoFederal(retidosForm) > 0 ? 700 : 400 }}>
+                          {totalRetidoFederal(retidosForm) > 0 ? `-${fmt.currency(totalRetidoFederal(retidosForm))}` : fmt.currency(0)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 8, marginTop: 4, fontSize: 14, fontWeight: 800, color: '#15803d' }}>
+                        <span>Líquido (vLiq)</span>
+                        <span>{fmt.currency(estimativa.valorLiquido)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Prévia da Discriminação (evita emitir cópia com mês errado) */}
+                  {form.discriminacao?.trim() && (
+                    <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border-light)', borderRadius: 10, padding: '8px 11px' }}>
+                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 3 }}>
+                        Prévia da Discriminação
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 11.5,
+                          color: 'var(--text-secondary)',
+                          lineHeight: 1.45,
+                          display: '-webkit-box',
+                          WebkitLineClamp: 3,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {form.discriminacao}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Checklist de Prontidão */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5 }}>
+                    {[
+                      { ok: !!form.semTomador || (!!form.tomadorRazaoSocial?.trim() && apenasDigitos(form.tomadorCnpjCpf || '').length >= 11), label: 'Tomador identificado' },
+                      { ok: /^\d{6}$/.test(apenasDigitos(form.codigoServico)) && !!form.discriminacao?.trim(), label: 'Código e descrição do serviço' },
+                      { ok: valorForm > 0, label: 'Valor do serviço informado' },
+                    ].map((ck) => (
+                      <div key={ck.label} style={{ display: 'flex', alignItems: 'center', gap: 6, color: ck.ok ? '#15803d' : '#b45309' }}>
+                        {ck.ok ? <CheckCircle2 size={13} style={{ flexShrink: 0 }} /> : <AlertTriangle size={12} style={{ flexShrink: 0 }} />}
+                        <span style={{ fontWeight: ck.ok ? 600 : 500 }}>{ck.label}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Ações Principais no Painel Lateral */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ width: '100%', height: 36, fontSize: 13, fontWeight: 700, justifyContent: 'center' }}
+                      onClick={() => handleSave(true)}
+                      disabled={!!transmitindoId}
+                    >
+                      {transmitindoId ? 'Transmitindo ao Sefin...' : emProducao ? 'Emitir Nota Real' : 'Emitir Nota de Teste'}
+                    </button>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ height: 32, fontSize: 12, justifyContent: 'center' }}
+                        onClick={() => handleSave(false)}
+                        disabled={!!transmitindoId}
+                      >
+                        Salvar Rascunho
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ height: 32, fontSize: 12, justifyContent: 'center' }}
+                        onClick={() => { setModalMode(null); setSubstituicaoForm(null); }}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Barra de Status Inferior (idêntica ao Emissor e Resumo Contador) */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                padding: '7px 18px',
+                background: 'var(--bg-card2, #faf9f6)',
+                borderTop: '1px solid var(--border, #e6e4de)',
+                fontSize: 11.5,
+                color: 'var(--text-muted)',
+              }}
+            >
+              <span>
+                {emProducao ? `Produção Oficial · Próxima DPS #${parametros?.proximoNDpsProducao || 1}` : 'Ambiente de Homologação (sem valor fiscal)'}
+              </span>
+              <span>Os valores oficiais são confirmados pelo Sefin Nacional na autorização.</span>
             </div>
           </div>
         </div>

@@ -8,8 +8,9 @@ import { toast } from 'sonner';
 import { redirectToWhatsAppShare } from '@/lib/whatsapp-share';
 import {
   SmilePlus, BarChart3, ClipboardList, Table2, CheckCircle2, Plus, Trash2,
-  Award, AlertTriangle, FileText, Link2, Copy, ExternalLink, MessageSquare, Smartphone
+  Award, AlertTriangle, FileText, Link2, Copy, ExternalLink, Smartphone
 } from 'lucide-react';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
 
 interface ClimaQuestion {
   id: number;
@@ -328,7 +329,7 @@ export default function PessoasClimaPage() {
                 <ExternalLink size={14} /> Abrir Formulário
               </button>
               <button type="button" onClick={handleShareWhatsApp} className="btn btn-primary">
-                <MessageSquare size={14} /> Enviar no WhatsApp
+                <WhatsAppIcon size={14} color="#ffffff" /> Enviar no WhatsApp
               </button>
             </div>
           </div>

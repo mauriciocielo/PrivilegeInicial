@@ -44,6 +44,7 @@ const AVAILABLE_SCREENS = [
   { label: 'Contas a Receber', route: '/consultor/contas-receber' },
   { label: 'Contas via ERP', route: '/consultor/contas-erp' },
   { label: 'NFS-e', route: '/consultor/nfse' },
+  { label: 'Resumo NFS-e (Contador)', route: '/consultor/nfse/resumo-contador' },
   { label: 'NF-e Destinadas', route: '/consultor/nfe-destinadas' },
   { label: 'Comparador de SPED', route: '/consultor/comparador-sped' },
   { label: 'APIs Open Finance', route: '/consultor/open-finance' },
@@ -90,6 +91,7 @@ const AVAILABLE_CLIENT_SCREENS = [
   { label: 'Dashboard', route: '/cliente/dashboard' },
   { label: 'Dashboard 2 (Fiscal & CNDs)', route: '/cliente/dashboard2' },
   { label: 'NFS-e / Emissão', route: '/cliente/nfse' },
+  { label: 'Resumo NFS-e (Contador)', route: '/cliente/nfse/resumo-contador' },
   { label: 'NF-e Recebidas (Destinadas)', route: '/cliente/nfe-destinadas' },
   { label: 'Contas a Pagar', route: '/cliente/contas-pagar' },
   { label: 'Contas a Receber', route: '/cliente/contas-receber' },
@@ -264,7 +266,7 @@ export default function UsuariosPage() {
         : modoInicial === 'clinica'
         ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
         : modoInicial === 'consorcio'
-        ? [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp']
+        ? [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp', '/cliente/nfse']
         : modoInicial === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : ['/cliente/dashboard2'];
@@ -407,7 +409,7 @@ export default function UsuariosPage() {
         : form.role === 'cliente' && modoCliente === 'clinica'
         ? [ROTA_SOMENTE_CLINICA, '/cliente/clinica', '/cliente/whatsapp', '/cliente/nfse']
         : form.role === 'cliente' && modoCliente === 'consorcio'
-        ? [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp']
+        ? [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp', '/cliente/nfse']
         : form.role === 'cliente' && modoCliente === 'obras_agro'
         ? [ROTA_SOMENTE_OBRAS, ROTA_SOMENTE_AGRO, '/cliente/obras', '/cliente/agro']
         : (form.allowedRoutes || []).filter(r => r !== ROTA_CLIENTE_NFSE);
@@ -921,7 +923,7 @@ export default function UsuariosPage() {
                       setFiltroEmpresa('todas');
                       setForm(f => ({
                         ...f,
-                        allowedRoutes: [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp'],
+                        allowedRoutes: [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp', '/cliente/nfse'],
                         newPassword: f.newPassword || (!edit ? gerarSenhaSugerida() : ''),
                       }));
                     }}
@@ -934,10 +936,10 @@ export default function UsuariosPage() {
                     }}
                   >
                     <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'consorcio' ? '#8f6f2d' : 'var(--text-main)' }}>
-                      🏦 Assessor de Consórcios (Carteira, Boletos &amp; WhatsApp)
+                      🏦 Assessor de Consórcios (Carteira, WhatsApp &amp; NFS-e)
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
-                      Acesso exclusivo a <strong>Gestão de Consórcios</strong>, <strong>Disparo Automático de Boletos em Grupos</strong>, <strong>Assistente Virtual IA</strong> e <strong>WhatsApp Próprio</strong>.
+                      Acesso exclusivo a <strong>Gestão de Consórcios</strong>, <strong>Disparo de Boletos</strong>, <strong>Zoe IA</strong>, <strong>WhatsApp Próprio</strong> e <strong>Emissão de NFS-e</strong> (somente da própria empresa vinculada).
                     </div>
                   </div>
 

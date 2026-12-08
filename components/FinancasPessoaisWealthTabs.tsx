@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import WhatsAppIcon from './WhatsAppIcon';
 import {
   AlertTriangle,
   BarChart3,
@@ -1514,7 +1515,7 @@ export function RelatoriosConsultorIaTab({
             onClick={() => handleGerarPlano(true)}
             style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <MessageSquare size={14} /> Enviar no WhatsApp
+            <WhatsAppIcon size={14} color="#ffffff" /> Enviar no WhatsApp
           </button>
         </div>
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MessageSquare } from 'lucide-react';
+import WhatsAppIcon from './WhatsAppIcon';
 import { toast } from 'sonner';
 import { store } from '../lib/store';
 
@@ -95,7 +95,7 @@ export default function PedirWhatsAppPf() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-          <MessageSquare size={22} color="#16a34a" />
+          <WhatsAppIcon size={22} />
           <h2 id="pedir-whats-titulo" style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
             Qual é o seu WhatsApp?
           </h2>

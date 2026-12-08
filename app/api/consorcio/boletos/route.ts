@@ -10,6 +10,7 @@ import {
   extrairDadosBoletoConsorcio,
   identificarClienteDoBoleto,
   montarMensagemBoletoConsorcio,
+  ownerIdWhatsAppConsorcio,
 } from '../../../../lib/consorcio-utils';
 
 export const dynamic = 'force-dynamic';
@@ -101,6 +102,7 @@ export async function POST(request: Request) {
       const fmtBRL = (v: number) =>
         new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
+      const waOwnerId = ownerIdWhatsAppConsorcio(donoId);
       const resumoEnviadoDestino = new Set<string>();
       for (const [dest, listaDest] of contagemPorDestino.entries()) {
         if (listaDest.length < 2) continue;
@@ -123,7 +125,7 @@ export async function POST(request: Request) {
           (totalValor > 0 ? ` (Total: *${fmtBRL(totalValor)}*)` : '') +
           `:\n\n${linhas.join('\n')}\n\nOs PDFs e códigos de pagamento seguem logo abaixo.`;
 
-        const envRes = await sendBaileysLiveMessage(dest, msgResumo, undefined, donoId).catch(() => null);
+        const envRes = await sendBaileysLiveMessage(dest, msgResumo, undefined, waOwnerId).catch(() => null);
         if (envRes?.sent || envRes?.queued) {
           resumoEnviadoDestino.add(dest);
           await new Promise((resolve) => setTimeout(resolve, 450));
@@ -195,7 +197,7 @@ export async function POST(request: Request) {
                     mimeType: 'application/pdf',
                   }
                 : undefined,
-              donoId
+              waOwnerId
             );
             if (envio?.sent || envio?.queued) {
               statusEnvio = 'enviado';

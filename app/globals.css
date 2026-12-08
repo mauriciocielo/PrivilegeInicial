@@ -2814,6 +2814,133 @@ textarea:focus-visible {
   padding-bottom: 12px;
 }
 
+/* Workbench Premium NFS-e (Emissor + Resumo Contador) */
+.nfse-workbench-frame {
+  border-top: 2.5px solid var(--accent, #600000) !important;
+}
+.nfse-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2.5px;
+  border-radius: 9px;
+  background: var(--bg-secondary, #efede8);
+  border: 1px solid var(--border, #e6e4de);
+}
+.nfse-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary, #4a4945);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.nfse-seg-btn:hover {
+  color: var(--text-primary, #141413);
+}
+.nfse-seg-btn.active {
+  background: #ffffff;
+  color: var(--accent, #600000);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.08);
+}
+.nfse-table tbody tr {
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+.nfse-table tbody tr:hover {
+  background-color: #f6f3ee !important;
+  box-shadow: inset 2.5px 0 0 var(--accent, #600000);
+}
+.nfse-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary, #4a4945);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.nfse-act-btn:hover {
+  background: #ffffff;
+  border-color: var(--border, #e6e4de);
+  color: var(--text-primary, #141413);
+}
+.nfse-act-btn.pdf { color: #b91c1c; }
+.nfse-act-btn.pdf:hover { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.nfse-act-btn.xml { color: #0c5ba8; }
+.nfse-act-btn.xml:hover { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.nfse-act-btn.danger { color: #b91c1c; }
+.nfse-act-btn.danger:hover { background: #fef2f2; border-color: #fca5a5; }
+.nfse-act-btn.success { color: #15803d; }
+.nfse-act-btn.success:hover { background: #f0fdf4; border-color: #86efac; color: #166534; }
+.nfse-act-btn.warn { color: #b45309; }
+.nfse-act-btn.warn:hover { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+
+/* Modal Nova Nota Manual / Cópia — tipografia e espaçamento executivo compacto */
+.nfse-emissao-modal .form-group { margin-bottom: 11px; }
+.nfse-emissao-modal .form-label { font-size: 12px; font-weight: 600; color: var(--text-secondary, #4a4945); margin-bottom: 4px; }
+.nfse-emissao-modal .form-control,
+.nfse-emissao-modal .form-input { font-size: 13px; padding: 6px 10px; min-height: 35px; border-radius: 8px; }
+.nfse-emissao-modal textarea.form-control { min-height: 76px; font-size: 13px; line-height: 1.5; padding: 8px 10px; }
+.nfse-emissao-card {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border, #e6e4de);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
+}
+.nfse-emissao-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-primary, #141413);
+  margin-bottom: 12px;
+}
+.nfse-emissao-step {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(96, 0, 0, 0.09);
+  color: var(--accent, #600000);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.nfse-emissao-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: stretch;
+}
+@media (max-width: 1024px) {
+  .nfse-emissao-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ============================================================
    SYSTEM-WIDE SAAS BENTO SHELL & LAYOUT (SCOPED TO .app-layout)
    Preserva / (Landing) e /login 100% intactos.

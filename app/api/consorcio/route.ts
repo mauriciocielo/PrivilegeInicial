@@ -10,7 +10,14 @@ import {
   executarAvisosAssembleiaConsorcio,
   executarRotinaMatinalConsorcio,
 } from '../../../lib/consorcio-service';
-import { MENSAGEM_PADRAO_BOLETO_CONSORCIO, formatarCpfCnpj, somenteDigitos } from '../../../lib/consorcio-utils';
+import {
+  MENSAGEM_PADRAO_BOLETO_CONSORCIO,
+  formatarCpfCnpj,
+  normalizarCodigoCota,
+  normalizarTextoConsorcio,
+  ownerIdWhatsAppConsorcio,
+  somenteDigitos,
+} from '../../../lib/consorcio-utils';
 import { PLAYBOOK_INICIAL_ZOE } from '../../../lib/consorcio-inteligencia';
 import { extrairTextoPdfServidor } from '../../../lib/financas-pessoais-fatura';
 import { criarEventoGoogleMeetUsuario } from '../../../lib/financas-pessoais-assessor';
@@ -344,6 +351,8 @@ export async function POST(request: Request) {
       const diaAssembleia = Math.min(31, Math.max(1, Math.trunc(Number(body?.diaAssembleia || 15))));
       const parcelasPagas = Math.max(0, Math.trunc(Number(body?.parcelasPagas || 0)));
       const prazoTotal = Math.max(1, Math.trunc(Number(body?.prazoTotal || 180)));
+      const comissaoPct = Math.max(0, Math.min(20, parseValorBR(body?.comissaoPct) || 0));
+      const comissaoParcelas = Math.max(1, Math.min(24, Math.trunc(Number(body?.comissaoParcelas || 1))));
       const status = String(body?.status || 'ativa').trim();
       const observacoes = String(body?.observacoes || '').trim();
 
@@ -361,8 +370,9 @@ export async function POST(request: Request) {
              SET cliente_id = $1, vendedor_id = $2, vendedor_nome = $3, administradora_id = $4, administradora = $5,
                  tipo_bem = $6, grupo = $7, cota = $8, apelido = $9, whatsapp_grupo_jid = $10, whatsapp_grupo_nome = $11,
                  valor_carta = $12, valor_parcela = $13, dia_vencimento = $14, dia_assembleia = $15,
-                 parcelas_pagas = $16, prazo_total = $17, status = $18, observacoes = $19, updated_at = NOW()
-           WHERE id = $20 AND dono_user_id = $21`,
+                 parcelas_pagas = $16, prazo_total = $17, comissao_pct = $18, comissao_parcelas = $19,
+                 status = $20, observacoes = $21, updated_at = NOW()
+           WHERE id = $22 AND dono_user_id = $23`,
           clienteId,
           vendedorId,
           vendedorNome,
@@ -380,6 +390,8 @@ export async function POST(request: Request) {
           diaAssembleia,
           parcelasPagas,
           prazoTotal,
+          comissaoPct,
+          comissaoParcelas,
           status,
           observacoes,
           id,
@@ -402,8 +414,8 @@ export async function POST(request: Request) {
             apelido && lista.length > 1 ? `${apelido} #${idx + 1}` : apelido;
           await db.$executeRawUnsafe(
             `INSERT INTO consorcio_cotas
-              (id, dono_user_id, cliente_id, vendedor_id, vendedor_nome, administradora_id, administradora, tipo_bem, grupo, cota, apelido, whatsapp_grupo_jid, whatsapp_grupo_nome, valor_carta, valor_parcela, dia_vencimento, dia_assembleia, parcelas_pagas, prazo_total, status, observacoes, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NOW(),NOW())`,
+              (id, dono_user_id, cliente_id, vendedor_id, vendedor_nome, administradora_id, administradora, tipo_bem, grupo, cota, apelido, whatsapp_grupo_jid, whatsapp_grupo_nome, valor_carta, valor_parcela, dia_vencimento, dia_assembleia, parcelas_pagas, prazo_total, comissao_pct, comissao_parcelas, status, observacoes, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),NOW())`,
             novoId,
             donoId,
             clienteId,
@@ -423,6 +435,8 @@ export async function POST(request: Request) {
             diaAssembleia,
             parcelasPagas,
             prazoTotal,
+            comissaoPct,
+            comissaoParcelas,
             status,
             observacoes
           );
@@ -430,6 +444,104 @@ export async function POST(request: Request) {
         }
         return NextResponse.json({ ok: true, id: idsCriados[0], criadas: idsCriados.length });
       }
+    }
+
+    if (acao === 'importar_carteira_lote') {
+      const linhas = Array.isArray(body?.linhas) ? body.linhas.slice(0, 500) : [];
+      if (linhas.length === 0) {
+        return NextResponse.json({ error: 'Nenhuma linha válida para importar.' }, { status: 400 });
+      }
+
+      const painel = await carregarPainelConsorcio(donoId);
+      const cliByCpf = new Map<string, string>();
+      const cliByNome = new Map<string, string>();
+      for (const c of painel.clientes) {
+        const cpfD = somenteDigitos(c.cpfCnpj);
+        if (cpfD.length >= 11) cliByCpf.set(cpfD, c.id);
+        const nm = normalizarTextoConsorcio(c.nome);
+        if (nm) cliByNome.set(nm, c.id);
+      }
+
+      const cotasExistentes = new Set<string>(
+        painel.cotas.map(
+          (ct) => `${ct.clienteId}:${normalizarCodigoCota(ct.grupo)}:${normalizarCodigoCota(ct.cota)}`
+        )
+      );
+
+      let clientesCriados = 0;
+      let cotasCriadas = 0;
+      let ignoradas = 0;
+
+      for (const item of linhas) {
+        const nome = String(item?.clienteNome || '').trim();
+        if (!nome || nome.length < 2) {
+          ignoradas++;
+          continue;
+        }
+        const cpf = item?.cpfCnpj ? formatarCpfCnpj(String(item.cpfCnpj)) : '';
+        const cpfDig = somenteDigitos(cpf);
+        const tel = String(item?.telefone || '').trim();
+        const email = String(item?.email || '').trim().toLowerCase();
+        const nomeNorm = normalizarTextoConsorcio(nome);
+
+        let clienteId =
+          (cpfDig.length >= 11 ? cliByCpf.get(cpfDig) : undefined) || cliByNome.get(nomeNorm);
+
+        if (!clienteId) {
+          clienteId = crypto.randomUUID();
+          await db.$executeRawUnsafe(
+            `INSERT INTO consorcio_clientes
+              (id, dono_user_id, nome, cpf_cnpj, telefone, email, vendedor_id, vendedor_nome, whatsapp_grupo_jid, whatsapp_grupo_nome, status, observacoes, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,'','','','','ativo','Importado via planilha',NOW(),NOW())`,
+            clienteId,
+            donoId,
+            nome,
+            cpf,
+            tel,
+            email
+          );
+          if (cpfDig.length >= 11) cliByCpf.set(cpfDig, clienteId);
+          if (nomeNorm) cliByNome.set(nomeNorm, clienteId);
+          clientesCriados++;
+        }
+
+        const grupo = String(item?.grupo || '').trim();
+        const cota = String(item?.cota || '').trim();
+        if (!grupo && !cota && Number(item?.valorCarta || 0) <= 0) continue;
+
+        const chaveCota = `${clienteId}:${normalizarCodigoCota(grupo)}:${normalizarCodigoCota(cota)}`;
+        if (grupo && cota && cotasExistentes.has(chaveCota)) {
+          ignoradas++;
+          continue;
+        }
+
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_cotas
+            (id, dono_user_id, cliente_id, vendedor_id, vendedor_nome, administradora_id, administradora, tipo_bem, grupo, cota, apelido, whatsapp_grupo_jid, whatsapp_grupo_nome, valor_carta, valor_parcela, dia_vencimento, dia_assembleia, parcelas_pagas, prazo_total, comissao_pct, comissao_parcelas, status, observacoes, created_at, updated_at)
+           VALUES ($1,$2,$3,'','','',$4,$5,$6,$7,$8,'','',$9,$10,$11,$12,$13,$14,$15,$16,$17,'Importada via planilha',NOW(),NOW())`,
+          crypto.randomUUID(),
+          donoId,
+          clienteId,
+          String(item?.administradora || painel.config.consorciadoraNome || '').trim(),
+          String(item?.tipoBem || 'imovel').trim(),
+          grupo || 'A definir',
+          cota || '001',
+          String(item?.apelido || '').trim(),
+          Math.max(0, Number(item?.valorCarta || 0)),
+          Math.max(0, Number(item?.valorParcela || 0)),
+          Math.min(31, Math.max(1, Math.trunc(Number(item?.diaVencimento || 10)))),
+          Math.min(31, Math.max(1, Math.trunc(Number(item?.diaAssembleia || 15)))),
+          Math.max(0, Math.trunc(Number(item?.parcelasPagas || 0))),
+          Math.max(1, Math.trunc(Number(item?.prazoTotal || 180))),
+          Math.max(0, Math.min(20, Number(item?.comissaoPct || 0))),
+          Math.max(1, Math.min(24, Math.trunc(Number(item?.comissaoParcelas || 1)))),
+          String(item?.status || 'ativa').trim()
+        );
+        cotasExistentes.add(chaveCota);
+        cotasCriadas++;
+      }
+
+      return NextResponse.json({ ok: true, clientesCriados, cotasCriadas, ignoradas });
     }
 
     if (acao === 'salvar_reuniao') {
@@ -575,7 +687,7 @@ export async function POST(request: Request) {
         (r.meet_link ? `• *Link Google Meet:* ${r.meet_link}\n` : '') +
         `\nTe aguardo!`;
       const destino = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
-      const env = await sendBaileysLiveMessage(destino, msgConvite, undefined, donoId).catch(() => null);
+      const env = await sendBaileysLiveMessage(destino, msgConvite, undefined, ownerIdWhatsAppConsorcio(donoId)).catch(() => null);
       if (env?.sent || env?.queued) {
         return NextResponse.json({ ok: true, enviado: true });
       }

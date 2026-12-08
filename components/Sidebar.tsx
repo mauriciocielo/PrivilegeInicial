@@ -29,8 +29,9 @@ import {
   ShieldCheck, BarChart3, Truck, Car, Fuel, PiggyBank, Building, ScrollText, HardHat, Sprout, Stethoscope,
   UserCog, UserSearch, ChevronsLeft, ChevronsRight, Search, Globe, Clock, ChevronDown, ChevronRight,
   PanelLeftClose, PanelLeftOpen,
-  Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, MessageSquare, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, Palette, type LucideIcon,
+  Bell, LogOut, Handshake, Gem, Briefcase, BookOpen, BarChart2, Calculator, AlertTriangle, Activity, Sliders, Presentation, Inbox, FileSearch, Gamepad2, Layers, TrendingUp, Swords, HeartHandshake, GitBranch, Network, DollarSign, SmilePlus, Menu, CheckSquare, Palette, type LucideIcon,
 } from 'lucide-react';
+import WhatsAppIcon from './WhatsAppIcon';
 
 // Marcador em allowedRoutes que o admin ativa para deixar o usuário SÓ no painel fiscal
 // (esconde o Dashboard Financeiro). Precisa ser idêntico ao usado na tela de Usuários.
@@ -55,7 +56,7 @@ const getAvatarGradient = (name: string) => {
 interface NavItem {
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: LucideIcon | typeof WhatsAppIcon;
   adminOnly?: boolean;
 }
 
@@ -118,7 +119,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Concorrência & Estoque', href: '/consultor/comercial/concorrencia-estoque', icon: Swords },
       { label: 'Pós-Venda & Customer Success', href: '/consultor/comercial/pos-venda', icon: HeartHandshake },
       { label: 'Garimpador de Leads B2B', href: '/consultor/comercial/garimpo-leads', icon: Search },
-      { label: 'WhatsApp & Bot IA', href: '/consultor/whatsapp', icon: MessageSquare },
+      { label: 'WhatsApp & Bot IA', href: '/consultor/whatsapp', icon: WhatsAppIcon },
       { label: 'Clientes / Fornecedores', href: '/consultor/clientes', icon: Users },
       { label: 'Diagnóstico 360º', href: '/consultor/diagnostico-360', icon: Radar },
     ],
@@ -225,7 +226,7 @@ const condominioNav: { section: string; items: NavItem[] }[] = [
       { label: 'Importar OFX', href: '/consultor/importar-ofx', icon: FolderInput },
       { label: 'Atas de Reunião', href: '/consultor/atas', icon: FileText },
       { label: 'Portadores / Contas', href: '/consultor/portadores', icon: Wallet },
-      { label: 'WhatsApp & Bot IA', href: '/consultor/whatsapp', icon: MessageSquare },
+      { label: 'WhatsApp & Bot IA', href: '/consultor/whatsapp', icon: WhatsAppIcon },
     ],
   },
   {
@@ -594,7 +595,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             {
               label: 'WhatsApp & Bot IA',
               href: role === 'cliente' ? '/cliente/whatsapp' : '/consultor/whatsapp',
-              icon: MessageSquare,
+              icon: WhatsAppIcon,
             },
           ],
         },
@@ -615,7 +616,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
               section: 'Assessoria de Consórcios',
               items: [
                 { label: 'Consórcios & Boletos', href: '/cliente/consorcio', icon: Landmark },
-                { label: 'WhatsApp da Carteira', href: '/cliente/whatsapp', icon: MessageSquare },
+                { label: 'WhatsApp da Carteira', href: '/cliente/whatsapp', icon: WhatsAppIcon },
+                { label: 'NFS-e / Emissão', href: '/cliente/nfse', icon: ReceiptText },
               ],
             },
           ];
@@ -626,7 +628,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
               section: 'Módulo Clínicas',
               items: [
                 { label: 'Clínicas & Pacientes', href: '/cliente/clinica', icon: Stethoscope },
-                { label: 'WhatsApp da Clínica', href: '/cliente/whatsapp', icon: MessageSquare },
+                { label: 'WhatsApp da Clínica', href: '/cliente/whatsapp', icon: WhatsAppIcon },
                 { label: 'NFS-e / Emissão', href: '/cliente/nfse', icon: ReceiptText },
               ],
             },
@@ -712,6 +714,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       // a empresa selecionada no menu não decide se aparecem (ver app/consultor/layout.tsx).
       if (
         item.href === '/consultor/nfse'
+        || item.href === '/consultor/nfse/resumo-contador'
         || item.href === '/consultor/nfe-destinadas'
         || item.href === '/consultor/cnd-federal'
         || item.href === '/consultor/comparador-sped'
@@ -745,7 +748,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             section: 'Assessoria de Consórcios',
             items: [
               { label: 'Consórcios & Boletos', href: '/consultor/consorcio', icon: Landmark },
-              { label: 'WhatsApp da Carteira', href: '/consultor/whatsapp', icon: MessageSquare },
+              { label: 'WhatsApp da Carteira', href: '/consultor/whatsapp', icon: WhatsAppIcon },
+              { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
             ],
           },
         ];
@@ -756,7 +760,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             section: 'Módulo Clínicas',
             items: [
               { label: 'Clínicas & Pacientes', href: '/consultor/clinica', icon: Stethoscope },
-              { label: 'WhatsApp da Clínica', href: '/consultor/whatsapp', icon: MessageSquare },
+              { label: 'WhatsApp da Clínica', href: '/consultor/whatsapp', icon: WhatsAppIcon },
               { label: 'NFS-e / Emissão', href: '/consultor/nfse', icon: ReceiptText },
             ],
           },
@@ -1054,12 +1058,9 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
               boxShadow: '0 1px 2px rgba(20,20,19,0.03)',
             }}
           >
-            <MessageSquare
+            <WhatsAppIcon
               size={15}
-              style={{
-                flexShrink: 0,
-                color: pathname?.includes('/whatsapp') ? '#ffffff' : '#15803d',
-              }}
+              color={pathname?.includes('/whatsapp') ? '#ffffff' : '#25D366'}
             />
             {!isSidebarCompact && <span>WhatsApp & Bot IA</span>}
           </button>

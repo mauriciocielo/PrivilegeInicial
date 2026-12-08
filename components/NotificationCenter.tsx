@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell, AlertTriangle, AlertCircle, Activity, RefreshCw, CheckCircle2,
-  MessageSquare, Mail, FileWarning, ShieldAlert, Wallet, ChevronRight,
+  Mail, FileWarning, ShieldAlert, Wallet, ChevronRight,
 } from 'lucide-react';
+import WhatsAppIcon from './WhatsAppIcon';
 import type { NotificacaoSistema } from '../app/api/system/notificacoes/route';
 
 interface NotificationCenterProps {
@@ -97,7 +98,7 @@ export default function NotificationCenter({
     : '#e5e5e5';
 
   const iconeItem = (item: NotificacaoSistema) => {
-    if (item.categoria === 'whatsapp') return <MessageSquare size={14} />;
+    if (item.categoria === 'whatsapp') return <WhatsAppIcon size={14} />;
     if (item.categoria === 'email') return <Mail size={14} />;
     if (item.categoria === 'certificado') return <ShieldAlert size={14} />;
     if (item.categoria === 'fiscal') return <FileWarning size={14} />;

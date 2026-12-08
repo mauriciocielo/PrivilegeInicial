@@ -1,17 +1,17 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { TableSkeleton } from '../../../components/ui';
-
-const NfsePainel = dynamic(() => import('../../../components/NfsePainel'), {
-  ssr: false,
-  loading: () => (
-    <div style={{ padding: 28 }}>
-      <TableSkeleton rows={6} cols={6} />
-    </div>
-  ),
-});
+import { useEffect, useState } from 'react';
+import NfseUnificado from '../../../components/NfseUnificado';
+import { store } from '../../../lib/store';
+import { ehSomenteClinica, ehSomenteConsorcio } from '../../../lib/rotas-modulos';
 
 export default function NfsePage() {
-  return <NfsePainel />;
+  const [modoPropriaEmpresa, setModoPropriaEmpresa] = useState(false);
+
+  useEffect(() => {
+    const routes = store.getCurrentUser()?.allowedRoutes;
+    setModoPropriaEmpresa(ehSomenteConsorcio(routes) || ehSomenteClinica(routes));
+  }, []);
+
+  return <NfseUnificado modoCliente={modoPropriaEmpresa} />;
 }
