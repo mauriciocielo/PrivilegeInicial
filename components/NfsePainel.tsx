@@ -16,7 +16,7 @@ import ComercialExportBar from './ComercialExportBar';
 import { base64ToUint8Array, criarZipBlobClient, type ArquivoZipClient } from '../lib/nfse/zip-client';
 import NfseFinanceiroCampos, { financeiroInvalido, type FinanceiroNota } from './NfseFinanceiroCampos';
 import { gerarBoletoSicoob } from '../lib/cnab/boleto-sicoob';
-import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, servicoExigeObra } from '../lib/nfse/dps';
+import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, TIPOS_NOTA_CREDITO, TIPOS_NOTA_DEBITO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, servicoExigeObra } from '../lib/nfse/dps';
 import { diagnosticarErroNfse } from '../lib/nfse/erros-acionaveis';
 import { copiarParaCompetencia, estimarValoresNota, type DadosCopiaveis } from '../lib/nfse/lote';
 import NfseServicoPicker from './NfseServicoPicker';
@@ -936,6 +936,49 @@ export default function NfsePainel({
 
   const [buscandoAliquotaMun, setBuscandoAliquotaMun] = useState(false);
   const [infoAliquotaMun, setInfoAliquotaMun] = useState<string | null>(null);
+  const [buscaMunicipioPrest, setBuscaMunicipioPrest] = useState('');
+  const [opcoesMunicipioPrest, setOpcoesMunicipioPrest] = useState<Array<{ codigo: string; nome: string; uf: string }>>([]);
+  const [nomeMunicipioPrest, setNomeMunicipioPrest] = useState('');
+  const [buscandoMunicipioPrest, setBuscandoMunicipioPrest] = useState(false);
+
+  // Resolve o nome Cidade/UF do código IBGE da prestação sempre que ele mudar
+  useEffect(() => {
+    const cod = apenasDigitos(form.municipioPrestacao || '');
+    if (modalMode !== 'novo' || cod.length !== 7) {
+      setNomeMunicipioPrest('');
+      return;
+    }
+    let ativo = true;
+    fetch(`/api/nfse/dados-publicos?ibge=${cod}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (ativo && d?.nome) setNomeMunicipioPrest(`${d.nome}/${d.uf}`);
+      })
+      .catch(() => {});
+    return () => { ativo = false; };
+  }, [modalMode, form.municipioPrestacao]);
+
+  // Busca cidades IBGE por nome/UF para ISS em outro município
+  useEffect(() => {
+    const termo = buscaMunicipioPrest.trim();
+    if (termo.length < 2) {
+      setOpcoesMunicipioPrest([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setBuscandoMunicipioPrest(true);
+      try {
+        const res = await fetch(`/api/nfse/dados-publicos?municipio=${encodeURIComponent(termo)}`);
+        const d = await res.json().catch(() => ({}));
+        setOpcoesMunicipioPrest(Array.isArray(d.municipios) ? d.municipios : []);
+      } catch {
+        setOpcoesMunicipioPrest([]);
+      } finally {
+        setBuscandoMunicipioPrest(false);
+      }
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [buscaMunicipioPrest]);
 
   const salvarUltimaAliquotaIss = useCallback((eId: string, valor: number) => {
     if (!eId || !Number.isFinite(valor) || valor <= 0 || valor > 100) return;
@@ -1075,6 +1118,16 @@ export default function NfsePainel({
     setMostrarEndTomador(false);
     setMostrarCodigos(false);
     setMostrarOpcoesNota(false);
+    const compInicial = hojeBrasilia().slice(0, 7);
+    const exigeIbsInicial = parametros?.opSimpNac === 1 || (parametros?.opSimpNac === 3 && compInicial >= '2027-01');
+    setMostrarIbsCbsNota(exigeIbsInicial);
+    setIbsCbsNota({
+      cIndOp: parametros?.ibsCbsCIndOp || (exigeIbsInicial ? '100301' : ''),
+      cst: parametros?.ibsCbsCst || (exigeIbsInicial ? '000' : ''),
+      cClassTrib: parametros?.ibsCbsCClassTrib || (exigeIbsInicial ? '000001' : ''),
+      indFinal: parametros?.ibsCbsIndFinal || '0',
+    });
+    setAjusteIbsCbs({ finNFSe: '0', refNFSe: '', tpNota: '', vIBS: '', vCBS: '' });
     setMostrarExtrasNota(false);
     setCopiaDeNumero('');
     setSubstituicaoForm(null);
@@ -1449,6 +1502,20 @@ export default function NfsePainel({
   const [mostrarEndTomador, setMostrarEndTomador] = useState(false);
   const [mostrarCodigos, setMostrarCodigos] = useState(false);
   const [mostrarOpcoesNota, setMostrarOpcoesNota] = useState(false);
+  const [mostrarIbsCbsNota, setMostrarIbsCbsNota] = useState(false);
+  const [ibsCbsNota, setIbsCbsNota] = useState<{ cIndOp: string; cst: string; cClassTrib: string; indFinal: string }>({
+    cIndOp: '',
+    cst: '',
+    cClassTrib: '',
+    indFinal: '0',
+  });
+  const [ajusteIbsCbs, setAjusteIbsCbs] = useState<{
+    finNFSe: '0' | '1' | '2';
+    refNFSe: string;
+    tpNota: string;
+    vIBS: string;
+    vCBS: string;
+  }>({ finNFSe: '0', refNFSe: '', tpNota: '', vIBS: '', vCBS: '' });
   const [mostrarExtrasNota, setMostrarExtrasNota] = useState(false);
   const [buscandoCepObra, setBuscandoCepObra] = useState(false);
 
@@ -1564,6 +1631,18 @@ export default function NfsePainel({
           empresaId,
           nota: notaAEnviar,
           ...(pTotTribSN !== undefined ? { pTotTribSN } : {}),
+          ...(ibsCbsNota.cIndOp.length === 6 && ibsCbsNota.cClassTrib.length === 6 ? { ibsCbs: ibsCbsNota } : {}),
+          ...(ajusteIbsCbs.finNFSe === '1' || ajusteIbsCbs.finNFSe === '2'
+            ? {
+                ajusteIbsCbs: {
+                  finNFSe: ajusteIbsCbs.finNFSe,
+                  refNFSe: apenasDigitos(ajusteIbsCbs.refNFSe) || null,
+                  tpNota: ajusteIbsCbs.tpNota || null,
+                  vIBS: Number(ajusteIbsCbs.vIBS) || 0,
+                  vCBS: Number(ajusteIbsCbs.vCBS) || 0,
+                },
+              }
+            : {}),
           ...(substituicaoForm?.chaveSubstituida ? { substituicao: substituicaoForm } : {}),
           enviarWhatsappEmissor: enviarWppEmissor && apenasDigitos(wppEmissorNumero).length >= 10,
           whatsappEmissor: wppEmissorNumero,
@@ -2122,17 +2201,26 @@ export default function NfsePainel({
   );
 
   const emissoresAtivos = useMemo(() => {
-    const lista = empresasDisponiveis.filter(e => e.nfseConfig?.procuracaoStatus === 'ativa');
-    const base = lista.length > 0 ? lista : empresasDisponiveis;
-    if (!buscaEmpresaRapida.trim()) return base;
-    const termo = buscaEmpresaRapida.toLowerCase();
+    const empresaPronta = (e: EmpresaEmissora) => {
+      const c = e.nfseConfig;
+      if (!c) return false;
+      if (c.procuracaoStatus === 'ativa') return true;
+      if (c.usarProcuracao === false && c.certValidoAte) return true;
+      return false;
+    };
+    const termo = buscaEmpresaRapida.trim().toLowerCase();
     const digitos = apenasDigitos(buscaEmpresaRapida);
-    return base.filter(e =>
-      e.razaoSocial.toLowerCase().includes(termo)
-      || (e.nomeFantasia || '').toLowerCase().includes(termo)
-      || e.cnpj.includes(termo)
-      || (digitos && apenasDigitos(e.cnpj).includes(digitos)),
-    );
+    // Quando o usuário pesquisa por nome/CNPJ, busca em TODAS as empresas disponíveis (não esconde empresas sem procuração verificada ou com A1)
+    if (termo) {
+      return empresasDisponiveis.filter(e =>
+        e.razaoSocial.toLowerCase().includes(termo)
+        || (e.nomeFantasia || '').toLowerCase().includes(termo)
+        || e.cnpj.includes(termo)
+        || (digitos && apenasDigitos(e.cnpj).includes(digitos)),
+      );
+    }
+    const prontas = empresasDisponiveis.filter(empresaPronta);
+    return prontas.length > 0 ? prontas : empresasDisponiveis;
   }, [empresasDisponiveis, buscaEmpresaRapida]);
 
   if (!empresaId) return (
@@ -2607,6 +2695,8 @@ export default function NfsePainel({
                                       <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}>Atual</span>
                                     ) : emp.nfseConfig?.procuracaoStatus === 'ativa' ? (
                                       <span style={{ fontSize: 10, fontWeight: 600, color: '#15803d', flexShrink: 0 }}>Procuração</span>
+                                    ) : emp.nfseConfig?.usarProcuracao === false && emp.nfseConfig?.certValidoAte ? (
+                                      <span style={{ fontSize: 10, fontWeight: 600, color: '#0c5ba8', flexShrink: 0 }}>Cert. A1</span>
                                     ) : null}
                                   </button>
                                 );
@@ -4663,7 +4753,136 @@ export default function NfsePainel({
                 </div>
               </div>
               </MaisDetalhes>
-              <div className="form-group" style={{ marginTop: 8, marginBottom: 0 }}>
+
+              {/* Local da Prestação / ISS devido em outro município */}
+              {(() => {
+                const ibgePrestador = apenasDigitos(parametros?.codigoMunicipio || '');
+                const ibgeAtual = apenasDigitos(form.municipioPrestacao || '');
+                const outroMunicipio = !!ibgePrestador && !!ibgeAtual && ibgeAtual !== ibgePrestador;
+                const ibgeTomador = apenasDigitos(form.tomadorCodigoMunicipio || '');
+                return (
+                  <div
+                    style={{
+                      marginTop: 10,
+                      padding: '10px 12px',
+                      borderRadius: 9,
+                      background: outroMunicipio ? '#fffbeb' : 'var(--bg-card2)',
+                      border: outroMunicipio ? '1px solid #fcd34d' : '1px solid var(--border-light)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: outroMunicipio ? '#92400e' : 'var(--text-primary)' }}>
+                        Local da Prestação (Incidência do ISS)
+                        {nomeMunicipioPrest && (
+                          <span style={{ fontWeight: 600, color: outroMunicipio ? '#b45309' : 'var(--text-secondary)', marginLeft: 6 }}>
+                            · {nomeMunicipioPrest} (IBGE {ibgeAtual})
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        {ibgeTomador.length === 7 && ibgeTomador !== ibgeAtual && (
+                          <button
+                            type="button"
+                            className="nfse-act-btn"
+                            style={{ background: '#ffffff', borderColor: 'var(--border)' }}
+                            onClick={() => {
+                              setForm(f => ({ ...f, municipioPrestacao: ibgeTomador }));
+                              setBuscaMunicipioPrest('');
+                              setOpcoesMunicipioPrest([]);
+                              toast.success(`Local da prestação alterado para o município do tomador (${form.tomadorCidade || ibgeTomador}).`);
+                            }}
+                          >
+                            Usar município do tomador{form.tomadorCidade ? ` (${form.tomadorCidade})` : ''}
+                          </button>
+                        )}
+                        {outroMunicipio && ibgePrestador.length === 7 && (
+                          <button
+                            type="button"
+                            className="nfse-act-btn"
+                            style={{ background: '#ffffff', borderColor: '#fcd34d', color: '#92400e' }}
+                            onClick={() => {
+                              setForm(f => ({ ...f, municipioPrestacao: ibgePrestador }));
+                              setBuscaMunicipioPrest('');
+                              setOpcoesMunicipioPrest([]);
+                            }}
+                          >
+                            Voltar p/ sede do prestador
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        className="form-control"
+                        style={{ height: 32, minHeight: 32, fontSize: 12, background: '#ffffff' }}
+                        placeholder="Para ISS em outro município, digite o nome da cidade (ex.: Curitiba, Pato Branco)..."
+                        value={buscaMunicipioPrest}
+                        onChange={e => setBuscaMunicipioPrest(e.target.value)}
+                      />
+                      {buscandoMunicipioPrest && (
+                        <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 11, color: 'var(--text-muted)' }}>
+                          Buscando...
+                        </span>
+                      )}
+                      {opcoesMunicipioPrest.length > 0 && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: 'calc(100% + 4px)',
+                            left: 0,
+                            right: 0,
+                            zIndex: 50,
+                            background: '#ffffff',
+                            border: '1px solid var(--border)',
+                            borderRadius: 8,
+                            boxShadow: '0 10px 24px rgba(20, 20, 19, 0.14)',
+                            maxHeight: 210,
+                            overflowY: 'auto',
+                          }}
+                        >
+                          {opcoesMunicipioPrest.map(m => (
+                            <button
+                              key={m.codigo}
+                              type="button"
+                              onClick={() => {
+                                setForm(f => ({ ...f, municipioPrestacao: m.codigo }));
+                                setNomeMunicipioPrest(`${m.nome}/${m.uf}`);
+                                setBuscaMunicipioPrest('');
+                                setOpcoesMunicipioPrest([]);
+                                toast.success(`Município da prestação definido: ${m.nome}/${m.uf} (IBGE ${m.codigo})`);
+                              }}
+                              style={{
+                                width: '100%',
+                                textAlign: 'left',
+                                padding: '6px 10px',
+                                border: 'none',
+                                borderBottom: '1px solid var(--border-light)',
+                                background: '#ffffff',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                fontSize: 12,
+                              }}
+                            >
+                              <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{m.nome} / {m.uf}</span>
+                              <span style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>IBGE {m.codigo}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ fontSize: 11, color: outroMunicipio ? '#92400e' : 'var(--text-muted)', marginTop: 5, lineHeight: 1.4 }}>
+                      {outroMunicipio
+                        ? 'ISS direcionado para outro município (cLocPrestacao diferente da sede). Para serviços com incidência no local da execução (ex.: obras 07.02, limpeza 07.10, mão de obra 17.05), o SEFIN destina o ISS automaticamente a esta cidade.'
+                        : 'No Padrão Nacional, para destinar o ISS a outro município (serviços da LC 116 tributados no local), basta buscar e selecionar a cidade onde o serviço foi prestado.'}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="form-group" style={{ marginTop: 10, marginBottom: 0 }}>
                 <label className="form-label">Descrição do serviço *</label>
                 <textarea className="form-control" rows={3} maxLength={2000} style={{ resize: 'vertical' }}
                   placeholder="Descreva os serviços prestados (aparece na NFS-e)..."
@@ -5036,7 +5255,245 @@ export default function NfsePainel({
                 </div>
               </OpcaoNota>
               </MaisDetalhes>
-              <div style={{ height: 10 }} />
+              <div style={{ height: 8 }} />
+
+              {/* Reforma Tributária 2026/2027 (LC 214/2025 · NT 007 / NT 009) — IBS / CBS e Nota de Ajuste */}
+              <MaisDetalhes
+                rotulo="IBS / CBS & Nota de Ajuste (NT 009 · Crédito / Débito)"
+                aberto={mostrarIbsCbsNota || ajusteIbsCbs.finNFSe !== '0'}
+                forcado={ajusteIbsCbs.finNFSe !== '0'}
+                onAlternar={() => setMostrarIbsCbsNota(v => !v)}
+                resumo={
+                  ajusteIbsCbs.finNFSe === '1'
+                    ? 'Nota de Crédito IBS/CBS (finNFSe 1)'
+                    : ajusteIbsCbs.finNFSe === '2'
+                      ? 'Nota de Débito IBS/CBS (finNFSe 2)'
+                      : ibsCbsNota.cIndOp && ibsCbsNota.cClassTrib
+                        ? `Regular · cIndOp ${ibsCbsNota.cIndOp} · CST ${ibsCbsNota.cst || ibsCbsNota.cClassTrib.slice(0, 3)} · cClassTrib ${ibsCbsNota.cClassTrib}`
+                        : parametros?.opSimpNac === 1
+                          ? 'padrão integral automático com NBS'
+                          : 'obrigatório no Simples em 01/2027'
+                }
+              >
+                {/* Seletor de Finalidade da NFS-e (NT 009: 0 Regular | 1 Crédito | 2 Débito) */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                  <div className="nfse-seg">
+                    {([
+                      { v: '0', label: '0 · Regular' },
+                      { v: '1', label: '1 · Nota de Crédito' },
+                      { v: '2', label: '2 · Nota de Débito' },
+                    ] as const).map(op => (
+                      <button
+                        key={op.v}
+                        type="button"
+                        className={`nfse-seg-btn${ajusteIbsCbs.finNFSe === op.v ? ' active' : ''}`}
+                        onClick={() => {
+                          setAjusteIbsCbs(a => ({
+                            ...a,
+                            finNFSe: op.v,
+                            tpNota: op.v === '0' ? '' : (a.tpNota || '01'),
+                          }));
+                          if (op.v !== '0' && (!ibsCbsNota.cIndOp || !ibsCbsNota.cClassTrib)) {
+                            setIbsCbsNota({ cIndOp: '100301', cst: '000', cClassTrib: '000001', indFinal: '0' });
+                          }
+                        }}
+                      >
+                        {op.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Campos específicos da Nota de Ajuste (Crédito = 1 / Débito = 2) */}
+                {(ajusteIbsCbs.finNFSe === '1' || ajusteIbsCbs.finNFSe === '2') && (
+                  <div
+                    style={{
+                      background: ajusteIbsCbs.finNFSe === '1' ? '#eff6ff' : '#fffbeb',
+                      border: ajusteIbsCbs.finNFSe === '1' ? '1px solid #bfdbfe' : '1px solid #fcd34d',
+                      borderRadius: 9,
+                      padding: '10px 12px',
+                      marginBottom: 10,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: ajusteIbsCbs.finNFSe === '1' ? '#1e40af' : '#92400e' }}>
+                      {ajusteIbsCbs.finNFSe === '1'
+                        ? 'Nota de Ajuste de Crédito IBS/CBS (finNFSe = 1 · reduz imposto devido)'
+                        : 'Nota de Ajuste de Débito IBS/CBS (finNFSe = 2 · acresce imposto devido)'}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">
+                          {ajusteIbsCbs.finNFSe === '1' ? 'Tipo da Nota de Crédito (tpNFSeCredito) *' : 'Tipo da Nota de Débito (tpNFSeDebito) *'}
+                        </label>
+                        <select
+                          className="form-control"
+                          style={{ background: '#ffffff' }}
+                          value={ajusteIbsCbs.tpNota}
+                          onChange={e => setAjusteIbsCbs(a => ({ ...a, tpNota: e.target.value }))}
+                        >
+                          <option value="">— Selecione o motivo do ajuste —</option>
+                          {(ajusteIbsCbs.finNFSe === '1' ? TIPOS_NOTA_CREDITO : TIPOS_NOTA_DEBITO).map(t => (
+                            <option key={t.codigo} value={t.codigo}>{t.codigo} — {t.descricao}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">NFS-e Referenciada (puxar da lista ou colar chave 50 díg.)</label>
+                        <select
+                          className="form-control"
+                          style={{ background: '#ffffff', marginBottom: 4 }}
+                          value={nfseList.some(n => n.chaveAcesso === ajusteIbsCbs.refNFSe) ? ajusteIbsCbs.refNFSe : ''}
+                          onChange={e => { if (e.target.value) setAjusteIbsCbs(a => ({ ...a, refNFSe: e.target.value })); }}
+                        >
+                          <option value="">— Selecionar NFS-e emitida anteriormente —</option>
+                          {nfseList
+                            .filter(n => n.status === 'emitida' && !!n.chaveAcesso && !ehNotaTomada(n, cnpjEmpresaAtual))
+                            .slice(0, 40)
+                            .map(n => (
+                              <option key={n.id} value={n.chaveAcesso!}>
+                                Nº {n.numero} · {n.tomadorRazaoSocial} ({fmt.currency(n.valorServicos)})
+                              </option>
+                            ))}
+                        </select>
+                        <input
+                          className="form-control"
+                          maxLength={50}
+                          style={{ background: '#ffffff', fontFamily: 'monospace', fontSize: 11.5 }}
+                          placeholder="Chave de acesso da NFS-e original (50 dígitos)"
+                          value={ajusteIbsCbs.refNFSe}
+                          onChange={e => setAjusteIbsCbs(a => ({ ...a, refNFSe: apenasDigitos(e.target.value).slice(0, 50) }))}
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">Valor Ajuste IBS — gIBSCBSAjuste (R$)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="form-control"
+                          style={{ background: '#ffffff', fontVariantNumeric: 'tabular-nums' }}
+                          placeholder="0,00"
+                          value={ajusteIbsCbs.vIBS}
+                          onChange={e => setAjusteIbsCbs(a => ({ ...a, vIBS: e.target.value }))}
+                        />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">Valor Ajuste CBS — gIBSCBSAjuste (R$)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="form-control"
+                          style={{ background: '#ffffff', fontVariantNumeric: 'tabular-nums' }}
+                          placeholder="0,00"
+                          value={ajusteIbsCbs.vCBS}
+                          onChange={e => setAjusteIbsCbs(a => ({ ...a, vCBS: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 26, padding: '0 9px', fontSize: 11 }}
+                    onClick={() => setIbsCbsNota({ cIndOp: '100301', cst: '000', cClassTrib: '000001', indFinal: '0' })}
+                  >
+                    Integral (CBS 0,90% + IBS 0,10%)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 26, padding: '0 9px', fontSize: 11 }}
+                    onClick={() => setIbsCbsNota({ cIndOp: '100301', cst: '200', cClassTrib: '200028', indFinal: '0' })}
+                  >
+                    Redução 30% (Profissões)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 26, padding: '0 9px', fontSize: 11 }}
+                    onClick={() => setIbsCbsNota({ cIndOp: '100301', cst: '200', cClassTrib: '200029', indFinal: '0' })}
+                  >
+                    Redução 60% (Saúde / Educação)
+                  </button>
+                  {(ibsCbsNota.cIndOp || ibsCbsNota.cClassTrib) && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ height: 26, padding: '0 8px', fontSize: 11, color: 'var(--text-muted)' }}
+                      onClick={() => setIbsCbsNota({ cIndOp: '', cst: '', cClassTrib: '', indFinal: '0' })}
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">cIndOp (6 díg.)</label>
+                    <input
+                      className="form-control"
+                      maxLength={6}
+                      placeholder="100301"
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
+                      value={ibsCbsNota.cIndOp}
+                      onChange={e => setIbsCbsNota(a => ({ ...a, cIndOp: apenasDigitos(e.target.value).slice(0, 6) }))}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">cClassTrib (6 díg.)</label>
+                    <input
+                      className="form-control"
+                      maxLength={6}
+                      placeholder="000001"
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
+                      value={ibsCbsNota.cClassTrib}
+                      onChange={e => {
+                        const v = apenasDigitos(e.target.value).slice(0, 6);
+                        setIbsCbsNota(a => ({ ...a, cClassTrib: v, cst: v.length >= 3 ? v.slice(0, 3) : a.cst }));
+                      }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">CST IBS/CBS (auto)</label>
+                    <input
+                      className="form-control"
+                      maxLength={3}
+                      placeholder="000"
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
+                      value={ibsCbsNota.cst}
+                      onChange={e => setIbsCbsNota(a => ({ ...a, cst: apenasDigitos(e.target.value).slice(0, 3) }))}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Consumidor Final</label>
+                    <select
+                      className="form-control"
+                      value={ibsCbsNota.indFinal}
+                      onChange={e => setIbsCbsNota(a => ({ ...a, indFinal: e.target.value }))}
+                    >
+                      <option value="0">0 — Não (B2B)</option>
+                      <option value="1">1 — Sim (Final)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.45 }}>
+                  <strong>NT 009 / LC 214:</strong> os 3 primeiros dígitos do <code>cClassTrib</code> definem automaticamente o <code>CST</code>.
+                  {' '}A SEFIN Nacional calcula <strong>CBS (0,90%)</strong> e <strong>IBS (0,10%)</strong> no XML autorizado sem descontar do valor líquido.
+                  {parametros?.opSimpNac === 1 && !apenasDigitos(form.cNbs) && (
+                    <span style={{ color: '#b45309', fontWeight: 600 }}> · Atenção: informe também o Código NBS em “Códigos do serviço” para conformidade total no Regime Regular.</span>
+                  )}
+                </div>
+              </MaisDetalhes>
 
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
                 Os valores oficiais são confirmados pelo Sefin Nacional no momento da autorização.
@@ -5180,6 +5637,21 @@ export default function NfsePainel({
                       <span style={{ color: 'var(--text-muted)' }}>Código Serviço</span>
                       <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{form.codigoServico || '—'}</strong>
                     </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, gap: 8 }}>
+                      <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Local Prestação</span>
+                      <strong
+                        style={{
+                          color:
+                            parametros?.codigoMunicipio && apenasDigitos(form.municipioPrestacao) && apenasDigitos(form.municipioPrestacao) !== apenasDigitos(parametros.codigoMunicipio)
+                              ? '#b45309'
+                              : 'var(--text-primary)',
+                          textAlign: 'right',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {nomeMunicipioPrest || form.municipioPrestacao || '—'}
+                      </strong>
+                    </div>
                   </div>
 
                   {/* Balancete Fiscal ao Vivo */}
@@ -5218,6 +5690,42 @@ export default function NfsePainel({
                         <span>Líquido (vLiq)</span>
                         <span>{fmt.currency(estimativa.valorLiquido)}</span>
                       </div>
+                      {ibsCbsNota.cIndOp.length === 6 && ibsCbsNota.cClassTrib.length === 6 && valorForm > 0 && (() => {
+                        const eh2027OuMais = (form.dataCompetencia || '').slice(0, 7) >= '2027-01';
+                        const fatorRed = ibsCbsNota.cClassTrib === '200028' ? 0.7 : ibsCbsNota.cClassTrib === '200029' ? 0.4 : 1;
+                        const estCbs = Math.round(valorForm * 0.009 * fatorRed * 100) / 100;
+                        const estIbs = Math.round(valorForm * 0.001 * fatorRed * 100) / 100;
+                        return (
+                          <div style={{ borderTop: '1px dashed var(--border)', paddingTop: 6, marginTop: 4, fontSize: 11, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div style={{ fontWeight: 700, color: '#0c5ba8', fontSize: 10.5 }}>
+                              {eh2027OuMais ? 'Reforma 2027 (Calculado SEFIN)' : 'Reforma 2026 (Informativo SEFIN)'}
+                            </div>
+                            {eh2027OuMais ? (
+                              <>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span>CBS (substitui PIS/COFINS)</span>
+                                  <span style={{ fontWeight: 600 }}>Via SEFIN</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span>IBS ({(0.1 * fatorRed).toFixed(2).replace('.', ',')}%)</span>
+                                  <span>{fmt.currency(estIbs)}</span>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span>CBS ({(0.9 * fatorRed).toFixed(2).replace('.', ',')}%)</span>
+                                  <span>{fmt.currency(estCbs)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span>IBS ({(0.1 * fatorRed).toFixed(2).replace('.', ',')}%)</span>
+                                  <span>{fmt.currency(estIbs)}</span>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 

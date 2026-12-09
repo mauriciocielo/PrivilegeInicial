@@ -9,6 +9,47 @@ import { acessoEmissaoNegado } from '../../../../lib/nfse/servidor';
 // Até três provedores em sequência, com 8 s cada.
 export const maxDuration = 30;
 
+interface MunicipioIbgeItem {
+  codigo: string;
+  nome: string;
+  uf: string;
+  norm: string;
+}
+
+let cacheMunicipiosIbge: MunicipioIbgeItem[] | null = null;
+
+function normalizarTextoMun(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+async function obterMunicipiosIbge(): Promise<MunicipioIbgeItem[]> {
+  if (cacheMunicipiosIbge) return cacheMunicipiosIbge;
+  const res = await fetch('https://servicodados.ibge.gov.br/api/v1/localidades/municipios?orderBy=nome', {
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) return [];
+  const lista = (await res.json()) as Array<{
+    id: number;
+    nome: string;
+    microrregiao?: { mesorregiao?: { UF?: { sigla?: string } } };
+    'regiao-imediata'?: { 'regiao-intermediaria'?: { UF?: { sigla?: string } } };
+  }>;
+  cacheMunicipiosIbge = lista.map((m) => {
+    const uf = m.microrregiao?.mesorregiao?.UF?.sigla || m['regiao-imediata']?.['regiao-intermediaria']?.UF?.sigla || '';
+    return {
+      codigo: String(m.id).padStart(7, '0'),
+      nome: m.nome,
+      uf,
+      norm: normalizarTextoMun(`${m.nome} ${uf}`),
+    };
+  });
+  return cacheMunicipiosIbge;
+}
+
 function cpfValido(cpf: string): boolean {
   const d = apenasDigitos(cpf);
   if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
@@ -34,7 +75,32 @@ export async function GET(request: Request) {
     const cnpj = apenasDigitos(url.searchParams.get('cnpj') || '');
     const cpf = apenasDigitos(url.searchParams.get('cpf') || '');
     const cep = apenasDigitos(url.searchParams.get('cep') || '');
+    const municipio = (url.searchParams.get('municipio') || '').trim();
+    const ibge = apenasDigitos(url.searchParams.get('ibge') || '');
     const empresaId = (url.searchParams.get('empresaId') || '').trim();
+
+    if (ibge.length === 7) {
+      const lista = await obterMunicipiosIbge().catch(() => []);
+      const achado = lista.find((m) => m.codigo === ibge);
+      if (!achado) return NextResponse.json({ error: 'Município IBGE não encontrado.' }, { status: 404 });
+      return NextResponse.json({ codigo: achado.codigo, nome: achado.nome, uf: achado.uf });
+    }
+
+    if (municipio.length >= 2) {
+      const lista = await obterMunicipiosIbge().catch(() => []);
+      const termo = normalizarTextoMun(municipio);
+      const termos = termo.split(/\s+/).filter(Boolean);
+      const resultados = lista
+        .filter((m) => termos.every((t) => m.norm.includes(t) || m.codigo.includes(t)))
+        .sort((a, b) => {
+          const aIni = normalizarTextoMun(a.nome).startsWith(termo) ? 0 : 1;
+          const bIni = normalizarTextoMun(b.nome).startsWith(termo) ? 0 : 1;
+          return aIni - bIni || a.nome.localeCompare(b.nome);
+        })
+        .slice(0, 12)
+        .map(({ codigo, nome, uf }) => ({ codigo, nome, uf }));
+      return NextResponse.json({ municipios: resultados });
+    }
 
     if (cnpj) {
       if (!cnpjValido(cnpj)) return NextResponse.json({ error: 'CNPJ inválido.' }, { status: 400 });

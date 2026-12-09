@@ -101,6 +101,41 @@ export interface DadosEventoDps {
   bairro?: string | null;
 }
 
+export const FINALIDADES_NFSE = [
+  { codigo: '0', descricao: 'NFS-e Regular' },
+  { codigo: '1', descricao: 'NFS-e de Crédito (Ajuste IBS/CBS)' },
+  { codigo: '2', descricao: 'NFS-e de Débito (Ajuste IBS/CBS)' },
+] as const;
+
+export const TIPOS_NOTA_CREDITO = [
+  { codigo: '01', descricao: 'Multa e juros' },
+  { codigo: '02', descricao: 'Apropriação de crédito presumido / ajuste a favor' },
+  { codigo: '03', descricao: 'Retorno ou ajuste parcial de operação anterior' },
+] as const;
+
+export const TIPOS_NOTA_DEBITO = [
+  { codigo: '01', descricao: 'Transferência de créditos para Cooperativas' },
+  { codigo: '02', descricao: 'Anulação de Crédito por Saídas Imunes/Isentas' },
+  { codigo: '03', descricao: 'Débitos de notas fiscais não processadas na apuração' },
+  { codigo: '04', descricao: 'Multa e juros' },
+  { codigo: '05', descricao: 'Transferência de crédito na sucessão' },
+  { codigo: '06', descricao: 'Pagamento antecipado' },
+  { codigo: '07', descricao: 'Outros ajustes de débito IBS/CBS' },
+] as const;
+
+export interface DadosAjusteIbsCbsDps {
+  /** 0 = Regular, 1 = Crédito IBS/CBS, 2 = Débito IBS/CBS (NT 009). */
+  finNFSe: '0' | '1' | '2';
+  /** Chave de acesso (50 dígitos) da NFS-e original referenciada (<gRefNFSe><refNFSe>). */
+  refNFSe?: string | null;
+  /** Código de motivo do ajuste (<tpNFSeCredito> ou <tpNFSeDebito>). */
+  tpNota?: string | null;
+  /** Valor de ajuste de IBS (<gIBSCBSAjuste><vIBS>). */
+  vIBS?: number;
+  /** Valor de ajuste de CBS (<gIBSCBSAjuste><vCBS>). */
+  vCBS?: number;
+}
+
 export interface DadosDps {
   ambiente: AmbienteNfse;
   serie: string;
@@ -142,19 +177,29 @@ export interface DadosDps {
   evento?: DadosEventoDps | null;
   /** Grupo <subst> (TCSubstituicao) — substitui e cancela oficialmente uma NFS-e anterior. */
   substituicao?: DadosSubstituicaoDps | null;
+  /** NT 009 (Reforma Tributária): Nota de Ajuste de Crédito (finNFSe=1) ou Débito (finNFSe=2) IBS/CBS. */
+  ajusteIbsCbs?: DadosAjusteIbsCbsDps | null;
 }
 
 export const apenasDigitos = (v?: string | null) => (v || '').replace(/\D/g, '');
 
+/** Limpa CPF/CNPJ preservando letras maiúsculas para suportar o CNPJ Alfanumérico (IN RFB 2.229/2024 · NT 009). */
+export const limparDocumentoFiscal = (v?: string | null) => (v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+function valorCharCnpj(ch: string): number {
+  return ch.charCodeAt(0) - 48; // '0'->0..'9'->9, 'A'->17..'Z'->42 (IN RFB 2.229/2024)
+}
+
 function digitoVerificadorOk(doc: string, pesos: number[], posicao: number): boolean {
-  const soma = pesos.reduce((acc, peso, i) => acc + Number(doc[i]) * peso, 0);
+  const soma = pesos.reduce((acc, peso, i) => acc + valorCharCnpj(doc[i]) * peso, 0);
   const resto = soma % 11;
   return Number(doc[posicao]) === (resto < 2 ? 0 : 11 - resto);
 }
 
+/** Valida CNPJ numérico tradicional e CNPJ Alfanumérico (12 posições [0-9A-Z] + 2 DV numéricos, IN RFB 2.229/2024). */
 export function cnpjValido(valor: string): boolean {
-  const d = apenasDigitos(valor);
-  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  const d = limparDocumentoFiscal(valor);
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(d) || /^([0-9A-Z])\1+$/.test(d)) return false;
   return digitoVerificadorOk(d, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], 12)
     && digitoVerificadorOk(d, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], 13);
 }
@@ -293,7 +338,7 @@ function problemasSemTomador(d: DadosDps): string[] {
 /** Problemas que fariam o Sefin rejeitar a DPS (ou gerar nota em desconformidade), checados antes de assinar. */
 export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new Date()): string[] {
   const problemas: string[] = [];
-  const doc = apenasDigitos(d.tomadorDocumento);
+  const doc = limparDocumentoFiscal(d.tomadorDocumento);
 
   if (!cnpjValido(cfg.cnpj)) problemas.push('CNPJ da empresa inválido.');
   if (apenasDigitos(cfg.codigoMunicipio).length !== 7) problemas.push('Informe o código IBGE do município da empresa (7 dígitos) na configuração.');
@@ -369,6 +414,19 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
     }
     if (!d.destinatario.nome?.trim()) {
       problemas.push('Informe o nome/razão social do destinatário.');
+    }
+  }
+
+  if (d.ajusteIbsCbs && (d.ajusteIbsCbs.finNFSe === '1' || d.ajusteIbsCbs.finNFSe === '2')) {
+    const chaveRef = apenasDigitos(d.ajusteIbsCbs.refNFSe);
+    if (chaveRef && chaveRef.length !== 50) {
+      problemas.push('Chave de acesso da NFS-e referenciada no ajuste deve ter 50 dígitos.');
+    }
+    if (!d.ajusteIbsCbs.tpNota) {
+      problemas.push('Selecione o tipo/motivo do ajuste de Crédito ou Débito IBS/CBS.');
+    }
+    if (!grupoIbsCbsCompleto(cfg)) {
+      problemas.push('Preencha os códigos de IBS/CBS (cIndOp, CST e cClassTrib) para emitir Nota de Ajuste.');
     }
   }
 
@@ -514,16 +572,29 @@ function montarEvento(ev?: DadosEventoDps | null, nt009 = false): string {
   );
 }
 
-function montarIbsCbs(cfg: ConfigFiscalNfse, nt009: boolean): string {
+function montarIbsCbs(cfg: ConfigFiscalNfse, nt009: boolean, ajuste?: DadosAjusteIbsCbsDps | null): string {
   if (!grupoIbsCbsCompleto(cfg)) return '';
+  const fin = ajuste?.finNFSe === '1' || ajuste?.finNFSe === '2' ? ajuste.finNFSe : '0';
+  const ehAjuste = fin === '1' || fin === '2';
+  const chaveRef = ehAjuste ? apenasDigitos(ajuste?.refNFSe) : '';
+  const vIbsAj = ehAjuste ? Math.max(0, Math.round((Number(ajuste?.vIBS) || 0) * 100) / 100) : 0;
+  const vCbsAj = ehAjuste ? Math.max(0, Math.round((Number(ajuste?.vCBS) || 0) * 100) / 100) : 0;
   const classificacao = [txt('CST', cfg.ibsCbsCst!), txt('cClassTrib', cfg.ibsCbsCClassTrib!)].join('');
   return tag('IBSCBS',
-    !nt009 && txt('finNFSe', '0'),
+    !nt009 && txt('finNFSe', fin),
     !!cfg.ibsCbsIndFinal && txt('indFinal', cfg.ibsCbsIndFinal),
     txt('cIndOp', cfg.ibsCbsCIndOp!),
     // Na NT 009 Release 2 (Item 2.10), <indDest> foi movido para a raiz de <infDPS> (logo após <toma>).
     !nt009 && txt('indDest', '0'),
-    tag('valores', tag('trib', nt009 ? classificacao : tag('gIBSCBS', classificacao))),
+    ehAjuste && ajuste?.tpNota && (fin === '1' ? txt('tpNFSeCredito', ajuste.tpNota) : txt('tpNFSeDebito', ajuste.tpNota)),
+    ehAjuste && chaveRef.length === 50 && tag('gRefNFSe', txt('refNFSe', chaveRef)),
+    tag('valores',
+      tag('trib', nt009 ? classificacao : tag('gIBSCBS', classificacao)),
+      ehAjuste && (vIbsAj > 0 || vCbsAj > 0) && tag('gIBSCBSAjuste',
+        vIbsAj > 0 && txt('vIBS', dec2(vIbsAj)),
+        vCbsAj > 0 && txt('vCBS', dec2(vCbsAj)),
+      ),
+    ),
   );
 }
 
@@ -546,7 +617,7 @@ export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new 
   const leiaute = leiauteDoAmbiente(d.ambiente, cfg.leiaute);
   const nt009 = leiaute === LEIAUTE_NT009;
   const id = idDps(cfg, d.serie, d.nDps);
-  const doc = apenasDigitos(d.tomadorDocumento);
+  const doc = limparDocumentoFiscal(d.tomadorDocumento);
   // cTribMun: Código de Tributação Municipal. No padrão NFS-e Nacional (TCCodTribMun),
   // se informado, deve ser um subcódigo de até 3 dígitos (ex: "001"). Se o usuário ou emissor
   // informar o mesmo código nacional (ex: 6 dígitos "171901"), NÃO deve ser enviado na tag <cTribMun>,
@@ -596,12 +667,12 @@ export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new 
     txt('nDPS', d.nDps),
     txt('dCompet', dataCompetenciaFiscal(d.dataCompetencia, agora)),
     txt('tpEmit', '1'),
-    nt009 && txt('finNFSe', '0'),
+    nt009 && txt('finNFSe', d.ajusteIbsCbs?.finNFSe === '1' || d.ajusteIbsCbs?.finNFSe === '2' ? d.ajusteIbsCbs.finNFSe : '0'),
     txt('cLocEmi', apenasDigitos(cfg.codigoMunicipio)),
     substBloco,
     // Com tpEmit=1 o Sefin puxa nome e endereço do cadastro: enviá-los dá E0128/E0121.
     tag('prest',
-      txt('CNPJ', apenasDigitos(cfg.cnpj)),
+      txt('CNPJ', limparDocumentoFiscal(cfg.cnpj)),
       !!im && txt('IM', im),
       tag('regTrib',
         txt('opSimpNac', cfg.opSimpNac),
@@ -654,7 +725,7 @@ export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new 
         montarTotTrib(cfg),
       ),
     ),
-    montarIbsCbs(cfg, nt009),
+    montarIbsCbs(cfg, nt009, d.ajusteIbsCbs),
   ].filter(Boolean).join('');
 
   return {

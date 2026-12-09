@@ -73,7 +73,11 @@ const DESCRICOES = {
     4: 'PIS/COFINS Retidos, CSLL Não Retido', 5: 'PIS Retido, COFINS/CSLL Não Retido', 6: 'COFINS Retido, PIS/CSLL Não Retido',
     7: 'PIS Não Retido, COFINS/CSLL Retidos', 8: 'PIS/COFINS Não Retidos, CSLL Retido', 9: 'COFINS Não Retido, PIS/CSLL Retidos',
   } as Record<string, string>,
-  finNFSe: { 0: 'NFS-e regular' } as Record<string, string>,
+  finNFSe: {
+    0: 'NFS-e regular',
+    1: 'NFS-e de Crédito (Ajuste IBS/CBS)',
+    2: 'NFS-e de Débito (Ajuste IBS/CBS)',
+  } as Record<string, string>,
 };
 
 const descricao = (mapa: Record<string, string>, codigo: string) => mapa[codigo] || (codigo ? codigo : TRACO);

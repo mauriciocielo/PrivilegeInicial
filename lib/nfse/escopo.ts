@@ -28,8 +28,12 @@ const EMPRESA_DO_CERTIFICADO: Prisma.EmpresaWhereInput = {
     {
       nfseConfig: {
         is: {
-          usarProcuracao: true,
-          OR: [{ procuracaoStatus: 'ativa' }, { dadosImportadosEm: { not: null } }],
+          OR: [
+            { usarProcuracao: true, procuracaoStatus: 'ativa' },
+            { usarProcuracao: true, dadosImportadosEm: { not: null } },
+            { usarProcuracao: false, certValidoAte: { not: null } },
+            { codigoMunicipio: { not: null } },
+          ],
         },
       },
     },

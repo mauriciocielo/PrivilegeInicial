@@ -169,6 +169,16 @@ export async function POST(request: Request) {
             motivo: textoOuNull(body.substituicao.motivo),
           }
         : null,
+      ajusteIbsCbs:
+        body?.ajusteIbsCbs && (body.ajusteIbsCbs.finNFSe === '1' || body.ajusteIbsCbs.finNFSe === '2')
+          ? {
+              finNFSe: body.ajusteIbsCbs.finNFSe as '1' | '2',
+              refNFSe: textoOuNull(body.ajusteIbsCbs.refNFSe),
+              tpNota: textoOuNull(body.ajusteIbsCbs.tpNota),
+              vIBS: Number(body.ajusteIbsCbs.vIBS) || 0,
+              vCBS: Number(body.ajusteIbsCbs.vCBS) || 0,
+            }
+          : null,
     };
 
     // A alíquota do Simples muda com o faturamento: a digitada na nota vale para esta emissão.
@@ -199,13 +209,37 @@ export async function POST(request: Request) {
       };
     }
 
-    // Reforma Tributária (LC 214/2025 — 2026): para Regime Regular (opSimpNac === 1),
-    // se a nota tiver NBS e o grupo IBS/CBS não tiver sido preenchido manualmente na configuração,
-    // aplica o padrão nacional de tributação integral (CST 000 / cClassTrib 000001 / cIndOp 100301)
-    // para que a SEFIN calcule automaticamente CBS (0,90%) e IBS (0,10%) sem nota em desconformidade.
+    // Sobrescrita opcional de IBS/CBS informada diretamente na tela de emissão (NT 007 / NT 009)
+    const ibsNota = body?.ibsCbs;
+    if (ibsNota && typeof ibsNota === 'object') {
+      const cIndOpNota = apenasDigitos(ibsNota.cIndOp || '').slice(0, 6);
+      const cClassNota = apenasDigitos(ibsNota.cClassTrib || '').slice(0, 6);
+      const cstNota = apenasDigitos(ibsNota.cst || '').slice(0, 3) || (cClassNota.length === 6 ? cClassNota.slice(0, 3) : '');
+      const indFinalNota = ibsNota.indFinal === '1' || ibsNota.indFinal === '0' ? ibsNota.indFinal : configParaEmissao.ibsCbsIndFinal;
+      if (cIndOpNota.length === 6 && cstNota.length === 3 && cClassNota.length === 6) {
+        configParaEmissao = {
+          ...configParaEmissao,
+          ibsCbsCIndOp: cIndOpNota,
+          ibsCbsCst: cstNota,
+          ibsCbsCClassTrib: cClassNota,
+          ibsCbsIndFinal: indFinalNota || '0',
+        };
+      }
+    }
+
+    // Reforma Tributária (LC 214/2025):
+    // - 2026: Regime Regular (opSimpNac === 1) com NBS
+    // - A partir de 01/2027: também obrigatório para Simples Nacional (opSimpNac === 3)
+    // Se o grupo IBS/CBS não tiver sido preenchido manualmente, aplica o padrão integral
+    // (CST 000 / cClassTrib 000001 / cIndOp 100301) para conformidade com o Portal Nacional.
+    const competenciaEmissao = String(dados.dataCompetencia || '').slice(0, 7);
+    const exigeIbsCbsNoRegime =
+      configParaEmissao.opSimpNac === 1 ||
+      (configParaEmissao.opSimpNac === 3 && competenciaEmissao >= '2027-01') ||
+      !!dados.ajusteIbsCbs;
     if (
-      configParaEmissao.opSimpNac === 1 &&
-      apenasDigitos(dados.cNbs).length > 0 &&
+      exigeIbsCbsNoRegime &&
+      (apenasDigitos(dados.cNbs).length > 0 || !!dados.ajusteIbsCbs) &&
       !configParaEmissao.ibsCbsCIndOp &&
       !configParaEmissao.ibsCbsCst &&
       !configParaEmissao.ibsCbsCClassTrib
