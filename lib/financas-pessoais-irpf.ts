@@ -147,6 +147,8 @@ export function montarPedidoDocumentoIrpf(avaliacao: AvaliacaoIrpf, descricao?: 
 export function pareceDocumentoFiscalParaAnexar(params: {
   texto: string;
   mediaUrl?: string | null;
+  /** Há gasto dedutível das últimas 24 h esperando a nota (o Léo acabou de pedir). */
+  aguardandoNota?: boolean;
 }): boolean {
   const mediaUrl = String(params.mediaUrl || '');
   if (!mediaUrl.startsWith('data:image/') && !mediaUrl.startsWith('data:application/pdf')) return false;
@@ -155,6 +157,9 @@ export function pareceDocumentoFiscalParaAnexar(params: {
   if (/\b(boleto|linha\s+digitavel|codigo\s+de\s+barras|nosso\s+numero|cedente)/.test(t) && !pistaFiscal) {
     return false;
   }
+  // O Léo pediu a NFS-e/recibo e chegou um PDF sem cara de boleto: é a nota. A Elizabete mandou a nota
+  // "4108403...pdf" logo depois do pedido e ela virou boleto de R$ 61 milhões (10/12/2026).
+  if (params.aguardandoNota && mediaUrl.startsWith('data:application/pdf')) return true;
   // Pista de serviço dedutível (na legenda ou na leitura da imagem) ou pedido explícito de IRPF
   if (
     /\b(irpf|imposto\s+de\s+renda|consulta|medic|dentist|odonto|psicolog|psiquiatr|fisioterap|fonoaudiolog|terapeut|hospital|clinica|laboratorio|exame|plano\s+de\s+saude|unimed|escola|faculdade|universidade|colegio|creche|pgbl|previdencia|protese|ortopedic)/.test(

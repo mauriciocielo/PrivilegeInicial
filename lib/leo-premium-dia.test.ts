@@ -92,11 +92,12 @@ describe('Alerta de preço', () => {
 });
 
 describe('Boleto e Pix', () => {
-  const linha = '23793.38128 60000.000003 00000.000400 1 16560000015990';
+  // Dígitos verificadores dos campos válidos (a linha sem DV certo não é mais aceita como boleto)
+  const linha = '23793.38128 60000.000004 00000.000406 1 16560000015990';
   it('extrai linha digitável e Pix copia e cola', () => {
     expect(extrairCodigoPagamento(`Pague até o vencimento ${linha}`)).toEqual({
       tipo: 'boleto',
-      codigo: '23793381286000000000300000000400116560000015990',
+      codigo: '23793381286000000000400000000406116560000015990',
     });
     const pix = '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D';
     expect(extrairCodigoPagamento(`pix: ${pix}`)).toEqual({ tipo: 'pix', codigo: pix });

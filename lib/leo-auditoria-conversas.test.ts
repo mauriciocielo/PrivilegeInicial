@@ -4,7 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./prisma', () => ({ default: {} }));
 
-import { mensagemNaoEhLancamento } from './leo-premium-dia';
+import {
+  extrairCodigoPagamento,
+  linhaDigitavelValida,
+  mensagemNaoEhLancamento,
+  VALOR_BOLETO_MAXIMO_SEM_CONFIRMAR,
+  vencimentoPlausivel,
+} from './leo-premium-dia';
+import { pareceDocumentoFiscalParaAnexar } from './financas-pessoais-irpf';
+import { interpretarCorrecaoValor } from './leo-correcao-valor';
 import { iaAnunciaAcaoQueNaoFez } from './financas-pessoais-aprendizado';
 import { pareceRespostaRendaOnboarding, pareceRespostaOcupacaoOnboarding } from './financas-pessoais-parametrizacao';
 import { descricaoLancamentoSuspeita, detectarAnomaliasConversa } from './leo-sentinela';
@@ -105,6 +113,42 @@ describe('Caso Yasmin (04/12): explicação e reclamação não viram lançament
     expect(extrairNumeroValor('Vc somou duas vezes o meu salário')).toBe(0);
     expect(extrairNumeroValor('paguei duas parcelas')).toBe(0);
     expect(extrairNumeroValor('gastei cinquenta reais')).toBe(50);
+  });
+});
+
+describe('Caso Elizabete (10/12): nota fiscal lida como boleto de R$ 61 milhões', () => {
+  const chaveNota = '41084032209350502000117000000000043326127000011';
+  it('chave de 47 dígitos sem dígito verificador de boleto não é boleto', () => {
+    expect(linhaDigitavelValida(chaveNota)).toBe(false);
+    expect(extrairCodigoPagamento(`📄 ${chaveNota}QT6.pdf`)).toBeNull();
+    // Boletos reais continuam valendo (Itaú, BB, Caixa)
+    expect(linhaDigitavelValida('34191.09008 63571.277308 71444.640008 1 95810000245050')).toBe(true);
+    expect(linhaDigitavelValida('00190.00009 03076.620008 01140.859172 5 16560000011499')).toBe(true);
+    expect(linhaDigitavelValida('10498.18824 62002.133544 70626.002185 7 00000000000000')).toBe(true);
+  });
+  it('vencimento em 2034 não é plausível', () => {
+    const hoje = new Date('2026-12-10T12:00:00Z');
+    expect(vencimentoPlausivel('2034-04-08', hoje)).toBe(false);
+    expect(vencimentoPlausivel('2027-01-10', hoje)).toBe(true);
+    expect(VALOR_BOLETO_MAXIMO_SEM_CONFIRMAR).toBeLessThan(61270000.11);
+  });
+  it('PDF logo depois do pedido da NFS-e é a nota, não boleto', () => {
+    const pdf = 'data:application/pdf;base64,AAAA';
+    expect(pareceDocumentoFiscalParaAnexar({ texto: `📄 ${chaveNota}QT6.pdf`, mediaUrl: pdf })).toBe(false);
+    expect(pareceDocumentoFiscalParaAnexar({ texto: `📄 ${chaveNota}QT6.pdf`, mediaUrl: pdf, aguardandoNota: true })).toBe(true);
+    expect(pareceDocumentoFiscalParaAnexar({ texto: '📄 boleto.pdf', mediaUrl: pdf, aguardandoNota: true })).toBe(false);
+  });
+  it('as respostas dela corrigem o valor em vez de lançar outro gasto', () => {
+    expect(interpretarCorrecaoValor('Erro no valor')).toEqual({ novoValor: 0, valorNegado: 0 });
+    expect(interpretarCorrecaoValor('Não é 61.270.000,11')).toEqual({ novoValor: 0, valorNegado: 61270000.11 });
+    expect(interpretarCorrecaoValor('Valor errado')).toEqual({ novoValor: 0, valorNegado: 0 });
+    expect(interpretarCorrecaoValor('não é 61.270.000,11, é 250')).toEqual({ novoValor: 250, valorNegado: 61270000.11 });
+    expect(interpretarCorrecaoValor('o valor é 250,00')).toEqual({ novoValor: 250, valorNegado: 0 });
+    expect(interpretarCorrecaoValor('valor certo R$ 1.250,90')).toEqual({ novoValor: 1250.9, valorNegado: 0 });
+    // Não sequestra lançamentos e perguntas
+    expect(interpretarCorrecaoValor('gastei 50 no mercado')).toBeNull();
+    expect(interpretarCorrecaoValor('qual o valor da fatura?')).toBeNull();
+    expect(interpretarCorrecaoValor('valor do aluguel 1500')).toBeNull();
   });
 });
 

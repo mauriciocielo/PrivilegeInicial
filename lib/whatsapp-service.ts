@@ -2623,8 +2623,12 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  // Verifica lições aprendidas e ensinadas pelo consultor
-  const taught = await findTaughtAnswer(cleanText).catch(() => null);
+  // Verifica lições aprendidas e ensinadas pelo consultor.
+  // Assinante do Léo não recebe as lições do escritório: "Valor errado" casava com a lição de preço da
+  // consultoria e a Elizabete recebeu "qual o seu nome e o que você procura?" (10/12/2026).
+  const taught = (await ehClientePrivilegeLeo(params.phone).catch(() => false))
+    ? null
+    : await findTaughtAnswer(cleanText).catch(() => null);
   if (taught && taught.lesson && taught.lesson.topic !== 'Site / Documento') {
     await dispatchBotReply({
       chatId: params.chatId,

@@ -615,6 +615,20 @@ export function pedidoConfirmacaoRenda(lida: number): string {
  * Remove pelo valor ("tira 1.499,43 das entradas") ou apaga cópias ("vc somou duas vezes o salário").
  * Na dúvida (valores iguais de tipos diferentes), pergunta em vez de apagar.
  */
+/** Gasto dedutível das últimas 24 h ainda sem nota/recibo (o Léo pediu a NFS-e ao anotar). */
+async function temGastoEsperandoNota(ownerKey: string): Promise<boolean> {
+  const rows = await db
+    .$queryRawUnsafe<Array<{ ok: number }>>(
+      `SELECT 1 AS ok FROM financas_pessoais_lancamentos
+       WHERE owner_key = $1 AND dedutivel_irpf = TRUE AND tipo = 'despesa'
+         AND comprovante_data IS NULL AND created_at >= NOW() - INTERVAL '24 hours'
+       LIMIT 1`,
+      ownerKey
+    )
+    .catch(() => []);
+  return Boolean(rows[0]);
+}
+
 async function tratarCorrecaoDeLancamento(ownerKey: string, texto: string): Promise<string | null> {
   const pedido = interpretarCorrecaoLancamento(texto, parseValor(texto));
   if (!pedido) return null;
@@ -963,6 +977,24 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  // "Erro no valor" / "não é 61.270.000,11" / "o valor é 250" logo depois de um lançamento ou boleto (caso Elizabete, 10/12/2026)
+  if (!params.mediaUrl) {
+    const { tratarCorrecaoValor } = await import('./leo-correcao-valor');
+    const respCorrecao = await tratarCorrecaoValor({
+      ownerKey,
+      cleanPhone: params.cleanPhone,
+      texto: limpo,
+      fmtBRL,
+    }).catch((err) => {
+      console.warn('[Léo] Falha na correção de valor:', err);
+      return null;
+    });
+    if (respCorrecao) {
+      await params.enviarMensagem(params.sendJid, respCorrecao);
+      return true;
+    }
+  }
+
   if (!params.mediaUrl) {
     const respVencBoleto = await atualizarVencimentoUltimoBoleto({
       ownerKey,
@@ -1068,7 +1100,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (
       ehPdf &&
       !detectarPedidoAntiGolpe(limpo) &&
-      !pareceDocumentoFiscalParaAnexar({ texto: limpo, mediaUrl: params.mediaUrl })
+      !pareceDocumentoFiscalParaAnexar({
+        texto: limpo,
+        mediaUrl: params.mediaUrl,
+        aguardandoNota: await temGastoEsperandoNota(ownerKey),
+      })
     ) {
       const respBoletoPdf = await guardarCodigoPagamento({
         ownerKey,
@@ -4412,7 +4448,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   if (
     params.mediaUrl &&
     params.mediaUrl.length <= 4 * 1024 * 1024 &&
-    pareceDocumentoFiscalParaAnexar({ texto: limpo, mediaUrl: params.mediaUrl })
+    pareceDocumentoFiscalParaAnexar({
+      texto: limpo,
+      mediaUrl: params.mediaUrl,
+      aguardandoNota: params.mediaUrl.startsWith('data:application/pdf') && (await temGastoEsperandoNota(ownerKey)),
+    })
   ) {
     await ensureFinancasPessoaisTables();
     const aguardando = await db.$queryRawUnsafe<

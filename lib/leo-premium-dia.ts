@@ -402,6 +402,57 @@ export async function verificarAlertasPreco(
 // 5. BOLETO / PIX PRONTO NO DIA DO VENCIMENTO
 // =================================================================
 
+function dvModulo10(num: string): number {
+  let soma = 0;
+  let peso = 2;
+  for (let i = num.length - 1; i >= 0; i--) {
+    let p = Number(num[i]) * peso;
+    if (p > 9) p = Math.floor(p / 10) + (p % 10);
+    soma += p;
+    peso = peso === 2 ? 1 : 2;
+  }
+  return (10 - (soma % 10)) % 10;
+}
+
+function dvModulo11Arrecadacao(num: string): number {
+  let soma = 0;
+  let peso = 2;
+  for (let i = num.length - 1; i >= 0; i--) {
+    soma += Number(num[i]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const dv = 11 - (soma % 11);
+  return dv >= 10 ? 0 : dv;
+}
+
+/**
+ * Confere os dígitos verificadores da linha digitável. Sem isso, qualquer sequência de 47 dígitos virava
+ * boleto: a chave da NFS-e no nome do PDF da Elizabete virou "R$ 61.270.000,11, vence em 2034" (10/12/2026).
+ */
+export function linhaDigitavelValida(linha: string): boolean {
+  const d = String(linha || '').replace(/\D/g, '');
+  if (d.length === 47) {
+    return (
+      dvModulo10(d.slice(0, 9)) === Number(d[9]) &&
+      dvModulo10(d.slice(10, 20)) === Number(d[20]) &&
+      dvModulo10(d.slice(21, 31)) === Number(d[31])
+    );
+  }
+  if (d.length === 48) {
+    if (d[0] !== '8') return false;
+    const mod10 = d[2] === '6' || d[2] === '7';
+    const mod11 = d[2] === '8' || d[2] === '9';
+    if (!mod10 && !mod11) return false;
+    for (let b = 0; b < 4; b++) {
+      const bloco = d.slice(b * 12, b * 12 + 11);
+      const dv = mod10 ? dvModulo10(bloco) : dvModulo11Arrecadacao(bloco);
+      if (dv !== Number(d[b * 12 + 11])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 /** Extrai todos os códigos de pagamento (linha digitável 47/48 dígitos e/ou Pix copia e cola). */
 export function extrairTodosCodigosPagamento(texto: string): { boleto?: string; pix?: string } {
   const t = String(texto || '');
@@ -422,7 +473,7 @@ export function extrairTodosCodigosPagamento(texto: string): { boleto?: string; 
     const blocos = linha.match(/\d[\d.\t -]{43,66}\d/g) || [];
     for (const b of blocos) {
       const digitos = b.replace(/\D/g, '');
-      if (digitos.length === 47 || digitos.length === 48) {
+      if ((digitos.length === 47 || digitos.length === 48) && linhaDigitavelValida(digitos)) {
         resultado.boleto = digitos;
         break;
       }
@@ -433,7 +484,7 @@ export function extrairTodosCodigosPagamento(texto: string): { boleto?: string; 
     const blocos = t.match(/\d[\d.\s-]{43,66}\d/g) || [];
     for (const b of blocos) {
       const digitos = b.replace(/\D/g, '');
-      if (digitos.length === 47 || digitos.length === 48) {
+      if ((digitos.length === 47 || digitos.length === 48) && linhaDigitavelValida(digitos)) {
         resultado.boleto = digitos;
         break;
       }
@@ -732,6 +783,16 @@ ${trecho}`;
   return { descricao, categoria, vencimento, valor };
 }
 
+export const VALOR_BOLETO_MAXIMO_SEM_CONFIRMAR = 100000;
+
+/** Vencimento entre 1 ano atrás e 2 anos à frente (fora disso é leitura errada do código). */
+export function vencimentoPlausivel(iso: string, hoje = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return false;
+  const t = Date.parse(`${iso}T12:00:00Z`);
+  const dia = 86400000;
+  return t >= hoje.getTime() - 366 * dia && t <= hoje.getTime() + 731 * dia;
+}
+
 export async function guardarCodigoPagamento(p: {
   ownerKey: string;
   cleanPhone?: string;
@@ -785,7 +846,9 @@ export async function guardarCodigoPagamento(p: {
   });
 
   valor = interpretado.valor || valor;
-  const vencimento = interpretado.vencimento;
+  // Leitura absurda (valor acima de R$ 100 mil ou vencimento a mais de 2 anos) não entra no controle sem confirmação
+  const valorSuspeito = valor > VALOR_BOLETO_MAXIMO_SEM_CONFIRMAR;
+  const vencimento = vencimentoPlausivel(interpretado.vencimento) ? interpretado.vencimento : '';
   const descricao = interpretado.descricao;
   const categoria = interpretado.categoria || 'Contas Fixas';
 
@@ -806,7 +869,7 @@ export async function guardarCodigoPagamento(p: {
   let lancadoNoSistema = false;
   let jaEstavaLancado = false;
   const dataLanc = vencimento || hojeBrasilia();
-  if (valor > 0) {
+  if (valor > 0 && !valorSuspeito) {
     const centavos = Math.round(valor * 100);
     const formaPagamento = cod.tipo === 'pix' ? 'PIX' : 'Boleto';
     const dup = await db
@@ -854,6 +917,13 @@ export async function guardarCodigoPagamento(p: {
   }
 
   const vencFmt = vencimento ? vencimento.split('-').reverse().join('/') : '';
+  if (valorSuspeito) {
+    return [
+      `🧾 *${cod.tipo === 'pix' ? 'Pix' : 'Boleto'} guardado: ${descricao}*`,
+      `⚠️ Li o valor como *${fmtBRL(valor)}*, mas isso parece errado, então *não lancei* no seu controle.`,
+      `Me diga o valor certo assim: _"o valor é 250,00"_.`,
+    ].join('\n');
+  }
   return [
     `🧾 *${cod.tipo === 'pix' ? 'Pix' : 'Boleto'} guardado${lancadoNoSistema ? ' e lançado no sistema' : ''}: ${descricao}*`,
     valor ? `• *Valor:* ${fmtBRL(valor)}` : '',
