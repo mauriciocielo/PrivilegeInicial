@@ -29,6 +29,25 @@ export async function transcreverImagensExtrato(imagens: string[]): Promise<stri
   return textos.join('\n').trim();
 }
 
+/**
+ * A IA às vezes lê "01/12" (dia/mês) como mês/dia e devolve 2026-01-12. Confere no texto do extrato:
+ * se "12/01" não aparece e "01/12" aparece, a data certa é 2026-12-01.
+ * Caso Maurício (10/12/2026): o extrato de dezembro caiu em janeiro, março, abril, julho e outubro.
+ */
+export function corrigirDataInvertidaExtrato(iso: string, textoExtrato: string): string {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return iso;
+  const [, ano, mes, dia] = m;
+  if (Number(dia) > 12 || dia === mes) return iso; // dia > 12 não tem como estar invertido
+  const texto = String(textoExtrato || '');
+  const aparece = (dd: string, mm: string) =>
+    new RegExp(`(?<!\\d)${dd}\\s*[/.-]\\s*${mm}(?!\\d)`).test(texto) ||
+    new RegExp(`(?<!\\d)${Number(dd)}\\s*/\\s*${mm}(?!\\d)`).test(texto);
+  const comoVeio = aparece(dia, mes); // "12/01" no texto confirma 12 de janeiro
+  const invertida = aparece(mes, dia); // "01/12" no texto indica 1º de dezembro
+  return !comoVeio && invertida ? `${ano}-${dia}-${mes}` : iso;
+}
+
 /** Usa IA para extrair todas as movimentações reais (entradas e saídas) do texto de um extrato PDF. */
 export async function extrairTransacoesPdfComIA(textoPdf: string): Promise<TransacaoExtratoPf[]> {
   const limpo = (textoPdf || '').trim();
@@ -40,6 +59,7 @@ export async function extrairTransacoesPdfComIA(textoPdf: string): Promise<Trans
 Extraia TODAS as movimentações reais (entradas e saídas) do texto abaixo.
 REGRAS IMPORTANTES:
 - IGNORE cabeçalhos, dados da conta, "Saldo Anterior", "Saldo do Dia", "SALDO DIA", "Saldo Final", "Saldo Disponível", "Total de Entradas/Saídas".
+- As datas do extrato estão no padrão brasileiro, DIA primeiro: "01/12" é 1º de dezembro (YYYY-12-01), NUNCA 12 de janeiro.
 - Se a data não tiver ano, use o ano que aparecer no cabeçalho do extrato (ou ${anoAtual}).
 - Formate data como YYYY-MM-DD.
 - valor deve ser número positivo (ex: 85.5).
@@ -70,7 +90,7 @@ ${trecho}`;
       const val = Math.round(Math.abs(Number(item?.valor || 0)) * 100) / 100;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dataStr) || !Number.isFinite(val) || val <= 0) continue;
       out.push({
-        data: dataStr,
+        data: corrigirDataInvertidaExtrato(dataStr, trecho),
         descricao: String(item?.descricao || 'Movimentação bancária (PDF)').trim().slice(0, 120),
         valor: val,
         tipo: item?.tipo === 'receita' ? 'receita' : 'despesa',

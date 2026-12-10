@@ -13,6 +13,7 @@ import {
 } from './leo-premium-dia';
 import { pareceDocumentoFiscalParaAnexar } from './financas-pessoais-irpf';
 import { interpretarCorrecaoValor } from './leo-correcao-valor';
+import { corrigirDataInvertidaExtrato } from './financas-pessoais-extrato';
 import { iaAnunciaAcaoQueNaoFez } from './financas-pessoais-aprendizado';
 import { pareceRespostaRendaOnboarding, pareceRespostaOcupacaoOnboarding } from './financas-pessoais-parametrizacao';
 import { descricaoLancamentoSuspeita, detectarAnomaliasConversa } from './leo-sentinela';
@@ -113,6 +114,21 @@ describe('Caso Yasmin (04/12): explicação e reclamação não viram lançament
     expect(extrairNumeroValor('Vc somou duas vezes o meu salário')).toBe(0);
     expect(extrairNumeroValor('paguei duas parcelas')).toBe(0);
     expect(extrairNumeroValor('gastei cinquenta reais')).toBe(50);
+  });
+});
+
+describe('Caso Maurício (10/12): extrato de dezembro caiu em outros meses', () => {
+  const texto = '01/12 CRÉD.FL.PG.SALÁ.INT 2.094,32 C\n03/12 PIX.EMIT.OUT IF-MSM 470,00 D\n07/12 PIX RECEB.OUTRA IF 3.776,73 C';
+  it('desinverte dia e mês quando o texto do extrato mostra o contrário', () => {
+    expect(corrigirDataInvertidaExtrato('2026-01-12', texto)).toBe('2026-12-01');
+    expect(corrigirDataInvertidaExtrato('2026-03-12', texto)).toBe('2026-12-03');
+    expect(corrigirDataInvertidaExtrato('2026-07-12', texto)).toBe('2026-12-07');
+  });
+  it('não mexe em data certa nem em dia acima de 12', () => {
+    expect(corrigirDataInvertidaExtrato('2026-12-01', texto)).toBe('2026-12-01');
+    expect(corrigirDataInvertidaExtrato('2026-11-15', '15/11 MERCADO 50,00 D')).toBe('2026-11-15');
+    // As duas formas aparecem: fica como a IA leu
+    expect(corrigirDataInvertidaExtrato('2026-01-12', '12/01 A 10,00\n01/12 B 20,00')).toBe('2026-01-12');
   });
 });
 

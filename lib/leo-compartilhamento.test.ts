@@ -184,6 +184,7 @@ describe('Agenda compartilhada (cônjuge & cliente) + Orçamentos Agro', () => {
           papel: 'operacional',
         },
       ])
+      .mockResolvedValueOnce([]) // cônjuge vinculado no painel: nenhum
       .mockResolvedValueOnce([{ user_id: 'u-gabriel', phone: '5546999445566' }]);
 
     const keys = await chavesDoParceiro('5546999048990');
@@ -191,6 +192,30 @@ describe('Agenda compartilhada (cônjuge & cliente) + Orçamentos Agro', () => {
     expect(keys).toContain('user:u-gabriel');
     // Peão com escopo 'agro' operacional NUNCA entra nas finanças compartilhadas
     expect(keys).not.toContain('phone:99778899');
+  });
+
+  it('cônjuge vinculado no painel entra nas finanças dos dois (caso Maurício e Karen)', async () => {
+    const linhaKaren = {
+      nome: 'Karen',
+      phone: '5546991158139',
+      user_id: 'u-karen',
+      conjuge_nome: 'Maurício',
+      conjuge_phone: '5546999016003',
+      conjuge_user_id: 'u-mau',
+    };
+    // Do lado do Maurício: sem compartilhamento pelo WhatsApp, só o vínculo que a Karen fez no painel
+    queryRawMock.mockResolvedValueOnce([]).mockResolvedValueOnce([linhaKaren]);
+    const doMau = await chavesDoParceiro('5546999016003');
+    expect(doMau).toContain('phone:91158139');
+    expect(doMau).toContain('user:u-karen');
+    // Do lado da Karen
+    queryRawMock.mockResolvedValueOnce([]).mockResolvedValueOnce([linhaKaren]);
+    const daKaren = await chavesDoParceiro('5546991158139');
+    expect(daKaren).toContain('phone:99016003');
+    expect(daKaren).toContain('user:u-mau');
+    // Mesmo final, outro DDD: não é o Maurício
+    queryRawMock.mockResolvedValueOnce([]).mockResolvedValueOnce([linhaKaren]);
+    expect(await chavesDoParceiro('5541999016003')).toEqual([]);
   });
 
   it('telefonesAgendaCompartilhada respeita privado, cônjuge e cliente com DDD', async () => {

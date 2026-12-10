@@ -226,16 +226,58 @@ export async function compartilhamentosAtivosDoTelefone(cleanPhone: string, esco
 }
 
 /**
+ * Cônjuge vinculado pelo painel (financas_pessoais_assinaturas.conjuge_*, com compartilhar_financas ligado).
+ * Antes só o vínculo feito pelo WhatsApp (leo_compartilhamentos) contava no Léo: Maurício e Karen,
+ * vinculados pelo painel, não viam os dados um do outro no WhatsApp (10/12/2026).
+ */
+export async function conjugesVinculadosNoPainel(
+  cleanPhone: string
+): Promise<Array<{ telefone: string; nome: string; userId: string | null }>> {
+  const s8 = digitos(cleanPhone).slice(-8);
+  if (s8.length !== 8) return [];
+  let rows: Array<{ nome: string; phone: string; user_id: string | null; conjuge_nome: string; conjuge_phone: string; conjuge_user_id: string | null }> = [];
+  try {
+    rows =
+      (await db.$queryRawUnsafe<typeof rows>(
+        `SELECT nome, phone, user_id, conjuge_nome, conjuge_phone, conjuge_user_id
+         FROM financas_pessoais_assinaturas
+         WHERE compartilhar_financas = TRUE AND COALESCE(status, 'ativo') = 'ativo'
+           AND COALESCE(conjuge_phone, '') <> ''
+           AND (RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
+                OR RIGHT(REGEXP_REPLACE(COALESCE(conjuge_phone, ''), '[^0-9]', '', 'g'), 8) = $1)`,
+        s8
+      )) || [];
+  } catch {
+    rows = [];
+  }
+  if (!Array.isArray(rows)) rows = [];
+  const saida: Array<{ telefone: string; nome: string; userId: string | null }> = [];
+  for (const r of rows) {
+    if (mesmoTelefone(r.phone, cleanPhone)) {
+      saida.push({ telefone: r.conjuge_phone, nome: r.conjuge_nome || '', userId: r.conjuge_user_id || null });
+    } else if (mesmoTelefone(r.conjuge_phone, cleanPhone)) {
+      saida.push({ telefone: r.phone, nome: r.nome || '', userId: r.user_id || null });
+    }
+  }
+  return saida.filter((p) => normalizarTelefoneConvite(p.telefone) && !mesmoTelefone(p.telefone, cleanPhone));
+}
+
+/**
  * Chaves extras de finanças compartilhadas (casal OU família no Agro):
- * phone:<8> e user:<id> de todos os vínculos ativos nesses dois escopos.
+ * phone:<8> e user:<id> de todos os vínculos ativos nesses dois escopos, mais o cônjuge vinculado no painel.
  * Nunca inclui equipe operacional ('obras', 'agro', 'logistica') nem 'agenda_cliente' / 'agenda_conjuge'.
  */
 export async function chavesDoParceiro(cleanPhone: string): Promise<string[]> {
   const todos = await compartilhamentosAtivosDoTelefone(cleanPhone).catch(() => []);
   const comFinancas = todos.filter((c) => c.escopo === 'casal' || c.escopo === 'agro_familia');
-  if (!comFinancas.length) return [];
+  const doPainel = await conjugesVinculadosNoPainel(cleanPhone).catch(() => []);
+  if (!comFinancas.length && !doPainel.length) return [];
 
   const chaves = new Set<string>();
+  for (const p of doPainel) {
+    chaves.add(chaveDoTelefone(p.telefone));
+    if (p.userId) chaves.add(`user:${p.userId}`);
+  }
   const outrosPhones: string[] = [];
   for (const c of comFinancas) {
     const souDono = mesmoTelefone(c.donoPhone, cleanPhone);
@@ -261,7 +303,10 @@ export async function chavesDoParceiro(cleanPhone: string): Promise<string[]> {
 export async function telefoneDoParceiro(cleanPhone: string): Promise<{ telefone: string; nome: string } | null> {
   const todos = await compartilhamentosAtivosDoTelefone(cleanPhone).catch(() => []);
   const match = todos.find((c) => c.escopo === 'casal' || c.escopo === 'agenda_conjuge' || c.escopo === 'agro_familia');
-  if (!match) return null;
+  if (!match) {
+    const doPainel = (await conjugesVinculadosNoPainel(cleanPhone).catch(() => []))[0];
+    return doPainel ? { telefone: doPainel.telefone, nome: doPainel.nome } : null;
+  }
   return mesmoTelefone(match.donoPhone, cleanPhone)
     ? { telefone: match.membroPhone, nome: match.membroNome }
     : { telefone: match.donoPhone, nome: match.donoNome };

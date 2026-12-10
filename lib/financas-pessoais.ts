@@ -284,7 +284,9 @@ export async function resolverChavesFinancasUsuario(userId: string): Promise<{
   const primaryKey = phoneKey || userKey;
   const keysSet = new Set<string>([primaryKey, userKey, ...(phoneKey ? [phoneKey] : [])]);
 
-  // Se houver cônjuge vinculado com compartilhamento ativo, une as chaves do casal
+  // Se houver cônjuge vinculado com compartilhamento ativo, une as chaves do casal.
+  // Lê todas as linhas: antes o LIMIT 1 podia pegar a assinatura do próprio Maurício (sem cônjuge preenchido)
+  // em vez da da Karen (que aponta para ele), e o painel dele não mostrava os dados dela (10/12/2026).
   try {
     const vinculos = await db.$queryRawUnsafe<
       Array<{ user_id: string; phone: string; conjuge_user_id: string | null; conjuge_phone: string }>
@@ -293,11 +295,10 @@ export async function resolverChavesFinancasUsuario(userId: string): Promise<{
        FROM financas_pessoais_assinaturas
        WHERE compartilhar_financas = TRUE
          AND (user_id = $1 OR conjuge_user_id = $1)
-       LIMIT 1`,
+         AND (COALESCE(conjuge_user_id, '') <> '' OR COALESCE(conjuge_phone, '') <> '')`,
       userId
     );
-    const v = vinculos[0];
-    if (v) {
+    for (const v of vinculos) {
       if (v.user_id) keysSet.add(`user:${v.user_id}`);
       if (v.conjuge_user_id) keysSet.add(`user:${v.conjuge_user_id}`);
       const pkTit = normalizarOwnerKeyTelefone(v.phone);
