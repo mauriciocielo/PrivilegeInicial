@@ -538,10 +538,13 @@ export async function POST(request: Request) {
         const dia = String(Math.min(28, Math.max(1, Number(a.dia_cobranca || 10)))).padStart(2, '0');
         const dataLanc = `${mesAlvo}-${dia}`;
         const desc = a.cartao_nome ? `${nomeAssin} (${a.cartao_nome})` : nomeAssin;
+        // Cobrança que ainda não aconteceu fica pendente (antes a Netflix do dia 11 nascia "paga" no dia 10)
+        const hojeSp = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+        const statusLanc = dataLanc > hojeSp ? 'pendente' : 'pago';
         await db.$executeRawUnsafe(
           `INSERT INTO financas_pessoais_lancamentos
             (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-           VALUES ($1, $2, $3, $4, 'despesa', $5, $6, 'Cartão de Crédito', $7, $8, 'pago', FALSE, 'assinatura', NOW())`,
+           VALUES ($1, $2, $3, $4, 'despesa', $5, $6, 'Cartão de Crédito', $7, $8, $9, FALSE, 'assinatura', NOW())`,
           crypto.randomUUID(),
           primaryKey,
           auth.session.userId,
@@ -549,7 +552,8 @@ export async function POST(request: Request) {
           val,
           String(a.categoria || 'Lazer'),
           desc,
-          dataLanc
+          dataLanc,
+          statusLanc
         );
         lancadas++;
       }

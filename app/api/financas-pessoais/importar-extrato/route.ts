@@ -695,9 +695,14 @@ export async function POST(request: Request) {
       const dedutivel =
         p.tipo === 'despesa' && Boolean(ia.dedutivelIrpf || CATEGORIAS_DEDUTIVEIS_IRPF.has(ia.categoria));
       const destinoFinal = p.tipo === 'receita' ? ia.destino : 'lancamento';
+      // A IA chamava qualquer Pix recebido de salário ("PIX RECEB.OUTRA IF" do Maurício, 10/12/2026).
+      // Salário só com sinal na descrição; sem ele fica a regra ("Renda Extra").
+      const salarioSemSinal =
+        ia.categoria === 'Salário / Pró-labore' &&
+        !/(sal[aá]|folha|pr[oó].?labore|remunera|proventos|vencimentos)/i.test(p.descricao);
       return {
         ...p,
-        categoria: ia.categoria,
+        categoria: salarioSemSinal ? p.categoria : ia.categoria,
         destino: destinoFinal,
         patrimonioId: destinoFinal === 'rendimento_investimento' ? p.patrimonioId || encontrarInvestimentoNaDesc(p.descricao) : '',
         tipoRendimento: ia.tipoRendimento || p.tipoRendimento,

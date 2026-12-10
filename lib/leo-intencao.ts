@@ -43,8 +43,16 @@ export function mensagemNaoEhLancamento(texto: string): boolean {
   if (negaGasto(t)) return true;
   if (/\b(s[oó]|somente|apenas)\s+(gastei|tive|teve|tenho|tem)\b|\bn[aã]o\s+teve\s+mais\b|\b(n?o\s+)?m[eê]s\s+todo\b/.test(t)) return true;
   if (/^(o\s+)?valor\s+(é|e|era|foi|correto|certo)(?![a-zà-ÿ])/.test(t)) return true;
+  // Negação/reclamação do valor (caso Elizabete, 10/12/2026): "Não é 61.270.000,11" virou outro gasto de R$ 61 milhões
+  if (/^n[aã]o\s+(?:[eé]|foi|era)(?![a-zà-ÿ])/.test(t)) return true;
+  if (/(?<![a-zà-ÿ])(erro\s+no\s+valor|valor\s+(?:errado|incorreto|absurdo)|n[aã]o\s+[eé]\s+(?:esse|este)\s+valor)(?![a-zà-ÿ])/.test(t)) return true;
   if (/\bvaria(m)?\s+(os\s+)?dias?\b/.test(t)) return true;
   return false;
+}
+
+/** Acima disso o Léo pergunta antes de anotar: 10x a renda, nunca menos de R$ 50 mil. */
+export function limiteLancamentoSemConfirmar(rendaMensal: number): number {
+  return Math.max(50000, (Number(rendaMensal) || 0) * 10);
 }
 
 /**

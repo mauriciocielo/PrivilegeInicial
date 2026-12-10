@@ -68,6 +68,7 @@ import {
   registrarAlertaPreco,
   tratarComandoPerfil,
 } from './leo-premium-dia';
+import { limiteLancamentoSemConfirmar } from './leo-intencao';
 import {
   TETO_MEI_2026,
   TETO_MEI_PROXIMO_ANO,
@@ -611,11 +612,17 @@ export function pedidoConfirmacaoRenda(lida: number): string {
   ].join('\n');
 }
 
-/**
- * Executa o pedido de correção do cliente sobre o que já está anotado neste mês.
- * Remove pelo valor ("tira 1.499,43 das entradas") ou apaga cópias ("vc somou duas vezes o salário").
- * Na dúvida (valores iguais de tipos diferentes), pergunta em vez de apagar.
- */
+export { limiteLancamentoSemConfirmar };
+
+export function pedidoConfirmacaoValorAlto(valor: number, tipo: 'receita' | 'despesa', descricao: string): string {
+  const v = String(Math.round(valor * 100) / 100).replace('.', ',');
+  return [
+    `🤔 *${fmtBRL(valor)}* é um valor bem alto, então ainda *não anotei*, pra não bagunçar seu controle.`,
+    `Se estiver certo, mande: _"confirmo ${tipo === 'receita' ? 'recebi' : 'gastei'} ${v} ${String(descricao || '').slice(0, 40)}"_.`,
+    `Se foi engano, é só me mandar o valor certo.`,
+  ].join('\n');
+}
+
 /** Gasto dedutível das últimas 24 h ainda sem nota/recibo (o Léo pediu a NFS-e ao anotar). */
 async function temGastoEsperandoNota(ownerKey: string): Promise<boolean> {
   const rows = await db
@@ -630,6 +637,11 @@ async function temGastoEsperandoNota(ownerKey: string): Promise<boolean> {
   return Boolean(rows[0]);
 }
 
+/**
+ * Executa o pedido de correção do cliente sobre o que já está anotado neste mês.
+ * Remove pelo valor ("tira 1.499,43 das entradas") ou apaga cópias ("vc somou duas vezes o salário").
+ * Na dúvida (valores iguais de tipos diferentes), pergunta em vez de apagar.
+ */
 async function tratarCorrecaoDeLancamento(ownerKey: string, texto: string): Promise<string | null> {
   const pedido = interpretarCorrecaoLancamento(texto, parseValor(texto));
   if (!pedido) return null;
@@ -5259,6 +5271,24 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   if (valor <= 0) return false;
   if (!descricao) descricao = `${categoria} (${formaPagamento})`;
+
+  // Trava de bom senso: valor fora da realidade do cliente não entra sem confirmação explícita
+  // (caso Elizabete, 10/12/2026: "Não é 61.270.000,11" virou gasto de R$ 61 milhões)
+  if (!/^confirm[oa]/i.test(limpo)) {
+    const rendaRows = await db
+      .$queryRawUnsafe<Array<{ renda: any }>>(
+        `SELECT renda_mensal AS renda FROM financas_pessoais_assinaturas
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+        apenasDigitos(params.cleanPhone).slice(-8)
+      )
+      .catch(() => [] as Array<{ renda: any }>);
+    const limiteValor = limiteLancamentoSemConfirmar(Number(rendaRows?.[0]?.renda || 0));
+    if (valor > limiteValor) {
+      await params.enviarMensagem(params.sendJid, pedidoConfirmacaoValorAlto(valor, tipo, descricao));
+      return true;
+    }
+  }
+  descricao = descricao.replace(/^confirm[oa]\s+/i, '').trim() || descricao;
 
   await ensureFinancasPremiumTables();
   let escopoLanc = detectarEscopoPfOuPj(limpo);

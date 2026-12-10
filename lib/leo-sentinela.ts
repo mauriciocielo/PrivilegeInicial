@@ -15,8 +15,37 @@ import crypto from 'crypto';
 import db from './prisma';
 import { garantirColunaModulo, SO_ASSINATURA_LEO } from './assinatura-modulo';
 import { mensagemNaoEhLancamento, negaGasto, pareceCompromissoAgenda } from './leo-premium-dia';
+import { limiteLancamentoSemConfirmar } from './leo-intencao';
 
-export type TipoAnomalia = 'correcao_cliente' | 'resposta_proibida' | 'gasto_suspeito' | 'lancamento_suspeito' | 'repeticao';
+export type TipoAnomalia =
+  | 'correcao_cliente'
+  | 'resposta_proibida'
+  | 'gasto_suspeito'
+  | 'lancamento_suspeito'
+  | 'repeticao'
+  | 'valor_absurdo'
+  | 'data_suspeita';
+
+/**
+ * Lançamento com valor ou data fora da realidade, de qualquer origem (WhatsApp, boleto, extrato, fatura).
+ * Casos de 10/12/2026: boleto de R$ 61 milhões (Elizabete) e extrato de dezembro gravado em janeiro (Maurício).
+ */
+export function problemaNoLancamento(
+  l: { valor: number; data: string; origem: string; created_at: Date },
+  rendaMensal: number
+): 'valor_absurdo' | 'data_suspeita' | null {
+  if (Number(l.valor) > limiteLancamentoSemConfirmar(rendaMensal)) return 'valor_absurdo';
+  if (/^(extrato|fatura_cartao|transferencia|whatsapp|web)$/.test(String(l.origem || '')) && /^\d{4}-\d{2}-\d{2}$/.test(l.data || '')) {
+    const dias = (Date.parse(`${l.data}T12:00:00Z`) - new Date(l.created_at).getTime()) / 86400000;
+    // Extrato/transferência importados: movimento de mais de 75 dias antes ou do futuro
+    if ((l.origem === 'extrato' || l.origem === 'transferencia') && (dias < -75 || dias > 1.5)) return 'data_suspeita';
+    // Fatura: compra parcelada traz a data da compra original (pode ser antiga), mas nunca futura
+    if (l.origem === 'fatura_cartao' && dias > 1.5) return 'data_suspeita';
+    // Lançamento avulso com data a mais de 1 ano de distância
+    if (Math.abs(dias) > 366) return 'data_suspeita';
+  }
+  return null;
+}
 
 export interface MsgConversa {
   fromMe: boolean;
@@ -33,7 +62,7 @@ export interface Anomalia {
 }
 
 const RESPOSTA_PROIBIDA = /tive uma instabilidade|vou chamar algu[eé]m da (nossa )?equipe|motor de ia oscilou|n[aã]o consigo enviar [aá]udio|\*\*|【|^\s*\|.*\|\s*$/im;
-const CORRECAO = /^(n[aã]o|nao)[.!]*$|\b(errad[oa]|errou|n[aã]o\s+(era|é|e)\s+(isso|pra|para|um)|n[aã]o\s+pedi|n[aã]o\s+foi\s+isso|n[aã]o\s+entendeu|j[aá]\s+falei|de\s+novo|denovo|cancela\s+isso|apaga\s+isso|n[aã]o\s+[eé]\s+(isso|para|pra)|n[aã]o\s+ocorreu|n[aã]o\s+teve)\b/i;
+const CORRECAO = /^(n[aã]o|nao)[.!]*$|^n[aã]o\s+(?:[eé]|foi|era)\s+(?:r\$\s*)?\d|\b(errad[oa]|errou|erro\s+n[oa]|valor\s+absurdo|n[aã]o\s+(era|é|e)\s+(isso|pra|para|um)|n[aã]o\s+pedi|n[aã]o\s+foi\s+isso|n[aã]o\s+entendeu|j[aá]\s+falei|de\s+novo|denovo|cancela\s+isso|apaga\s+isso|n[aã]o\s+[eé]\s+(isso|para|pra)|n[aã]o\s+ocorreu|n[aã]o\s+teve)\b/i;
 const GASTO_ANOTADO = /gasto pessoal anotado|receita pessoal anotada|gasto (pj|da empresa) anotado/i;
 
 /** Sinais de erro numa sequência de mensagens (função pura, testada). */
@@ -110,6 +139,8 @@ const ROTULO: Record<TipoAnomalia, string> = {
   gasto_suspeito: 'Gasto anotado sem ser gasto',
   lancamento_suspeito: 'Lançamento com descrição estranha',
   repeticao: 'Cliente repetiu a mensagem',
+  valor_absurdo: 'Lançamento com valor fora da realidade',
+  data_suspeita: 'Lançamento com data fora do lugar',
 };
 
 /**
@@ -154,19 +185,37 @@ export async function verificarConversasLeo(
       msgs.map((m) => ({ fromMe: Boolean(m.from_me), texto: String(m.text || ''), em: new Date(m.ts) }))
     ).filter((a) => a.em.getTime() >= limite);
 
-    // Lançamentos novos com descrição estranha
+    // Lançamentos novos: descrição estranha (WhatsApp) e valor/data fora da realidade (qualquer origem)
     const lancs = await db
-      .$queryRawUnsafe<Array<{ descricao: string; valor: number; created_at: Date }>>(
-        `SELECT descricao, valor, created_at FROM financas_pessoais_lancamentos
-         WHERE owner_key = $1 AND origem = 'whatsapp' AND created_at >= NOW() - ($2::int * INTERVAL '1 minute')`,
+      .$queryRawUnsafe<Array<{ descricao: string; valor: number; data: string; origem: string; created_at: Date }>>(
+        `SELECT descricao, valor, data, COALESCE(origem, '') AS origem, created_at FROM financas_pessoais_lancamentos
+         WHERE owner_key = $1 AND created_at >= NOW() - ($2::int * INTERVAL '1 minute')
+           AND COALESCE(origem, '') NOT LIKE 'divida:%'`,
         `phone:${c.suf}`,
         minutos
       )
       .catch(() => []);
+    const renda = Number(
+      (
+        await db
+          .$queryRawUnsafe<Array<{ renda: any }>>(
+            `SELECT renda_mensal AS renda FROM financas_pessoais_assinaturas
+             WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1 LIMIT 1`,
+            c.suf
+          )
+          .catch(() => [] as Array<{ renda: any }>)
+      )?.[0]?.renda || 0
+    );
+    let datasForaDoLugar = 0;
     for (const l of lancs) {
-      if (descricaoLancamentoSuspeita(l.descricao)) {
-        anomalias.push({ tipo: 'lancamento_suspeito', cliente: l.descricao, leo: `Lançamento de R$ ${Number(l.valor).toFixed(2)}`, em: new Date(l.created_at) });
+      const leo = `Lançamento de R$ ${Number(l.valor).toFixed(2)} em ${l.data} (${l.origem || 'sem origem'})`;
+      if (l.origem === 'whatsapp' && descricaoLancamentoSuspeita(l.descricao)) {
+        anomalias.push({ tipo: 'lancamento_suspeito', cliente: l.descricao, leo, em: new Date(l.created_at) });
       }
+      const problema = problemaNoLancamento(l, renda);
+      // Datas fora do lugar costumam vir em lote (um extrato inteiro): avisa no máximo 3 por cliente
+      if (problema === 'data_suspeita' && ++datasForaDoLugar > 3) continue;
+      if (problema) anomalias.push({ tipo: problema, cliente: l.descricao, leo, em: new Date(l.created_at) });
     }
 
     for (const a of anomalias) {

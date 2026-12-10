@@ -22,6 +22,8 @@ const ROTULO: Record<string, { texto: string; cor: string }> = {
   gasto_suspeito: { texto: 'Gasto anotado sem ser gasto', cor: '#b91c1c' },
   lancamento_suspeito: { texto: 'Lançamento estranho', cor: '#b45309' },
   repeticao: { texto: 'Cliente repetiu', cor: '#1d4ed8' },
+  valor_absurdo: { texto: 'Valor fora da realidade', cor: '#b91c1c' },
+  data_suspeita: { texto: 'Data fora do lugar', cor: '#b45309' },
 };
 
 /** Erros que a sentinela achou nas conversas do Léo (roda a cada 30 min no servidor do WhatsApp). */

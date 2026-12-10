@@ -470,7 +470,8 @@ describe('Módulo Clínicas & Pacientes (Privilege Léo + WhatsApp da Clínica)'
     );
     expect(respLivre[0]).toContain('Agendamento confirmado com sucesso pelo Théo');
     expect(respLivre[0]).toContain('Dra. Camila');
-  });
+    // Leva ~2,5 s sozinho, mas passa de 5 s com a suíte inteira rodando em paralelo (falhava desde 07/12)
+  }, 20000);
 
   it('Théo remarca consulta existente sem duplicar quando o paciente responde novo dia e horário', async () => {
     queryRawMock

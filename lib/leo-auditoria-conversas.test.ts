@@ -14,6 +14,8 @@ import {
 import { pareceDocumentoFiscalParaAnexar } from './financas-pessoais-irpf';
 import { interpretarCorrecaoValor } from './leo-correcao-valor';
 import { corrigirDataInvertidaExtrato } from './financas-pessoais-extrato';
+import { limiteLancamentoSemConfirmar } from './leo-intencao';
+import { problemaNoLancamento } from './leo-sentinela';
 import { iaAnunciaAcaoQueNaoFez } from './financas-pessoais-aprendizado';
 import { pareceRespostaRendaOnboarding, pareceRespostaOcupacaoOnboarding } from './financas-pessoais-parametrizacao';
 import { descricaoLancamentoSuspeita, detectarAnomaliasConversa } from './leo-sentinela';
@@ -114,6 +116,40 @@ describe('Caso Yasmin (04/12): explicação e reclamação não viram lançament
     expect(extrairNumeroValor('Vc somou duas vezes o meu salário')).toBe(0);
     expect(extrairNumeroValor('paguei duas parcelas')).toBe(0);
     expect(extrairNumeroValor('gastei cinquenta reais')).toBe(50);
+  });
+});
+
+describe('Não ser burro (10/12): travas gerais', () => {
+  it('reclamação do valor nunca vira lançamento', () => {
+    for (const t of ['Não é 61.270.000,11', 'Erro no valor', 'Valor errado', 'não é esse valor', 'valor absurdo']) {
+      expect(mensagemNaoEhLancamento(t), t).toBe(true);
+    }
+    expect(mensagemNaoEhLancamento('gastei 50 no mercado')).toBe(false);
+  });
+  it('limite de valor: 10x a renda, nunca menos de R$ 50 mil', () => {
+    expect(limiteLancamentoSemConfirmar(8173)).toBe(81730);
+    expect(limiteLancamentoSemConfirmar(0)).toBe(50000);
+    expect(61270000.11).toBeGreaterThan(limiteLancamentoSemConfirmar(8173));
+  });
+  it('sentinela pega valor absurdo e extrato com data fora do lugar', () => {
+    const em = new Date('2026-12-11T02:24:34Z');
+    expect(problemaNoLancamento({ valor: 61270000.11, data: '2034-04-08', origem: 'boleto_whatsapp', created_at: em }, 8173)).toBe('valor_absurdo');
+    expect(problemaNoLancamento({ valor: 2094.32, data: '2026-01-12', origem: 'extrato', created_at: em }, 6000)).toBe('data_suspeita');
+    expect(problemaNoLancamento({ valor: 2094.32, data: '2026-12-01', origem: 'extrato', created_at: em }, 6000)).toBeNull();
+    // Fatura com compra parcelada antiga é normal; parcela de dívida no futuro também
+    expect(problemaNoLancamento({ valor: 300, data: '2026-03-02', origem: 'fatura_cartao', created_at: em }, 6000)).toBeNull();
+    expect(problemaNoLancamento({ valor: 2294.4, data: '2028-11-07', origem: 'divida:x', created_at: em }, 6000)).toBeNull();
+  });
+  it('sentinela entende as reclamações da Elizabete como correção', () => {
+    const t0 = new Date('2026-12-10T22:39:03Z').getTime();
+    const m = (s: number, fromMe: boolean, texto: string) => ({ fromMe, texto, em: new Date(t0 + s * 1000) });
+    const a = detectarAnomaliasConversa([
+      m(0, true, '🧾 *Boleto guardado e lançado no sistema*\n• *Valor:* R$ 61.270.000,11'),
+      m(129, false, 'Erro no valor'),
+      m(130, true, 'Me informe o valor correto.'),
+      m(145, false, 'Não é 61.270.000,11'),
+    ]);
+    expect(a.filter((x) => x.tipo === 'correcao_cliente').length).toBe(2);
   });
 });
 
