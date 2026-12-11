@@ -74,6 +74,14 @@ async function perguntar(texto: string): Promise<string> {
     remoteJid: `${PHONE}@s.whatsapp.net`,
   });
   await db.$executeRawUnsafe(`UPDATE whatsapp_chats SET bot_paused_until = NULL WHERE id = $1`, CHAT);
+  // A trava robô × robô (whatsapp-antiloop: 8 respostas do bot em 2 min) calava o Léo a partir
+  // do 5º caso, porque o teste pergunta em sequência rápida. Envelhece as respostas já dadas
+  // para que cada pergunta conte como uma conversa normal; a trava segue valendo para clientes.
+  await db.$executeRawUnsafe(
+    `UPDATE whatsapp_messages SET "timestamp" = "timestamp" - INTERVAL '5 minutes'
+     WHERE chat_id = $1 AND from_me = TRUE AND "timestamp" >= NOW() - INTERVAL '2 minutes'`,
+    CHAT
+  );
   return enviados.map((e) => e.texto).join('\n---\n');
 }
 

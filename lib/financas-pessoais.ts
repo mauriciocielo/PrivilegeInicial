@@ -3900,7 +3900,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
   );
   const pedeQuantoSobrouMes =
     /\b(quanto\s+sobrou\s+(pra|para)\s+fechar\s+o\s+m[eê]s|quanto\s+sobrou\s+esse\s+m[eê]s|saldo\s+do\s+m[eê]s)\b/i.test(lower) ||
-    /^(?:meu\s+)?(?:resumo|saldo|extrato|fechamento)(?:\s+d[eo]\s+m[eê]s)?[?!.]*$/i.test(lower);
+    // "resumo" fica de fora: "meu resumo do mês" é o resumo completo (gráfico e casal), não o fechamento curto.
+    /^(?:meu\s+)?(?:saldo|extrato|fechamento)(?:\s+d[eo]\s+m[eê]s)?[?!.]*$/i.test(lower);
   const mCatConsulta = lower.match(
     /\b(?:quanto\s+sobrou\s+(?:do\s+or[cç]amento\s+de|da\s+meta\s+de|de)|quanto\s+(?:eu\s+)?gastei\s+(?:de|em|com|no|na)|quanto\s+foi\s+(?:de|em|com))\s+([a-zA-ZÀ-ÿ\s]{3,35})/i
   );
