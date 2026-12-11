@@ -39,8 +39,8 @@ export function problemaNoLancamento(
     const dias = (Date.parse(`${l.data}T12:00:00Z`) - new Date(l.created_at).getTime()) / 86400000;
     // Extrato/transferência importados: movimento de mais de 75 dias antes ou do futuro
     if ((l.origem === 'extrato' || l.origem === 'transferencia') && (dias < -75 || dias > 1.5)) return 'data_suspeita';
-    // Fatura: compra parcelada traz a data da compra original (pode ser antiga), mas nunca futura
-    if (l.origem === 'fatura_cartao' && dias > 1.5) return 'data_suspeita';
+    // Fatura: entra no vencimento (até ~40 dias à frente) ou na data da compra (pode ser antiga, se parcelada)
+    if (l.origem === 'fatura_cartao' && dias > 45) return 'data_suspeita';
     // Lançamento avulso com data a mais de 1 ano de distância
     if (Math.abs(dias) > 366) return 'data_suspeita';
   }

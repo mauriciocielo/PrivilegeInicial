@@ -121,6 +121,8 @@ interface FaturaPreviewState {
   nomeArquivo: string;
   cartaoId: string;
   cartaoNome: string;
+  /** Vencimento da fatura (YYYY-MM-DD): as compras entram no controle nessa data */
+  vencimentoFatura?: string;
   resumo: {
     totalItens: number;
     conferidos: number;
@@ -435,6 +437,7 @@ export function CartoesDividasTab({
           modo: 'confirmar',
           cartaoId: faturaPreview.cartaoId,
           cartaoNome: faturaPreview.cartaoNome,
+          vencimentoFatura: faturaPreview.vencimentoFatura || '',
           itens: ativos,
         }),
       });
@@ -712,7 +715,23 @@ export function CartoesDividasTab({
                   Assinaturas detectadas: {faturaPreview.resumo.assinaturasDetectadas}
                 </span>
               )}
+              <label style={{ fontSize: 12, fontWeight: 700, padding: '2px 10px', borderRadius: 99, background: '#fef3c7', color: '#92400e', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                Vencimento da fatura:
+                <input
+                  type="date"
+                  value={faturaPreview.vencimentoFatura || ''}
+                  disabled={confirmandoFatura}
+                  onChange={(e) => setFaturaPreview((prev) => (prev ? { ...prev, vencimentoFatura: e.target.value } : prev))}
+                  style={{ fontSize: 12, border: '1px solid #fcd34d', borderRadius: 6, padding: '2px 6px', background: '#fff' }}
+                />
+              </label>
             </div>
+            <p style={{ margin: 0, padding: '6px 20px', fontSize: 11.5, color: '#64748b', borderBottom: '1px solid #e2e8f0' }}>
+              {faturaPreview.vencimentoFatura
+                ? 'As compras entram no mês do vencimento (quando o dinheiro sai), com a data da compra na descrição.'
+                : 'Sem vencimento, cada compra entra na data em que foi feita. Informe o vencimento para ela aparecer no mês da fatura.'}
+              {!faturaPreview.cartaoNome ? ' Dica: escolha o cartão antes de importar para as compras somarem na fatura dele.' : ''}
+            </p>
 
             <div style={{ overflow: 'auto', flex: 1, padding: '0 14px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

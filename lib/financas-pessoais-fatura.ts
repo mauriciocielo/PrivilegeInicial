@@ -129,6 +129,47 @@ ${trecho}`;
   }
 }
 
+/**
+ * Vencimento da fatura no texto do PDF ("Vencimento: 10/12/2026", "Data de vencimento 10/12/2026",
+ * "Vence em 10/12/2026"). '' se não achar.
+ */
+export function extrairVencimentoFatura(texto: string): string {
+  const t = String(texto || '');
+  const m = t.match(
+    /(?:data\s+(?:de\s+|do\s+)?vencimento|vencimento(?:\s+da\s+fatura)?|vence\s+em|pagar\s+at[eé])\s*[:\-]?\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{2,4})/i
+  );
+  if (!m) return '';
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3].length === 2 ? `20${m[3]}` : m[3]);
+  if (dd < 1 || dd > 31 || mm < 1 || mm > 12 || yyyy < 2020 || yyyy > 2040) return '';
+  return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+}
+
+/**
+ * Data em que a compra entra no controle: o vencimento da fatura (é quando o dinheiro sai), como nos apps
+ * de finanças. Sem vencimento, fica a data da compra. Caso Maurício (10/12/2026): a fatura que vence em
+ * dezembro entrou com as datas das compras (30/10 a 11/11) e "não apareceu" no mês.
+ */
+export function dataLancamentoItemFatura(dataCompra: string, vencimentoFatura: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(vencimentoFatura || '') ? vencimentoFatura : dataCompra;
+}
+
+/** Descrição com cartão e data da compra original quando o lançamento vai para o vencimento. */
+export function descricaoItemFatura(p: {
+  descricao: string;
+  parcela?: string;
+  cartaoNome?: string;
+  dataCompra: string;
+  vencimentoFatura: string;
+}): string {
+  const compra =
+    p.vencimentoFatura && p.dataCompra && p.dataCompra !== p.vencimentoFatura
+      ? ` (compra ${p.dataCompra.slice(8, 10)}/${p.dataCompra.slice(5, 7)})`
+      : '';
+  return `${p.descricao}${p.parcela ? ` (${p.parcela})` : ''}${compra}${p.cartaoNome ? ` · ${p.cartaoNome}` : ''}`.slice(0, 140);
+}
+
 /** Itens da fatura a partir do texto (IA; se falhar, leitor de extrato por linhas). */
 export async function extrairItensFatura(texto: string): Promise<ItemFaturaBruto[]> {
   const brutos = await extrairFaturaPdfComIA(texto);

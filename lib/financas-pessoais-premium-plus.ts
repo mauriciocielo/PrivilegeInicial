@@ -12,9 +12,12 @@ import db from './prisma';
 import { generateText } from './ai-provider';
 import {
   classificarCategoriaFatura,
+  dataLancamentoItemFatura,
+  descricaoItemFatura,
   diffDiasFatura,
   extrairItensFatura,
   extrairTextoPdfServidor,
+  extrairVencimentoFatura,
   transcreverFotoFatura,
   type ItemFaturaBruto,
 } from './financas-pessoais-fatura';
@@ -663,6 +666,8 @@ interface ItemFaturaAnalisado extends ItemFaturaBruto {
   tipo?: 'despesa' | 'receita';
   formaPagamento?: string;
   origem?: string;
+  /** Vencimento da fatura (YYYY-MM-DD): a compra entra no controle nessa data */
+  vencimentoFatura?: string;
 }
 
 /** Reconhece um extrato bancário (com movimentações de entrada/saída, saldo anterior, etc.). */
@@ -848,9 +853,15 @@ export async function analisarFaturaWhatsApp(p: {
       .catch(() => []),
   ]);
 
+  const vencimentoFatura = extrairVencimentoFatura(conteudo);
   const itens: ItemFaturaAnalisado[] = brutos.map((b) => {
     const centavos = Math.round(b.valor * 100);
-    const jaLancado = lancs.some((l) => Math.round(Number(l.valor || 0) * 100) === centavos && diffDiasFatura(l.data, b.data) <= 3);
+    // Já lançado: pela data da compra ou pelo vencimento (é lá que a fatura importada fica agora)
+    const jaLancado = lancs.some(
+      (l) =>
+        Math.round(Number(l.valor || 0) * 100) === centavos &&
+        (diffDiasFatura(l.data, b.data) <= 3 || (vencimentoFatura !== '' && l.data === vencimentoFatura))
+    );
     const assin = assinaturas.find(
       (a) => String(a.nome || '').trim().length >= 3 && b.descricao.toLowerCase().includes(String(a.nome).toLowerCase().slice(0, 6))
     );
@@ -858,7 +869,7 @@ export async function analisarFaturaWhatsApp(p: {
       assin && Number(assin.valor_mensal) > 0 && b.valor > Number(assin.valor_mensal) + 0.5
         ? Math.round((b.valor - Number(assin.valor_mensal)) * 100) / 100
         : 0;
-    return { ...b, jaLancado, jaEhAssinatura: Boolean(assin), aumentoAssinatura: aumento };
+    return { ...b, jaLancado, jaEhAssinatura: Boolean(assin), aumentoAssinatura: aumento, vencimentoFatura };
   });
 
   const total = itens.reduce((a, i) => a + i.valor, 0);
@@ -938,7 +949,10 @@ export async function lancarFaturaPendente(p: { ownerKey: string; cleanPhone: st
       const tipoLanc: 'despesa' | 'receita' = i.tipo === 'receita' ? 'receita' : 'despesa';
       const formaPag = i.formaPagamento || (ehExtrato ? 'Transferência / Extrato' : 'Cartão de Crédito');
       const origemLanc = i.origem || (ehExtrato ? 'extrato_whatsapp' : 'fatura_cartao');
-      const desc = `${i.descricao}${i.parcela ? ` (${i.parcela})` : ''}`.slice(0, 140);
+      // Fatura: a compra entra no vencimento da fatura (mês em que o dinheiro sai); extrato fica na data do movimento
+      const vencFat = ehExtrato ? '' : String(i.vencimentoFatura || '');
+      const desc = descricaoItemFatura({ descricao: i.descricao, parcela: i.parcela, dataCompra: i.data, vencimentoFatura: vencFat });
+      const dataLanc = dataLancamentoItemFatura(i.data, vencFat);
       await db.$executeRawUnsafe(
         `INSERT INTO financas_pessoais_lancamentos
           (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
@@ -951,7 +965,7 @@ export async function lancarFaturaPendente(p: { ownerKey: string; cleanPhone: st
         i.categoria || (tipoLanc === 'receita' ? 'Renda Extra' : 'Compras'),
         formaPag,
         desc,
-        i.data,
+        dataLanc,
         tipoLanc === 'despesa' && Boolean(i.dedutivelIrpf),
         origemLanc
       );

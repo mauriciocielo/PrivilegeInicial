@@ -12,8 +12,11 @@ import { ensureFinancasWealthTables } from '../../../../lib/financas-pessoais-we
 import {
   CATEGORIAS_VALIDAS_FATURA,
   REGEX_ASSINATURAS_FATURA,
+  dataLancamentoItemFatura,
+  descricaoItemFatura,
   diffDiasFatura,
   extrairItensFatura,
+  extrairVencimentoFatura,
 } from '../../../../lib/financas-pessoais-fatura';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +44,9 @@ export async function POST(request: Request) {
       const itens = Array.isArray(body?.itens) ? body.itens : [];
       const cartaoId = body?.cartaoId ? String(body.cartaoId).trim() : null;
       const cartaoNome = String(body?.cartaoNome || '').trim();
+      const vencimentoFatura = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.vencimentoFatura || ''))
+        ? String(body.vencimentoFatura)
+        : '';
 
       let lancados = 0;
       let assinaturasCriadas = 0;
@@ -64,19 +70,22 @@ export async function POST(request: Request) {
         if (valor <= 0) continue;
 
         if (raw?.lancar) {
-          const descFinal = `${descricaoBase}${parcela ? ` (${parcela})` : ''}${cartaoNome ? ` · ${cartaoNome}` : ''}`.slice(0, 140);
+          // A compra entra no vencimento da fatura (mês em que o dinheiro sai) e fica ligada ao cartão;
+          // a data da compra vai na descrição. Antes entrava na data da compra e sumia do mês da fatura.
+          const descFinal = descricaoItemFatura({ descricao: descricaoBase, parcela, cartaoNome, dataCompra: data, vencimentoFatura });
           await db.$executeRawUnsafe(
             `INSERT INTO financas_pessoais_lancamentos
-              (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-             VALUES ($1, $2, $3, $4, 'despesa', $5, $6, 'Cartão de Crédito', $7, $8, 'pago', $9, 'fatura_cartao', NOW())`,
+              (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
+             VALUES ($1, $2, $3, $4, 'despesa', $5, $6, 'Cartão de Crédito', $7, $8, $9, 'pago', $10, 'fatura_cartao', NOW())`,
             crypto.randomUUID(),
             primaryKey,
             auth.session.userId,
             phone,
             valor,
             categoria,
+            cartaoNome,
             descFinal,
-            data,
+            dataLancamentoItemFatura(data, vencimentoFatura),
             dedutivel
           );
           lancados++;
@@ -138,10 +147,14 @@ export async function POST(request: Request) {
       ),
     ]);
 
+    const vencimentoFatura = extrairVencimentoFatura(conteudo);
     const itens = brutos.map((b, idx) => {
       const centavos = Math.round(b.valor * 100);
+      // Já lançado: pela data da compra ou pelo vencimento (onde a fatura importada fica agora)
       const matchLanc = lancsExistentes.find(
-        (l) => Math.round(Number(l.valor || 0) * 100) === centavos && diffDias(l.data, b.data) <= 3
+        (l) =>
+          Math.round(Number(l.valor || 0) * 100) === centavos &&
+          (diffDias(l.data, b.data) <= 3 || (vencimentoFatura !== '' && l.data === vencimentoFatura))
       );
       const jaLancado = Boolean(matchLanc);
       const assinMatch = assinExistentes.find(
@@ -185,6 +198,7 @@ export async function POST(request: Request) {
       nomeArquivo,
       cartaoId,
       cartaoNome,
+      vencimentoFatura,
       resumo: {
         totalItens: itens.length,
         conferidos: itens.filter((i) => i.jaLancado).length,

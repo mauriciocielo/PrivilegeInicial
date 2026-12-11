@@ -14,6 +14,7 @@ import {
 import { pareceDocumentoFiscalParaAnexar } from './financas-pessoais-irpf';
 import { interpretarCorrecaoValor } from './leo-correcao-valor';
 import { corrigirDataInvertidaExtrato } from './financas-pessoais-extrato';
+import { dataLancamentoItemFatura, descricaoItemFatura, extrairVencimentoFatura } from './financas-pessoais-fatura';
 import { limiteLancamentoSemConfirmar } from './leo-intencao';
 import { problemaNoLancamento } from './leo-sentinela';
 import { iaAnunciaAcaoQueNaoFez } from './financas-pessoais-aprendizado';
@@ -150,6 +151,28 @@ describe('Não ser burro (10/12): travas gerais', () => {
       m(145, false, 'Não é 61.270.000,11'),
     ]);
     expect(a.filter((x) => x.tipo === 'correcao_cliente').length).toBe(2);
+  });
+});
+
+describe('Caso Maurício (10/12): fatura importada "não lançou" (entrou nas datas das compras)', () => {
+  it('lê o vencimento da fatura', () => {
+    expect(extrairVencimentoFatura('Resumo da fatura\nVencimento: 10/12/2026\nTotal R$ 2.050,28')).toBe('2026-12-10');
+    expect(extrairVencimentoFatura('Data de vencimento 05/01/2027')).toBe('2027-01-05');
+    expect(extrairVencimentoFatura('Vence em 10.12.26')).toBe('2026-12-10');
+    expect(extrairVencimentoFatura('Fatura de novembro sem data')).toBe('');
+  });
+  it('a compra entra no vencimento, com a data original na descrição e o cartão', () => {
+    expect(dataLancamentoItemFatura('2026-10-30', '2026-12-10')).toBe('2026-12-10');
+    expect(dataLancamentoItemFatura('2026-10-30', '')).toBe('2026-10-30');
+    expect(
+      descricaoItemFatura({ descricao: 'POSTO ALFA', parcela: '', cartaoNome: 'Evolua', dataCompra: '2026-11-02', vencimentoFatura: '2026-12-10' })
+    ).toBe('POSTO ALFA (compra 02/11) · Evolua');
+    expect(descricaoItemFatura({ descricao: 'LOJA', parcela: '2/10', dataCompra: '2026-11-02', vencimentoFatura: '' })).toBe('LOJA (2/10)');
+  });
+  it('sentinela não estranha a fatura no vencimento', () => {
+    const em = new Date('2026-12-05T12:00:00Z');
+    expect(problemaNoLancamento({ valor: 249.46, data: '2027-01-05', origem: 'fatura_cartao', created_at: em }, 6000)).toBeNull();
+    expect(problemaNoLancamento({ valor: 249.46, data: '2027-06-05', origem: 'fatura_cartao', created_at: em }, 6000)).toBe('data_suspeita');
   });
 });
 
