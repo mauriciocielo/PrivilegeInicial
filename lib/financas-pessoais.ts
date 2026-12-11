@@ -623,6 +623,23 @@ export function pedidoConfirmacaoValorAlto(valor: number, tipo: 'receita' | 'des
   ].join('\n');
 }
 
+// Último PDF lido (a mesma mensagem passa pela checagem de boleto e pela de anexar nota).
+let ultimoTextoPdfNota: { mediaUrl: string; texto: string } | null = null;
+
+/**
+ * Texto de dentro de um PDF, só pela camada de texto (sem Vision: é rápido e não gasta cota).
+ * Serve para reconhecer uma NFS-e mesmo quando o arquivo se chama "4108403...pdf".
+ */
+async function textoDoPdfParaNota(mediaUrl?: string | null): Promise<string> {
+  const url = String(mediaUrl || '');
+  if (!url.startsWith('data:application/pdf')) return '';
+  if (ultimoTextoPdfNota?.mediaUrl === url) return ultimoTextoPdfNota.texto;
+  const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
+  const texto = await extrairTextoPdfServidor(url, { semVision: true }).catch(() => '');
+  ultimoTextoPdfNota = { mediaUrl: url, texto };
+  return texto;
+}
+
 /** Gasto dedutível das últimas 24 h ainda sem nota/recibo (o Léo pediu a NFS-e ao anotar). */
 async function temGastoEsperandoNota(ownerKey: string): Promise<boolean> {
   const rows = await db
@@ -1117,6 +1134,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
         texto: limpo,
         mediaUrl: params.mediaUrl,
         aguardandoNota: await temGastoEsperandoNota(ownerKey),
+        textoPdf: await textoDoPdfParaNota(params.mediaUrl),
       })
     ) {
       const respBoletoPdf = await guardarCodigoPagamento({
@@ -4465,6 +4483,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       texto: limpo,
       mediaUrl: params.mediaUrl,
       aguardandoNota: params.mediaUrl.startsWith('data:application/pdf') && (await temGastoEsperandoNota(ownerKey)),
+      textoPdf: await textoDoPdfParaNota(params.mediaUrl),
     })
   ) {
     await ensureFinancasPessoaisTables();

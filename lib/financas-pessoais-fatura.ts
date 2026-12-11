@@ -285,7 +285,7 @@ export async function extrairImagensPdfServidor(dataUrl: string, maxPages = 3): 
 }
 
 /** Texto de um PDF recebido como data URL (base64), extraído no servidor. Faz fallback para Vision quando o PDF for imagem escaneada. */
-export async function extrairTextoPdfServidor(dataUrl: string): Promise<string> {
+export async function extrairTextoPdfServidor(dataUrl: string, opcoes?: { semVision?: boolean }): Promise<string> {
   try {
     const b64 = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
     const data = new Uint8Array(Buffer.from(b64, 'base64'));
@@ -313,7 +313,7 @@ export async function extrairTextoPdfServidor(dataUrl: string): Promise<string> 
       );
     }
     const texto = paginas.join('\n').trim();
-    if (texto.length >= 20) return texto;
+    if (texto.length >= 20 || opcoes?.semVision) return texto;
 
     // PDF sem texto selecionável (imagem escaneada / print de app bancário): extrai imagem e lê com Vision AI
     const imagens = await extrairImagensPdfServidor(dataUrl, 3);

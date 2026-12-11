@@ -11,7 +11,7 @@ import {
   VALOR_BOLETO_MAXIMO_SEM_CONFIRMAR,
   vencimentoPlausivel,
 } from './leo-premium-dia';
-import { pareceDocumentoFiscalParaAnexar } from './financas-pessoais-irpf';
+import { pareceDocumentoFiscalParaAnexar, textoPareceNotaFiscal } from './financas-pessoais-irpf';
 import { interpretarCorrecaoValor } from './leo-correcao-valor';
 import { corrigirDataInvertidaExtrato } from './financas-pessoais-extrato';
 import { dataLancamentoItemFatura, descricaoItemFatura, extrairVencimentoFatura } from './financas-pessoais-fatura';
@@ -212,6 +212,17 @@ describe('Caso Elizabete (10/12): nota fiscal lida como boleto de R$ 61 milhões
     expect(pareceDocumentoFiscalParaAnexar({ texto: `📄 ${chaveNota}QT6.pdf`, mediaUrl: pdf })).toBe(false);
     expect(pareceDocumentoFiscalParaAnexar({ texto: `📄 ${chaveNota}QT6.pdf`, mediaUrl: pdf, aguardandoNota: true })).toBe(true);
     expect(pareceDocumentoFiscalParaAnexar({ texto: '📄 boleto.pdf', mediaUrl: pdf, aguardandoNota: true })).toBe(false);
+  });
+  it('reconhece a NFS-e pelo conteúdo do PDF, mesmo sem pedido e com nome de arquivo numérico', () => {
+    const pdf = 'data:application/pdf;base64,AAAA';
+    const danfse = 'DANFSe v1.0\nDocumento Auxiliar da NFS-e\nChave de Acesso da NFS-e 4108403...\nPRESTADOR DO SERVIÇO\nCLINICA EXEMPLO LTDA\nTOMADOR DO SERVIÇO\nFULANA DE TAL\nValor do Serviço R$ 180,00';
+    expect(textoPareceNotaFiscal(danfse)).toBe(true);
+    expect(pareceDocumentoFiscalParaAnexar({ texto: `📄 ${chaveNota}QT6.pdf`, mediaUrl: pdf, textoPdf: danfse })).toBe(true);
+    // Boleto continua boleto, mesmo citando "nota fiscal" no campo de instruções
+    const boleto = 'Banco Exemplo | 34191.09008 63571.277308 71444.640008 1 95810000245050\nBeneficiário EXEMPLO LTDA\nNosso Número 123\nPagável em qualquer banco\nInstruções: referente à nota fiscal 123';
+    expect(textoPareceNotaFiscal(boleto)).toBe(false);
+    expect(pareceDocumentoFiscalParaAnexar({ texto: '📄 documento.pdf', mediaUrl: pdf, textoPdf: boleto })).toBe(false);
+    expect(textoPareceNotaFiscal('')).toBe(false);
   });
   it('as respostas dela corrigem o valor em vez de lançar outro gasto', () => {
     expect(interpretarCorrecaoValor('Erro no valor')).toEqual({ novoValor: 0, valorNegado: 0 });

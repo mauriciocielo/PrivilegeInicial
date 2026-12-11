@@ -144,14 +144,41 @@ export function montarPedidoDocumentoIrpf(avaliacao: AvaliacaoIrpf, descricao?: 
  * Diz se a mídia recebida parece documento fiscal (nota, recibo) e não boleto a pagar.
  * `texto` é a legenda/nome do arquivo ou a análise da imagem.
  */
+/**
+ * O texto de dentro do PDF é de uma nota fiscal (NFS-e/DANFSe, NF-e/DANFE ou recibo de serviço)?
+ * Boleto também traz CNPJ e valor, então exige marca própria de nota e recusa quando há linha
+ * digitável sem nenhuma marca de nota.
+ */
+export function textoPareceNotaFiscal(textoPdf?: string | null): boolean {
+  const t = semAcento(String(textoPdf || '')).toLowerCase();
+  if (t.length < 20) return false;
+  const marcasNota = [
+    /\bdanfs-?e\b/,
+    /\bdanfe\b/,
+    /nota fiscal (de servicos?|eletronica|de servico eletronica)/,
+    /\bnfs-?e\b/,
+    /chave de acesso/,
+    /prestador d[eo]s? servicos?/,
+    /tomador d[eo]s? servicos?/,
+    /\brecibo\b.{0,40}\b(consulta|sessao|atendimento|servico|honorario)/,
+  ].filter((r) => r.test(t)).length;
+  const marcasBoleto = /(linha digitavel|nosso numero|beneficiario|\bcedente\b|pagavel (em|preferencialmente)|ficha de compensacao)/.test(t);
+  if (marcasBoleto) return marcasNota >= 2;
+  return marcasNota >= 1;
+}
+
 export function pareceDocumentoFiscalParaAnexar(params: {
   texto: string;
   mediaUrl?: string | null;
   /** Há gasto dedutível das últimas 24 h esperando a nota (o Léo acabou de pedir). */
   aguardandoNota?: boolean;
+  /** Texto extraído de dentro do PDF (quando houver): o nome do arquivo nem sempre diz que é nota. */
+  textoPdf?: string | null;
 }): boolean {
   const mediaUrl = String(params.mediaUrl || '');
   if (!mediaUrl.startsWith('data:image/') && !mediaUrl.startsWith('data:application/pdf')) return false;
+  // O conteúdo do PDF é de nota fiscal: vale mais que a legenda ou o nome do arquivo.
+  if (mediaUrl.startsWith('data:application/pdf') && textoPareceNotaFiscal(params.textoPdf)) return true;
   const t = semAcento(params.texto);
   const pistaFiscal = /\b(nota|nfs-?e|nf-?e|danfe|recibo)/.test(t);
   if (/\b(boleto|linha\s+digitavel|codigo\s+de\s+barras|nosso\s+numero|cedente)/.test(t) && !pistaFiscal) {
