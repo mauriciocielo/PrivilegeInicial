@@ -259,15 +259,18 @@ export async function sincronizarSequenciaOficial(
     select: { numero: true, nDps: true },
   });
 
+  // Mesmo teto da sincronização: numeração municipal longa (ex.: 2026000000082) não cabe
+  // no contador (INT4) e fazia o botão "sincronizar sequência" dar erro.
+  const MAX_NDPS_INT4 = 2_000_000_000;
   let maiorNumero = 0;
   for (const n of notasEmitidas) {
     const num = parseInt(n.numero || '0', 10);
-    if (!isNaN(num) && num > maiorNumero) maiorNumero = num;
+    if (!isNaN(num) && num > maiorNumero && num <= MAX_NDPS_INT4) maiorNumero = num;
     const dps = parseInt(n.nDps || '0', 10);
-    if (!isNaN(dps) && dps > maiorNumero) maiorNumero = dps;
+    if (!isNaN(dps) && dps > maiorNumero && dps <= MAX_NDPS_INT4) maiorNumero = dps;
   }
 
-  const proximo = Math.max(config.proximoNDpsProducao || 1, maiorNumero + 1);
+  const proximo = Math.min(MAX_NDPS_INT4, Math.max(config.proximoNDpsProducao || 1, maiorNumero + 1));
 
   if ((config.proximoNDpsProducao || 1) < proximo) {
     await db.nfseConfig.update({

@@ -1081,15 +1081,27 @@ export default function NfsePainel({
     const proximoConfig = emProducao
       ? (parametros?.proximoNDpsProducao || 1)
       : (parametros?.proximoNDpsHomologacao || 1);
-    const doStore = parseInt(store.getNextNfseNumero(empresaId), 10) || 1;
-    const maxNfseList = nfseList
-      .filter(n => n.status !== 'cancelada' && (!emProducao || n.ambiente === 'producao'))
+    const doStore = parseInt(store.getNextNfseNumero(empresaId, empresa?.cnpj), 10) || 1;
+    // Só as notas que a própria empresa emitiu: a lista também traz as notas recebidas
+    // (tomadas), e o número delas (ex.: 150545562 de São Paulo) virava o número do rascunho.
+    const cnpjEmpresa = apenasDigitos(empresa?.cnpj || '');
+    const daEmpresa = (n: NfsE) => !cnpjEmpresa || apenasDigitos(n.prestadorCnpj || '') === cnpjEmpresa;
+    const numerosEmitidos = nfseList
+      .filter(n => daEmpresa(n) && n.status !== 'cancelada' && n.status !== 'rascunho' && (!emProducao || n.ambiente === 'producao'))
       .map(n => parseInt(n.numero, 10))
       .filter(n => !isNaN(n));
+    const maxEmitido = numerosEmitidos.length > 0 ? Math.max(...numerosEmitidos) : 0;
+    // Rascunhos contam para não repetir número entre eles, mas um rascunho com número
+    // absurdo (gerado antes desta correção) não arrasta a sequência.
+    const numerosRascunho = nfseList
+      .filter(n => daEmpresa(n) && n.status === 'rascunho')
+      .map(n => parseInt(n.numero, 10))
+      .filter(n => !isNaN(n) && n <= maxEmitido + 1000);
+    const maxNfseList = [...numerosEmitidos, ...numerosRascunho];
     const maxDaLista = maxNfseList.length > 0 ? Math.max(...maxNfseList) + 1 : 1;
     const maior = Math.max(proximoConfig, doStore, maxDaLista);
     return String(maior).padStart(6, '0');
-  }, [emProducao, parametros, empresaId, nfseList]);
+  }, [emProducao, parametros, empresaId, nfseList, empresa?.cnpj]);
 
   const handleSincronizarSequenciaOficial = async () => {
     if (!empresaId) return;
@@ -1250,7 +1262,7 @@ export default function NfsePainel({
         ...dados,
         id,
         empresaId,
-        numero: store.getNextNfseNumero(empresaId),
+        numero: store.getNextNfseNumero(empresaId, empresa?.cnpj),
         serie: parametros?.serie || '1',
         status: 'rascunho',
         prestadorCnpj: empresa?.cnpj || '',
@@ -1708,7 +1720,21 @@ export default function NfsePainel({
       return false;
     }
     if (emProducao) {
-      const confirmado = await confirmAsync(`Emitir nota fiscal REAL de ${fmt.currency(nfse.valorServicos)} para ${nfse.tomadorRazaoSocial}?`);
+      // Rascunho esquecido igual a uma nota que já saiu (mesmo tomador e valor, até 10 dias): avisa antes de emitir de novo.
+      const docTomador = apenasDigitos(nfse.tomadorCnpjCpf || '');
+      const cnpjEmp = apenasDigitos(empresa?.cnpj || '');
+      const limite = Date.now() - 10 * 86400000;
+      const igual = docTomador ? nfseList.find(n =>
+        n.id !== nfse.id && n.status === 'emitida' && n.ambiente === 'producao' &&
+        (!cnpjEmp || apenasDigitos(n.prestadorCnpj || '') === cnpjEmp) &&
+        apenasDigitos(n.tomadorCnpjCpf || '') === docTomador &&
+        Math.abs((n.valorServicos || 0) - (nfse.valorServicos || 0)) < 0.01 &&
+        new Date(`${String(n.dataEmissao || '').slice(0, 10)}T12:00:00`).getTime() >= limite
+      ) : undefined;
+      const aviso = igual
+        ? `ATENÇÃO: a NFS-e nº ${igual.numero} de ${fmt.currency(igual.valorServicos)} para este mesmo tomador já foi emitida em ${String(igual.dataEmissao).slice(0, 10).split('-').reverse().join('/')}. Emitir OUTRA nota igual?`
+        : `Emitir nota fiscal REAL de ${fmt.currency(nfse.valorServicos)} para ${nfse.tomadorRazaoSocial}?`;
+      const confirmado = await confirmAsync(aviso);
       if (!confirmado) return false;
     }
 

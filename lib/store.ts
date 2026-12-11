@@ -2335,9 +2335,20 @@ class DataStore {
     this.addDeletedRecord(id, "cf_nfse");
     this.set("cf_nfse", this.getNfsE().filter(n => n.id !== id));
   }
-  getNextNfseNumero(empresaId: string): string {
-    const list = this.getNfsE(empresaId).filter(n => n.status !== 'cancelada');
-    const nums = list.map(n => parseInt(n.numero, 10)).filter(n => !isNaN(n));
+  /**
+   * Número provisório do próximo rascunho. Só conta notas emitidas pela própria empresa:
+   * as notas recebidas (tomadas) também estão na lista e o número delas (ex.: 150545562)
+   * virava o número do rascunho. Rascunho com número absurdo não arrasta a sequência.
+   */
+  getNextNfseNumero(empresaId: string, cnpjEmpresa?: string): string {
+    const digitos = (s?: string | null) => String(s || '').replace(/\D/g, '');
+    const cnpj = digitos(cnpjEmpresa);
+    const list = this.getNfsE(empresaId).filter(n => n.status !== 'cancelada' && (!cnpj || digitos(n.prestadorCnpj) === cnpj));
+    const num = (n: NfsE) => parseInt(n.numero, 10);
+    const emitidos = list.filter(n => n.status !== 'rascunho').map(num).filter(n => !isNaN(n));
+    const maxEmitido = emitidos.length > 0 ? Math.max(...emitidos) : 0;
+    const rascunhos = list.filter(n => n.status === 'rascunho').map(num).filter(n => !isNaN(n) && n <= maxEmitido + 1000);
+    const nums = [...emitidos, ...rascunhos];
     const max = nums.length > 0 ? Math.max(...nums) : 0;
     return String(max + 1).padStart(6, '0');
   }
