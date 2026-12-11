@@ -986,6 +986,17 @@ async function migrateLancamentos(lancamentos: any[]) {
         }
       });
 
+      // Conta a receber gerada pela NFS-e (observação "... | Chave: <chave>"). Se a nota chegou
+      // ao servidor antes deste lançamento, o vínculo foi descartado em migrateNfse (o
+      // lançamento ainda não existia): foi o que deixou a NFS-e nº 57 da Privilege sem vínculo.
+      const chaveNfse = String(l.observacao || '').match(/Chave:\s*(\d{50})/)?.[1];
+      if (chaveNfse && String(l.tipo) === 'receita') {
+        await db.nfsE.updateMany({
+          where: { chaveAcesso: chaveNfse, empresaId, lancamentoId: null, gerarContaReceber: true },
+          data: { lancamentoId: String(l.id) },
+        });
+      }
+
       if ((global as any).io) {
         const itemPayload = {
           id: String(l.id),

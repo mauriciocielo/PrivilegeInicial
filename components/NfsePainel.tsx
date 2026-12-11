@@ -1557,7 +1557,21 @@ export default function NfsePainel({
     }
   };
 
+  // Um segundo clique em "Emitir"/"Salvar" enquanto o primeiro ainda espera o Sefin criava
+  // outro rascunho (o formulário ainda não tinha id): foi assim que surgiram cópias de notas
+  // já emitidas (Wosniak/Pluma) e rascunhos repetidos (Wosniak/BRF).
+  const salvandoNotaRef = useRef(false);
   const handleSave = async (emitir: boolean) => {
+    if (salvandoNotaRef.current) return;
+    salvandoNotaRef.current = true;
+    try {
+      await salvarNota(emitir);
+    } finally {
+      salvandoNotaRef.current = false;
+    }
+  };
+
+  const salvarNota = async (emitir: boolean) => {
     if (!form.discriminacao?.trim()) { toast.error('Preencha a descrição do serviço.'); return; }
     if (form.semTomador) {
       if (issRetidoForm || totalRetidoFederal(retidosForm) > 0) { toast.error('Nota sem tomador não pode ter ISS retido nem retenção federal: quem retém é o tomador.'); return; }
@@ -1586,6 +1600,8 @@ export default function NfsePainel({
     const rascunho = montarRascunho();
     if (aliquotaForm > 0) salvarUltimaAliquotaIss(empresaId, aliquotaForm);
     store.saveNfsE(rascunho);
+    // O formulário passa a ter o id: qualquer novo salvamento atualiza este rascunho, não cria outro.
+    setForm(f => ({ ...f, id: rascunho.id, numero: rascunho.numero, createdAt: rascunho.createdAt }));
     setNfseList(store.getNfsE(empresaId));
     await salvarAliquotaSimples(aliquotaSimples);
     if (!emitir) { setModalMode(null); return; }
