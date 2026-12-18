@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   contemPalavraDeCasal,
   ehEcoDeEnvioDaIa,
@@ -178,5 +178,26 @@ describe('palavras de casal', () => {
     expect(bloco).toContain('clarooo');
     expect(bloco).toContain('Claro, pode sim');
     expect(perfil.instrucoesClonagem).toBe('Mantenha o tom informal.');
+  });
+});
+
+// Servidor local conectando o WhatsApp derrubava a produção (código 440) a cada ~30s.
+describe('WhatsApp só conecta em produção', () => {
+  it('fora da produção não conecta, a menos que WHATSAPP_LOCAL=1', async () => {
+    const { whatsappPodeConectarNesteProcesso } = await import('./baileys-manager');
+    vi.stubEnv('VERCEL', '');
+    vi.stubEnv('NETLIFY', '');
+    vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', '');
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('WHATSAPP_LOCAL', '');
+    expect(whatsappPodeConectarNesteProcesso()).toBe(false);
+    vi.stubEnv('WHATSAPP_LOCAL', '1');
+    expect(whatsappPodeConectarNesteProcesso()).toBe(true);
+    vi.stubEnv('WHATSAPP_LOCAL', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(whatsappPodeConectarNesteProcesso()).toBe(true);
+    vi.stubEnv('VERCEL', '1');
+    expect(whatsappPodeConectarNesteProcesso()).toBe(false);
+    vi.unstubAllEnvs();
   });
 });

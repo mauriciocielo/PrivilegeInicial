@@ -840,7 +840,7 @@ export async function POST(req: NextRequest) {
       const sendRes = await sendBaileysLiveMessage(
         target,
         caption,
-        { mediaType, mediaUrl, fileName, mimeType },
+        { mediaType, mediaUrl, fileName, mimeType, remetente: { nome: 'Você', sentBy: 'consultor' } },
         ownerId
       );
 
@@ -851,10 +851,15 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      // Você assumiu a conversa: a IA para de responder neste chat.
+      if (chatId) {
+        await registrarPausaManualChat(ownerId, chatId, target.split('@')[0]).catch(() => {});
+      }
+      // Enviado na hora, o próprio envio já grava no histórico (como "Você"). Só grava aqui quando foi para a fila.
       const pool = getEmailDbPool();
       if (pool && chatId) {
         const msgId = `msg_wp_doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        await pool
+        if (sendRes.queued) await pool
           .query(
             `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, status, timestamp, sent_by)
              VALUES ($1, $2, $3, TRUE, 'Você', $4, $5, $6, $7, 'enviado', NOW(), 'consultor')
@@ -916,11 +921,12 @@ export async function POST(req: NextRequest) {
       if (chatId) {
         await registrarPausaManualChat(ownerId, chatId, target.split('@')[0]).catch(() => {});
       }
+      // Enviado na hora, o próprio envio já grava no histórico (como "Você"). Só grava aqui quando foi para a fila.
       const pool = getEmailDbPool();
       if (pool && chatId) {
         const msgId = `msg_wp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const textoSalvo = sendRes.enviadoComoAudio ? `🎧 [Áudio] ${texto}` : texto;
-        await pool
+        if (sendRes.queued) await pool
           .query(
             `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, status, timestamp, sent_by)
              VALUES ($1, $2, $3, TRUE, 'Você', $4, $5, 'enviado', NOW(), 'consultor')

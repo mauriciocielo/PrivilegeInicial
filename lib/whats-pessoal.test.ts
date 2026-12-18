@@ -235,3 +235,51 @@ describe('whats-pessoal — regras de decisão e menções', () => {
     expect(resFam.motivo).toContain('Família');
   });
 });
+
+// Casos reais: um amigo recebeu respostas de vendedor às 22h e uma colega marcada pelo botão "Equipe" recebeu respostas automáticas.
+describe('whats-pessoal — modo híbrido sem resposta automática para contato não marcado', () => {
+  const sempreForaDoHorario = {
+    ...defaultWhatsPessoalConfig('pessoal_1'),
+    modo: 'hibrido' as const,
+    responderForaHorario: true,
+    diasSemana: [] as number[],
+    horarioInicio: '23:59',
+    horarioFim: '00:00',
+  };
+
+  it('fora do horário, contato sem regra fica como rascunho', () => {
+    expect(estaNoHorarioComercial(sempreForaDoHorario)).toBe(false);
+    const r = decidirSeRespondeAutomatico({ config: sempreForaDoHorario, regra: null, ehGrupo: false, mencionouVoce: false });
+    expect(r.responderAuto).toBe(false);
+  });
+
+  it('contato marcado como Auto continua respondendo sozinho', () => {
+    const regraAuto: WhatsPessoalRegra = {
+      id: 'r9',
+      ownerId: 'pessoal_1',
+      alvoJid: '46900001111',
+      nomeAlvo: 'Cliente',
+      ehGrupo: false,
+      acao: 'auto',
+      instrucaoExtra: '',
+    };
+    expect(
+      decidirSeRespondeAutomatico({ config: sempreForaDoHorario, regra: regraAuto, ehGrupo: false, mencionouVoce: false }).responderAuto
+    ).toBe(true);
+  });
+
+  it('contato marcado como Equipe (rascunho) não recebe resposta automática', () => {
+    const regraEquipe: WhatsPessoalRegra = {
+      id: 'r10',
+      ownerId: 'pessoal_1',
+      alvoJid: '46900002222',
+      nomeAlvo: 'Colega',
+      ehGrupo: false,
+      acao: 'equipe_rascunho',
+      instrucaoExtra: '',
+    };
+    expect(
+      decidirSeRespondeAutomatico({ config: sempreForaDoHorario, regra: regraEquipe, ehGrupo: false, mencionouVoce: false }).responderAuto
+    ).toBe(false);
+  });
+});

@@ -2221,7 +2221,7 @@ export async function processIncomingMessage(params: {
 
       const wpCfg = await getWhatsPessoalConfig(ownerId).catch(() => null);
       const debounceSeg =
-        wpCfg && wpCfg.modoHumanoAtivo !== false ? Math.min(15, Math.max(0, wpCfg.debounceSegundos ?? 7)) : 0;
+        wpCfg && wpCfg.modoHumanoAtivo !== false ? Math.min(30, Math.max(0, wpCfg.debounceSegundos ?? 15)) : 0;
 
       if (debounceSeg > 0 && !ehGrupo) {
         agendarComDebounceMensagem(

@@ -218,12 +218,34 @@ export function defaultWhatsPessoalConfig(ownerId: string): WhatsPessoalConfig {
     equipePrompt: DEFAULT_EQUIPE_PROMPT,
     familiaPrompt: DEFAULT_FAMILIA_PROMPT,
     modoHumanoAtivo: true,
-    debounceSegundos: 7,
+    debounceSegundos: 15,
     voiceIdClonado: '',
   };
 }
 
-export async function ensureWhatsPessoalTables(): Promise<boolean> {
+let criacaoTabelasEmAndamento: Promise<boolean> | null = null;
+
+/**
+ * Cria as tabelas uma vez só. Antes, duas requisições simultâneas (a tela abre várias de uma vez)
+ * rodavam CREATE TABLE juntas e uma delas caía com "duplicate key ... pg_type_typname_nsp_index" (erro 500).
+ */
+export function ensureWhatsPessoalTables(): Promise<boolean> {
+  if (tablesEnsured) return Promise.resolve(true);
+  if (!criacaoTabelasEmAndamento) {
+    criacaoTabelasEmAndamento = criarTabelasWhatsPessoal()
+      .catch((err: any) => {
+        // Outro processo criou a mesma tabela no mesmo instante: agora ela existe, basta repetir.
+        if (err?.code === '23505') return criarTabelasWhatsPessoal();
+        throw err;
+      })
+      .finally(() => {
+        criacaoTabelasEmAndamento = null;
+      });
+  }
+  return criacaoTabelasEmAndamento;
+}
+
+async function criarTabelasWhatsPessoal(): Promise<boolean> {
   const pool = getEmailDbPool();
   if (!pool) return false;
   if (tablesEnsured) return true;
@@ -262,7 +284,7 @@ export async function ensureWhatsPessoalTables(): Promise<boolean> {
          ADD COLUMN IF NOT EXISTS equipe_prompt TEXT NOT NULL DEFAULT '',
          ADD COLUMN IF NOT EXISTS familia_prompt TEXT NOT NULL DEFAULT '',
          ADD COLUMN IF NOT EXISTS modo_humano_ativo BOOLEAN NOT NULL DEFAULT TRUE,
-         ADD COLUMN IF NOT EXISTS debounce_segundos INT NOT NULL DEFAULT 7,
+         ADD COLUMN IF NOT EXISTS debounce_segundos INT NOT NULL DEFAULT 15,
          ADD COLUMN IF NOT EXISTS voice_id_clonado TEXT NOT NULL DEFAULT ''`
     )
     .catch(() => {});
@@ -359,7 +381,7 @@ export async function getWhatsPessoalConfig(ownerId: string): Promise<WhatsPesso
     equipePrompt: String(row.equipe_prompt || DEFAULT_EQUIPE_PROMPT),
     familiaPrompt: String(row.familia_prompt || DEFAULT_FAMILIA_PROMPT),
     modoHumanoAtivo: row.modo_humano_ativo !== false,
-    debounceSegundos: Math.min(15, Math.max(0, Number(row.debounce_segundos ?? 7))),
+    debounceSegundos: Math.min(30, Math.max(0, Number(row.debounce_segundos ?? 15))),
     voiceIdClonado: String(row.voice_id_clonado || ''),
   };
 }
@@ -435,7 +457,7 @@ export async function saveWhatsPessoalConfig(
       next.equipePrompt,
       next.familiaPrompt,
       next.modoHumanoAtivo,
-      Math.min(15, Math.max(0, Number(next.debounceSegundos ?? 7))),
+      Math.min(30, Math.max(0, Number(next.debounceSegundos ?? 15))),
       (next.voiceIdClonado || '').trim(),
     ]
   );
@@ -614,6 +636,7 @@ export async function enviarRespostaWhatsPessoal(params: {
   if (!textoLimpo) return { sent: false, enviadoComoAudio: false, error: 'Texto vazio' };
   // Registra ANTES de enviar: o eco "fromMe" do Baileys pode chegar antes de o envio retornar.
   if (!params.envioManual) registrarEnvioDaIa(params.target, textoLimpo);
+  const remetente = params.envioManual ? { nome: 'Você', sentBy: 'consultor' as const } : undefined;
 
   if (params.comoAudio) {
     try {
@@ -674,6 +697,7 @@ export async function enviarRespostaWhatsPessoal(params: {
             mediaType: 'audio',
             mediaUrl: voiceRes.audioDataUrl,
             mimeType: voiceRes.mimeType,
+            remetente,
           },
           params.ownerId
         );
@@ -726,7 +750,7 @@ export async function enviarRespostaWhatsPessoal(params: {
   const sendRes = await sendBaileysLiveMessage(
     params.target,
     textoLimpo,
-    { mediaType: 'text' },
+    { mediaType: 'text', remetente },
     params.ownerId
   );
   return {
@@ -1009,11 +1033,15 @@ export function decidirSeRespondeAutomatico(params: {
   if (config.modo === 'ausente') {
     return { responderAuto: true, motivo: 'Modo Ausente ativo' };
   }
-  // Modo Híbrido
-  if (config.responderForaHorario && !estaNoHorarioComercial(config)) {
-    return { responderAuto: true, motivo: 'Fora do horário comercial (Modo Híbrido)' };
-  }
-  return { responderAuto: false, motivo: 'Dentro do horário comercial (aguardando sua aprovação)' };
+  // Modo Híbrido: contato sem marcação nunca recebe resposta automática, nem fora do horário.
+  // (Antes respondia a qualquer pessoa à noite e no fim de semana, inclusive amigos e família não marcados.)
+  // Fora do horário respondem sozinhos só os contatos marcados como Auto/Equipe/Família-auto (acima) e os leads da prospecção.
+  return {
+    responderAuto: false,
+    motivo: estaNoHorarioComercial(config)
+      ? 'Dentro do horário comercial (aguardando sua aprovação)'
+      : 'Fora do horário: contato sem marcação fica como rascunho para sua aprovação',
+  };
 }
 
 // Números de WhatsApp do próprio escritório (linhas que não são o pessoal): a IA do pessoal não conversa com eles.

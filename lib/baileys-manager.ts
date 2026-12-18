@@ -711,6 +711,16 @@ export async function startBaileysSocket(
   const st = getSessionState(ownerId);
   const authDir = getAuthDir(ownerId);
 
+  if (!whatsappPodeConectarNesteProcesso()) {
+    if (!avisoConexaoLocalDada) {
+      avisoConexaoLocalDada = true;
+      console.warn(
+        '[Baileys] WhatsApp não conecta neste servidor (fora da produção): derrubaria a conexão do Railway. Para conectar mesmo assim, use WHATSAPP_LOCAL=1.'
+      );
+    }
+    return;
+  }
+
   if (!forceReset && (st.starting || st.connected || st.sock)) {
     return;
   }
@@ -882,13 +892,20 @@ export async function startBaileysSocket(
         console.log(`[Baileys:${ownerId}] Conexão fechada (code=${statusCode}).`);
 
         if (isLoggedOut) {
+          // O WhatsApp desconectou este aparelho: as credenciais não servem mais. Sem apagá-las,
+          // o daemon tentava reconectar a cada 30s para sempre. Para voltar, é só ler um QR novo.
           st.qr = null;
+          await clearPostgresAuthState(ownerId).catch(() => {});
+          if (fs.existsSync(authDir)) {
+            try {
+              fs.rmSync(authDir, { recursive: true, force: true });
+            } catch {}
+          }
           const pool = getEmailDbPool();
           if (pool) {
-            await pool.query(
-              `UPDATE whatsapp_config SET status = 'desconectado' WHERE id = $1`,
-              [ownerId]
-            );
+            await pool
+              .query(`UPDATE whatsapp_config SET status = 'desconectado' WHERE id = $1`, [ownerId])
+              .catch((err) => console.error(`[Baileys:${ownerId}] Falha ao marcar desconectado:`, err?.message));
           }
         } else if (!isReplaced) {
           if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
@@ -1326,6 +1343,18 @@ function isServerlessRuntime(): boolean {
   return Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 }
 
+/**
+ * As credenciais do WhatsApp ficam no banco de produção. Um servidor local (npm run dev) que
+ * conecte o mesmo número derruba a produção a cada ~30s (código 440), inclusive o número do Léo.
+ * Por isso só a produção (NODE_ENV=production, como no Railway) conecta; localmente, só com WHATSAPP_LOCAL=1.
+ * Fora disso os envios vão para a fila (whatsapp_outbox) e o Railway entrega.
+ */
+export function whatsappPodeConectarNesteProcesso(): boolean {
+  if (isServerlessRuntime()) return false;
+  return process.env.NODE_ENV === 'production' || process.env.WHATSAPP_LOCAL === '1';
+}
+let avisoConexaoLocalDada = false;
+
 async function enfileirarOutboxWhatsApp(params: {
   ownerId: string;
   telefone: string;
@@ -1461,6 +1490,7 @@ async function registrarEnvioDiretoNoHistorico(params: {
   mediaType: string;
   fileName?: string;
   waKey?: any;
+  remetente?: { nome: string; sentBy: 'bot' | 'consultor' };
 }): Promise<string | null> {
   const pool = getEmailDbPool();
   const digits = params.digits.replace(/\D/g, '');
@@ -1504,7 +1534,7 @@ async function registrarEnvioDiretoNoHistorico(params: {
 
   await pool.query(
     `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, wa_key, reactions, status, timestamp, sent_by)
-     VALUES ($1, $2, $3, TRUE, 'Léo (Assistente Virtual)', $4, $5, NULL, $6, $7, '[]'::jsonb, 'enviado', NOW(), 'bot')
+     VALUES ($1, $2, $3, TRUE, $8, $4, $5, NULL, $6, $7, '[]'::jsonb, 'enviado', NOW(), $9)
      ON CONFLICT (id) DO NOTHING`,
     [
       `msg_out_${params.waKey?.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`}`,
@@ -1514,6 +1544,10 @@ async function registrarEnvioDiretoNoHistorico(params: {
       params.mediaType,
       params.fileName || null,
       params.waKey ? JSON.stringify(params.waKey) : null,
+      // WhatsApp pessoal não é o Léo: a IA de lá aparece como "Assistente IA"
+      params.remetente?.nome ||
+        (params.ownerId.startsWith('pessoal_') ? 'Assistente IA' : 'Léo (Assistente Virtual)'),
+      params.remetente?.sentBy || 'bot',
     ]
   );
   return chatId;
@@ -1532,6 +1566,8 @@ export async function sendBaileysLiveMessage(
     mediaUrl?: string;
     fileName?: string;
     mimeType?: string;
+    /** Quem aparece no histórico (padrão: a IA). Envio digitado pelo dono no painel: { nome: 'Você', sentBy: 'consultor' }. */
+    remetente?: { nome: string; sentBy: 'bot' | 'consultor' };
   },
   ownerId = 'default',
   pularOutbox = false
@@ -1541,7 +1577,7 @@ export async function sendBaileysLiveMessage(
 
   // Em funções serverless (Vercel/Netlify), nunca abre socket Baileys concorrente (derrubaria o Railway!):
   // enfileira no PostgreSQL para o worker do Railway entregar em até 3 segundos.
-  if (!temSocketVivoEmMemoria && !pularOutbox && isServerlessRuntime()) {
+  if (!temSocketVivoEmMemoria && !pularOutbox && !whatsappPodeConectarNesteProcesso()) {
     const q = await enfileirarOutboxWhatsApp({ ownerId, telefone: phoneOrChatId, texto: text, options });
     if (q.queued) return { sent: true, queued: true };
     return { sent: false, error: q.error };
@@ -1628,6 +1664,7 @@ export async function sendBaileysLiveMessage(
           mediaType: options?.mediaUrl && options.mediaType && options.mediaType !== 'text' ? options.mediaType : 'text',
           fileName: options?.fileName,
           waKey: sentMsg?.key,
+          remetente: options?.remetente,
         }).catch(() => null)) || chatId;
     }
     const profilePic = await syncContactProfilePic(chatId, jid, ownerId).catch(() => null);

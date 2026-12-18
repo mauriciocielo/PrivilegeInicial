@@ -1973,7 +1973,8 @@ export default function WhatsPessoalPage() {
                   </span>
                   {(
                     [
-                      { acao: 'equipe_escritorio' as const, label: '🏢 Equipe' },
+                      // "Equipe" só rascunha: o botão rápido ligava a resposta automática sem avisar (caso real).
+                  { acao: 'equipe_rascunho' as const, label: '🏢 Equipe' },
                       { acao: 'familia_rascunho' as const, label: '❤️ Família' },
                       { acao: chatSelecionado.ehGrupo ? ('responder_mencao' as const) : ('auto' as const), label: '🤖 Auto' },
                       { acao: 'ignorar' as const, label: '🚫 Ignorar' },
@@ -3486,9 +3487,9 @@ export default function WhatsPessoalPage() {
               <input
                 type="number"
                 min={0}
-                max={15}
+                max={30}
                 className="form-control"
-                value={config.debounceSegundos ?? 7}
+                value={config.debounceSegundos ?? 15}
                 onChange={(e) => setConfig({ ...config, debounceSegundos: Number(e.target.value) })}
               />
             </div>
@@ -3594,12 +3595,8 @@ export default function WhatsPessoalPage() {
             </div>
 
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={config.responderForaHorario}
-                onChange={(e) => setConfig({ ...config, responderForaHorario: e.target.checked })}
-              />
-              No Modo Híbrido, responder automaticamente fora do horário comercial (durante o horário fica só rascunho para aprovação)
+              <input type="checkbox" checked={false} disabled readOnly />
+              No Modo Híbrido, a IA só responde sozinha para contatos marcados como 🤖 Auto (ou Equipe/Família com resposta automática) e para leads da prospecção. Os demais contatos, a qualquer hora, ficam como rascunho para sua aprovação.
             </label>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
