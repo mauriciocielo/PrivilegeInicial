@@ -48,6 +48,7 @@ import {
   executarPesquisaDiariaLeads,
   getAutomacaoConfig,
   listarBlacklist,
+  registrarPausaManualChat,
   removerBlacklist,
   saveAutomacaoConfig,
   validarNumeroNoWhatsApp,
@@ -906,9 +907,14 @@ export async function POST(req: NextRequest) {
         comoAudio,
         modoHumano: false, // Envio manual direto do painel: sem delay artificial
         voiceId: cfg.voiceIdClonado || undefined,
+        envioManual: true,
       });
       if (!sendRes.sent && !sendRes.queued) {
         return NextResponse.json({ error: sendRes.error || 'Falha ao enviar mensagem.' }, { status: 502 });
+      }
+      // Você assumiu a conversa pelo painel: a IA para de responder neste chat.
+      if (chatId) {
+        await registrarPausaManualChat(ownerId, chatId, target.split('@')[0]).catch(() => {});
       }
       const pool = getEmailDbPool();
       if (pool && chatId) {

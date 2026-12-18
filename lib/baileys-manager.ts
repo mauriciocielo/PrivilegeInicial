@@ -1056,10 +1056,12 @@ export async function startBaileysSocket(
               .catch(() => {});
             notifySocketIoClients(chatId, ownerId);
             if (ownerId.startsWith('pessoal_')) {
-              // Só ativa pausa manual (24h) se NÃO for eco da própria IA nos últimos 45s
-              import('./whats-pessoal')
-                .then(async ({ chatTeveRespostaIaRecente }) => {
-                  if (chatTeveRespostaIaRecente(chatId, 45_000)) return;
+              // Só ativa pausa manual (24h) se NÃO for eco do que a IA acabou de enviar.
+              // O eco é reconhecido pelo texto: por tempo, o dono respondendo logo após a IA era confundido com eco
+              // e a IA continuava respondendo por cima dele.
+              import('./whats-pessoal-guardas')
+                .then(async ({ ehEcoDeEnvioDaIa }) => {
+                  if (ehEcoDeEnvioDaIa(cleanPhone, text || '')) return;
                   await pool
                     .query(
                       `UPDATE whats_pessoal_triagem

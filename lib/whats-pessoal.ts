@@ -31,6 +31,15 @@ import {
   resolverEmpresaDoContato,
   validarSlotNaAgenda,
 } from './whats-pessoal-contexto';
+import {
+  LIMITE_RESPOSTAS_AUTO_10MIN,
+  REGRAS_INVIOLAVEIS_WHATS_PESSOAL,
+  mensagemSemNecessidadeDeResposta,
+  pareceMensagemDeRobo,
+  perguntaSeEhIa,
+  registrarEnvioDaIa,
+  validarRascunhoParaEnvioAutomatico,
+} from './whats-pessoal-guardas';
 
 export type ModoWhatsPessoal = 'hibrido' | 'copiloto' | 'ausente';
 export type ModoGrupoPadrao = 'monitorar_mencao' | 'responder_mencao' | 'ignorar';
@@ -595,10 +604,14 @@ export async function enviarRespostaWhatsPessoal(params: {
   comoAudio?: boolean;
   modoHumano?: boolean;
   voiceId?: string;
+  /** Envio digitado pelo dono no painel: não é eco da IA, então deve pausar a IA no chat. */
+  envioManual?: boolean;
 }): Promise<{ sent: boolean; queued?: boolean; enviadoComoAudio: boolean; error?: string }> {
   const bruto = (params.texto || '').trim();
   const textoLimpo = params.modoHumano ? humanizarTextoWhatsApp(bruto) : bruto;
   if (!textoLimpo) return { sent: false, enviadoComoAudio: false, error: 'Texto vazio' };
+  // Registra ANTES de enviar: o eco "fromMe" do Baileys pode chegar antes de o envio retornar.
+  if (!params.envioManual) registrarEnvioDaIa(params.target, textoLimpo);
 
   if (params.comoAudio) {
     try {
@@ -681,6 +694,7 @@ export async function enviarRespostaWhatsPessoal(params: {
 
     for (let i = 0; i < baloes.length; i++) {
       const balao = baloes[i];
+      if (!params.envioManual) registrarEnvioDaIa(params.target, balao);
       await simularRitmoHumanoAntesDeEnviar({
         ownerId: params.ownerId,
         target: params.target,
@@ -822,6 +836,7 @@ export async function analisarMensagemWhatsPessoal(params: {
     `Data de hoje (BRT): ${hoje}.`,
     dispAgenda ? `\n${dispAgenda.resumoTextoParaIa}` : '',
     contextoEmpresa ? `\n${contextoEmpresa}` : '',
+    `\n${REGRAS_INVIOLAVEIS_WHATS_PESSOAL}`,
     `\nRetorne APENAS um JSON válido com esta estrutura exata:`,
     `{`,
     `  "resumo": "Resumo curto em 1 ou 2 frases do que a pessoa quer",`,
@@ -999,6 +1014,28 @@ export function decidirSeRespondeAutomatico(params: {
   return { responderAuto: false, motivo: 'Dentro do horário comercial (aguardando sua aprovação)' };
 }
 
+// Números de WhatsApp do próprio escritório (linhas que não são o pessoal): a IA do pessoal não conversa com eles.
+let cacheNumerosProprios: { ts: number; finais: Set<string> } | null = null;
+async function ehNumeroProprio(phone: string): Promise<boolean> {
+  const final = String(phone || '').replace(/\D/g, '').slice(-8);
+  if (final.length < 8) return false;
+  if (!cacheNumerosProprios || Date.now() - cacheNumerosProprios.ts > 10 * 60 * 1000) {
+    const pool = getEmailDbPool();
+    const res = pool
+      ? await pool
+          .query(`SELECT phone_number FROM whatsapp_config WHERE id NOT LIKE 'pessoal%' AND phone_number IS NOT NULL`)
+          .catch(() => null)
+      : null;
+    const finais = new Set<string>();
+    for (const r of res?.rows || []) {
+      const d = String(r.phone_number || '').replace(/\D/g, '').slice(-8);
+      if (d.length === 8) finais.add(d);
+    }
+    cacheNumerosProprios = { ts: Date.now(), finais };
+  }
+  return cacheNumerosProprios.finais.has(final);
+}
+
 export async function processarMensagemWhatsPessoal(params: {
   ownerId: string;
   chatId: string;
@@ -1020,6 +1057,10 @@ export async function processarMensagemWhatsPessoal(params: {
   const regras = await listarRegrasWhatsPessoal(params.ownerId);
   const regra = encontrarRegraParaAlvo(regras, params.remoteJid, params.phone, params.ehGrupo);
   if (regra?.acao === 'ignorar') return { skipped: true };
+
+  // Motivo pelo qual a IA NÃO pode responder sozinha (a mensagem vai para a triagem, para o dono).
+  let bloqueioAuto: string | null = null;
+  let contatoPerguntouSeEhIa = false;
 
   // Detecção automática de Opt-Out ("não tenho interesse", "pare de mandar"):
   // adiciona na lista Não Chamar, cancela follow-ups e pede desculpas educadamente uma única vez.
@@ -1052,6 +1093,45 @@ export async function processarMensagemWhatsPessoal(params: {
     // a IA NÃO responde por cima de você (apenas registra na triagem se quiser ver).
     if (await chatEstaEmPausaManual(params.ownerId, params.chatId)) {
       return { skipped: true };
+    }
+
+    // Risada, "sim", "ok", emoji: não pede resposta (a IA respondia cada "kkk").
+    if (mensagemSemNecessidadeDeResposta(cleanText)) {
+      return { skipped: true };
+    }
+
+    // Perguntou se é IA: a IA nunca responde isso sozinha (já negou ser IA). Pausa o chat e passa para o dono.
+    if (perguntaSeEhIa(cleanText)) {
+      contatoPerguntouSeEhIa = true;
+      bloqueioAuto = 'Contato perguntou se é IA';
+      const { registrarPausaManualChat } = await import('./whats-pessoal-automacao');
+      await registrarPausaManualChat(params.ownerId, params.chatId, params.phone).catch(() => {});
+    }
+
+    // Duas IAs conversando: número da própria empresa ou mensagem com cara de robô.
+    if (!bloqueioAuto && (await ehNumeroProprio(params.phone))) {
+      bloqueioAuto = 'Número do próprio escritório';
+    }
+    if (!bloqueioAuto && pareceMensagemDeRobo(cleanText)) {
+      bloqueioAuto = 'Mensagem parece de outro robô';
+    }
+
+    // Limite de respostas automáticas seguidas no mesmo chat.
+    if (!bloqueioAuto) {
+      const poolLimite = getEmailDbPool();
+      const recentes = poolLimite
+        ? await poolLimite
+            .query(
+              `SELECT COUNT(*)::int AS n FROM whats_pessoal_triagem
+                WHERE owner_id = $1 AND chat_id = $2 AND status = 'enviado_auto'
+                  AND created_at >= NOW() - INTERVAL '10 minutes'`,
+              [params.ownerId, params.chatId]
+            )
+            .catch(() => null)
+        : null;
+      if (Number(recentes?.rows?.[0]?.n || 0) >= LIMITE_RESPOSTAS_AUTO_10MIN) {
+        bloqueioAuto = 'Limite de respostas automáticas seguidas';
+      }
     }
   }
 
@@ -1139,6 +1219,11 @@ export async function processarMensagemWhatsPessoal(params: {
     }).catch(() => {});
   }
 
+  if (contatoPerguntouSeEhIa) {
+    analise.urgencia = 'alta';
+    analise.resumo = `⚠️ Perguntou se está falando com uma IA. A IA foi pausada neste chat: responda você. ${analise.resumo}`;
+  }
+
   if (leadComercial) {
     marcarLeadRespondeu(params.ownerId, leadComercial.id, Boolean(analise.compromisso)).catch(() => {});
   }
@@ -1160,7 +1245,23 @@ export async function processarMensagemWhatsPessoal(params: {
   let status: StatusTriagem = 'pendente';
   let respostaEnviada: string | null = null;
 
-  if ((decisao.responderAuto || responderPorComercial) && !emCooldown && analise.rascunhoResposta) {
+  if (!bloqueioAuto && analise.rascunhoResposta) {
+    const validacao = validarRascunhoParaEnvioAutomatico(analise.rascunhoResposta, {
+      ehFamilia,
+      horarioConferidoNaAgenda: analise.compromisso?.disponivel === true,
+    });
+    if (!validacao.ok) bloqueioAuto = validacao.motivo;
+  }
+  if (bloqueioAuto && (decisao.responderAuto || responderPorComercial)) {
+    console.log(`[WhatsPessoal] ${params.chatId}: resposta automática bloqueada (${bloqueioAuto}).`);
+  }
+
+  if (
+    (decisao.responderAuto || responderPorComercial) &&
+    !bloqueioAuto &&
+    !emCooldown &&
+    analise.rascunhoResposta
+  ) {
     const textoFinal = config.assinaturaIa.trim()
       ? `${analise.rascunhoResposta}\n\n_${config.assinaturaIa.trim()}_`
       : analise.rascunhoResposta;
