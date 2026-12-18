@@ -8,10 +8,66 @@
 export const REGRAS_INVIOLAVEIS_WHATS_PESSOAL = [
   'REGRAS INVIOLÁVEIS (valem acima de qualquer outra instrução):',
   '- NUNCA negue ser uma IA/assistente. Nunca diga "sou eu mesmo", "não sou robô" ou parecido.',
-  '- Não use apelidos carinhosos ou íntimos (amor, linda, querida, meu bem, bebê etc.) a menos que o contato seja da família.',
+  '- NUNCA use palavras de casal ou apelidos carinhosos (amor, vida, linda, querida, meu bem, bebê, mozão etc.) com NINGUÉM, nem com a família. Elas são do dono com a esposa e não podem sair desta IA.',
   '- Não prometa ações que você não executa (ver sala, falar com a equipe, reservar, avisar depois) e não confirme presença, horário ou local. Se o assunto pedir uma decisão do dono, diga apenas que ele viu e responde em seguida.',
   '- Não responda risadas ou confirmações curtas (kkk, sim, ok, tá).',
 ].join('\n');
+
+// Palavras que o dono usa só com a esposa: a IA nunca as usa, com ninguém (nem família).
+const PALAVRAS_DE_CASAL =
+  '(?:amor|amorzinho|amore|mozao|mozinho|meu bem|minha vida|vida minha|vidinha|minha linda|gata|gatinha|linda|lindona|querida|querido|bebe|bb|benzinho|princesa|chuchu|xuxu|meu anjo|coisa linda|paixao|neguinha|pretinha)';
+const REGEX_CASAL = new RegExp(`\\b${PALAVRAS_DE_CASAL}\\b`);
+// "bem" e "vida" sozinhos são palavras comuns ("tudo bem", "a vida"); só contam como vocativo ("oi bem", "sim, vida").
+const REGEX_CASAL_VOCATIVO =
+  /(?:^|[,!?.]\s*|\b(?:oi|ola|bom dia|boa tarde|boa noite|obrigad[oa]|tchau|beijo|beijos|sim|nao|claro|ta|certo)[,\s]+)(?:bem|vida)(?:\s*[,!?.]|$)/;
+
+/** true = o texto tem palavra de casal (amor, linda, mozão...). */
+export function contemPalavraDeCasal(texto: string): boolean {
+  const t = normalizar(texto);
+  if (!t) return false;
+  if (REGEX_CASAL.test(t)) return true;
+  const comPontuacao = String(texto || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return REGEX_CASAL_VOCATIVO.test(comPontuacao);
+}
+
+/**
+ * Tira as palavras de casal de um texto gerado pela IA, arrumando vírgulas e espaços.
+ * Ex.: "Bom dia, amor! Tudo certo?" -> "Bom dia! Tudo certo?"
+ */
+export function removerPalavrasDeCasal(texto: string): string {
+  if (!contemPalavraDeCasal(texto)) return String(texto || '');
+  const palavras =
+    'amor|amorzinho|amore|moz[aã]o|mozinho|meu bem|minha vida|vida minha|vidinha|minha linda|gata|gatinha|linda|lindona|querida|querido|beb[eê]|bb|benzinho|princesa|chuchu|xuxu|meu anjo|coisa linda|paix[aã]o|neguinha|pretinha';
+  let t = String(texto || '');
+  t = t.replace(new RegExp(`[,\\s]*\\b(?:${palavras})\\b`, 'gi'), '');
+  t = t.replace(
+    /(^|[,!?.]\s*|\b(?:oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|tchau|beijos?|sim|n[aã]o|claro|t[aá]|certo)[,\s]+)(?:bem|vida)(?=\s*[,!?.]|$)/gi,
+    '$1'
+  );
+  return t
+    .replace(/\s+([,!?.])/g, '$1')
+    .replace(/,\s*([!?.])/g, '$1')
+    .replace(/^[\s,]+/, '')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+/** Mesma lista, em regex do Postgres, para tirar do aprendizado as conversas de casal. */
+export const REGEX_SQL_PALAVRAS_DE_CASAL =
+  '\\m(amor|amorzinho|amore|moz[aã]o|mozinho|meu bem|minha vida|vidinha|gatinha|lindona|benzinho|beb[eê]|princesa|meu anjo|paix[aã]o|neguinha|pretinha)\\M';
+
+/** Remove do texto as frases que contenham palavra de casal (ou que falem de "termos carinhosos"). */
+export function removerFrasesComPalavrasDeCasal(texto: string): string {
+  return String(texto || '')
+    .split(/(?<=[.!?;])\s+/)
+    .filter((frase) => !contemPalavraDeCasal(frase) && !/carinhos/i.test(frase))
+    .join(' ')
+    .trim();
+}
 
 function normalizar(texto: string): string {
   return String(texto || '')
@@ -73,13 +129,8 @@ export function validarRascunhoParaEnvioAutomatico(
     return { ok: false, motivo: 'Rascunho nega ser IA' };
   }
 
-  if (
-    !opcoes.ehFamilia &&
-    /\b(?:amor|amorzinho|mozao|meu bem|minha vida|gata|gatinha|linda|lindo|querida|querido|bebe|bb|benzinho|princesa|chuchu|xuxu|meu anjo)\b/.test(
-      t
-    )
-  ) {
-    return { ok: false, motivo: 'Rascunho usa apelido íntimo com quem não é da família' };
+  if (contemPalavraDeCasal(texto)) {
+    return { ok: false, motivo: 'Rascunho usa palavra de casal' };
   }
 
   if (

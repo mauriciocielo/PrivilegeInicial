@@ -38,6 +38,7 @@ import {
   pareceMensagemDeRobo,
   perguntaSeEhIa,
   registrarEnvioDaIa,
+  removerPalavrasDeCasal,
   validarRascunhoParaEnvioAutomatico,
 } from './whats-pessoal-guardas';
 
@@ -179,8 +180,8 @@ export const DEFAULT_EQUIPE_PROMPT = [
 export const DEFAULT_FAMILIA_PROMPT = [
   'TRATAMENTO FAMILIAR / PESSOAL PRÓXIMO:',
   '- Esta pessoa ou grupo é da sua família. NUNCA use tom comercial, corporativo, formal ou fale de vendas/consultoria.',
-  '- Responda de forma 100% natural, leve, carinhosa, simples e próxima (1 a 2 linhas curtas, exatamente como falando com a família no WhatsApp).',
-  '- Nunca invente compromissos pessoais nem prometa horários sem confirmação; se for assunto importante ou decisão de família, diga com carinho que já viu e retorna/liga assim que sair da correria.',
+  '- Responda de forma 100% natural, leve, simples e próxima (1 a 2 linhas curtas, como falando com a família no WhatsApp), SEM apelidos carinhosos ou palavras de casal (amor, vida, linda, querida, meu bem etc.).',
+  '- Nunca invente compromissos pessoais nem prometa horários sem confirmação; se for assunto importante ou decisão de família, diga que já viu e retorna/liga assim que sair da correria.',
 ].join('\n');
 
 export const DEFAULT_PERSONA =
@@ -607,7 +608,8 @@ export async function enviarRespostaWhatsPessoal(params: {
   /** Envio digitado pelo dono no painel: não é eco da IA, então deve pausar a IA no chat. */
   envioManual?: boolean;
 }): Promise<{ sent: boolean; queued?: boolean; enviadoComoAudio: boolean; error?: string }> {
-  const bruto = (params.texto || '').trim();
+  // Texto gerado pela IA nunca sai com palavra de casal (amor, linda...). O que o dono digita sai como está.
+  const bruto = (params.envioManual ? params.texto || '' : removerPalavrasDeCasal(params.texto || '')).trim();
   const textoLimpo = params.modoHumano ? humanizarTextoWhatsApp(bruto) : bruto;
   if (!textoLimpo) return { sent: false, enviadoComoAudio: false, error: 'Texto vazio' };
   // Registra ANTES de enviar: o eco "fromMe" do Baileys pode chegar antes de o envio retornar.
@@ -921,7 +923,7 @@ export async function analisarMensagemWhatsPessoal(params: {
     categoria,
     rascunhoResposta:
       typeof parsed?.rascunhoResposta === 'string' && parsed.rascunhoResposta.trim()
-        ? parsed.rascunhoResposta.trim()
+        ? removerPalavrasDeCasal(parsed.rascunhoResposta.trim())
         : 'Oi! Recebi sua mensagem aqui, já vou ver com calma e te retorno em breve.',
     compromisso,
     fontesUsadas: {

@@ -1,6 +1,11 @@
 import { getEmailDbPool } from './email-db';
 import { generateText, stripJsonFences } from './ai-provider';
 import { getWhatsAppConfig } from './whatsapp-service';
+import {
+  REGEX_SQL_PALAVRAS_DE_CASAL,
+  contemPalavraDeCasal,
+  removerFrasesComPalavrasDeCasal,
+} from './whats-pessoal-guardas';
 
 export interface PerfilEstiloAprendido {
   resumoEstilo: string;
@@ -13,6 +18,30 @@ export interface PerfilEstiloAprendido {
   instrucoesClonagem: string;
   mensagensAnalisadas: number;
   atualizadoEm: string;
+}
+
+/**
+ * Tira do perfil tudo o que o dono só usa com a esposa (amor, linda, mozão...): essas palavras
+ * nunca podem chegar à IA, para ninguém. Vale para perfis já salvos e para os novos.
+ */
+export function limparPerfilDePalavrasDeCasal(perfil: PerfilEstiloAprendido): PerfilEstiloAprendido {
+  const limparLista = (lista: unknown) =>
+    Array.isArray(lista) ? lista.map(String).filter((x) => !contemPalavraDeCasal(x)) : [];
+  return {
+    ...perfil,
+    resumoEstilo: removerFrasesComPalavrasDeCasal(perfil.resumoEstilo),
+    saudacoes: limparLista(perfil.saudacoes),
+    expressoesTipicas: Array.from(new Set(limparLista(perfil.expressoesTipicas))),
+    usoEmojis: removerFrasesComPalavrasDeCasal(perfil.usoEmojis),
+    tamanhoMedioMensagens: removerFrasesComPalavrasDeCasal(perfil.tamanhoMedioMensagens),
+    jeitoComercial: removerFrasesComPalavrasDeCasal(perfil.jeitoComercial),
+    instrucoesClonagem: removerFrasesComPalavrasDeCasal(perfil.instrucoesClonagem),
+    exemplosReais: Array.isArray(perfil.exemplosReais)
+      ? perfil.exemplosReais.filter(
+          (ex) => !contemPalavraDeCasal(ex?.pergunta || '') && !contemPalavraDeCasal(ex?.respostaDono || '')
+        )
+      : [],
+  };
 }
 
 const learningDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -55,7 +84,7 @@ export async function getPerfilEstiloAprendido(ownerId: string): Promise<{
   if (!row) return { ativo: true, perfil: null };
   return {
     ativo: row.ativo !== false,
-    perfil: row.perfil_json as PerfilEstiloAprendido,
+    perfil: row.perfil_json ? limparPerfilDePalavrasDeCasal(row.perfil_json as PerfilEstiloAprendido) : null,
   };
 }
 
@@ -256,9 +285,13 @@ export async function aprenderPerfilEstiloDoHistorico(
           AND text NOT LIKE '🎤%'
           AND text NOT LIKE '📄%'
           AND text NOT LIKE '🎧%'
+          AND chat_id NOT IN (
+            SELECT DISTINCT chat_id FROM whatsapp_messages
+             WHERE (owner_id = $1 OR chat_id LIKE $2) AND from_me = TRUE AND text ~* $3
+          )
         ORDER BY timestamp DESC
         LIMIT 150`,
-      [ownerId, chatPrefix]
+      [ownerId, chatPrefix, REGEX_SQL_PALAVRAS_DE_CASAL]
     )
     .catch(() => null);
 
@@ -302,9 +335,13 @@ export async function aprenderPerfilEstiloDoHistorico(
           AND LENGTH(TRIM(text)) >= 3
           AND text NOT LIKE '📷%'
           AND text NOT LIKE '🎤%'
+          AND chat_id NOT IN (
+            SELECT DISTINCT chat_id FROM whatsapp_messages
+             WHERE (owner_id = $1 OR chat_id LIKE $2) AND from_me = TRUE AND text ~* $3
+          )
         ORDER BY timestamp DESC
         LIMIT 25`,
-      [ownerId, chatPrefix]
+      [ownerId, chatPrefix, REGEX_SQL_PALAVRAS_DE_CASAL]
     )
     .catch(() => null);
 
@@ -333,6 +370,7 @@ export async function aprenderPerfilEstiloDoHistorico(
       'Você é um especialista em análise linguística e clonagem de estilo de comunicação no WhatsApp.',
       'Analise as mensagens REAIS enviadas pelo dono deste WhatsApp e extraia o "DNA de escrita" dele para que uma IA consiga responder exatamente como ele.',
       'ANONIMIZE nomes de clientes, CPFs, telefones ou valores confidenciais nos exemplos.',
+      'NUNCA inclua palavras de casal ou apelidos carinhosos (amor, vida, linda, querida, meu bem, bebê, mozão etc.) em nenhum campo: são do dono com a esposa e a IA não pode usá-las com ninguém.',
       'Retorne APENAS um JSON válido (sem texto antes ou depois) com esta estrutura:',
       '{',
       '  "resumoEstilo": "Descrição clara em 2-3 frases do jeito que ele fala (formalidade, ritmo, cordialidade, objetividade)",',
@@ -404,7 +442,8 @@ export async function aprenderPerfilEstiloDoHistorico(
       }
     : fallback;
 
-  const instrucoesPrompt = montarBlocoPromptEstiloPessoal(perfil, true);
+  const perfilLimpo = limparPerfilDePalavrasDeCasal(perfil);
+  const instrucoesPrompt = montarBlocoPromptEstiloPessoal(perfilLimpo, true);
 
   await pool.query(
     `INSERT INTO whats_pessoal_perfil_estilo (owner_id, perfil_json, instrucoes_prompt, mensagens_analisadas, ativo, updated_at)
@@ -414,14 +453,14 @@ export async function aprenderPerfilEstiloDoHistorico(
        instrucoes_prompt = EXCLUDED.instrucoes_prompt,
        mensagens_analisadas = EXCLUDED.mensagens_analisadas,
        updated_at = NOW()`,
-    [ownerId, JSON.stringify(perfil), instrucoesPrompt, enviadas.length]
+    [ownerId, JSON.stringify(perfilLimpo), instrucoesPrompt, enviadas.length]
   );
 
   console.log(
     `[WhatsPessoal:Perfil] Estilo aprendido com sucesso para ${ownerId} (${enviadas.length} mensagens analisadas, ia=${Boolean(parsed?.resumoEstilo)}).`
   );
 
-  return { ok: true, mensagensAnalisadas: enviadas.length, perfil };
+  return { ok: true, mensagensAnalisadas: enviadas.length, perfil: perfilLimpo };
 }
 
 /**
