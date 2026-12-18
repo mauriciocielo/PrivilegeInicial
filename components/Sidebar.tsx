@@ -120,6 +120,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
       { label: 'Pós-Venda & Customer Success', href: '/consultor/comercial/pos-venda', icon: HeartHandshake },
       { label: 'Garimpador de Leads B2B', href: '/consultor/comercial/garimpo-leads', icon: Search },
       { label: 'WhatsApp & Bot IA', href: '/consultor/whatsapp', icon: WhatsAppIcon },
+      { label: 'Whats Pessoal (IA)', href: '/consultor/whats-pessoal', icon: WhatsAppIcon },
       { label: 'Clientes / Fornecedores', href: '/consultor/clientes', icon: Users },
       { label: 'Diagnóstico 360º', href: '/consultor/diagnostico-360', icon: Radar },
     ],
@@ -227,6 +228,7 @@ const condominioNav: { section: string; items: NavItem[] }[] = [
       { label: 'Atas de Reunião', href: '/consultor/atas', icon: FileText },
       { label: 'Portadores / Contas', href: '/consultor/portadores', icon: Wallet },
       { label: 'WhatsApp & Bot IA', href: '/consultor/whatsapp', icon: WhatsAppIcon },
+      { label: 'Whats Pessoal (IA)', href: '/consultor/whats-pessoal', icon: WhatsAppIcon },
     ],
   },
   {
@@ -720,6 +722,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
         || item.href === '/consultor/comparador-sped'
         || item.href === '/consultor/dashboard2'
         || item.href === '/consultor/whatsapp'
+        || item.href === '/consultor/whats-pessoal'
         || item.href === '/consultor/agenda'
         || item.href === '/consultor/tarefas'
         || item.href === '/consultor/atividades'

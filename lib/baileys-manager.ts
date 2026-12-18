@@ -718,7 +718,7 @@ export async function startBaileysSocket(
       connectTimeoutMs: 60000,
       defaultQueryTimeoutMs: 60000,
       keepAliveIntervalMs: 15000,
-      syncFullHistory: false,
+      syncFullHistory: ownerId.startsWith('pessoal_'),
     });
 
     st.sock = sock;
@@ -771,6 +771,12 @@ export async function startBaileysSocket(
              ON CONFLICT (id) DO UPDATE SET status = 'conectado', phone_number = EXCLUDED.phone_number, profile_name = EXCLUDED.profile_name, qr_code = NULL, updated_at = NOW()`,
             [ownerId, '+' + phone, name]
           );
+
+          if (ownerId.startsWith('pessoal_')) {
+            import('./whats-pessoal-perfil')
+              .then(({ agendarAprendizadoPerfilAposSync }) => agendarAprendizadoPerfilAposSync(ownerId))
+              .catch(() => {});
+          }
 
           try {
             const chatsRes = await pool.query(
@@ -1003,8 +1009,49 @@ export async function startBaileysSocket(
               )
               .catch(() => {});
             notifySocketIoClients(chatId, ownerId);
+            if (ownerId.startsWith('pessoal_')) {
+              pool
+                .query(
+                  `UPDATE whats_pessoal_triagem
+                      SET status = 'respondido_manual', updated_at = NOW()
+                    WHERE owner_id = $1 AND chat_id = $2 AND status = 'pendente'`,
+                  [ownerId, chatId]
+                )
+                .catch(() => {});
+              import('./whats-pessoal-automacao')
+                .then(({ registrarPausaManualChat }) => registrarPausaManualChat(ownerId, chatId, cleanPhone))
+                .catch(() => {});
+            }
           }
           continue;
+        }
+
+        let mentionedMe = false;
+        if (isGroup) {
+          const ctxInfo =
+            unwrapped.extendedTextMessage?.contextInfo ||
+            unwrapped.imageMessage?.contextInfo ||
+            unwrapped.videoMessage?.contextInfo ||
+            unwrapped.documentMessage?.contextInfo ||
+            unwrapped.audioMessage?.contextInfo ||
+            null;
+          const ownJidBase = String(sock.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+          const ownLidBase = String((sock.user as any)?.lid || '').split(':')[0].split('@')[0];
+          const mentionedJids: string[] = Array.isArray(ctxInfo?.mentionedJid) ? ctxInfo.mentionedJid : [];
+          const quotedParticipant = String(ctxInfo?.participant || '');
+          const checkMatchesMe = (jid: string) => {
+            if (!jid) return false;
+            const left = jid.split(':')[0].split('@')[0];
+            const digits = left.replace(/\D/g, '');
+            if (ownJidBase && digits && (digits === ownJidBase || digits.endsWith(ownJidBase.slice(-8)))) {
+              return true;
+            }
+            if (ownLidBase && left && left === ownLidBase) return true;
+            return false;
+          };
+          mentionedMe =
+            mentionedJids.some(checkMatchesMe) ||
+            (Boolean(quotedParticipant) && checkMatchesMe(quotedParticipant));
         }
 
         await processIncomingMessage({
@@ -1020,6 +1067,7 @@ export async function startBaileysSocket(
           waKey: m.key,
           remoteJid: sendJid,
           isGroup,
+          mentionedMe,
         });
 
         notifySocketIoClients(chatId, ownerId, {
@@ -1127,6 +1175,11 @@ export async function startBaileysSocket(
           chats: Array.isArray(histChats) ? histChats : [],
           messages: Array.isArray(histMessages) ? histMessages : [],
         });
+        if (ownerId.startsWith('pessoal_')) {
+          import('./whats-pessoal-perfil')
+            .then(({ agendarAprendizadoPerfilAposSync }) => agendarAprendizadoPerfilAposSync(ownerId))
+            .catch(() => {});
+        }
       })().catch(err => console.warn(`[Baileys:${ownerId}] Aviso ao importar histórico:`, err));
     });
   } catch (err) {

@@ -7,6 +7,8 @@
     { "path": "/api/nfe/monitor/executar", "schedule": "0 7 * * *" },
     { "path": "/api/nfe/monitor/executar", "schedule": "0 12 * * *" },
     { "path": "/api/nfe/monitor/executar", "schedule": "0 16 * * *" },
-    { "path": "/api/nfe/monitor/executar", "schedule": "0 20 * * *" }
+    { "path": "/api/nfe/monitor/executar", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/whats-pessoal", "schedule": "0 13 * * *" },
+    { "path": "/api/cron/whats-pessoal", "schedule": "0 21 * * *" }
   ]
 }

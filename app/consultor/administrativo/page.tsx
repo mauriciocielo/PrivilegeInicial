@@ -7,12 +7,14 @@ import { toast } from 'sonner';
 import { confirmAsync } from '../../../components/ConfirmProvider';
 import { SERVICOS_PADRAO } from '../../../lib/contrato-pdf';
 import ApiDocumentation from '../../../components/ApiDocumentation';
+import AdminEnvioLoteGrupo from '../../../components/AdminEnvioLoteGrupo';
 import { Building2 as IcoBuilding2, Landmark as IcoLandmark, Users as IcoUsers } from 'lucide-react';
 
-type AdminTab = 'visao-geral' | 'agenda' | 'auditoria' | 'equipe' | 'inteligencia' | 'backup' | 'api-docs';
+type AdminTab = 'visao-geral' | 'envio-grupo' | 'agenda' | 'auditoria' | 'equipe' | 'inteligencia' | 'backup' | 'api-docs';
 
 const ADMIN_TABS: { key: AdminTab; label: string }[] = [
   { key: 'visao-geral', label: 'Visão Geral' },
+  { key: 'envio-grupo', label: 'Grupos & Envios (Whats)' },
   { key: 'agenda', label: 'Agenda' },
   { key: 'auditoria', label: 'Auditoria & Fechamento' },
   { key: 'equipe', label: 'Equipe em Campo' },
@@ -1581,6 +1583,10 @@ export default function AdministrativoPage() {
             <div style={{ display: activeTab === 'api-docs' ? undefined : 'none' }}>
               <ApiDocumentation />
             </div>
+
+            {activeTab === 'envio-grupo' && (
+              <AdminEnvioLoteGrupo empresas={empresas} />
+            )}
 
             <div style={{ marginTop: 24, fontSize: 14.5, color: 'var(--text-muted)' }}>
               <strong>Ambiente Sandbox:</strong> Configurações temporárias que afetam apenas o cliente/empresa selecionada pelo consultor na sua máquina. Sincronização Serverless em teste.

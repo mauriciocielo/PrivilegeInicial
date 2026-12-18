@@ -41,8 +41,10 @@ const nextConfig = {
     return config;
   },
   // Necessário no Next.js 16: declara explicitamente o uso do Turbopack
-  // para silenciar o erro quando plugins (ex: next-pwa) adicionam config webpack.
-  turbopack: {},
+  // e fixa a raiz no diretório do projeto (evita conflito com lockfiles fora da pasta).
+  turbopack: {
+    root: __dirname,
+  },
   async redirects() {
     return [
       {

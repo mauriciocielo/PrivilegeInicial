@@ -505,3 +505,39 @@ describe('leitura das respostas', () => {
     expect(lerValoresNfse(`<infNFSe versao="1.01" Id="NFS${'4'.repeat(50)}"></infNFSe>`).chaveAcesso).toBe('4'.repeat(50));
   });
 });
+
+describe('Reforma Tributária 2026/2027 (NT 009 e CNPJ Alfanumérico)', () => {
+  it('valida CNPJ Alfanumérico oficial (IN RFB 2.229/2024) e rejeita DV inválido', () => {
+    expect(cnpjValido('12.ABC.345/01DE-35')).toBe(true);
+    expect(cnpjValido('12.ABC.345/01DE-36')).toBe(false);
+  });
+
+  it('gera DPS de Nota de Ajuste de Crédito IBS/CBS (finNFSe=1) na NT 009', () => {
+    const cfgAjuste: ConfigFiscalNfse = {
+      ...cfgBase,
+      leiaute: LEIAUTE_NT009,
+      ibsCbsCIndOp: '100301',
+      ibsCbsCst: '000',
+      ibsCbsCClassTrib: '000001',
+      ibsCbsIndFinal: '0',
+    };
+    const chaveOrig = '4'.repeat(50);
+    const dadosAjuste: DadosDps = {
+      ...dadosBase,
+      cNbs: '110011100',
+      ajusteIbsCbs: {
+        finNFSe: '1',
+        tpNota: '02',
+        refNFSe: chaveOrig,
+        vIBS: 12.5,
+        vCBS: 112.5,
+      },
+    };
+    expect(validarEmissao(cfgAjuste, dadosAjuste, AGORA)).toEqual([]);
+    const { xml } = montarDps(cfgAjuste, dadosAjuste, AGORA);
+    expect(xml).toContain('<finNFSe>1</finNFSe>');
+    expect(xml).toContain('<tpNFSeCredito>02</tpNFSeCredito>');
+    expect(xml).toContain(`<gRefNFSe><refNFSe>${chaveOrig}</refNFSe></gRefNFSe>`);
+    expect(xml).toContain('<gIBSCBSAjuste><vIBS>12.50</vIBS><vCBS>112.50</vCBS></gIBSCBSAjuste>');
+  });
+});

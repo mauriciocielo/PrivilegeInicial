@@ -1985,6 +1985,7 @@ export async function processIncomingMessage(params: {
   waKey?: any;
   remoteJid?: string;
   isGroup?: boolean;
+  mentionedMe?: boolean;
 }): Promise<{ reply?: string; source: 'rule' | 'ai' | 'off_hours' | 'none'; ruleId?: string; paused?: boolean }> {
   const pool = getEmailDbPool();
   const ownerId = params.ownerId || 'default';
@@ -2209,6 +2210,63 @@ export async function processIncomingMessage(params: {
         console.warn(`[WhatsApp] ${params.phone}: ${recentes.rows[0].n} respostas do bot em 2 min, pausando para evitar laço.`);
         return { source: 'rule' };
       }
+    }
+  }
+
+  // Inteligência do WhatsApp Pessoal (ownerId = pessoal_<userId>): totalmente isolado do Léo e do bot da empresa
+  if (ownerId.startsWith('pessoal_')) {
+    try {
+      const [{ getWhatsPessoalConfig, processarMensagemWhatsPessoal }, { agendarComDebounceMensagem }] =
+        await Promise.all([import('./whats-pessoal'), import('./whats-pessoal-humano')]);
+
+      const wpCfg = await getWhatsPessoalConfig(ownerId).catch(() => null);
+      const debounceSeg =
+        wpCfg && wpCfg.modoHumanoAtivo !== false ? Math.min(15, Math.max(0, wpCfg.debounceSegundos ?? 7)) : 0;
+
+      if (debounceSeg > 0 && !ehGrupo) {
+        agendarComDebounceMensagem(
+          `${ownerId}:${params.chatId}`,
+          {
+            text: cleanText,
+            ehAudio: isIncomingAudio,
+            transcricao: audioTranscritoComSucesso ? cleanText : null,
+            mentionedMe: Boolean(params.mentionedMe),
+          },
+          async (agrupado) => {
+            await processarMensagemWhatsPessoal({
+              ownerId,
+              chatId: params.chatId,
+              remoteJid: params.remoteJid || params.phone,
+              phone: params.phone,
+              senderName: params.name || params.phone,
+              text: agrupado.text,
+              ehGrupo: false,
+              mentionedMe: agrupado.mentionedMe,
+              ehAudio: agrupado.ehAudio,
+              transcricaoAudio: agrupado.transcricaoAudio,
+            });
+          },
+          debounceSeg * 1000
+        );
+        return { source: 'none' };
+      }
+
+      const resPessoal = await processarMensagemWhatsPessoal({
+        ownerId,
+        chatId: params.chatId,
+        remoteJid: params.remoteJid || params.phone,
+        phone: params.phone,
+        senderName: params.name || params.phone,
+        text: cleanText,
+        ehGrupo: Boolean(ehGrupo),
+        mentionedMe: Boolean(params.mentionedMe),
+        ehAudio: isIncomingAudio,
+        transcricaoAudio: audioTranscritoComSucesso ? cleanText : null,
+      });
+      return { reply: resPessoal.reply, source: resPessoal.reply ? 'ai' : 'none' };
+    } catch (err) {
+      console.error('[WhatsPessoal] Erro ao processar mensagem:', err);
+      return { source: 'none' };
     }
   }
 

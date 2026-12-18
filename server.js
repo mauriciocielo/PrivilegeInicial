@@ -56,6 +56,7 @@ app.prepare().then(() => {
     agendarWhatsAppDaemon(port);
     agendarFilaEmails(port);
     agendarRotinasLeo(port);
+    agendarWhatsPessoalAutomacao(port);
   });
 });
 
@@ -189,4 +190,35 @@ function agendarMonitorNfeDestinadas(port) {
       })
       .catch(err => console.error('[nfe-monitor] Falha ao acionar rodada:', err.message));
   }
+}
+
+// Automação diária do WhatsApp Pessoal (pesquisa B2B, disparos anti-ban, follow-ups D+2/D+5/D+10 e briefing diário).
+// Roda a cada 10 minutos no Railway (ou localmente se WHATS_PESSOAL_CRON_ATIVO=1).
+function agendarWhatsPessoalAutomacao(port) {
+  const ativo = Boolean(
+    process.env.RAILWAY_ENVIRONMENT ||
+    process.env.RAILWAY_SERVICE_ID ||
+    process.env.WHATS_PESSOAL_CRON_ATIVO === '1'
+  );
+  if (!ativo || process.env.WHATS_PESSOAL_CRON_DESATIVADO === '1') return;
+  const segredo = process.env.CRON_SECRET || '';
+
+  const disparar = () => {
+    fetch(`http://127.0.0.1:${port}/api/cron/whats-pessoal`, {
+      method: 'POST',
+      headers: segredo ? { Authorization: `Bearer ${segredo}` } : {},
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.processados > 0) {
+          console.log('[whats-pessoal-cron] Ciclo executado:', d.processados, 'conta(s)');
+        }
+      })
+      .catch((err) => console.error('[whats-pessoal-cron] Falha:', err.message));
+  };
+
+  setTimeout(() => {
+    disparar();
+    setInterval(disparar, 10 * 60 * 1000);
+  }, 25 * 1000);
 }

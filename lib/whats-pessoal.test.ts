@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import {
+  decidirSeRespondeAutomatico,
+  defaultWhatsPessoalConfig,
+  detectarMencaoNoTexto,
+  estaNoHorarioComercial,
+  type WhatsPessoalRegra,
+} from './whats-pessoal';
+import {
+  precisaBuscaWebAtualidades,
+  precisaConsultarAgenda,
+  validarSlotNaAgenda,
+} from './whats-pessoal-contexto';
+import {
+  calcularIntervaloSeguroMs,
+  LIMITE_SEGURO_MAX_POR_MINUTO,
+  parsearListaLeadsTexto,
+} from './whats-pessoal-comercial';
+import { detectarOptOut } from './whats-pessoal-automacao';
+import { humanizarTextoWhatsApp, quebrarEmBaloesNaturais } from './whats-pessoal-humano';
+
+describe('whats-pessoal — regras de decisão e menções', () => {
+  const baseCfg = {
+    ...defaultWhatsPessoalConfig('pessoal_1'),
+    nomeDono: 'Cielo',
+    palavrasMencao: 'chefe, financeiro',
+  };
+
+  it('detecta menção por nome ou apelido ignorando acentos e caixa', () => {
+    expect(detectarMencaoNoTexto('Oi CIELO, pode ver isso?', baseCfg)).toBe(true);
+    expect(detectarMencaoNoTexto('Fala com o financeiro hoje', baseCfg)).toBe(true);
+    expect(detectarMencaoNoTexto('Bom dia pessoal!', baseCfg)).toBe(false);
+  });
+
+  it('nunca responde automático em contato com regra ignorar ou rascunho', () => {
+    const regraIgnorar: WhatsPessoalRegra = {
+      id: 'r1',
+      ownerId: 'pessoal_1',
+      alvoJid: '46999998888',
+      nomeAlvo: 'Família',
+      ehGrupo: false,
+      acao: 'ignorar',
+      instrucaoExtra: '',
+    };
+    const regraRascunho: WhatsPessoalRegra = { ...regraIgnorar, acao: 'rascunho' };
+
+    expect(
+      decidirSeRespondeAutomatico({
+        config: { ...baseCfg, modo: 'ausente' },
+        regra: regraIgnorar,
+        ehGrupo: false,
+        mencionouVoce: false,
+      }).responderAuto
+    ).toBe(false);
+
+    expect(
+      decidirSeRespondeAutomatico({
+        config: { ...baseCfg, modo: 'ausente' },
+        regra: regraRascunho,
+        ehGrupo: false,
+        mencionouVoce: false,
+      }).responderAuto
+    ).toBe(false);
+  });
+
+  it('responde automático em contato liberado por regra auto no modo híbrido', () => {
+    const regraAuto: WhatsPessoalRegra = {
+      id: 'r2',
+      ownerId: 'pessoal_1',
+      alvoJid: '46988887777',
+      nomeAlvo: 'Cliente',
+      ehGrupo: false,
+      acao: 'auto',
+      instrucaoExtra: '',
+    };
+
+    expect(
+      decidirSeRespondeAutomatico({
+        config: { ...baseCfg, modo: 'hibrido' },
+        regra: regraAuto,
+        ehGrupo: false,
+        mencionouVoce: false,
+      }).responderAuto
+    ).toBe(true);
+  });
+
+  it('em grupos, só responde automático se mencionado e configurado para responder_mencao', () => {
+    expect(
+      decidirSeRespondeAutomatico({
+        config: { ...baseCfg, gruposModoPadrao: 'responder_mencao' },
+        regra: null,
+        ehGrupo: true,
+        mencionouVoce: false,
+      }).responderAuto
+    ).toBe(false);
+
+    expect(
+      decidirSeRespondeAutomatico({
+        config: { ...baseCfg, gruposModoPadrao: 'monitorar_mencao' },
+        regra: null,
+        ehGrupo: true,
+        mencionouVoce: true,
+      }).responderAuto
+    ).toBe(false);
+
+    expect(
+      decidirSeRespondeAutomatico({
+        config: { ...baseCfg, gruposModoPadrao: 'responder_mencao' },
+        regra: null,
+        ehGrupo: true,
+        mencionouVoce: true,
+      }).responderAuto
+    ).toBe(true);
+  });
+
+  it('identifica horário comercial corretamente em BRT', () => {
+    // Quarta-feira 14:00 BRT (17:00 UTC)
+    const quartaTarde = new Date('2026-12-16T17:00:00Z');
+    // Quarta-feira 21:00 BRT (00:00 UTC do dia seguinte)
+    const quartaNoite = new Date('2026-12-17T00:00:00Z');
+    expect(estaNoHorarioComercial(baseCfg, quartaTarde)).toBe(true);
+    expect(estaNoHorarioComercial(baseCfg, quartaNoite)).toBe(false);
+  });
+
+  it('detecta necessidade de consultar agenda e valida conflito de horário', () => {
+    expect(precisaConsultarAgenda('Podemos marcar uma reunião amanhã às 15h?')).toBe(true);
+    expect(precisaConsultarAgenda('Qual a alíquota do Simples?')).toBe(false);
+
+    const disp = {
+      googleConectado: true,
+      eventosProximosDias: [
+        { origem: 'google' as const, titulo: 'Reunião Diretoria', data: '2026-12-18', inicio: '15:00', fim: '16:00' },
+      ],
+      horariosLivresPorDia: {
+        '2026-12-18': ['09:00', '10:00', '14:00', '16:00'],
+      },
+      resumoTextoParaIa: '',
+    };
+
+    const ocupado = validarSlotNaAgenda(disp, '2026-12-18', '15:00');
+    expect(ocupado.disponivel).toBe(false);
+    expect(ocupado.conflito).toContain('Reunião Diretoria');
+    expect(ocupado.horariosLivres).toContain('16:00');
+
+    const livre = validarSlotNaAgenda(disp, '2026-12-18', '14:00');
+    expect(livre.disponivel).toBe(true);
+  });
+
+  it('ativa busca web para pautas atuais como escala 5x2, Reforma Tributária e Selic', () => {
+    expect(precisaBuscaWebAtualidades('Como ficou a PEC da escala 5x2?')).toBe(true);
+    expect(precisaBuscaWebAtualidades('Quanto está a taxa Selic hoje?')).toBe(true);
+    expect(precisaBuscaWebAtualidades('O que muda com o IBS e CBS na Reforma Tributária?')).toBe(true);
+    expect(precisaBuscaWebAtualidades('Oi, tudo bem?')).toBe(false);
+  });
+
+  it('impõe limite máximo seguro de mensagens por minuto e faz parse deduplicado de leads', () => {
+    const travado = calcularIntervaloSeguroMs(50);
+    expect(travado.msgsPorMinutoSeguro).toBe(LIMITE_SEGURO_MAX_POR_MINUTO);
+    expect(travado.intervaloMinimoMs).toBeGreaterThanOrEqual(10_000);
+    expect(travado.intervaloComJitterMs).toBeGreaterThan(travado.intervaloMinimoMs);
+
+    const leads = parsearListaLeadsTexto(
+      'João Silva, (46) 99999-8888, Metalúrgica Alfa\nMaria Souza; 46988887777; Clínica Vida\nDuplicado, 5546999998888, Outra'
+    );
+    expect(leads).toHaveLength(2);
+    expect(leads[0].telefone).toBe('5546999998888');
+    expect(leads[0].empresa).toBe('Metalúrgica Alfa');
+    expect(leads[1].nome).toBe('Maria Souza');
+  });
+
+  it('detecta pedidos de opt-out para bloquear automaticamente na lista Não Chamar', () => {
+    expect(detectarOptOut('Obrigado, mas não tenho interesse')).toBe(true);
+    expect(detectarOptOut('Por favor, pare de mandar mensagem aqui')).toBe(true);
+    expect(detectarOptOut('Remova meu número da lista')).toBe(true);
+    expect(detectarOptOut('Sim, tenho interesse, podemos falar amanhã!')).toBe(false);
+  });
+
+  it('remove vícios de IA e quebra respostas longas em balões naturais de WhatsApp', () => {
+    const limpo = humanizarTextoWhatsApp(
+      'Com certeza! Olhei **aqui** — quinta às 15h está livre. Fico à disposição para quaisquer esclarecimentos.'
+    );
+    expect(limpo).not.toContain('Com certeza!');
+    expect(limpo).not.toContain('—');
+    expect(limpo).not.toContain('**');
+    expect(limpo).not.toContain('quaisquer esclarecimentos');
+
+    const baloes = quebrarEmBaloesNaturais(
+      'Opa, tudo certo! Olhei sua agenda aqui para amanhã e às 15h está livre sim. Se quiser já deixo confirmado no Google Agenda pra gente conversar com calma.'
+    );
+    expect(baloes.length).toBeGreaterThanOrEqual(2);
+    expect(baloes.length).toBeLessThanOrEqual(3);
+  });
+});

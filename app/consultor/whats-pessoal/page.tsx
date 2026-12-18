@@ -1,0 +1,2677 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  Ban,
+  Bot,
+  Building2,
+  Calendar,
+  CalendarPlus,
+  CheckCircle2,
+  Clock,
+  FlaskConical,
+  Globe,
+  Inbox,
+  Loader2,
+  Megaphone,
+  Mic,
+  Pause,
+  Play,
+  Power,
+  QrCode,
+  RefreshCw,
+  Save,
+  Search,
+  Settings,
+  Shield,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Users,
+  Volume2,
+  XCircle,
+} from 'lucide-react';
+import WhatsAppIcon from '../../../components/WhatsAppIcon';
+import type {
+  AcaoRegraWhatsPessoal,
+  AnaliseIaWhatsPessoal,
+  ModoAudioResposta,
+  ModoGrupoPadrao,
+  ModoWhatsPessoal,
+  WhatsPessoalConfig,
+  WhatsPessoalRegra,
+  WhatsPessoalTriagem,
+} from '../../../lib/whats-pessoal';
+
+const DEFAULT_PERSONA_UI =
+  'Você responde como eu mesmo: um Consultor Empresarial, Financeiro, Contábil e Tributário experiente, com forte perfil comercial consultivo. Fale de forma natural, segura, próxima e objetiva (como um empresário conversando no WhatsApp — frases curtas, sem parecer robô nem telemarketing). Domine investimentos, empréstimos, consórcios, contabilidade, fiscal, Reforma Tributária (IBS/CBS) e atualidades trabalhistas (como escala 5x2). Quando houver agenda ou dados do sistema do cliente no contexto, use-os com precisão e conduza para o próximo passo claro.';
+
+const DEFAULT_COMERCIAL_PROMPT_UI = [
+  'PLAYBOOK COMERCIAL CONSULTIVO (ATUE COMO UM EXCELENTE CLOSER B2B — DE EMPRESÁRIO PARA EMPRESÁRIO):',
+  '- Tom humano de WhatsApp: mensagens curtas (2 a 4 linhas), diretas, confiantes e sem formalidade engessada ("Prezado", "Venho por meio desta" são proibidos).',
+  '- Nunca despeje um catálogo de serviços de uma vez. Conduza a conversa fazendo 1 pergunta inteligente por vez para entender o momento da empresa (caixa, margem, carga tributária, Reforma Tributária 2026/2027, crédito/financiamento ou consórcio).',
+  '- Gere valor antes de pedir: dê 1 insight prático e rápido que mostre autoridade real em finanças, contabilidade e negócios.',
+  '- Contorno elegante de objeções ("Já tenho contador", "Estou sem tempo", "Qual o valor?") sempre propondo diagnóstico rápido de 15 min.',
+  '- Fechamento ativo: quando sentir abertura, consulte os horários livres da agenda e ofereça SEMPRE 2 opções fechadas (ex.: "Fica melhor amanhã às 10h ou quinta às 15h?").',
+].join('\n');
+import type { LeadProspeccaoComercial, StatusLeadComercial } from '../../../lib/whats-pessoal-comercial';
+import type {
+  ItemBlacklistWhatsPessoal,
+  TipoBlacklist,
+  WhatsPessoalAutomacaoConfig,
+} from '../../../lib/whats-pessoal-automacao';
+import type { PerfilEstiloAprendido } from '../../../lib/whats-pessoal-perfil';
+
+type AbaPessoal = 'triagem' | 'comercial' | 'regras' | 'config' | 'simulador';
+
+interface GrupoDisponivel {
+  jid: string;
+  nome: string;
+  participantes: number;
+}
+
+const DIAS_SEMANA = [
+  { id: 0, label: 'Dom' },
+  { id: 1, label: 'Seg' },
+  { id: 2, label: 'Ter' },
+  { id: 3, label: 'Qua' },
+  { id: 4, label: 'Qui' },
+  { id: 5, label: 'Sex' },
+  { id: 6, label: 'Sáb' },
+];
+
+const URGENCIA_BADGE: Record<string, { label: string; bg: string; color: string }> = {
+  urgente: { label: 'Urgente', bg: 'rgba(220, 38, 38, 0.12)', color: '#b91c1c' },
+  alta: { label: 'Alta', bg: 'rgba(234, 88, 12, 0.12)', color: '#c2410c' },
+  media: { label: 'Média', bg: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8' },
+  baixa: { label: 'Baixa', bg: 'rgba(100, 116, 139, 0.12)', color: '#475569' },
+};
+
+const ACAO_LABEL: Record<AcaoRegraWhatsPessoal, string> = {
+  auto: 'Responder automático',
+  rascunho: 'Só resumir / rascunhar',
+  ignorar: 'Ignorar (não atuar)',
+  responder_mencao: 'Grupo: Responder se mencionar',
+  monitorar_mencao: 'Grupo: Só monitorar menção',
+};
+
+function formatarHoraRelativa(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function WhatsPessoalPage() {
+  const [aba, setAba] = useState<AbaPessoal>('triagem');
+  const [carregando, setCarregando] = useState(true);
+
+  // Conexão Baileys (sessão isolada ownerId=pessoal)
+  const [waStatus, setWaStatus] = useState<string>('desconectado');
+  const [waPhone, setWaPhone] = useState<string>('');
+  const [waProfile, setWaProfile] = useState<string>('');
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [conectandoQr, setConectandoQr] = useState(false);
+  const [sincronizandoAuto, setSincronizandoAuto] = useState(false);
+  const prevWaStatusRef = useRef<string>('desconectado');
+
+  // Dados da inteligência pessoal
+  const [config, setConfig] = useState<WhatsPessoalConfig | null>(null);
+  const [regras, setRegras] = useState<WhatsPessoalRegra[]>([]);
+  const [triagens, setTriagens] = useState<WhatsPessoalTriagem[]>([]);
+  const [grupos, setGrupos] = useState<GrupoDisponivel[]>([]);
+  const [empresas, setEmpresas] = useState<Array<{ id: string; nome: string }>>([]);
+  const [leadsComercial, setLeadsComercial] = useState<LeadProspeccaoComercial[]>([]);
+  const [automacaoConfig, setAutomacaoConfig] = useState<WhatsPessoalAutomacaoConfig | null>(null);
+  const [blacklist, setBlacklist] = useState<ItemBlacklistWhatsPessoal[]>([]);
+  const [perfilEstilo, setPerfilEstilo] = useState<{ ativo: boolean; perfil: PerfilEstiloAprendido | null }>({
+    ativo: true,
+    perfil: null,
+  });
+  const [aprendendoEstilo, setAprendendoEstilo] = useState(false);
+  const [googleCalendarConectado, setGoogleCalendarConectado] = useState(false);
+
+  // Automação diária & Blacklist UI
+  const [salvandoAutomacao, setSalvandoAutomacao] = useState(false);
+  const [pesquisandoAgora, setPesquisandoAgora] = useState(false);
+  const [rodandoFollowup, setRodandoFollowup] = useState(false);
+  const [enviandoBriefing, setEnviandoBriefing] = useState(false);
+  const [blTipo, setBlTipo] = useState<TipoBlacklist>('telefone');
+  const [blValor, setBlValor] = useState('');
+  const [blMotivo, setBlMotivo] = useState('');
+  const [salvandoBl, setSalvandoBl] = useState(false);
+
+  // Comercial & Prospecção
+  const [listaLeadsTexto, setListaLeadsTexto] = useState('');
+  const [importandoLeads, setImportandoLeads] = useState(false);
+  const [templateComercial, setTemplateComercial] = useState(
+    'Oi {{nome}}, tudo bem? Tenho ajudado empresários da região — inclusive do segmento da {{empresa}} — a proteger margem com a Reforma Tributária e organizar caixa/crédito pagando menos juros. Faz sentido trocarmos uma ideia rápida de 15 min essa semana?'
+  );
+  const [personalizarIaComercial, setPersonalizarIaComercial] = useState(true);
+  const [enviarAudioComercial, setEnviarAudioComercial] = useState(false);
+  const [msgsPorMinuto, setMsgsPorMinuto] = useState(2);
+  const [disparoAtivo, setDisparoAtivo] = useState(false);
+  const [contagemProximoEnvio, setContagemProximoEnvio] = useState(0);
+  const [ultimoLogDisparo, setUltimoLogDisparo] = useState('');
+  const disparoAtivoRef = useRef(false);
+  const [stats, setStats] = useState({
+    pendentes: 0,
+    urgentes: 0,
+    respondidasAutoHoje: 0,
+    compromissosPendentes: 0,
+  });
+
+  // Filtros e edições locais da triagem
+  const [filtroStatus, setFiltroStatus] = useState<string>('todos');
+  const [rascunhosEditados, setRascunhosEditados] = useState<Record<string, string>>({});
+  const [enviandoId, setEnviandoId] = useState<string | null>(null);
+  const [agendandoId, setAgendandoId] = useState<string | null>(null);
+
+  // Formulário nova regra
+  const [tipoRegraForm, setTipoRegraForm] = useState<'contato' | 'grupo'>('contato');
+  const [regraAlvo, setRegraAlvo] = useState('');
+  const [regraNome, setRegraNome] = useState('');
+  const [regraAcao, setRegraAcao] = useState<AcaoRegraWhatsPessoal>('auto');
+  const [regraInstrucao, setRegraInstrucao] = useState('');
+  const [regraEmpresaId, setRegraEmpresaId] = useState('');
+  const [salvandoRegra, setSalvandoRegra] = useState(false);
+
+  // Salvando config
+  const [salvandoConfig, setSalvandoConfig] = useState(false);
+
+  // Simulador
+  const [simNome, setSimNome] = useState('João (Cliente)');
+  const [simEmpresaId, setSimEmpresaId] = useState('');
+  const [simEhGrupo, setSimEhGrupo] = useState(false);
+  const [simMencionou, setSimMencionou] = useState(true);
+  const [simEhAudio, setSimEhAudio] = useState(false);
+  const [simMensagem, setSimMensagem] = useState(
+    'Oi! Podemos marcar uma reunião amanhã às 15h para revisar o contrato? É urgente.'
+  );
+  const [simulando, setSimulando] = useState(false);
+  const [simResultado, setSimResultado] = useState<{
+    analise: AnaliseIaWhatsPessoal;
+    decisao: { responderAuto: boolean; motivo: string };
+    mencionouVoce: boolean;
+  } | null>(null);
+
+  const checarConexao = useCallback(async () => {
+    try {
+      const res = await fetch('/api/whatsapp/qrcode?ownerId=pessoal&statusOnly=1');
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setWaStatus(data.status || 'desconectado');
+        setWaPhone(data.phone_number || '');
+        setWaProfile(data.profile_name || '');
+        setQrCode(data.status === 'qrcode' ? data.qr_code || null : null);
+      }
+    } catch {
+      // silencioso
+    }
+  }, []);
+
+  const carregarDados = useCallback(
+    async (comGrupos = false) => {
+      try {
+        const res = await fetch(
+          `/api/whats-pessoal?status=${encodeURIComponent(filtroStatus)}${comGrupos ? '&grupos=1' : ''}`
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erro ao carregar dados');
+        setConfig(data.config);
+        setRegras(Array.isArray(data.regras) ? data.regras : []);
+        setTriagens(Array.isArray(data.triagens) ? data.triagens : []);
+        if (data.stats) setStats(data.stats);
+        if (typeof data.googleCalendarConectado === 'boolean') {
+          setGoogleCalendarConectado(data.googleCalendarConectado);
+        }
+        if (Array.isArray(data.empresasDisponiveis)) {
+          setEmpresas(data.empresasDisponiveis);
+        }
+        if (Array.isArray(data.leadsComercial)) {
+          setLeadsComercial(data.leadsComercial);
+        }
+        if (data.automacaoConfig) {
+          setAutomacaoConfig(data.automacaoConfig);
+        }
+        if (Array.isArray(data.blacklist)) {
+          setBlacklist(data.blacklist);
+        }
+        if (data.perfilEstilo) {
+          setPerfilEstilo(data.perfilEstilo);
+        }
+        if (comGrupos && Array.isArray(data.gruposDisponiveis)) {
+          setGrupos(data.gruposDisponiveis);
+        }
+      } catch (err) {
+        toast.error((err as Error).message || 'Falha ao carregar Whats Pessoal.');
+      } finally {
+        setCarregando(false);
+      }
+    },
+    [filtroStatus]
+  );
+
+  useEffect(() => {
+    checarConexao();
+    carregarDados(true);
+  }, [checarConexao, carregarDados]);
+
+  // Polling suave enquanto exibe QR Code
+  useEffect(() => {
+    if (waStatus !== 'qrcode' && waStatus !== 'conectando') return;
+    const t = setInterval(checarConexao, 3500);
+    return () => clearInterval(t);
+  }, [waStatus, checarConexao]);
+
+  // Sincronização automática imediata quando o WhatsApp acaba de conectar (grupos, histórico e DNA de escrita)
+  useEffect(() => {
+    const anterior = prevWaStatusRef.current;
+    prevWaStatusRef.current = waStatus;
+    if (waStatus === 'conectado' && anterior !== 'conectado' && anterior !== '') {
+      setSincronizandoAuto(true);
+      toast.success('WhatsApp conectado! Sincronizando grupos, histórico e aprendendo seu jeito de falar...');
+      carregarDados(true);
+      const t = setTimeout(() => {
+        carregarDados(true);
+        setSincronizandoAuto(false);
+      }, 15_000);
+      return () => clearTimeout(t);
+    }
+  }, [waStatus, carregarDados]);
+
+  const handleGerarQr = async () => {
+    setConectandoQr(true);
+    try {
+      const res = await fetch('/api/whatsapp/qrcode?ownerId=pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'generate' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao gerar QR Code');
+      setWaStatus(data.status || 'qrcode');
+      setQrCode(data.qr_code || null);
+      if (data.status === 'conectado') {
+        toast.success('WhatsApp Pessoal conectado!');
+        carregarDados(true);
+      } else {
+        toast.info('Escaneie o QR Code com o seu WhatsApp pessoal (Aparelhos conectados).');
+      }
+    } catch (err) {
+      toast.error((err as Error).message || 'Falha ao conectar WhatsApp.');
+    } finally {
+      setConectandoQr(false);
+    }
+  };
+
+  const handleDesconectar = async () => {
+    try {
+      await fetch('/api/whatsapp/qrcode?ownerId=pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disconnect' }),
+      });
+      setWaStatus('desconectado');
+      setQrCode(null);
+      setWaPhone('');
+      toast.success('Sessão pessoal desconectada.');
+    } catch {
+      toast.error('Erro ao desconectar.');
+    }
+  };
+
+  const handleSalvarConfig = async (override?: Partial<WhatsPessoalConfig>) => {
+    if (!config) return;
+    setSalvandoConfig(true);
+    try {
+      const payload = { ...config, ...(override || {}) };
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar configuração');
+      setConfig(data.config);
+      toast.success('Configuração salva!');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSalvandoConfig(false);
+    }
+  };
+
+  const handleAprovarEnviar = async (item: WhatsPessoalTriagem, comoAudio = false) => {
+    const texto = (rascunhosEditados[item.id] ?? item.rascunhoResposta).trim();
+    if (!texto) {
+      toast.error('Digite a resposta antes de enviar.');
+      return;
+    }
+    setEnviandoId(item.id);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'aprovar_rascunho', id: item.id, texto, comoAudio }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao enviar resposta');
+      toast.success(
+        data.enviadoComoAudio
+          ? 'Áudio enviado no WhatsApp!'
+          : data.queued
+            ? 'Resposta enfileirada para envio!'
+            : 'Resposta enviada no WhatsApp!'
+      );
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setEnviandoId(null);
+    }
+  };
+
+  const handleImportarLeads = async () => {
+    if (!listaLeadsTexto.trim()) {
+      toast.error('Cole ao menos um contato (Nome, Telefone, Empresa).');
+      return;
+    }
+    setImportandoLeads(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'comercial_importar_leads', textoLista: listaLeadsTexto }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao importar contatos');
+      setListaLeadsTexto('');
+      toast.success(
+        `${data.adicionados} contato(s) adicionado(s) à fila${data.ignorados ? ` (${data.ignorados} ignorado(s)/duplicado(s))` : ''}.`
+      );
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setImportandoLeads(false);
+    }
+  };
+
+  const pararDisparoComercial = useCallback(() => {
+    disparoAtivoRef.current = false;
+    setDisparoAtivo(false);
+    setContagemProximoEnvio(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      disparoAtivoRef.current = false;
+    };
+  }, []);
+
+  const iniciarDisparoComercial = async () => {
+    if (!templateComercial.trim()) {
+      toast.error('Escreva a mensagem de abordagem comercial.');
+      return;
+    }
+    const naFila = leadsComercial.filter((l) => l.status === 'fila').length;
+    if (naFila === 0) {
+      toast.info('Não há contatos na fila para disparar.');
+      return;
+    }
+
+    disparoAtivoRef.current = true;
+    setDisparoAtivo(true);
+    setUltimoLogDisparo('Iniciando disparo seguro com limite por minuto...');
+
+    while (disparoAtivoRef.current) {
+      try {
+        const res = await fetch('/api/whats-pessoal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'comercial_disparar_proximo',
+            template: templateComercial,
+            personalizarComIa: personalizarIaComercial,
+            enviarComoAudio: enviarAudioComercial,
+            msgsPorMinuto,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erro no disparo');
+
+        if (data.finalizado) {
+          setUltimoLogDisparo('Fila concluída! Todos os leads foram contatados.');
+          toast.success('Disparo comercial concluído!');
+          pararDisparoComercial();
+          carregarDados(false);
+          break;
+        }
+
+        let esperarSeg = Number(data.proximoDelaySegundos || 30);
+        if (data.rateLimited) {
+          esperarSeg = Math.max(3, Number(data.aguardarSegundos || 10));
+          setUltimoLogDisparo(`Proteção anti-ban ativa: aguardando ${esperarSeg}s antes do próximo envio...`);
+        } else {
+          setUltimoLogDisparo(
+            data.enviado
+              ? `✓ Enviado${data.enviadoComoAudio ? ' (Áudio)' : ''} para ${data.lead?.nome || data.lead?.telefone} · Restam ${data.restantes} na fila`
+              : `✕ Falha em ${data.lead?.nome || data.lead?.telefone}: ${data.erro || 'erro'}`
+          );
+          carregarDados(false);
+          if (data.restantes === 0) {
+            toast.success('Todos os contatos da fila foram disparados!');
+            pararDisparoComercial();
+            break;
+          }
+        }
+
+        for (let s = esperarSeg; s > 0 && disparoAtivoRef.current; s--) {
+          setContagemProximoEnvio(s);
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        setContagemProximoEnvio(0);
+      } catch (err) {
+        toast.error((err as Error).message || 'Erro durante o disparo.');
+        pararDisparoComercial();
+        break;
+      }
+    }
+  };
+
+  const handleAlterarStatusLead = async (id: string, status: StatusLeadComercial) => {
+    try {
+      await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'comercial_atualizar_status', id, status }),
+      });
+      setLeadsComercial((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+    } catch {
+      toast.error('Falha ao atualizar status.');
+    }
+  };
+
+  const handleRemoverLead = async (id: string) => {
+    try {
+      await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'comercial_remover_lead', id }),
+      });
+      setLeadsComercial((prev) => prev.filter((l) => l.id !== id));
+    } catch {
+      toast.error('Falha ao remover contato.');
+    }
+  };
+
+  const handleSalvarAutomacao = async () => {
+    if (!automacaoConfig) return;
+    setSalvandoAutomacao(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'salvar_automacao_config',
+          config: { ...automacaoConfig, templateAbordagem: templateComercial, msgsPorMinuto },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar automação');
+      setAutomacaoConfig(data.automacaoConfig);
+      toast.success('Automação diária salva!');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSalvandoAutomacao(false);
+    }
+  };
+
+  const handlePesquisarAgora = async () => {
+    setPesquisandoAgora(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rodar_pesquisa_agora' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro na pesquisa de leads');
+      toast.success(data.mensagem || `${data.adicionados || 0} novo(s) lead(s) adicionado(s)!`);
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setPesquisandoAgora(false);
+    }
+  };
+
+  const handleRodarFollowupAgora = async () => {
+    setRodandoFollowup(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rodar_followup_agora' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao rodar follow-up');
+      if (data.enviado) {
+        toast.success(`Follow-up etapa ${data.etapa} enviado para ${data.leadNome}!`);
+        carregarDados(false);
+      } else {
+        toast.info(data.motivo || 'Nenhum follow-up vencido no momento.');
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setRodandoFollowup(false);
+    }
+  };
+
+  const handleEnviarBriefingAgora = async () => {
+    setEnviandoBriefing(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'enviar_briefing_agora' }),
+      });
+      const data = await res.json();
+      if (data.enviado) {
+        toast.success('Briefing diário enviado no seu WhatsApp!');
+      } else {
+        toast.warning(data.motivo || 'Não foi possível enviar o briefing.');
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setEnviandoBriefing(false);
+    }
+  };
+
+  const handleAdicionarBlacklist = async (override?: { tipo: TipoBlacklist; valor: string; motivo?: string }) => {
+    const tipo = override?.tipo ?? blTipo;
+    const valor = (override?.valor ?? blValor).trim();
+    const motivo = (override?.motivo ?? blMotivo).trim();
+    if (!valor) {
+      toast.error('Informe o telefone, nome da empresa ou CNPJ para bloquear.');
+      return;
+    }
+    setSalvandoBl(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'blacklist_adicionar', tipo, valor, motivo }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao adicionar à lista Não Chamar');
+      if (!override) {
+        setBlValor('');
+        setBlMotivo('');
+      }
+      toast.success('Adicionado à lista Não Chamar!');
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSalvandoBl(false);
+    }
+  };
+
+  const handleRemoverBlacklist = async (id: string) => {
+    try {
+      await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'blacklist_remover', id }),
+      });
+      setBlacklist((prev) => prev.filter((b) => b.id !== id));
+      toast.success('Removido da lista Não Chamar.');
+    } catch {
+      toast.error('Erro ao remover item.');
+    }
+  };
+
+  const handleAprenderEstiloAgora = async () => {
+    setAprendendoEstilo(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'aprender_perfil_estilo' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        toast.warning(data.motivo || data.error || 'Não foi possível aprender o estilo agora.');
+        return;
+      }
+      setPerfilEstilo({ ativo: true, perfil: data.perfil });
+      toast.success(`Perfil aprendido com sucesso de ${data.mensagensAnalisadas} mensagens suas!`);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setAprendendoEstilo(false);
+    }
+  };
+
+  const handleTogglePerfilEstilo = async (ativo: boolean) => {
+    setPerfilEstilo((prev) => ({ ...prev, ativo }));
+    try {
+      await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggle_perfil_estilo', ativo }),
+      });
+      toast.success(ativo ? 'Clonagem do seu jeito de falar ativada!' : 'Clonagem de estilo pausada.');
+    } catch {
+      toast.error('Falha ao atualizar opção.');
+    }
+  };
+
+  const handleIgnorar = async (id: string) => {
+    try {
+      await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ignorar_triagem', id }),
+      });
+      toast.info('Item arquivado.');
+      carregarDados(false);
+    } catch {
+      toast.error('Falha ao arquivar item.');
+    }
+  };
+
+  const handleCriarCompromisso = async (item: WhatsPessoalTriagem) => {
+    if (!item.compromissoSugerido?.titulo) return;
+    setAgendandoId(item.id);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'criar_compromisso',
+          id: item.id,
+          titulo: item.compromissoSugerido.titulo,
+          data: item.compromissoSugerido.data,
+          horario: item.compromissoSugerido.horario,
+          local: item.compromissoSugerido.local || 'WhatsApp Pessoal',
+          participante: item.senderName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao agendar compromisso');
+      toast.success(
+        data.googleCalendarCriado
+          ? 'Compromisso criado na sua Agenda e no Google Agenda!'
+          : 'Compromisso criado na sua Agenda do sistema!'
+      );
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setAgendandoId(null);
+    }
+  };
+
+  const handleSalvarRegra = async () => {
+    if (!regraAlvo.trim()) {
+      toast.error(tipoRegraForm === 'grupo' ? 'Selecione um grupo.' : 'Informe o número com DDD.');
+      return;
+    }
+    setSalvandoRegra(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'salvar_regra',
+          alvoJid: regraAlvo.trim(),
+          nomeAlvo: regraNome.trim() || regraAlvo.trim(),
+          ehGrupo: tipoRegraForm === 'grupo',
+          acao: regraAcao,
+          instrucaoExtra: regraInstrucao.trim(),
+          empresaId: regraEmpresaId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar regra');
+      setRegraAlvo('');
+      setRegraNome('');
+      setRegraInstrucao('');
+      setRegraEmpresaId('');
+      toast.success('Regra salva!');
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSalvandoRegra(false);
+    }
+  };
+
+  const handleRemoverRegra = async (id: string) => {
+    try {
+      await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'remover_regra', id }),
+      });
+      setRegras((prev) => prev.filter((r) => r.id !== id));
+      toast.success('Regra removida.');
+    } catch {
+      toast.error('Erro ao remover regra.');
+    }
+  };
+
+  const handleSimular = async () => {
+    if (!simMensagem.trim()) return;
+    setSimulando(true);
+    setSimResultado(null);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'simular',
+          senderName: simNome,
+          ehGrupo: simEhGrupo,
+          mencionouVoce: simMencionou,
+          ehAudio: simEhAudio,
+          mensagem: simMensagem,
+          empresaId: simEmpresaId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao simular');
+      setSimResultado({
+        analise: data.analise,
+        decisao: data.decisao,
+        mencionouVoce: Boolean(data.mencionouVoce),
+      });
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSimulando(false);
+    }
+  };
+
+  return (
+    <div style={{ padding: '20px 24px 40px', maxWidth: 1320, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Cabeçalho principal */}
+      <div
+        className="nfse-workbench-frame"
+        style={{
+          padding: '18px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 14,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              background: 'rgba(37, 211, 102, 0.12)',
+              border: '1px solid rgba(37, 211, 102, 0.28)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <WhatsAppIcon size={24} />
+          </div>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--text-primary)' }}>
+                WhatsApp Pessoal · Inteligência & Secretária
+              </h1>
+              <span
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  padding: '2px 9px',
+                  borderRadius: 999,
+                  background: waStatus === 'conectado' ? 'rgba(22, 163, 74, 0.12)' : 'rgba(217, 119, 6, 0.12)',
+                  color: waStatus === 'conectado' ? '#15803d' : '#b45309',
+                  border: `1px solid ${waStatus === 'conectado' ? 'rgba(22, 163, 74, 0.28)' : 'rgba(217, 119, 6, 0.28)'}`,
+                }}
+              >
+                {waStatus === 'conectado'
+                  ? `Conectado${waPhone ? ` · ${waPhone}` : ''}`
+                  : waStatus === 'qrcode'
+                    ? 'Aguardando leitura do QR'
+                    : 'Sessão pessoal desconectada'}
+              </span>
+              {googleCalendarConectado ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    background: 'rgba(37, 99, 235, 0.1)',
+                    color: '#1d4ed8',
+                    border: '1px solid rgba(37, 99, 235, 0.25)',
+                  }}
+                >
+                  <Calendar size={11} />
+                  Google Agenda conectado
+                </span>
+              ) : (
+                <Link
+                  href="/consultor/agenda"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    background: 'var(--bg-card2)',
+                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--border)',
+                    textDecoration: 'none',
+                  }}
+                >
+                  <Calendar size={11} />
+                  Conectar Google Agenda →
+                </Link>
+              )}
+            </div>
+            <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Consultor IA isolado do Léo · valida Google Agenda, pesquisa notícias/leis em tempo real, responde sobre financeiro/contábil/fiscal e consulta dados de clientes vinculados.
+            </p>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {config && (
+            <button
+              type="button"
+              className={config.ativo ? 'btn btn-primary' : 'btn btn-secondary'}
+              onClick={() => handleSalvarConfig({ ativo: !config.ativo })}
+              disabled={salvandoConfig}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 13,
+                background: config.ativo ? '#15803d' : undefined,
+                borderColor: config.ativo ? '#15803d' : undefined,
+              }}
+            >
+              <Power size={14} />
+              {config.ativo ? 'Inteligência Ativa' : 'Inteligência Pausada'}
+            </button>
+          )}
+
+          {waStatus === 'conectado' ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleDesconectar}
+              style={{ fontSize: 12.5 }}
+            >
+              Desconectar sessão
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleGerarQr}
+              disabled={conectandoQr}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+            >
+              {conectandoQr ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />}
+              Conectar meu Whats Pessoal
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              checarConexao();
+              carregarDados(true);
+            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}
+          >
+            <RefreshCw size={13} />
+            Atualizar
+          </button>
+        </div>
+      </div>
+
+      {/* Aviso discreto de sincronização automática pós-conexão */}
+      {sincronizandoAuto && (
+        <div
+          className="nfse-workbench-frame"
+          style={{
+            padding: '10px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            background: 'rgba(22, 163, 74, 0.08)',
+            borderColor: 'rgba(22, 163, 74, 0.28)',
+            fontSize: 13,
+            color: '#15803d',
+            fontWeight: 600,
+          }}
+        >
+          <Loader2 size={15} className="animate-spin" />
+          Sincronizando automaticamente seu histórico, grupos e aprendendo seu DNA de escrita...
+        </div>
+      )}
+
+      {/* Bloco QR Code (aparece quando está conectando) */}
+      {waStatus !== 'conectado' && qrCode && (
+        <div
+          className="nfse-workbench-frame"
+          style={{
+            padding: 20,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 24,
+            flexWrap: 'wrap',
+            background: 'var(--bg-card)',
+          }}
+        >
+          <img
+            src={qrCode}
+            alt="QR Code WhatsApp Pessoal"
+            style={{
+              width: 210,
+              height: 210,
+              borderRadius: 12,
+              border: '1px solid var(--border)',
+              background: '#fff',
+              padding: 8,
+            }}
+          />
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Pareie seu WhatsApp Pessoal
+            </h3>
+            <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
+              <li>Abra o WhatsApp no seu celular pessoal.</li>
+              <li>Toque em <strong>Configurações → Aparelhos conectados → Conectar aparelho</strong>.</li>
+              <li>Aponte a câmera para o QR Code ao lado.</li>
+            </ol>
+            <p style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+              Esta conexão usa uma sessão exclusiva e isolada — não interfere no número da empresa nem no Léo.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Barra rápida de Modo + KPIs */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+        <div className="nfse-workbench-frame" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+            Aguardando Aprovação
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
+            {stats.pendentes}
+          </div>
+        </div>
+        <div className="nfse-workbench-frame" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#b91c1c' }}>
+            Urgentes / Alta Prioridade
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#b91c1c', marginTop: 4 }}>
+            {stats.urgentes}
+          </div>
+        </div>
+        <div className="nfse-workbench-frame" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#15803d' }}>
+            Respondidas Auto Hoje
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+            {stats.respondidasAutoHoje}
+          </div>
+        </div>
+        <div className="nfse-workbench-frame" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)' }}>
+            Compromissos Detectados
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent)', marginTop: 4 }}>
+            {stats.compromissosPendentes}
+          </div>
+        </div>
+      </div>
+
+      {/* Seletor de modo rápido + Navegação de abas */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {[
+            { key: 'triagem' as const, label: 'Triagem & Resumos', icon: <Inbox size={14} /> },
+            { key: 'comercial' as const, label: `Comercial (${leadsComercial.length})`, icon: <Megaphone size={14} /> },
+            { key: 'regras' as const, label: `Regras (${regras.length})`, icon: <Shield size={14} /> },
+            { key: 'config' as const, label: 'Configuração da IA', icon: <Settings size={14} /> },
+            { key: 'simulador' as const, label: 'Testar Secretária', icon: <FlaskConical size={14} /> },
+          ].map((t) => {
+            const active = aba === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setAba(t.key)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '8px 14px',
+                  borderRadius: 9,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: active ? '1px solid var(--accent)' : '1px solid var(--border)',
+                  background: active ? 'var(--accent)' : 'var(--bg-card)',
+                  color: active ? '#ffffff' : 'var(--text-primary)',
+                }}
+              >
+                {t.icon}
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {config && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Modo:</span>
+            {(
+              [
+                { k: 'hibrido', label: 'Híbrido' },
+                { k: 'copiloto', label: 'Só Copiloto' },
+                { k: 'ausente', label: 'Ausente (Auto)' },
+              ] as { k: ModoWhatsPessoal; label: string }[]
+            ).map((m) => (
+              <button
+                key={m.k}
+                type="button"
+                disabled={salvandoConfig}
+                onClick={() => handleSalvarConfig({ modo: m.k })}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: config.modo === m.k ? '1px solid var(--accent)' : '1px solid var(--border)',
+                  background: config.modo === m.k ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card)',
+                  color: config.modo === m.k ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ABA 1: TRIAGEM & RESUMOS */}
+      {aba === 'triagem' && (
+        <div className="nfse-workbench-frame" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {[
+                { k: 'todos', label: 'Todos' },
+                { k: 'pendente', label: 'Pendentes' },
+                { k: 'enviado_auto', label: 'Respondidos Auto' },
+                { k: 'aprovado_manual', label: 'Aprovados' },
+                { k: 'ignorado', label: 'Ignorados' },
+              ].map((f) => (
+                <button
+                  key={f.k}
+                  type="button"
+                  onClick={() => setFiltroStatus(f.k)}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: filtroStatus === f.k ? '1px solid var(--accent)' : '1px solid var(--border)',
+                    background: filtroStatus === f.k ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card2)',
+                    color: filtroStatus === f.k ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {triagens.length} registro(s)
+            </span>
+          </div>
+
+          {carregando ? (
+            <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
+              Carregando triagem...
+            </div>
+          ) : triagens.length === 0 ? (
+            <div
+              style={{
+                padding: '38px 20px',
+                textAlign: 'center',
+                border: '1px dashed var(--border)',
+                borderRadius: 12,
+                background: 'var(--bg-card2)',
+              }}
+            >
+              <Bot size={28} style={{ color: 'var(--text-muted)', marginBottom: 8 }} />
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Nenhuma mensagem triada ainda
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                Conecte seu WhatsApp pessoal acima ou use a aba <strong>Testar Secretária</strong> para simular como a IA vai atuar.
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {triagens.map((item) => {
+                const urg = URGENCIA_BADGE[item.urgencia] || URGENCIA_BADGE.media;
+                const textoDraft = rascunhosEditados[item.id] ?? item.rascunhoResposta;
+                const pendente = item.status === 'pendente';
+
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      border: '1px solid var(--border)',
+                      borderRadius: 12,
+                      padding: 16,
+                      background: 'var(--bg-card)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    {/* Topo do card */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: 14.5, color: 'var(--text-primary)' }}>
+                          {item.senderName}
+                        </strong>
+                        {item.ehGrupo && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              background: 'rgba(124, 58, 237, 0.1)',
+                              color: '#6d28d9',
+                            }}
+                          >
+                            <Users size={11} />
+                            Grupo {item.mencionouVoce ? '· Menção' : ''}
+                          </span>
+                        )}
+                        {item.ehAudio && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              background: 'rgba(14, 165, 233, 0.12)',
+                              color: '#0369a1',
+                            }}
+                          >
+                            <Mic size={11} />
+                            Áudio transcrito
+                          </span>
+                        )}
+                        <span
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            background: urg.bg,
+                            color: urg.color,
+                          }}
+                        >
+                          {urg.label}
+                        </span>
+                        <span
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            background: 'var(--bg-card2)',
+                            color: 'var(--text-secondary)',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          {item.categoria}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                        <span>{formatarHoraRelativa(item.createdAt)}</span>
+                        {item.status === 'enviado_auto' && (
+                          <span style={{ color: '#15803d', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <CheckCircle2 size={13} /> Respondido Auto
+                          </span>
+                        )}
+                        {item.status === 'aprovado_manual' && (
+                          <span style={{ color: '#15803d', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <CheckCircle2 size={13} /> Enviado
+                          </span>
+                        )}
+                        {item.status === 'respondido_manual' && (
+                          <span style={{ color: '#0369a1', fontWeight: 700 }}>Respondido por você</span>
+                        )}
+                        {item.status === 'ignorado' && (
+                          <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Ignorado</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Resumo IA + Mensagem original */}
+                    <div
+                      style={{
+                        background: 'var(--bg-card2)',
+                        borderRadius: 9,
+                        padding: '10px 12px',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Sparkles size={13} style={{ color: 'var(--accent)' }} />
+                        Resumo: {item.resumo}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>
+                        “{item.transcricaoAudio || item.mensagemOriginal}”
+                      </div>
+                    </div>
+
+                    {/* Compromisso detectado */}
+                    {item.compromissoSugerido && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 10,
+                          padding: '10px 12px',
+                          borderRadius: 9,
+                          background: 'rgba(96, 0, 0, 0.05)',
+                          border: '1px solid rgba(96, 0, 0, 0.2)',
+                        }}
+                      >
+                        <div style={{ fontSize: 13, color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <div>
+                            <strong>Compromisso detectado:</strong> {item.compromissoSugerido.titulo}
+                            {item.compromissoSugerido.data ? ` · ${item.compromissoSugerido.data}` : ''}
+                            {item.compromissoSugerido.horario ? ` às ${item.compromissoSugerido.horario}` : ''}
+                          </div>
+                          {item.compromissoSugerido.disponivel === true && (
+                            <span style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>
+                              ✓ Horário livre na sua agenda
+                            </span>
+                          )}
+                          {item.compromissoSugerido.disponivel === false && (
+                            <span style={{ fontSize: 12, color: '#b45309', fontWeight: 600 }}>
+                              ⚠ Conflito: {item.compromissoSugerido.conflito || 'horário ocupado'}
+                              {item.compromissoSugerido.horariosLivres?.length
+                                ? ` · Livres no dia: ${item.compromissoSugerido.horariosLivres.join(', ')}`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+                        {item.compromissoCriadoId ? (
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <CheckCircle2 size={13} /> Agendado na Agenda
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={agendandoId === item.id}
+                            onClick={() => handleCriarCompromisso(item)}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 10px' }}
+                          >
+                            {agendandoId === item.id ? <Loader2 size={12} className="animate-spin" /> : <CalendarPlus size={13} />}
+                            {googleCalendarConectado ? 'Agendar (Sistema + Google)' : 'Agendar na Agenda'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Rascunho editável (quando pendente) ou resposta enviada */}
+                    {pendente ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                          Rascunho sugerido pela secretária (edite se quiser antes de enviar):
+                        </label>
+                        <textarea
+                          className="form-control"
+                          rows={2}
+                          value={textoDraft}
+                          onChange={(e) =>
+                            setRascunhosEditados((prev) => ({ ...prev, [item.id]: e.target.value }))
+                          }
+                          style={{ fontSize: 13.5, resize: 'vertical' }}
+                        />
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => handleIgnorar(item.id)}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}
+                          >
+                            <XCircle size={13} />
+                            Ignorar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={enviandoId === item.id}
+                            onClick={() => handleAprovarEnviar(item, true)}
+                            title="Sintetizar e enviar esta resposta como mensagem de voz (áudio)"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}
+                          >
+                            <Volume2 size={13} />
+                            Enviar Áudio
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={enviandoId === item.id}
+                            onClick={() => handleAprovarEnviar(item, false)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontSize: 13,
+                              background: '#15803d',
+                              borderColor: '#15803d',
+                            }}
+                          >
+                            {enviandoId === item.id ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <WhatsAppIcon size={14} color="#ffffff" />
+                            )}
+                            Aprovar e Enviar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      item.respostaEnviada && (
+                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', padding: '6px 10px', borderLeft: '3px solid #16a34a', background: 'rgba(22, 163, 74, 0.04)' }}>
+                          <strong>Resposta enviada:</strong> {item.respostaEnviada}
+                        </div>
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ABA COMERCIAL & PROSPECÇÃO ANTI-BAN */}
+      {aba === 'comercial' && (
+        <div className="nfse-workbench-frame" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Comercial & Prospecção Inteligente (Anti-Ban)
+              </h3>
+              <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                Chame dezenas de contatos respeitando limite seguro por minuto com variação aleatória e personalização por IA. Quando o lead responder, a IA continua o atendimento comercial e agenda na sua Google Agenda.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12, fontWeight: 700 }}>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'var(--bg-card2)', border: '1px solid var(--border)' }}>
+                Na fila: {leadsComercial.filter((l) => l.status === 'fila').length}
+              </span>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8' }}>
+                Enviados: {leadsComercial.filter((l) => l.status === 'enviado').length}
+              </span>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(22, 163, 74, 0.12)', color: '#15803d' }}>
+                Responderam: {leadsComercial.filter((l) => ['respondeu', 'qualificado', 'agendado'].includes(l.status)).length}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
+            {/* Coluna 1: Importar lista de contatos */}
+            <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                <UserPlus size={15} style={{ color: 'var(--accent)' }} />
+                1. Adicionar lista de contatos / leads
+              </div>
+              <textarea
+                className="form-control"
+                rows={5}
+                value={listaLeadsTexto}
+                onChange={(e) => setListaLeadsTexto(e.target.value)}
+                placeholder={'Cole um contato por linha:\nJoão Silva, 46999998888, Metalúrgica Alfa\nMaria Souza, 46988887777, Clínica Vida\n46991112222'}
+                style={{ fontSize: 13, fontFamily: 'inherit', resize: 'vertical' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Formato: Nome, Telefone, Empresa (deduplicado automaticamente)
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={importandoLeads || disparoAtivo}
+                  onClick={handleImportarLeads}
+                  style={{ fontSize: 12.5, padding: '6px 12px', whiteSpace: 'nowrap' }}
+                >
+                  {importandoLeads ? 'Importando...' : 'Adicionar à fila'}
+                </button>
+              </div>
+            </div>
+
+            {/* Coluna 2: Mensagem + Controle Anti-Ban */}
+            <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  2. Abordagem comercial & proteção anti-ban
+                </span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Variáveis: {'{{nome}}'}, {'{{empresa}}'}
+                </span>
+              </div>
+              <textarea
+                className="form-control"
+                rows={3}
+                value={templateComercial}
+                disabled={disparoAtivo}
+                onChange={(e) => setTemplateComercial(e.target.value)}
+                style={{ fontSize: 13, resize: 'vertical' }}
+              />
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', fontSize: 12.5 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={personalizarIaComercial}
+                    disabled={disparoAtivo}
+                    onChange={(e) => setPersonalizarIaComercial(e.target.checked)}
+                  />
+                  Variar texto com IA (anti-spam)
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={enviarAudioComercial}
+                    disabled={disparoAtivo}
+                    onChange={(e) => setEnviarAudioComercial(e.target.checked)}
+                  />
+                  Enviar por Áudio (voz)
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingTop: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <label style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Limite/min:
+                  </label>
+                  <select
+                    className="form-control"
+                    value={msgsPorMinuto}
+                    disabled={disparoAtivo}
+                    onChange={(e) => setMsgsPorMinuto(Number(e.target.value))}
+                    style={{ width: 'auto', fontSize: 12.5, padding: '4px 8px' }}
+                  >
+                    <option value={1}>1 msg/min (ultraseguro · ~60s)</option>
+                    <option value={2}>2 msgs/min (recomendado · ~30s)</option>
+                    <option value={3}>3 msgs/min (moderado · ~20s)</option>
+                    <option value={4}>4 msgs/min (~15s)</option>
+                    <option value={6}>6 msgs/min (máx. permitido · ~10s)</option>
+                  </select>
+                </div>
+
+                {disparoAtivo ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={pararDisparoComercial}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}
+                  >
+                    <Pause size={14} />
+                    Pausar disparo{contagemProximoEnvio > 0 ? ` (${contagemProximoEnvio}s)` : ''}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={leadsComercial.filter((l) => l.status === 'fila').length === 0}
+                    onClick={iniciarDisparoComercial}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      background: '#15803d',
+                      borderColor: '#15803d',
+                    }}
+                  >
+                    <Play size={14} />
+                    Iniciar disparo seguro
+                  </button>
+                )}
+              </div>
+
+              {ultimoLogDisparo && (
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 10px' }}>
+                  {ultimoLogDisparo}
+                  {contagemProximoEnvio > 0 ? ` · Próximo em ${contagemProximoEnvio}s` : ''}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bloco Automação Diária: Pesquisa B2B + Follow-up D+2/D+5/D+10 + Briefing + Passagem de bastão */}
+          {automacaoConfig && (
+            <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border)', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Search size={16} style={{ color: 'var(--accent)' }} />
+                  <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+                    Pesquisa Diária B2B, Follow-ups (D+2 / D+5 / D+10) & Briefing Executivo
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={pesquisandoAgora}
+                    onClick={handlePesquisarAgora}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 10px' }}
+                  >
+                    {pesquisandoAgora ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+                    {pesquisandoAgora ? 'Pesquisando...' : 'Pesquisar leads agora'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={rodandoFollowup}
+                    onClick={handleRodarFollowupAgora}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 10px' }}
+                  >
+                    {rodandoFollowup ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                    Rodar follow-up
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={enviandoBriefing}
+                    onClick={handleEnviarBriefingAgora}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 10px' }}
+                  >
+                    {enviandoBriefing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    Enviar briefing hoje
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12.5 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={automacaoConfig.pesquisaAtiva}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, pesquisaAtiva: e.target.checked })}
+                  />
+                  Pesquisa & prospecção diária automática ativa
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={automacaoConfig.followupAtivo}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, followupAtivo: e.target.checked })}
+                  />
+                  Follow-ups automáticos (D+2, D+5, D+10) se não responder
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={automacaoConfig.resumoDiarioAtivo}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, resumoDiarioAtivo: e.target.checked })}
+                  />
+                  Briefing executivo diário no WhatsApp
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+                <div>
+                  <label className="form-label" style={{ fontSize: 11.5 }}>Cidades / Região para pesquisar</label>
+                  <input
+                    className="form-control"
+                    value={automacaoConfig.cidades}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, cidades: e.target.value })}
+                    placeholder="Ex: Pato Branco PR, Francisco Beltrão PR"
+                    style={{ fontSize: 12.5 }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 11.5 }}>Segmentos / Nichos alvo</label>
+                  <input
+                    className="form-control"
+                    value={automacaoConfig.segmentos}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, segmentos: e.target.value })}
+                    placeholder="Ex: Indústria, Clínica, Construtora"
+                    style={{ fontSize: 12.5 }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 11.5 }}>Teto diário (novos/dia · anti-ban)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={50}
+                    className="form-control"
+                    value={automacaoConfig.limiteDiario}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, limiteDiario: Number(e.target.value) })}
+                    style={{ fontSize: 12.5 }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 11.5 }}>WhatsApp para Briefing Diário</label>
+                  <input
+                    className="form-control"
+                    value={automacaoConfig.resumoDiarioTelefone}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, resumoDiarioTelefone: e.target.value })}
+                    placeholder="Ex: 46999990000"
+                    style={{ fontSize: 12.5 }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 11.5 }}>Horário do Briefing</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={automacaoConfig.resumoDiarioHora}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, resumoDiarioHora: e.target.value })}
+                    style={{ fontSize: 12.5 }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 11.5 }}>Pausa IA ao responder manual (horas)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={168}
+                    className="form-control"
+                    value={automacaoConfig.pausaManualHoras}
+                    onChange={(e) => setAutomacaoConfig({ ...automacaoConfig, pausaManualHoras: Number(e.target.value) })}
+                    style={{ fontSize: 12.5 }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Proteções ativas: validação de WhatsApp antes de enviar · bloqueio automático de clientes cadastrados · opt-out automático ("não tenho interesse") · passagem de bastão {automacaoConfig.pausaManualHoras}h.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={salvandoAutomacao}
+                  onClick={handleSalvarAutomacao}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, padding: '6px 14px' }}
+                >
+                  <Save size={13} />
+                  {salvandoAutomacao ? 'Salvando...' : 'Salvar automação diária'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Lista "Não Chamar" (Blacklist) */}
+          <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border)', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Ban size={15} style={{ color: '#b91c1c' }} />
+                <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+                  Lista "Não Chamar" — Blacklist ({blacklist.length})
+                </strong>
+              </div>
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                Clientes já cadastrados no sistema já são bloqueados automaticamente.
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr 1fr auto', gap: 8, alignItems: 'center' }}>
+              <select
+                className="form-control"
+                value={blTipo}
+                onChange={(e) => setBlTipo(e.target.value as TipoBlacklist)}
+                style={{ fontSize: 12.5 }}
+              >
+                <option value="telefone">Telefone</option>
+                <option value="empresa">Empresa</option>
+                <option value="cnpj">CNPJ</option>
+              </select>
+              <input
+                className="form-control"
+                value={blValor}
+                onChange={(e) => setBlValor(e.target.value)}
+                placeholder={blTipo === 'telefone' ? 'Ex: 46999998888' : blTipo === 'cnpj' ? 'CNPJ' : 'Nome da empresa'}
+                style={{ fontSize: 12.5 }}
+              />
+              <input
+                className="form-control"
+                value={blMotivo}
+                onChange={(e) => setBlMotivo(e.target.value)}
+                placeholder="Motivo (opcional: ex. amigo, já atendido, concorrente)"
+                style={{ fontSize: 12.5 }}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={salvandoBl}
+                onClick={() => handleAdicionarBlacklist()}
+                style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}
+              >
+                {salvandoBl ? '...' : 'Bloquear'}
+              </button>
+            </div>
+
+            {blacklist.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                {blacklist.map((b) => (
+                  <span
+                    key={b.id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      fontSize: 12,
+                      background: b.origem === 'opt_out' ? 'rgba(220, 38, 38, 0.1)' : 'var(--bg-card)',
+                      border: '1px solid var(--border)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <strong>{b.tipo === 'telefone' ? '📱' : b.tipo === 'cnpj' ? '🧾' : '🏢'} {b.valor}</strong>
+                    {b.origem === 'opt_out' && <span style={{ color: '#b91c1c', fontWeight: 700 }}>(Opt-out)</span>}
+                    {b.motivo && <span style={{ color: 'var(--text-muted)' }}>· {b.motivo}</span>}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoverBlacklist(b.id)}
+                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0, lineHeight: 1 }}
+                      title="Remover da blacklist"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Lista / Funil de Leads */}
+          {leadsComercial.length > 0 && (
+            <div style={{ border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+              <div style={{ padding: '9px 14px', background: 'var(--bg-card2)', borderBottom: '1px solid var(--border)', fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Fila e Funil Comercial ({leadsComercial.length} contatos)
+              </div>
+              <div style={{ maxHeight: 340, overflowY: 'auto' }}>
+                {leadsComercial.map((lead) => (
+                  <div
+                    key={lead.id}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(160px, 1.2fr) 130px 140px 32px 32px',
+                      gap: 8,
+                      alignItems: 'center',
+                      padding: '9px 14px',
+                      borderBottom: '1px solid var(--border)',
+                      background: lead.status === 'respondeu' || lead.status === 'agendado' ? 'rgba(22, 163, 74, 0.05)' : 'var(--bg-card)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {lead.nome}
+                        {lead.empresa ? <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}> · {lead.empresa}</span> : ''}
+                      </div>
+                      {lead.erro && <div style={{ fontSize: 11.5, color: '#dc2626' }}>{lead.erro}</div>}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{lead.telefone}</div>
+                    <select
+                      className="form-control"
+                      value={lead.status}
+                      onChange={(e) => handleAlterarStatusLead(lead.id, e.target.value as StatusLeadComercial)}
+                      style={{ fontSize: 12, padding: '4px 6px' }}
+                    >
+                      <option value="fila">Na fila</option>
+                      <option value="enviado">Enviado</option>
+                      <option value="respondeu">Respondeu</option>
+                      <option value="qualificado">Qualificado</option>
+                      <option value="agendado">Agendado</option>
+                      <option value="pausado">Pausado</option>
+                      <option value="erro">Erro</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAdicionarBlacklist({
+                          tipo: 'telefone',
+                          valor: lead.telefone,
+                          motivo: lead.empresa || lead.nome,
+                        })
+                      }
+                      title="Mover para lista Não Chamar (nunca mais prospectar)"
+                      style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer', padding: 4 }}
+                    >
+                      <Ban size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoverLead(lead.id)}
+                      title="Remover contato"
+                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ABA 2: REGRAS POR CONTATO & GRUPO */}
+      {aba === 'regras' && (
+        <div className="nfse-workbench-frame" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Regras por Contato ou Grupo
+            </h3>
+            <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Defina quem pode receber resposta automática, quem fica só em resumo/rascunho e quem a IA deve ignorar (família/VIP).
+            </p>
+          </div>
+
+          <div
+            style={{
+              background: 'var(--bg-card2)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: 16,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className={tipoRegraForm === 'contato' ? 'btn btn-primary' : 'btn btn-secondary'}
+                onClick={() => {
+                  setTipoRegraForm('contato');
+                  setRegraAlvo('');
+                  setRegraAcao('auto');
+                }}
+                style={{ fontSize: 12.5, padding: '6px 12px' }}
+              >
+                Contato Privado
+              </button>
+              <button
+                type="button"
+                className={tipoRegraForm === 'grupo' ? 'btn btn-primary' : 'btn btn-secondary'}
+                onClick={() => {
+                  setTipoRegraForm('grupo');
+                  setRegraAlvo('');
+                  setRegraAcao('responder_mencao');
+                }}
+                style={{ fontSize: 12.5, padding: '6px 12px' }}
+              >
+                Grupo WhatsApp
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+              {tipoRegraForm === 'contato' ? (
+                <>
+                  <div>
+                    <label className="form-label" style={{ fontSize: 12 }}>Telefone com DDD *</label>
+                    <input
+                      className="form-control"
+                      placeholder="Ex: 46999998888"
+                      value={regraAlvo}
+                      onChange={(e) => setRegraAlvo(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontSize: 12 }}>Nome do contato</label>
+                    <input
+                      className="form-control"
+                      placeholder="Ex: Esposa, Sócio, Cliente X"
+                      value={regraNome}
+                      onChange={(e) => setRegraNome(e.target.value)}
+                    />
+                  </div>
+                </>
+              ) : (
+                <div style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label" style={{ fontSize: 12 }}>Grupo do seu WhatsApp Pessoal *</label>
+                  <select
+                    className="form-control"
+                    value={regraAlvo}
+                    onChange={(e) => {
+                      const jid = e.target.value;
+                      setRegraAlvo(jid);
+                      const found = grupos.find((g) => g.jid === jid);
+                      if (found) setRegraNome(found.nome);
+                    }}
+                  >
+                    <option value="">— Selecione um grupo ({grupos.length} disponível(is)) —</option>
+                    {grupos.map((g) => (
+                      <option key={g.jid} value={g.jid}>
+                        {g.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }}>Comportamento *</label>
+                <select
+                  className="form-control"
+                  value={regraAcao}
+                  onChange={(e) => setRegraAcao(e.target.value as AcaoRegraWhatsPessoal)}
+                >
+                  {tipoRegraForm === 'contato' ? (
+                    <>
+                      <option value="auto">Responder automático</option>
+                      <option value="rascunho">Só resumir / rascunhar</option>
+                      <option value="ignorar">Ignorar (não atuar)</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="responder_mencao">Responder se mencionar você</option>
+                      <option value="monitorar_mencao">Só monitorar e resumir menção</option>
+                      <option value="ignorar">Ignorar grupo completamente</option>
+                    </>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }}>
+                  Vincular a Empresa da Consultoria (opcional — permite a IA consultar lançamentos deste cliente)
+                </label>
+                <select
+                  className="form-control"
+                  value={regraEmpresaId}
+                  onChange={(e) => setRegraEmpresaId(e.target.value)}
+                >
+                  <option value="">— Não vincular a nenhuma empresa —</option>
+                  {empresas.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }}>
+                  Instrução específica para a IA (opcional)
+                </label>
+                <input
+                  className="form-control"
+                  placeholder="Ex: Tratar com formalidade / Avisar que retorno após as 18h"
+                  value={regraInstrucao}
+                  onChange={(e) => setRegraInstrucao(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={salvandoRegra}
+                onClick={handleSalvarRegra}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+              >
+                <Save size={14} />
+                {salvandoRegra ? 'Salvando...' : 'Adicionar / Atualizar regra'}
+              </button>
+            </div>
+          </div>
+
+          {regras.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center', padding: 20 }}>
+              Nenhuma regra individual cadastrada ainda. Todos os contatos seguem a configuração geral.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {regras.map((r) => (
+                <div
+                  key={r.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-card)',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {r.ehGrupo ? '👥 ' : '👤 '}
+                      {r.nomeAlvo}{' '}
+                      <span style={{ fontWeight: 500, fontSize: 12, color: 'var(--text-muted)' }}>
+                        ({r.alvoJid})
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      <strong>{ACAO_LABEL[r.acao] || r.acao}</strong>
+                      {r.empresaId && (
+                        <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                          {' · '}🏢 {empresas.find((e) => e.id === r.empresaId)?.nome || 'Empresa vinculada'}
+                        </span>
+                      )}
+                      {r.instrucaoExtra ? ` · ${r.instrucaoExtra}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => handleRemoverRegra(r.id)}
+                    style={{ padding: '5px 8px' }}
+                    title="Remover regra"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ABA 3: CONFIGURAÇÃO DA IA */}
+      {aba === 'config' && config && (
+        <div className="nfse-workbench-frame" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Bloco DNA de Escrita Aprendido automaticamente do WhatsApp */}
+          <div
+            style={{
+              background: 'var(--bg-card2)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: 16,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Sparkles size={16} style={{ color: 'var(--accent)' }} />
+                <div>
+                  <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+                    Meu Jeito de Falar (DNA aprendido das suas mensagens enviadas)
+                  </strong>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Ao conectar o WhatsApp, a IA lê automaticamente seu histórico de mensagens enviadas para aprender seu vocabulário, saudações, tamanho das frases e jeito de atender.
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {perfilEstilo.perfil && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={perfilEstilo.ativo}
+                      onChange={(e) => handleTogglePerfilEstilo(e.target.checked)}
+                    />
+                    Ativo
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={aprendendoEstilo}
+                  onClick={handleAprenderEstiloAgora}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, padding: '6px 12px' }}
+                >
+                  {aprendendoEstilo ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                  {aprendendoEstilo
+                    ? 'Analisando seu histórico...'
+                    : perfilEstilo.perfil
+                      ? 'Reaprender meu jeito'
+                      : 'Aprender meu jeito agora'}
+                </button>
+              </div>
+            </div>
+
+            {perfilEstilo.perfil ? (
+              <div
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  fontSize: 12.5,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <strong style={{ color: '#15803d' }}>
+                    ✓ Aprendido de {perfilEstilo.perfil.mensagensAnalisadas} mensagens reais enviadas por você
+                  </strong>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Atualizado em {formatarHoraRelativa(perfilEstilo.perfil.atualizadoEm)}
+                  </span>
+                </div>
+                <div><strong>Estilo geral:</strong> {perfilEstilo.perfil.resumoEstilo}</div>
+                {perfilEstilo.perfil.saudacoes?.length > 0 && (
+                  <div><strong>Saudações típicas:</strong> {perfilEstilo.perfil.saudacoes.join(' · ')}</div>
+                )}
+                {perfilEstilo.perfil.expressoesTipicas?.length > 0 && (
+                  <div><strong>Expressões que você usa:</strong> {perfilEstilo.perfil.expressoesTipicas.join(' · ')}</div>
+                )}
+                {perfilEstilo.perfil.usoEmojis && (
+                  <div><strong>Emojis:</strong> {perfilEstilo.perfil.usoEmojis}</div>
+                )}
+                {perfilEstilo.perfil.jeitoComercial && (
+                  <div><strong>Jeito comercial / atendimento:</strong> {perfilEstilo.perfil.jeitoComercial}</div>
+                )}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                Assim que você conectar seu WhatsApp pessoal (e o histórico sincronizar), o aprendizado roda sozinho em ~12 segundos — ou clique em <strong>Aprender meu jeito agora</strong>.
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+            <div>
+              <label className="form-label">Seu nome (como as pessoas te chamam)</label>
+              <input
+                className="form-control"
+                placeholder="Ex: Cielo"
+                value={config.nomeDono}
+                onChange={(e) => setConfig({ ...config, nomeDono: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="form-label">Palavras/apelidos que disparam menção em grupos</label>
+              <input
+                className="form-control"
+                placeholder="Ex: Cielo, chefe, financeiro (separados por vírgula)"
+                value={config.palavrasMencao}
+                onChange={(e) => setConfig({ ...config, palavrasMencao: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="form-label">Comportamento padrão em Grupos (quando te mencionam)</label>
+              <select
+                className="form-control"
+                value={config.gruposModoPadrao}
+                onChange={(e) =>
+                  setConfig({ ...config, gruposModoPadrao: e.target.value as ModoGrupoPadrao })
+                }
+              >
+                <option value="monitorar_mencao">Apenas monitorar, resumir e gerar rascunho</option>
+                <option value="responder_mencao">Responder automaticamente quando te mencionarem</option>
+                <option value="ignorar">Ignorar grupos por padrão</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="form-label">Assinatura opcional nas respostas automáticas</label>
+              <input
+                className="form-control"
+                placeholder="Deixe vazio para sem assinatura, ou ex: Assistente do Cielo"
+                value={config.assinaturaIa}
+                onChange={(e) => setConfig({ ...config, assinaturaIa: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="form-label">Resposta por Áudio (voz do WhatsApp)</label>
+              <select
+                className="form-control"
+                value={config.responderAudioModo || 'espelhar'}
+                onChange={(e) =>
+                  setConfig({ ...config, responderAudioModo: e.target.value as ModoAudioResposta })
+                }
+              >
+                <option value="espelhar">Espelhar (responde em áudio quando mandarem áudio)</option>
+                <option value="sempre">Sempre responder em áudio</option>
+                <option value="nunca">Somente texto</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border)', fontSize: 13 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={config.modoHumanoAtivo !== false}
+                onChange={(e) => setConfig({ ...config, modoHumanoAtivo: e.target.checked })}
+              />
+              Modo Humano Imperceptível (agrupa mensagens picadas, simula leitura + "digitando...", quebra em balões curtos, remove vícios de IA e guarda memória por contato)
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={config.usarBaseSistema !== false}
+                onChange={(e) => setConfig({ ...config, usarBaseSistema: e.target.checked })}
+              />
+              Usar a Base de Conhecimento da IA já cadastrada no sistema
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={config.comercialAtivo !== false}
+                onChange={(e) => setConfig({ ...config, comercialAtivo: e.target.checked })}
+              />
+              Atendimento Comercial Automático (qualifica leads e conduz para agendar reunião)
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            <div>
+              <label className="form-label" style={{ fontSize: 12 }}>
+                Espera para agrupar mensagens picadas (segundos)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={15}
+                className="form-control"
+                value={config.debounceSegundos ?? 7}
+                onChange={(e) => setConfig({ ...config, debounceSegundos: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <label className="form-label" style={{ fontSize: 12 }}>
+                Voice ID da sua voz clonada (ElevenLabs · opcional para áudios com sua voz)
+              </label>
+              <input
+                className="form-control"
+                placeholder="Deixe vazio para usar a voz padrão do sistema"
+                value={config.voiceIdClonado || ''}
+                onChange={(e) => setConfig({ ...config, voiceIdClonado: e.target.value })}
+              />
+            </div>
+          </div>
+
+          {config.comercialAtivo !== false && (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <label className="form-label" style={{ margin: 0 }}>
+                  Diretriz do seu Comercial Automático (oferta, serviços e como conduzir para reunião)
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setConfig({ ...config, comercialPrompt: DEFAULT_COMERCIAL_PROMPT_UI })}
+                  style={{ fontSize: 11.5, padding: '4px 10px' }}
+                >
+                  Restaurar padrão comercial
+                </button>
+              </div>
+              <textarea
+                className="form-control"
+                rows={3}
+                value={config.comercialPrompt || DEFAULT_COMERCIAL_PROMPT_UI}
+                onChange={(e) => setConfig({ ...config, comercialPrompt: e.target.value })}
+                style={{ fontSize: 13 }}
+              />
+            </div>
+          )}
+
+          {/* Horário comercial */}
+          <div
+            style={{
+              background: 'var(--bg-card2)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+              <Clock size={15} style={{ color: 'var(--accent)' }} />
+              Horário comercial & Modo Híbrido
+            </div>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.responderForaHorario}
+                onChange={(e) => setConfig({ ...config, responderForaHorario: e.target.checked })}
+              />
+              No Modo Híbrido, responder automaticamente fora do horário comercial (durante o horário fica só rascunho para aprovação)
+            </label>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }}>Início</label>
+                <input
+                  type="time"
+                  className="form-control"
+                  value={config.horarioInicio}
+                  onChange={(e) => setConfig({ ...config, horarioInicio: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }}>Fim</label>
+                <input
+                  type="time"
+                  className="form-control"
+                  value={config.horarioFim}
+                  onChange={(e) => setConfig({ ...config, horarioFim: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }}>Dias úteis</label>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  {DIAS_SEMANA.map((d) => {
+                    const ativo = config.diasSemana.includes(d.id);
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => {
+                          const next = ativo
+                            ? config.diasSemana.filter((x) => x !== d.id)
+                            : [...config.diasSemana, d.id].sort();
+                          setConfig({ ...config, diasSemana: next });
+                        }}
+                        style={{
+                          padding: '5px 9px',
+                          borderRadius: 7,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: ativo ? '1px solid var(--accent)' : '1px solid var(--border)',
+                          background: ativo ? 'var(--accent)' : 'var(--bg-card)',
+                          color: ativo ? '#fff' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+              <label className="form-label" style={{ margin: 0 }}>
+                Tom de voz e instruções da sua IA (base de Consultor Empresarial, Financeiro, Contábil/Fiscal, Reforma Tributária e Escala 5x2 já ativa automaticamente)
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfig({ ...config, personaPrompt: DEFAULT_PERSONA_UI })}
+                style={{ fontSize: 11.5, padding: '4px 10px' }}
+              >
+                Restaurar perfil Consultor Empresarial
+              </button>
+            </div>
+            <textarea
+              className="form-control"
+              rows={4}
+              value={config.personaPrompt}
+              onChange={(e) => setConfig({ ...config, personaPrompt: e.target.value })}
+              style={{ fontSize: 13.5, lineHeight: 1.5 }}
+            />
+          </div>
+
+          <div style={{ maxWidth: 360 }}>
+            <label className="form-label">Telefone para alerta imediato em mensagens URGENTES (opcional)</label>
+            <input
+              className="form-control"
+              placeholder="Ex: 46999990000"
+              value={config.notificarUrgenciaTelefone}
+              onChange={(e) => setConfig({ ...config, notificarUrgenciaTelefone: e.target.value })}
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={salvandoConfig}
+              onClick={() => handleSalvarConfig()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, padding: '9px 18px' }}
+            >
+              <Save size={14} />
+              {salvandoConfig ? 'Salvando...' : 'Salvar configurações'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ABA 4: SIMULADOR */}
+      {aba === 'simulador' && (
+        <div className="nfse-workbench-frame" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Testar Secretária IA (Simulador)
+            </h3>
+            <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Simule uma mensagem recebida (sem enviar nada de verdade no WhatsApp) para conferir o resumo, urgência, compromisso detectado e resposta sugerida.
+            </p>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+            <div>
+              <label className="form-label" style={{ fontSize: 12 }}>Remetente simulado</label>
+              <input
+                className="form-control"
+                value={simNome}
+                onChange={(e) => setSimNome(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="form-label" style={{ fontSize: 12 }}>Simular como cliente da empresa (opcional)</label>
+              <select
+                className="form-control"
+                value={simEmpresaId}
+                onChange={(e) => setSimEmpresaId(e.target.value)}
+              >
+                <option value="">— Contato sem empresa vinculada —</option>
+                {empresas.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, paddingBottom: 8, flexWrap: 'wrap' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" checked={simEhGrupo} onChange={(e) => setSimEhGrupo(e.target.checked)} />
+                É grupo
+              </label>
+              {simEhGrupo && (
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={simMencionou} onChange={(e) => setSimMencionou(e.target.checked)} />
+                  Te mencionou (@)
+                </label>
+              )}
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" checked={simEhAudio} onChange={(e) => setSimEhAudio(e.target.checked)} />
+                Veio em áudio
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className="form-label" style={{ fontSize: 12 }}>Mensagem recebida</label>
+            <textarea
+              className="form-control"
+              rows={3}
+              value={simMensagem}
+              onChange={(e) => setSimMensagem(e.target.value)}
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={simulando}
+              onClick={handleSimular}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              {simulando ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {simulando ? 'Analisando...' : 'Simular agora'}
+            </button>
+          </div>
+
+          {simResultado && (
+            <div
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 12,
+                padding: 16,
+                background: 'var(--bg-card2)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    padding: '3px 10px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: simResultado.decisao.responderAuto ? 'rgba(22, 163, 74, 0.14)' : 'rgba(217, 119, 6, 0.14)',
+                    color: simResultado.decisao.responderAuto ? '#15803d' : '#b45309',
+                  }}
+                >
+                  {simResultado.decisao.responderAuto
+                    ? 'Ação: Responderia automaticamente'
+                    : 'Ação: Salvaria na triagem para sua aprovação'}
+                </span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  ({simResultado.decisao.motivo})
+                </span>
+                {simResultado.analise.fontesUsadas?.googleAgenda && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8' }}>
+                    <Calendar size={11} /> Google Agenda consultado
+                  </span>
+                )}
+                {simResultado.analise.fontesUsadas?.buscaWeb && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(124, 58, 237, 0.1)', color: '#6d28d9' }}>
+                    <Globe size={11} /> Busca Web ativa
+                  </span>
+                )}
+                {simResultado.analise.fontesUsadas?.dadosEmpresa && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(96, 0, 0, 0.1)', color: 'var(--accent)' }}>
+                    <Building2 size={11} /> Dados de {simResultado.analise.fontesUsadas.dadosEmpresa}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+                <strong>Resumo:</strong> {simResultado.analise.resumo}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, fontSize: 12.5 }}>
+                <span>
+                  <strong>Urgência:</strong> {simResultado.analise.urgencia}
+                </span>
+                <span>·</span>
+                <span>
+                  <strong>Categoria:</strong> {simResultado.analise.categoria}
+                </span>
+              </div>
+
+              {simResultado.analise.compromisso && (
+                <div
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(96, 0, 0, 0.06)',
+                    border: '1px solid rgba(96, 0, 0, 0.2)',
+                    fontSize: 13,
+                  }}
+                >
+                  <AlertTriangle size={13} style={{ display: 'inline', marginRight: 6, color: 'var(--accent)' }} />
+                  <strong>Compromisso extraído:</strong> {simResultado.analise.compromisso.titulo}
+                  {simResultado.analise.compromisso.data ? ` · ${simResultado.analise.compromisso.data}` : ''}
+                  {simResultado.analise.compromisso.horario ? ` às ${simResultado.analise.compromisso.horario}` : ''}
+                </div>
+              )}
+
+              <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 9, padding: 12 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  RESPOSTA SUGERIDA
+                </div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
+                  {simResultado.analise.rascunhoResposta}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

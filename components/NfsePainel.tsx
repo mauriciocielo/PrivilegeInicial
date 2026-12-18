@@ -5675,6 +5675,14 @@ export default function NfsePainel({
                       <span style={{ color: 'var(--text-muted)' }}>Competência</span>
                       <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{competenciaBr(form.dataCompetencia)}</strong>
                     </div>
+                    {ajusteIbsCbs.finNFSe !== '0' && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+                        <span style={{ color: 'var(--text-muted)' }}>Finalidade</span>
+                        <strong style={{ color: ajusteIbsCbs.finNFSe === '1' ? '#1d4ed8' : '#b45309' }}>
+                          {ajusteIbsCbs.finNFSe === '1' ? 'Nota de Crédito' : 'Nota de Débito'}
+                        </strong>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                       <span style={{ color: 'var(--text-muted)' }}>Código Serviço</span>
                       <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{form.codigoServico || '—'}</strong>
