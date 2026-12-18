@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import db from '@/lib/prisma';
 import { getEmailDbPool } from '@/lib/email-db';
-import { listarGruposBaileys, syncMissingProfilePicsForOwner } from '@/lib/baileys-manager';
+import { listarGruposBaileys, sendBaileysLiveMessage, syncMissingProfilePicsForOwner } from '@/lib/baileys-manager';
 import { createAgendaTaskFromDemand, getNextSlotBrtHorario, getTodayBrtDateStr } from '@/lib/whatsapp-agenda';
 import {
   criarEventoGoogleCalendar,
@@ -312,6 +312,18 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    let pausasAtivas = 0;
+    const poolPausas = getEmailDbPool();
+    if (poolPausas) {
+      const pr = await poolPausas
+        .query(
+          `SELECT COUNT(*)::int AS total FROM whats_pessoal_pausas_manuais WHERE owner_id = $1 AND pausado_ate > NOW()`,
+          [ownerId]
+        )
+        .catch(() => null);
+      pausasAtivas = Number(pr?.rows?.[0]?.total || 0);
+    }
+
     return NextResponse.json({
       ok: true,
       ownerId,
@@ -327,6 +339,7 @@ export async function GET(req: NextRequest) {
       blacklist,
       perfilEstilo,
       conversas,
+      pausasAtivas,
     });
   } catch (err) {
     console.error('[api/whats-pessoal GET] Erro:', err);
@@ -789,6 +802,91 @@ export async function POST(req: NextRequest) {
 
     if (action === 'toggle_perfil_estilo') {
       await setPerfilEstiloAtivo(ownerId, Boolean(body?.ativo));
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'limpar_pausas_manuais') {
+      const pool = getEmailDbPool();
+      if (pool) {
+        await pool
+          .query(`DELETE FROM whats_pessoal_pausas_manuais WHERE owner_id = $1`, [ownerId])
+          .catch(() => {});
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'enviar_anexo_chat') {
+      const chatId = String(body?.chatId || '').trim();
+      const target = String(body?.remoteJid || body?.phone || '').trim();
+      const fileName = String(body?.fileName || 'documento.pdf').trim().slice(0, 180);
+      const mimeType = String(body?.mimeType || 'application/pdf').trim().toLowerCase();
+      const rawB64 = String(body?.base64 || '').trim();
+      const cleanB64 = rawB64.includes('base64,') ? rawB64.split('base64,')[1] : rawB64;
+      const legenda = String(body?.legenda || '').trim();
+
+      if (!target || !cleanB64) {
+        return NextResponse.json({ error: 'Selecione um arquivo válido para enviar.' }, { status: 400 });
+      }
+      const estimatedBytes = Math.floor((cleanB64.length * 3) / 4);
+      if (estimatedBytes > 12 * 1024 * 1024) {
+        return NextResponse.json({ error: 'Arquivo excede o limite de 12 MB.' }, { status: 400 });
+      }
+
+      const mediaType: 'image' | 'document' = mimeType.startsWith('image/') ? 'image' : 'document';
+      const mediaUrl = `data:${mimeType};base64,${cleanB64}`;
+      const caption = legenda || (mediaType === 'image' ? '📷 Imagem' : `📄 ${fileName}`);
+
+      const sendRes = await sendBaileysLiveMessage(
+        target,
+        caption,
+        { mediaType, mediaUrl, fileName, mimeType },
+        ownerId
+      );
+
+      if (!sendRes?.sent && !sendRes?.queued) {
+        return NextResponse.json(
+          { error: sendRes?.error || 'Falha ao enviar anexo no WhatsApp.' },
+          { status: 502 }
+        );
+      }
+
+      const pool = getEmailDbPool();
+      if (pool && chatId) {
+        const msgId = `msg_wp_doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await pool
+          .query(
+            `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, status, timestamp, sent_by)
+             VALUES ($1, $2, $3, TRUE, 'Você', $4, $5, $6, $7, 'enviado', NOW(), 'consultor')
+             ON CONFLICT (id) DO NOTHING`,
+            [msgId, ownerId, chatId, caption, mediaType, mediaType === 'image' ? mediaUrl : null, fileName]
+          )
+          .catch(() => {});
+        await pool
+          .query(
+            `UPDATE whatsapp_chats SET last_message = $3, last_message_time = NOW(), unread_count = 0 WHERE owner_id = $1 AND id = $2`,
+            [ownerId, chatId, caption]
+          )
+          .catch(() => {});
+      }
+
+      return NextResponse.json({ ok: true, queued: Boolean(sendRes.queued) });
+    }
+
+    if (action === 'marcar_lida') {
+      const ids: string[] = Array.isArray(body?.chatIds)
+        ? body.chatIds.map((x: any) => String(x || '').trim()).filter(Boolean)
+        : body?.chatId
+          ? [String(body.chatId).trim()]
+          : [];
+      const pool = getEmailDbPool();
+      if (pool && ids.length > 0) {
+        await pool
+          .query(
+            `UPDATE whatsapp_chats SET unread_count = 0 WHERE owner_id = $1 AND id = ANY($2::text[])`,
+            [ownerId, ids]
+          )
+          .catch(() => {});
+      }
       return NextResponse.json({ ok: true });
     }
 

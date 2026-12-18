@@ -180,6 +180,11 @@ export const DEFAULT_PERSONA =
 const lastAutoReplyByChat = new Map<string, number>();
 let tablesEnsured = false;
 
+export function chatTeveRespostaIaRecente(chatId: string, janelaMs = 45_000): boolean {
+  const ts = lastAutoReplyByChat.get(chatId) || 0;
+  return ts > 0 && Date.now() - ts < janelaMs;
+}
+
 export function defaultWhatsPessoalConfig(ownerId: string): WhatsPessoalConfig {
   return {
     ownerId,
@@ -1163,6 +1168,9 @@ export async function processarMensagemWhatsPessoal(params: {
     const deveEnviarComoAudio =
       config.responderAudioModo === 'sempre' ||
       (config.responderAudioModo === 'espelhar' && params.ehAudio);
+
+    // Marca o timestamp ANTES de enviar para o eco `fromMe` do Baileys nunca acionar pausa manual de 24h
+    lastAutoReplyByChat.set(params.chatId, Date.now());
 
     const sendRes = await enviarRespostaWhatsPessoal({
       ownerId: params.ownerId,

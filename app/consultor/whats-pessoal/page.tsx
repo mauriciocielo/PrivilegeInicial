@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  ArrowLeft,
   Ban,
   Bot,
   Building2,
@@ -12,6 +13,8 @@ import {
   CalendarPlus,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   FlaskConical,
   Globe,
   Inbox,
@@ -19,6 +22,7 @@ import {
   Megaphone,
   MessageSquare,
   Mic,
+  Paperclip,
   Pause,
   Play,
   Power,
@@ -191,15 +195,35 @@ export default function WhatsPessoalPage() {
   // Conversas & Mensagens ao vivo (Layout WhatsApp Web)
   const [conversas, setConversas] = useState<ConversaWhatsPessoal[]>([]);
   const [buscaConversa, setBuscaConversa] = useState('');
-  const [filtroChatWa, setFiltroChatWa] = useState<'todas' | 'privadas' | 'nao_lidas' | 'grupos'>('todas');
+  const [filtroChatWa, setFiltroChatWa] = useState<'todas' | 'privadas' | 'nao_lidas' | 'grupos' | 'ocultos'>('todas');
+  const [chatsOcultos, setChatsOcultos] = useState<Record<string, boolean>>({});
   const [chatSelecionadoId, setChatSelecionadoId] = useState<string>('');
   const [mensagensChat, setMensagensChat] = useState<MensagemWhatsPessoal[]>([]);
   const [carregandoMensagens, setCarregandoMensagens] = useState(false);
   const [textoChat, setTextoChat] = useState('');
   const [enviandoChat, setEnviandoChat] = useState(false);
+  const [enviandoAnexoChat, setEnviandoAnexoChat] = useState(false);
+  const [salvandoClassificacaoRapida, setSalvandoClassificacaoRapida] = useState(false);
   const [sugerindoChatIa, setSugerindoChatIa] = useState(false);
   const [fotosComErro, setFotosComErro] = useState<Record<string, boolean>>({});
+  const [telaEstreita, setTelaEstreita] = useState(false);
+  const [mobileChatAberto, setMobileChatAberto] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatAnexoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('wp_chats_ocultos_v1');
+      if (saved) setChatsOcultos(JSON.parse(saved));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const checkWidth = () => setTelaEstreita(window.innerWidth < 960);
+    checkWidth();
+    window.addEventListener('resize', checkWidth);
+    return () => window.removeEventListener('resize', checkWidth);
+  }, []);
 
   // Conexão Baileys (sessão isolada ownerId=pessoal)
   const [waStatus, setWaStatus] = useState<string>('desconectado');
@@ -225,6 +249,7 @@ export default function WhatsPessoalPage() {
   });
   const [aprendendoEstilo, setAprendendoEstilo] = useState(false);
   const [exemplosEstiloTexto, setExemplosEstiloTexto] = useState('');
+  const [pausasAtivas, setPausasAtivas] = useState(0);
   const [googleCalendarConectado, setGoogleCalendarConectado] = useState(false);
 
   // Automação diária & Blacklist UI
@@ -336,6 +361,9 @@ export default function WhatsPessoalPage() {
         if (data.perfilEstilo) {
           setPerfilEstilo(data.perfilEstilo);
         }
+        if (typeof data.pausasAtivas === 'number') {
+          setPausasAtivas(data.pausasAtivas);
+        }
         if (Array.isArray(data.conversas)) {
           setConversas(data.conversas);
           setChatSelecionadoId((prev) => prev || data.conversas[0]?.id || '');
@@ -381,12 +409,14 @@ export default function WhatsPessoalPage() {
   );
 
   const chatSelecionadoObj = conversas.find((c) => c.id === chatSelecionadoId) || null;
+  const chatAllIdsKey = chatSelecionadoObj?.allChatIds?.join(',') || '';
 
   useEffect(() => {
     if (chatSelecionadoId) {
-      carregarMensagensDoChat(chatSelecionadoId, false, chatSelecionadoObj?.allChatIds);
+      const ids = chatAllIdsKey ? chatAllIdsKey.split(',') : undefined;
+      carregarMensagensDoChat(chatSelecionadoId, false, ids);
     }
-  }, [chatSelecionadoId, chatSelecionadoObj?.allChatIds?.join(','), carregarMensagensDoChat]);
+  }, [chatSelecionadoId, chatAllIdsKey, carregarMensagensDoChat]);
 
   // Atualização automática das mensagens ao vivo na aba Conversas a cada 6s
   useEffect(() => {
@@ -394,11 +424,12 @@ export default function WhatsPessoalPage() {
     const t = setInterval(() => {
       carregarDados(false);
       if (chatSelecionadoId) {
-        carregarMensagensDoChat(chatSelecionadoId, true, chatSelecionadoObj?.allChatIds);
+        const ids = chatAllIdsKey ? chatAllIdsKey.split(',') : undefined;
+        carregarMensagensDoChat(chatSelecionadoId, true, ids);
       }
     }, 6000);
     return () => clearInterval(t);
-  }, [aba, chatSelecionadoId, chatSelecionadoObj?.allChatIds?.join(','), carregarDados, carregarMensagensDoChat]);
+  }, [aba, chatSelecionadoId, chatAllIdsKey, carregarDados, carregarMensagensDoChat]);
 
   useEffect(() => {
     if (aba === 'conversas' && mensagensChat.length > 0) {
@@ -407,7 +438,15 @@ export default function WhatsPessoalPage() {
   }, [aba, chatSelecionadoId, mensagensChat.length]);
 
   const chatSelecionado = conversas.find((c) => c.id === chatSelecionadoId) || null;
+  const totalOcultos = conversas.filter((c) => Boolean(chatsOcultos[c.remoteJid || c.id])).length;
   const conversasFiltradas = conversas.filter((c) => {
+    const chaveOculto = c.remoteJid || c.id;
+    const estaOculto = Boolean(chatsOcultos[chaveOculto]);
+    if (filtroChatWa === 'ocultos') {
+      if (!estaOculto) return false;
+    } else if (estaOculto) {
+      return false;
+    }
     if (filtroChatWa === 'privadas' && c.ehGrupo) return false;
     if (filtroChatWa === 'nao_lidas' && c.unreadCount <= 0) return false;
     if (filtroChatWa === 'grupos' && !c.ehGrupo) return false;
@@ -419,6 +458,119 @@ export default function WhatsPessoalPage() {
       c.lastMessage.toLowerCase().includes(q)
     );
   });
+
+  const regraDoChatSelecionado = chatSelecionado
+    ? regras.find((r) => {
+        if (chatSelecionado.ehGrupo) return r.ehGrupo && r.alvoJid === chatSelecionado.remoteJid;
+        const dChat = chatSelecionado.phone.replace(/\D/g, '');
+        const dRegra = r.alvoJid.replace(/\D/g, '');
+        return !r.ehGrupo && dRegra && dChat && dRegra.slice(-8) === dChat.slice(-8);
+      }) || null
+    : null;
+
+  const handleToggleOcultarChat = (c: ConversaWhatsPessoal) => {
+    const chave = c.remoteJid || c.id;
+    const vaiOcultar = !chatsOcultos[chave];
+    const next = { ...chatsOcultos };
+    if (vaiOcultar) next[chave] = true;
+    else delete next[chave];
+    setChatsOcultos(next);
+    try {
+      localStorage.setItem('wp_chats_ocultos_v1', JSON.stringify(next));
+    } catch {}
+    if (vaiOcultar) {
+      setMobileChatAberto(false);
+      toast.info(`"${c.name.replace(/^👥\s*/, '')}" ocultado da lista principal.`);
+    } else {
+      toast.success(`"${c.name.replace(/^👥\s*/, '')}" voltou para a lista principal.`);
+    }
+  };
+
+  const handleClassificarChatRapido = async (c: ConversaWhatsPessoal, acao: AcaoRegraWhatsPessoal) => {
+    setSalvandoClassificacaoRapida(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'salvar_regra',
+          alvoJid: c.ehGrupo ? c.remoteJid : c.phone,
+          nomeAlvo: c.name.replace(/^👥\s*/, ''),
+          ehGrupo: c.ehGrupo,
+          acao,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao classificar contato');
+      toast.success(`Regra salva: ${ACAO_LABEL[acao] || acao}`);
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSalvandoClassificacaoRapida(false);
+    }
+  };
+
+  const handleEnviarAnexoChat = async (file: File) => {
+    if (!chatSelecionado) return;
+    if (file.size > 12 * 1024 * 1024) {
+      toast.error('O arquivo excede o limite de 12 MB.');
+      return;
+    }
+    setEnviandoAnexoChat(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const r = typeof reader.result === 'string' ? reader.result : '';
+          resolve(r.includes('base64,') ? r.split('base64,')[1] : r);
+        };
+        reader.onerror = () => reject(new Error('Falha ao ler o arquivo.'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'enviar_anexo_chat',
+          chatId: chatSelecionado.id,
+          remoteJid: chatSelecionado.remoteJid || chatSelecionado.phone,
+          phone: chatSelecionado.phone,
+          fileName: file.name,
+          mimeType: file.type || (file.name.toLowerCase().endsWith('.xml') ? 'application/xml' : 'application/pdf'),
+          base64,
+          legenda: textoChat.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao enviar anexo');
+      setTextoChat('');
+      toast.success(`Arquivo "${file.name}" enviado!`);
+      await carregarMensagensDoChat(chatSelecionado.id, true, chatSelecionado.allChatIds);
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setEnviandoAnexoChat(false);
+    }
+  };
+
+  const handleAbrirConversa = useCallback((c: ConversaWhatsPessoal) => {
+    setChatSelecionadoId(c.id);
+    setMobileChatAberto(true);
+    if (c.unreadCount > 0) {
+      setConversas((prev) => prev.map((x) => (x.id === c.id ? { ...x, unreadCount: 0 } : x)));
+      fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'marcar_lida',
+          chatId: c.id,
+          chatIds: c.allChatIds?.length ? c.allChatIds : [c.id],
+        }),
+      }).catch(() => {});
+    }
+  }, []);
 
   const handleEnviarMensagemChat = async (comoAudio = false) => {
     if (!chatSelecionado || !textoChat.trim()) return;
@@ -1019,7 +1171,7 @@ export default function WhatsPessoalPage() {
   };
 
   return (
-    <div style={{ padding: '20px 24px 40px', maxWidth: 1320, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div style={{ padding: '18px 20px 40px', maxWidth: 1320, width: '100%', boxSizing: 'border-box', overflowX: 'hidden', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Cabeçalho principal */}
       <div
         className="nfse-workbench-frame"
@@ -1117,6 +1269,26 @@ export default function WhatsPessoalPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {pausasAtivas > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={async () => {
+                await fetch('/api/whats-pessoal', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'limpar_pausas_manuais' }),
+                });
+                setPausasAtivas(0);
+                toast.success('IA reativada em todas as conversas pausadas!');
+              }}
+              title="Algumas conversas estão em pausa de 24h porque houve resposta manual. Clique para reativar a IA nelas agora."
+              style={{ fontSize: 12.5, color: '#b45309', borderColor: 'rgba(217, 119, 6, 0.4)' }}
+            >
+              Reativar IA ({pausasAtivas} pausado{pausasAtivas > 1 ? 's' : ''})
+            </button>
+          )}
+
           {config && (
             <button
               type="button"
@@ -1323,9 +1495,9 @@ export default function WhatsPessoalPage() {
             <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Modo:</span>
             {(
               [
-                { k: 'hibrido', label: 'Híbrido' },
-                { k: 'copiloto', label: 'Só Copiloto' },
-                { k: 'ausente', label: 'Ausente (Auto)' },
+                { k: 'hibrido', label: 'Híbrido (auto fora do horário)' },
+                { k: 'copiloto', label: 'Só Copiloto (rascunho)' },
+                { k: 'ausente', label: 'Automático 24h' },
               ] as { k: ModoWhatsPessoal; label: string }[]
             ).map((m) => (
               <button
@@ -1356,8 +1528,9 @@ export default function WhatsPessoalPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(290px, 360px) 1fr',
+            gridTemplateColumns: telaEstreita ? '1fr' : 'minmax(290px, 350px) 1fr',
             height: 640,
+            maxWidth: '100%',
             borderRadius: 12,
             overflow: 'hidden',
             border: '1px solid #d1d7db',
@@ -1366,7 +1539,8 @@ export default function WhatsPessoalPage() {
           }}
         >
           {/* COLUNA ESQUERDA — LISTA DE CONVERSAS (WHATSAPP WEB) */}
-          <div style={{ borderRight: '1px solid #e9edef', display: 'flex', flexDirection: 'column', background: '#ffffff', minHeight: 0 }}>
+          {(!telaEstreita || !mobileChatAberto) && (
+          <div style={{ borderRight: telaEstreita ? 'none' : '1px solid #e9edef', display: 'flex', flexDirection: 'column', background: '#ffffff', minHeight: 0, minWidth: 0 }}>
             {/* Topo esquerdo (#f0f2f5) */}
             <div
               style={{
@@ -1462,7 +1636,8 @@ export default function WhatsPessoalPage() {
                     { k: 'privadas', label: 'Privadas' },
                     { k: 'nao_lidas', label: 'Não lidas' },
                     { k: 'grupos', label: 'Grupos' },
-                  ] as const
+                    ...(totalOcultos > 0 ? [{ k: 'ocultos' as const, label: `Ocultos (${totalOcultos})` }] : []),
+                  ] as Array<{ k: 'todas' | 'privadas' | 'nao_lidas' | 'grupos' | 'ocultos'; label: string }>
                 ).map((f) => {
                   const sel = filtroChatWa === f.k;
                   return (
@@ -1504,7 +1679,7 @@ export default function WhatsPessoalPage() {
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => setChatSelecionadoId(c.id)}
+                      onClick={() => handleAbrirConversa(c)}
                       style={{
                         width: '100%',
                         textAlign: 'left',
@@ -1613,8 +1788,10 @@ export default function WhatsPessoalPage() {
               )}
             </div>
           </div>
+          )}
 
           {/* COLUNA DIREITA — CONVERSA ATIVA (WHATSAPP WEB) */}
+          {(!telaEstreita || mobileChatAberto) && (
           <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, background: '#efeae2' }}>
             {!chatSelecionado ? (
               <div
@@ -1655,6 +1832,28 @@ export default function WhatsPessoalPage() {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                    {telaEstreita && (
+                      <button
+                        type="button"
+                        onClick={() => setMobileChatAberto(false)}
+                        title="Voltar para lista de conversas"
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: '50%',
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#54656f',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <ArrowLeft size={18} />
+                      </button>
+                    )}
                     {chatSelecionado.profilePic && !fotosComErro[chatSelecionado.id] ? (
                       <img
                         src={chatSelecionado.profilePic}
@@ -1700,25 +1899,108 @@ export default function WhatsPessoalPage() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => carregarMensagensDoChat(chatSelecionado.id)}
-                    title="Atualizar mensagens"
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: '50%',
-                      border: 'none',
-                      background: 'transparent',
-                      color: '#54656f',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <RefreshCw size={16} className={carregandoMensagens ? 'animate-spin' : ''} />
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleOcultarChat(chatSelecionado)}
+                      title={
+                        chatsOcultos[chatSelecionado.remoteJid || chatSelecionado.id]
+                          ? 'Mostrar novamente na lista principal'
+                          : 'Ocultar esta conversa/grupo da lista principal'
+                      }
+                      style={{
+                        height: 32,
+                        padding: '0 9px',
+                        borderRadius: 999,
+                        border: '1px solid #d1d7db',
+                        background: '#ffffff',
+                        color: '#54656f',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      {chatsOcultos[chatSelecionado.remoteJid || chatSelecionado.id] ? (
+                        <>
+                          <Eye size={13} /> Reexibir
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff size={13} /> Ocultar
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => carregarMensagensDoChat(chatSelecionado.id, false, chatSelecionado.allChatIds)}
+                      title="Atualizar mensagens"
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: '50%',
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#54656f',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <RefreshCw size={16} className={carregandoMensagens ? 'animate-spin' : ''} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Barra rápida de classificação em 1 clique */}
+                <div
+                  style={{
+                    padding: '6px 14px',
+                    background: '#f8fafc',
+                    borderBottom: '1px solid #e9edef',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    flexWrap: 'wrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#667781', marginRight: 2 }}>
+                    Tratar como:
+                  </span>
+                  {(
+                    [
+                      { acao: 'equipe_escritorio' as const, label: '🏢 Equipe' },
+                      { acao: 'familia_rascunho' as const, label: '❤️ Família' },
+                      { acao: chatSelecionado.ehGrupo ? ('responder_mencao' as const) : ('auto' as const), label: '🤖 Auto' },
+                      { acao: 'ignorar' as const, label: '🚫 Ignorar' },
+                    ]
+                  ).map((opt) => {
+                    const ativo = regraDoChatSelecionado?.acao === opt.acao;
+                    return (
+                      <button
+                        key={opt.acao}
+                        type="button"
+                        disabled={salvandoClassificacaoRapida}
+                        onClick={() => handleClassificarChatRapido(chatSelecionado, opt.acao)}
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: ativo ? '1px solid #00a884' : '1px solid #d1d7db',
+                          background: ativo ? '#e7fce3' : '#ffffff',
+                          color: ativo ? '#008069' : '#41525d',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Área de mensagens com wallpaper clássico WhatsApp Web (#efeae2) */}
@@ -1853,6 +2135,42 @@ export default function WhatsPessoalPage() {
                     flexShrink: 0,
                   }}
                 >
+                  <input
+                    ref={chatAnexoInputRef}
+                    type="file"
+                    accept=".pdf,.xml,.jpg,.jpeg,.png,.webp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        handleEnviarAnexoChat(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    disabled={enviandoAnexoChat}
+                    onClick={() => chatAnexoInputRef.current?.click()}
+                    title="Anexar PDF, boleto ou imagem (até 12 MB)"
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: '50%',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#54656f',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {enviandoAnexoChat ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={18} />}
+                  </button>
+
                   <button
                     type="button"
                     disabled={sugerindoChatIa}
@@ -1947,6 +2265,7 @@ export default function WhatsPessoalPage() {
               </>
             )}
           </div>
+          )}
         </div>
       )}
 

@@ -907,7 +907,7 @@ export async function startBaileysSocket(
       for (const m of msgs) {
         if (!m.message) continue;
         const rawJid = m.key.remoteJid || '';
-        if (!rawJid || rawJid.includes('broadcast') || rawJid.includes('status@')) {
+        if (!rawJid || rawJid.includes('broadcast') || rawJid.includes('status@') || rawJid.includes('@newsletter')) {
           continue;
         }
         const isGroup = rawJid.endsWith('@g.us');
@@ -1056,19 +1056,23 @@ export async function startBaileysSocket(
               .catch(() => {});
             notifySocketIoClients(chatId, ownerId);
             if (ownerId.startsWith('pessoal_')) {
-              pool
-                .query(
-                  `UPDATE whats_pessoal_triagem
-                      SET status = 'respondido_manual', updated_at = NOW()
-                    WHERE owner_id = $1 AND chat_id = $2 AND status = 'pendente'`,
-                  [ownerId, chatId]
-                )
-                .catch(() => {});
-              import('./whats-pessoal-automacao')
-                .then(({ registrarPausaManualChat }) => registrarPausaManualChat(ownerId, chatId, cleanPhone))
-                .catch(() => {});
-              import('./whats-pessoal-perfil')
-                .then(({ notificarMensagemManualParaAprendizado }) => notificarMensagemManualParaAprendizado(ownerId))
+              // Só ativa pausa manual (24h) se NÃO for eco da própria IA nos últimos 45s
+              import('./whats-pessoal')
+                .then(async ({ chatTeveRespostaIaRecente }) => {
+                  if (chatTeveRespostaIaRecente(chatId, 45_000)) return;
+                  await pool
+                    .query(
+                      `UPDATE whats_pessoal_triagem
+                          SET status = 'respondido_manual', updated_at = NOW()
+                        WHERE owner_id = $1 AND chat_id = $2 AND status = 'pendente'`,
+                      [ownerId, chatId]
+                    )
+                    .catch(() => {});
+                  const { registrarPausaManualChat } = await import('./whats-pessoal-automacao');
+                  await registrarPausaManualChat(ownerId, chatId, cleanPhone);
+                  const { notificarMensagemManualParaAprendizado } = await import('./whats-pessoal-perfil');
+                  notificarMensagemManualParaAprendizado(ownerId);
+                })
                 .catch(() => {});
             }
           }

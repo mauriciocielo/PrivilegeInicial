@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import { listChats, updateChatCrm, sendMessage } from '@/lib/whatsapp-service';
-import { syncContactProfilePic, buildChatIdForOwner, verificarNumeroNoWhatsApp, ensureBaileysConnected } from '@/lib/baileys-manager';
+import { syncContactProfilePic, syncMissingProfilePicsForOwner, buildChatIdForOwner, verificarNumeroNoWhatsApp, ensureBaileysConnected } from '@/lib/baileys-manager';
 import { getEmailDbPool } from '@/lib/email-db';
 import { resolveWhatsAppOwnerId } from '@/lib/whatsapp-owner';
 
@@ -16,6 +16,9 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get('search') || undefined;
     const stage = searchParams.get('stage') || undefined;
     const chats = await listChats(search, stage, ownerId);
+    if (Array.isArray(chats) && chats.some((c: any) => !c.profile_pic && !c.profilePic)) {
+      syncMissingProfilePicsForOwner(ownerId, 45).catch(() => {});
+    }
     return NextResponse.json({ success: true, chats, ownerId });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
