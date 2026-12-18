@@ -16,6 +16,7 @@ export interface PerfilEstiloAprendido {
 }
 
 const learningDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const manualMsgsCounter = new Map<string, number>();
 let tabelaPerfilGarantida = false;
 
 export async function ensurePerfilEstiloTable(): Promise<boolean> {
@@ -87,7 +88,7 @@ export function montarBlocoPromptEstiloPessoal(perfil: PerfilEstiloAprendido | n
 
   if (Array.isArray(perfil.exemplosReais) && perfil.exemplosReais.length > 0) {
     linhas.push(`• Exemplos reais de como ele responde no WhatsApp:`);
-    for (const ex of perfil.exemplosReais.slice(0, 6)) {
+    for (const ex of perfil.exemplosReais.slice(0, 8)) {
       linhas.push(`  - Contato: "${ex.pergunta}" -> Ele: "${ex.respostaDono}"`);
     }
   }
@@ -96,10 +97,140 @@ export function montarBlocoPromptEstiloPessoal(perfil: PerfilEstiloAprendido | n
 }
 
 /**
- * Analisa as mensagens reais enviadas pelo dono (from_me = TRUE, excluindo mensagens do bot)
- * e pares reais de conversa para aprender seu perfil, vocabulário, tom e jeito de responder.
+ * Extração estatística local garantida caso a IA não devolva JSON estrito —
+ * garante que o perfil SEMPRE é aprendido a partir das mensagens reais do usuário.
  */
-export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<{
+function construirPerfilFallbackLocal(
+  enviadas: string[],
+  pares: Array<{ pergunta: string; resposta: string }>
+): PerfilEstiloAprendido {
+  const saudacoesEncontradas = new Set<string>();
+  const expressoesEncontradas = new Set<string>();
+  let totalChars = 0;
+  let msgsComEmoji = 0;
+
+  const saudacoesPossiveis = [
+    'bom dia',
+    'boa tarde',
+    'boa noite',
+    'opa',
+    'fala',
+    'oi',
+    'olá',
+    'ola',
+    'tudo bem',
+    'tudo certo',
+    'blz',
+    'beleza',
+    'joia',
+  ];
+  const expressoesPossiveis = [
+    'vc',
+    'tbm',
+    'blz',
+    'show',
+    'fechado',
+    'combinado',
+    'beleza',
+    'tranquilo',
+    'perfeito',
+    'top',
+    'valeu',
+    'obrigado',
+    'obg',
+    'bora',
+    'tmj',
+    'certo',
+    'ok',
+    'vamos ver',
+    'me avisa',
+    'te aviso',
+  ];
+
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+
+  for (const m of enviadas) {
+    totalChars += m.length;
+    if (emojiRegex.test(m)) msgsComEmoji++;
+    const lower = m.toLowerCase();
+    for (const s of saudacoesPossiveis) {
+      if (lower.startsWith(s) || lower.includes(` ${s}`)) saudacoesEncontradas.add(s);
+    }
+    for (const e of expressoesPossiveis) {
+      if (new RegExp(`\\b${e}\\b`, 'i').test(lower)) expressoesEncontradas.add(e);
+    }
+  }
+
+  const mediaChars = Math.round(totalChars / Math.max(1, enviadas.length));
+  const pctEmoji = Math.round((msgsComEmoji / Math.max(1, enviadas.length)) * 100);
+
+  return {
+    resumoEstilo:
+      mediaChars <= 65
+        ? 'Escreve de forma bem curta, direta e objetiva no WhatsApp, indo direto ao ponto sem enrolação.'
+        : mediaChars <= 140
+          ? 'Escreve mensagens equilibradas (2 a 3 linhas), claras, cordiais e naturais de WhatsApp.'
+          : 'Costuma dar explicações completas e detalhadas, mantendo tom próximo e consultivo.',
+    saudacoes: Array.from(saudacoesEncontradas).slice(0, 6),
+    expressoesTipicas: Array.from(expressoesEncontradas).slice(0, 10),
+    usoEmojis:
+      pctEmoji === 0
+        ? 'Quase não usa emojis — prefira texto limpo sem emojis.'
+        : pctEmoji <= 25
+          ? 'Usa emojis com moderação (apenas ocasionalmente).'
+          : 'Usa emojis com frequência para deixar a conversa leve.',
+    tamanhoMedioMensagens: `Média de ~${mediaChars} caracteres por mensagem.`,
+    jeitoComercial: 'Comunicação direta, prática e acessível, conduzindo a conversa com naturalidade.',
+    exemplosReais: pares.slice(0, 6).map((p) => ({
+      pergunta: p.pergunta.slice(0, 160),
+      respostaDono: p.resposta.slice(0, 220),
+    })),
+    instrucoesClonagem: `Mantenha respostas próximas de ${mediaChars} caracteres, usando o mesmo vocabulário natural (${Array.from(expressoesEncontradas).slice(0, 5).join(', ') || 'direto e cordial'}) e ${pctEmoji <= 10 ? 'sem exagerar em emojis' : 'com emojis leves'}.`,
+    mensagensAnalisadas: enviadas.length,
+    atualizadoEm: new Date().toISOString(),
+  };
+}
+
+/**
+ * Faz parse de textos colados pelo usuário ou exportados do WhatsApp (.txt)
+ * para reforçar o aprendizado do estilo.
+ */
+export function extrairMensagensDeTextoColado(textoExtra: string, nomeDono?: string): string[] {
+  const linhas = (textoExtra || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 4);
+
+  const saida: string[] = [];
+  const nomeLower = (nomeDono || '').trim().toLowerCase();
+
+  for (const linha of linhas) {
+    // Formato exportação WhatsApp: "12/12/2026 14:30 - Cielo: Opa, tudo certo!"
+    const mWa = linha.match(/^\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}(?::\d{2})?\s*-\s*([^:]+):\s*(.+)$/);
+    if (mWa) {
+      const autor = mWa[1].trim().toLowerCase();
+      const corpo = mWa[2].trim();
+      if (corpo.includes('<Mídia oculta>') || corpo.includes('omitted')) continue;
+      if (!nomeLower || autor.includes(nomeLower)) {
+        saida.push(corpo.slice(0, 320));
+      }
+      continue;
+    }
+    // Linha solta colada diretamente como exemplo de fala do dono
+    saida.push(linha.slice(0, 320));
+  }
+
+  return saida.slice(0, 120);
+}
+
+/**
+ * Analisa as mensagens reais enviadas pelo dono (from_me = TRUE, excluindo mensagens do bot)
+ * + eventuais exemplos colados/exportados para aprender seu perfil, vocabulário, tom e jeito de responder.
+ */
+export async function aprenderPerfilEstiloDoHistorico(
+  ownerId: string,
+  opcoes?: { textoExtra?: string; nomeDono?: string }
+): Promise<{
   ok: boolean;
   mensagensAnalisadas: number;
   perfil?: PerfilEstiloAprendido;
@@ -109,38 +240,43 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
   if (!pool) return { ok: false, mensagensAnalisadas: 0, motivo: 'Banco indisponível.' };
   await ensurePerfilEstiloTable();
 
-  // 1. Busca até 120 mensagens reais enviadas pelo próprio usuário (excluindo bot/mídias vazias)
+  const chatPrefix = `${ownerId}_%`;
+
+  // 1. Busca até 150 mensagens reais enviadas pelo próprio usuário (por owner_id OU prefixo chat_id)
   const sentRes = await pool
     .query(
       `SELECT chat_id, text, timestamp
          FROM whatsapp_messages
-        WHERE owner_id = $1
+        WHERE (owner_id = $1 OR chat_id LIKE $2)
           AND from_me = TRUE
           AND COALESCE(sent_by, '') <> 'bot'
           AND text IS NOT NULL
-          AND LENGTH(TRIM(text)) >= 4
+          AND LENGTH(TRIM(text)) >= 3
           AND text NOT LIKE '📷%'
           AND text NOT LIKE '🎤%'
           AND text NOT LIKE '📄%'
           AND text NOT LIKE '🎧%'
         ORDER BY timestamp DESC
-        LIMIT 120`,
-      [ownerId]
+        LIMIT 150`,
+      [ownerId, chatPrefix]
     )
     .catch(() => null);
 
-  const enviadas = (sentRes?.rows || []).map((r) => ({
-    chatId: String(r.chat_id),
-    text: String(r.text || '').trim().slice(0, 320),
-    ts: r.timestamp,
-  }));
+  const enviadasDb = (sentRes?.rows || []).map((r) => String(r.text || '').trim().slice(0, 320));
+  const enviadasExtra = opcoes?.textoExtra
+    ? extrairMensagensDeTextoColado(opcoes.textoExtra, opcoes.nomeDono)
+    : [];
 
-  if (enviadas.length < 3) {
+  const enviadas = [...enviadasExtra, ...enviadasDb].filter(Boolean);
+
+  if (enviadas.length < 2) {
     return {
       ok: false,
       mensagensAnalisadas: enviadas.length,
       motivo:
-        'Ainda há poucas mensagens enviadas sincronizadas (mínimo 3). Aguarde o histórico do WhatsApp terminar de sincronizar ou envie algumas mensagens pelo celular e clique em Reaprender.',
+        'Ainda não há mensagens enviadas suficientes sincronizadas no banco (encontradas: ' +
+        enviadas.length +
+        '). Envie algumas mensagens pelo celular ou cole exemplos de como você conversa abaixo e clique em Aprender.',
     };
   }
 
@@ -152,7 +288,7 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
                 LAG(text) OVER (PARTITION BY chat_id ORDER BY timestamp ASC) AS prev_text,
                 LAG(from_me) OVER (PARTITION BY chat_id ORDER BY timestamp ASC) AS prev_from_me
            FROM whatsapp_messages
-          WHERE owner_id = $1
+          WHERE (owner_id = $1 OR chat_id LIKE $2)
             AND text IS NOT NULL
             AND LENGTH(TRIM(text)) >= 3
        )
@@ -162,13 +298,13 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
           AND prev_from_me = FALSE
           AND COALESCE(sent_by, '') <> 'bot'
           AND prev_text IS NOT NULL
-          AND LENGTH(TRIM(prev_text)) >= 5
-          AND LENGTH(TRIM(text)) >= 4
+          AND LENGTH(TRIM(prev_text)) >= 4
+          AND LENGTH(TRIM(text)) >= 3
           AND text NOT LIKE '📷%'
           AND text NOT LIKE '🎤%'
         ORDER BY timestamp DESC
         LIMIT 25`,
-      [ownerId]
+      [ownerId, chatPrefix]
     )
     .catch(() => null);
 
@@ -183,8 +319,8 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
   ]);
 
   const amostraEnviadas = enviadas
-    .slice(0, 75)
-    .map((m, i) => `${i + 1}. "${m.text}"`)
+    .slice(0, 80)
+    .map((m, i) => `${i + 1}. "${m}"`)
     .join('\n');
 
   const amostraPares = pares
@@ -197,7 +333,7 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
       'Você é um especialista em análise linguística e clonagem de estilo de comunicação no WhatsApp.',
       'Analise as mensagens REAIS enviadas pelo dono deste WhatsApp e extraia o "DNA de escrita" dele para que uma IA consiga responder exatamente como ele.',
       'ANONIMIZE nomes de clientes, CPFs, telefones ou valores confidenciais nos exemplos.',
-      'Retorne APENAS um JSON válido com esta estrutura exata:',
+      'Retorne APENAS um JSON válido (sem texto antes ou depois) com esta estrutura:',
       '{',
       '  "resumoEstilo": "Descrição clara em 2-3 frases do jeito que ele fala (formalidade, ritmo, cordialidade, objetividade)",',
       '  "saudacoes": ["lista de 3 a 6 saudações reais que ele usa"],',
@@ -216,9 +352,9 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
     ]
       .filter(Boolean)
       .join('\n\n'),
-    jsonMode: true,
+    jsonMode: false,
     temperature: 0.25,
-    maxTokens: 1200,
+    maxTokens: 1300,
     configs: [cfgOwner, cfgDefault],
   }).catch(() => ({ text: null }));
 
@@ -236,36 +372,37 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
     }
   }
 
-  if (!parsed || !parsed.resumoEstilo) {
-    return {
-      ok: false,
-      mensagensAnalisadas: enviadas.length,
-      motivo: 'A IA não conseguiu extrair o perfil neste momento. Tente novamente em instantes.',
-    };
-  }
+  const fallback = construirPerfilFallbackLocal(enviadas, pares);
 
-  const perfil: PerfilEstiloAprendido = {
-    resumoEstilo: String(parsed.resumoEstilo || '').trim(),
-    saudacoes: Array.isArray(parsed.saudacoes) ? parsed.saudacoes.map(String).slice(0, 8) : [],
-    expressoesTipicas: Array.isArray(parsed.expressoesTipicas)
-      ? parsed.expressoesTipicas.map(String).slice(0, 12)
-      : [],
-    usoEmojis: String(parsed.usoEmojis || '').trim(),
-    tamanhoMedioMensagens: String(parsed.tamanhoMedioMensagens || '').trim(),
-    jeitoComercial: String(parsed.jeitoComercial || '').trim(),
-    exemplosReais: Array.isArray(parsed.exemplosReais)
-      ? parsed.exemplosReais
-          .filter((x: any) => x?.pergunta && x?.respostaDono)
-          .slice(0, 8)
-          .map((x: any) => ({
-            pergunta: String(x.pergunta).trim().slice(0, 180),
-            respostaDono: String(x.respostaDono).trim().slice(0, 240),
-          }))
-      : [],
-    instrucoesClonagem: String(parsed.instrucoesClonagem || '').trim(),
-    mensagensAnalisadas: enviadas.length,
-    atualizadoEm: new Date().toISOString(),
-  };
+  const perfil: PerfilEstiloAprendido = parsed?.resumoEstilo
+    ? {
+        resumoEstilo: String(parsed.resumoEstilo || fallback.resumoEstilo).trim(),
+        saudacoes:
+          Array.isArray(parsed.saudacoes) && parsed.saudacoes.length > 0
+            ? parsed.saudacoes.map(String).slice(0, 8)
+            : fallback.saudacoes,
+        expressoesTipicas:
+          Array.isArray(parsed.expressoesTipicas) && parsed.expressoesTipicas.length > 0
+            ? parsed.expressoesTipicas.map(String).slice(0, 12)
+            : fallback.expressoesTipicas,
+        usoEmojis: String(parsed.usoEmojis || fallback.usoEmojis).trim(),
+        tamanhoMedioMensagens: String(parsed.tamanhoMedioMensagens || fallback.tamanhoMedioMensagens).trim(),
+        jeitoComercial: String(parsed.jeitoComercial || fallback.jeitoComercial).trim(),
+        exemplosReais:
+          Array.isArray(parsed.exemplosReais) && parsed.exemplosReais.length > 0
+            ? parsed.exemplosReais
+                .filter((x: any) => x?.pergunta && x?.respostaDono)
+                .slice(0, 8)
+                .map((x: any) => ({
+                  pergunta: String(x.pergunta).trim().slice(0, 180),
+                  respostaDono: String(x.respostaDono).trim().slice(0, 240),
+                }))
+            : fallback.exemplosReais,
+        instrucoesClonagem: String(parsed.instrucoesClonagem || fallback.instrucoesClonagem).trim(),
+        mensagensAnalisadas: enviadas.length,
+        atualizadoEm: new Date().toISOString(),
+      }
+    : fallback;
 
   const instrucoesPrompt = montarBlocoPromptEstiloPessoal(perfil, true);
 
@@ -281,27 +418,48 @@ export async function aprenderPerfilEstiloDoHistorico(ownerId: string): Promise<
   );
 
   console.log(
-    `[WhatsPessoal:Perfil] Estilo aprendido com sucesso para ${ownerId} (${enviadas.length} mensagens analisadas).`
+    `[WhatsPessoal:Perfil] Estilo aprendido com sucesso para ${ownerId} (${enviadas.length} mensagens analisadas, ia=${Boolean(parsed?.resumoEstilo)}).`
   );
 
   return { ok: true, mensagensAnalisadas: enviadas.length, perfil };
 }
 
 /**
- * Agenda o aprendizado automático com debounce (12s) após o Baileys sincronizar o histórico
- * quando o usuário conecta o WhatsApp pessoal, evitando rodar múltiplas vezes durante o sync inicial.
+ * Agenda o aprendizado automático com debounce + retry progressivo (10s -> 35s -> 75s)
+ * para garantir que o histórico do Baileys tenha terminado de gravar no banco antes de analisar.
  */
-export function agendarAprendizadoPerfilAposSync(ownerId: string): void {
+export function agendarAprendizadoPerfilAposSync(ownerId: string, tentativa = 0): void {
   if (!ownerId.startsWith('pessoal_')) return;
   const existing = learningDebounceTimers.get(ownerId);
   if (existing) clearTimeout(existing);
 
-  const timer = setTimeout(() => {
+  const delays = [10_000, 25_000, 45_000];
+  const delay = delays[Math.min(tentativa, delays.length - 1)];
+
+  const timer = setTimeout(async () => {
     learningDebounceTimers.delete(ownerId);
-    aprenderPerfilEstiloDoHistorico(ownerId).catch((err) => {
+    try {
+      const res = await aprenderPerfilEstiloDoHistorico(ownerId);
+      if (!res.ok && tentativa < 2) {
+        agendarAprendizadoPerfilAposSync(ownerId, tentativa + 1);
+      }
+    } catch (err) {
       console.warn(`[WhatsPessoal:Perfil] Aviso no aprendizado automático (${ownerId}):`, err);
-    });
-  }, 12_000);
+    }
+  }, delay);
 
   learningDebounceTimers.set(ownerId, timer);
+}
+
+/**
+ * Chamado quando o usuário envia uma mensagem manual pelo celular na sessão pessoal:
+ * aprende logo nas primeiras mensagens ou atualiza o DNA a cada 12 novas mensagens reais.
+ */
+export function notificarMensagemManualParaAprendizado(ownerId: string): void {
+  if (!ownerId.startsWith('pessoal_')) return;
+  const count = (manualMsgsCounter.get(ownerId) || 0) + 1;
+  manualMsgsCounter.set(ownerId, count);
+  if (count === 3 || count % 12 === 0) {
+    agendarAprendizadoPerfilAposSync(ownerId, 0);
+  }
 }

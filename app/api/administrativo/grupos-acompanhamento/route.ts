@@ -51,6 +51,33 @@ export async function GET(req: NextRequest) {
       ? competenciaParam
       : getTodayBrtDateStr().slice(0, 7);
     const empresaIdFiltro = (req.nextUrl.searchParams.get('empresaId') || '').trim();
+    const groupJidMensagens = (req.nextUrl.searchParams.get('groupJid') || '').trim();
+
+    // Se pediu o histórico recente de mensagens de um grupo específico
+    if (groupJidMensagens) {
+      const poolMsgs = getEmailDbPool();
+      if (!poolMsgs) return NextResponse.json({ ok: true, mensagens: [] });
+      const resMsgs = await poolMsgs
+        .query(
+          `SELECT m.id, m.from_me, m.sender_name, m.text, m.media_type, m.timestamp
+             FROM whatsapp_chats c
+             JOIN whatsapp_messages m ON m.chat_id = c.id
+            WHERE c.remote_jid = $1
+            ORDER BY m.timestamp DESC
+            LIMIT 30`,
+          [groupJidMensagens]
+        )
+        .catch(() => null);
+      const mensagens = (resMsgs?.rows || []).reverse().map((m) => ({
+        id: String(m.id),
+        fromMe: Boolean(m.from_me),
+        senderName: String(m.sender_name || (m.from_me ? 'Equipe' : 'Cliente')),
+        text: String(m.text || ''),
+        mediaType: String(m.media_type || 'text'),
+        timestamp: m.timestamp ? new Date(m.timestamp).toISOString() : '',
+      }));
+      return NextResponse.json({ ok: true, groupJid: groupJidMensagens, mensagens });
+    }
 
     const [vinculosRows, empresasRows, nfsesMes] = await Promise.all([
       db.$queryRawUnsafe<

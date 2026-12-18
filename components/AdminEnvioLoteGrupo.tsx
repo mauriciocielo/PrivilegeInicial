@@ -167,8 +167,12 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
   const [filtroRadar, setFiltroRadar] = useState<'todos' | 'sem_retorno' | 'falta_mes' | 'em_dia'>('todos');
   const [buscaRadar, setBuscaRadar] = useState('');
 
-  // Resposta rápida inline no Radar
+  // Resposta rápida inline + histórico de mensagens no Radar
   const [respondendoGroupJid, setRespondendoGroupJid] = useState<string | null>(null);
+  const [mensagensGrupoAberto, setMensagensGrupoAberto] = useState<
+    Array<{ id: string; fromMe: boolean; senderName: string; text: string; timestamp: string }>
+  >([]);
+  const [carregandoMsgsGrupo, setCarregandoMsgsGrupo] = useState(false);
   const [textoRespostaRapida, setTextoRespostaRapida] = useState('');
   const [sugerindoIa, setSugerindoIa] = useState(false);
   const [enviandoRespostaRapida, setEnviandoRespostaRapida] = useState(false);
@@ -329,6 +333,23 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
       toast.error((err as Error).message);
     } finally {
       setSugerindoIa(false);
+    }
+  };
+
+  const carregarMensagensDoGrupo = async (gJid: string) => {
+    setCarregandoMsgsGrupo(true);
+    try {
+      const res = await fetch(
+        `/api/administrativo/grupos-acompanhamento?groupJid=${encodeURIComponent(gJid)}`
+      );
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.mensagens)) {
+        setMensagensGrupoAberto(data.mensagens);
+      }
+    } catch {
+      setMensagensGrupoAberto([]);
+    } finally {
+      setCarregandoMsgsGrupo(false);
     }
   };
 
@@ -938,15 +959,17 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                           onClick={() => {
                             if (abertoResponder) {
                               setRespondendoGroupJid(null);
+                              setMensagensGrupoAberto([]);
                             } else {
                               setRespondendoGroupJid(g.groupJid);
                               setTextoRespostaRapida('');
+                              carregarMensagensDoGrupo(g.groupJid);
                             }
                           }}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '6px 10px' }}
                         >
                           <MessageSquare size={13} />
-                          Responder
+                          Ver mensagens / Responder
                         </button>
                         <button
                           type="button"
@@ -968,7 +991,7 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                       </div>
                     </div>
 
-                    {/* Caixa inline de resposta rápida no grupo */}
+                    {/* Caixa inline de histórico + resposta rápida no grupo */}
                     {abertoResponder && (
                       <div
                         style={{
@@ -981,6 +1004,49 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                           gap: 8,
                         }}
                       >
+                        <div
+                          style={{
+                            maxHeight: 240,
+                            overflowY: 'auto',
+                            background: 'var(--bg-card)',
+                            border: '1px solid var(--border)',
+                            borderRadius: 8,
+                            padding: 10,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                          }}
+                        >
+                          {carregandoMsgsGrupo ? (
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: 12 }}>
+                              Carregando mensagens do grupo...
+                            </div>
+                          ) : mensagensGrupoAberto.length === 0 ? (
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: 12 }}>
+                              Nenhuma mensagem sincronizada deste grupo ainda.
+                            </div>
+                          ) : (
+                            mensagensGrupoAberto.map((m) => (
+                              <div
+                                key={m.id}
+                                style={{
+                                  alignSelf: m.fromMe ? 'flex-end' : 'flex-start',
+                                  maxWidth: '82%',
+                                  padding: '6px 10px',
+                                  borderRadius: 9,
+                                  background: m.fromMe ? 'rgba(22, 163, 74, 0.1)' : 'var(--bg-card2)',
+                                  border: `1px solid ${m.fromMe ? 'rgba(22, 163, 74, 0.25)' : 'var(--border)'}`,
+                                  fontSize: 12.5,
+                                }}
+                              >
+                                <div style={{ fontSize: 11, fontWeight: 700, color: m.fromMe ? '#15803d' : 'var(--accent)' }}>
+                                  {m.fromMe ? 'Equipe' : m.senderName}
+                                </div>
+                                <div style={{ color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>{m.text}</div>
+                              </div>
+                            ))
+                          )}
+                        </div>
                         <textarea
                           className="form-control"
                           rows={2}

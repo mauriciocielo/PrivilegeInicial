@@ -17,6 +17,7 @@ import {
   Inbox,
   Loader2,
   Megaphone,
+  MessageSquare,
   Mic,
   Pause,
   Play,
@@ -25,6 +26,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
   Settings,
   Shield,
   Sparkles,
@@ -65,7 +67,49 @@ import type {
 } from '../../../lib/whats-pessoal-automacao';
 import type { PerfilEstiloAprendido } from '../../../lib/whats-pessoal-perfil';
 
-type AbaPessoal = 'triagem' | 'comercial' | 'regras' | 'config' | 'simulador';
+const DEFAULT_EQUIPE_PROMPT_UI = [
+  'TRATAMENTO INTERNO — EQUIPE DO ESCRITÓRIO:',
+  '- Esta pessoa/grupo faz parte da nossa própria equipe do escritório. NUNCA use tom de vendas, discurso comercial ou formalidade de atendimento a cliente.',
+  '- Fale como sócio/gestor falando com o time no WhatsApp: direto ao ponto, próximo, ágil, colaborativo e objetivo (1 a 3 linhas).',
+  '- Foque em destravar demandas operacionais (notas, boletos, fechamento, prazos de clientes, reuniões internas), alinhar prioridades e confirmar o que precisa de aprovação.',
+  '- Se for decisão sensível (aprovação financeira, exceção para cliente ou mudança de prazo), diga que vai validar e retornar rapidinho.',
+].join('\n');
+
+const DEFAULT_FAMILIA_PROMPT_UI = [
+  'TRATAMENTO FAMILIAR / PESSOAL PRÓXIMO:',
+  '- Esta pessoa ou grupo é da sua família. NUNCA use tom comercial, corporativo, formal ou fale de vendas/consultoria.',
+  '- Responda de forma 100% natural, leve, carinhosa, simples e próxima (1 a 2 linhas curtas, exatamente como falando com a família no WhatsApp).',
+  '- Nunca invente compromissos pessoais nem prometa horários sem confirmação; se for assunto importante ou decisão de família, diga com carinho que já viu e retorna/liga assim que sair da correria.',
+].join('\n');
+
+type AbaPessoal = 'conversas' | 'triagem' | 'comercial' | 'regras' | 'config' | 'simulador';
+
+interface ConversaWhatsPessoal {
+  id: string;
+  allChatIds?: string[];
+  phone: string;
+  name: string;
+  profilePic?: string | null;
+  remoteJid: string;
+  ehGrupo: boolean;
+  lastMessage: string;
+  lastMessageTime: string;
+  unreadCount: number;
+}
+
+interface MensagemWhatsPessoal {
+  id: string;
+  chatId: string;
+  fromMe: boolean;
+  senderName: string;
+  text: string;
+  mediaType: string;
+  mediaUrl: string | null;
+  fileName: string | null;
+  status: string;
+  sentBy: string;
+  timestamp: string;
+}
 
 interface GrupoDisponivel {
   jid: string;
@@ -91,11 +135,15 @@ const URGENCIA_BADGE: Record<string, { label: string; bg: string; color: string 
 };
 
 const ACAO_LABEL: Record<AcaoRegraWhatsPessoal, string> = {
-  auto: 'Responder automático',
+  auto: 'Responder automático (cliente/externo)',
   rascunho: 'Só resumir / rascunhar',
   ignorar: 'Ignorar (não atuar)',
   responder_mencao: 'Grupo: Responder se mencionar',
   monitorar_mencao: 'Grupo: Só monitorar menção',
+  equipe_escritorio: '🏢 Equipe do Escritório (responder automático · tom interno)',
+  equipe_rascunho: '🏢 Equipe do Escritório (só rascunhar · tom interno)',
+  familia_auto: '❤️ Família (responder automático · tom familiar)',
+  familia_rascunho: '❤️ Família (só rascunhar · tom familiar)',
 };
 
 function formatarHoraRelativa(iso: string): string {
@@ -109,9 +157,49 @@ function formatarHoraRelativa(iso: string): string {
   });
 }
 
+function formatarHoraCurtaWa(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatarDiaSeparadorWa(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const hoje = new Date();
+  const keyD = d.toLocaleDateString('pt-BR');
+  const keyHoje = hoje.toLocaleDateString('pt-BR');
+  if (keyD === keyHoje) return 'Hoje';
+  const ontem = new Date(hoje);
+  ontem.setDate(hoje.getDate() - 1);
+  if (keyD === ontem.toLocaleDateString('pt-BR')) return 'Ontem';
+  return keyD;
+}
+
+function iniciaisNome(nome: string): string {
+  const limpo = (nome || '').replace(/^👥\s*/, '').trim();
+  const partes = limpo.split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return '?';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[1][0]}`.toUpperCase();
+}
+
 export default function WhatsPessoalPage() {
-  const [aba, setAba] = useState<AbaPessoal>('triagem');
+  const [aba, setAba] = useState<AbaPessoal>('conversas');
   const [carregando, setCarregando] = useState(true);
+
+  // Conversas & Mensagens ao vivo (Layout WhatsApp Web)
+  const [conversas, setConversas] = useState<ConversaWhatsPessoal[]>([]);
+  const [buscaConversa, setBuscaConversa] = useState('');
+  const [filtroChatWa, setFiltroChatWa] = useState<'todas' | 'privadas' | 'nao_lidas' | 'grupos'>('todas');
+  const [chatSelecionadoId, setChatSelecionadoId] = useState<string>('');
+  const [mensagensChat, setMensagensChat] = useState<MensagemWhatsPessoal[]>([]);
+  const [carregandoMensagens, setCarregandoMensagens] = useState(false);
+  const [textoChat, setTextoChat] = useState('');
+  const [enviandoChat, setEnviandoChat] = useState(false);
+  const [sugerindoChatIa, setSugerindoChatIa] = useState(false);
+  const [fotosComErro, setFotosComErro] = useState<Record<string, boolean>>({});
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   // Conexão Baileys (sessão isolada ownerId=pessoal)
   const [waStatus, setWaStatus] = useState<string>('desconectado');
@@ -136,6 +224,7 @@ export default function WhatsPessoalPage() {
     perfil: null,
   });
   const [aprendendoEstilo, setAprendendoEstilo] = useState(false);
+  const [exemplosEstiloTexto, setExemplosEstiloTexto] = useState('');
   const [googleCalendarConectado, setGoogleCalendarConectado] = useState(false);
 
   // Automação diária & Blacklist UI
@@ -247,6 +336,10 @@ export default function WhatsPessoalPage() {
         if (data.perfilEstilo) {
           setPerfilEstilo(data.perfilEstilo);
         }
+        if (Array.isArray(data.conversas)) {
+          setConversas(data.conversas);
+          setChatSelecionadoId((prev) => prev || data.conversas[0]?.id || '');
+        }
         if (comGrupos && Array.isArray(data.gruposDisponiveis)) {
           setGrupos(data.gruposDisponiveis);
         }
@@ -263,6 +356,121 @@ export default function WhatsPessoalPage() {
     checarConexao();
     carregarDados(true);
   }, [checarConexao, carregarDados]);
+
+  const carregarMensagensDoChat = useCallback(
+    async (chatId: string, silencioso = false, allIds?: string[]) => {
+      if (!chatId) {
+        setMensagensChat([]);
+        return;
+      }
+      if (!silencioso) setCarregandoMensagens(true);
+      try {
+        const idsParam = allIds && allIds.length > 1 ? `&chatIds=${encodeURIComponent(allIds.join(','))}` : '';
+        const res = await fetch(`/api/whats-pessoal?chatId=${encodeURIComponent(chatId)}${idsParam}`);
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.mensagens)) {
+          setMensagensChat(data.mensagens);
+        }
+      } catch {
+        // silencioso
+      } finally {
+        if (!silencioso) setCarregandoMensagens(false);
+      }
+    },
+    []
+  );
+
+  const chatSelecionadoObj = conversas.find((c) => c.id === chatSelecionadoId) || null;
+
+  useEffect(() => {
+    if (chatSelecionadoId) {
+      carregarMensagensDoChat(chatSelecionadoId, false, chatSelecionadoObj?.allChatIds);
+    }
+  }, [chatSelecionadoId, chatSelecionadoObj?.allChatIds?.join(','), carregarMensagensDoChat]);
+
+  // Atualização automática das mensagens ao vivo na aba Conversas a cada 6s
+  useEffect(() => {
+    if (aba !== 'conversas') return;
+    const t = setInterval(() => {
+      carregarDados(false);
+      if (chatSelecionadoId) {
+        carregarMensagensDoChat(chatSelecionadoId, true, chatSelecionadoObj?.allChatIds);
+      }
+    }, 6000);
+    return () => clearInterval(t);
+  }, [aba, chatSelecionadoId, chatSelecionadoObj?.allChatIds?.join(','), carregarDados, carregarMensagensDoChat]);
+
+  useEffect(() => {
+    if (aba === 'conversas' && mensagensChat.length > 0) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [aba, chatSelecionadoId, mensagensChat.length]);
+
+  const chatSelecionado = conversas.find((c) => c.id === chatSelecionadoId) || null;
+  const conversasFiltradas = conversas.filter((c) => {
+    if (filtroChatWa === 'privadas' && c.ehGrupo) return false;
+    if (filtroChatWa === 'nao_lidas' && c.unreadCount <= 0) return false;
+    if (filtroChatWa === 'grupos' && !c.ehGrupo) return false;
+    const q = buscaConversa.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.phone.toLowerCase().includes(q) ||
+      c.lastMessage.toLowerCase().includes(q)
+    );
+  });
+
+  const handleEnviarMensagemChat = async (comoAudio = false) => {
+    if (!chatSelecionado || !textoChat.trim()) return;
+    setEnviandoChat(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'enviar_mensagem_chat',
+          chatId: chatSelecionado.id,
+          remoteJid: chatSelecionado.remoteJid || chatSelecionado.phone,
+          phone: chatSelecionado.phone,
+          texto: textoChat.trim(),
+          comoAudio,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao enviar mensagem');
+      setTextoChat('');
+      await carregarMensagensDoChat(chatSelecionado.id, true);
+      carregarDados(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setEnviandoChat(false);
+    }
+  };
+
+  const handleSugerirRespostaChat = async () => {
+    if (!chatSelecionado) return;
+    setSugerindoChatIa(true);
+    try {
+      const res = await fetch('/api/whats-pessoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'sugerir_resposta_chat',
+          chatId: chatSelecionado.id,
+          senderName: chatSelecionado.name,
+          ehGrupo: chatSelecionado.ehGrupo,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao sugerir resposta');
+      setTextoChat(data.sugestao || '');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSugerindoChatIa(false);
+    }
+  };
 
   // Polling suave enquanto exibe QR Code
   useEffect(() => {
@@ -649,7 +857,10 @@ export default function WhatsPessoalPage() {
       const res = await fetch('/api/whats-pessoal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'aprender_perfil_estilo' }),
+        body: JSON.stringify({
+          action: 'aprender_perfil_estilo',
+          textoExtra: exemplosEstiloTexto.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -657,6 +868,7 @@ export default function WhatsPessoalPage() {
         return;
       }
       setPerfilEstilo({ ativo: true, perfil: data.perfil });
+      setExemplosEstiloTexto('');
       toast.success(`Perfil aprendido com sucesso de ${data.mensagensAnalisadas} mensagens suas!`);
     } catch (err) {
       toast.error((err as Error).message);
@@ -1072,6 +1284,7 @@ export default function WhatsPessoalPage() {
       >
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
+            { key: 'conversas' as const, label: `Conversas (${conversas.length})`, icon: <MessageSquare size={14} /> },
             { key: 'triagem' as const, label: 'Triagem & Resumos', icon: <Inbox size={14} /> },
             { key: 'comercial' as const, label: `Comercial (${leadsComercial.length})`, icon: <Megaphone size={14} /> },
             { key: 'regras' as const, label: `Regras (${regras.length})`, icon: <Shield size={14} /> },
@@ -1137,6 +1350,605 @@ export default function WhatsPessoalPage() {
           </div>
         )}
       </div>
+
+      {/* ABA 0: CONVERSAS & MENSAGENS AO VIVO — LAYOUT WHATSAPP WEB */}
+      {aba === 'conversas' && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(290px, 360px) 1fr',
+            height: 640,
+            borderRadius: 12,
+            overflow: 'hidden',
+            border: '1px solid #d1d7db',
+            background: '#ffffff',
+            boxShadow: '0 2px 12px rgba(11, 20, 26, 0.08)',
+          }}
+        >
+          {/* COLUNA ESQUERDA — LISTA DE CONVERSAS (WHATSAPP WEB) */}
+          <div style={{ borderRight: '1px solid #e9edef', display: 'flex', flexDirection: 'column', background: '#ffffff', minHeight: 0 }}>
+            {/* Topo esquerdo (#f0f2f5) */}
+            <div
+              style={{
+                height: 58,
+                padding: '0 14px',
+                background: '#f0f2f5',
+                borderBottom: '1px solid #e9edef',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexShrink: 0,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: '50%',
+                    background: '#00a884',
+                    color: '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    fontSize: 13,
+                  }}
+                >
+                  {iniciaisNome(waProfile || config?.nomeDono || 'WP')}
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#111b21', lineHeight: 1.2 }}>
+                    Conversas
+                  </div>
+                  <div style={{ fontSize: 11, color: '#667781' }}>
+                    {waPhone || (waStatus === 'conectado' ? 'Online' : 'Desconectado')}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => carregarDados(false)}
+                title="Atualizar conversas"
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#54656f',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <RefreshCw size={16} />
+              </button>
+            </div>
+
+            {/* Busca + Pílulas de filtro (estilo WhatsApp Web) */}
+            <div style={{ padding: '8px 12px', borderBottom: '1px solid #e9edef', display: 'flex', flexDirection: 'column', gap: 8, background: '#ffffff', flexShrink: 0 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  background: '#f0f2f5',
+                  borderRadius: 8,
+                  padding: '6px 12px',
+                }}
+              >
+                <Search size={14} color="#54656f" />
+                <input
+                  type="text"
+                  placeholder="Pesquisar ou começar uma nova conversa"
+                  value={buscaConversa}
+                  onChange={(e) => setBuscaConversa(e.target.value)}
+                  style={{
+                    border: 'none',
+                    outline: 'none',
+                    background: 'transparent',
+                    fontSize: 13,
+                    color: '#111b21',
+                    width: '100%',
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(
+                  [
+                    { k: 'todas', label: 'Todas' },
+                    { k: 'privadas', label: 'Privadas' },
+                    { k: 'nao_lidas', label: 'Não lidas' },
+                    { k: 'grupos', label: 'Grupos' },
+                  ] as const
+                ).map((f) => {
+                  const sel = filtroChatWa === f.k;
+                  return (
+                    <button
+                      key={f.k}
+                      type="button"
+                      onClick={() => setFiltroChatWa(f.k)}
+                      style={{
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '4px 11px',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        background: sel ? '#e7fce3' : '#f0f2f5',
+                        color: sel ? '#008069' : '#54656f',
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Lista rolável de conversas */}
+            <div style={{ flex: 1, overflowY: 'auto' }}>
+              {conversasFiltradas.length === 0 ? (
+                <div style={{ padding: 28, textAlign: 'center', fontSize: 13, color: '#667781', lineHeight: 1.5 }}>
+                  {waStatus === 'conectado'
+                    ? 'Sincronizando suas conversas do WhatsApp... Aguarde alguns segundos ou clique no ícone de atualizar.'
+                    : 'Conecte seu WhatsApp Pessoal acima para ver todas as suas conversas aqui.'}
+                </div>
+              ) : (
+                conversasFiltradas.map((c) => {
+                  const ativo = c.id === chatSelecionadoId;
+                  const nomeLimpo = c.name.replace(/^👥\s*/, '');
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setChatSelecionadoId(c.id)}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '10px 14px',
+                        border: 'none',
+                        borderBottom: '1px solid #f0f2f5',
+                        background: ativo ? '#f0f2f5' : '#ffffff',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                      }}
+                    >
+                      {c.profilePic && !fotosComErro[c.id] ? (
+                        <img
+                          src={c.profilePic}
+                          alt={nomeLimpo}
+                          onError={() => setFotosComErro((prev) => ({ ...prev, [c.id]: true }))}
+                          style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: '50%',
+                            background: c.ehGrupo ? '#d9fdd3' : '#dfe5e7',
+                            color: c.ehGrupo ? '#008069' : '#54656f',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 700,
+                            fontSize: 14,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {c.ehGrupo ? <Users size={18} /> : iniciaisNome(nomeLimpo)}
+                        </div>
+                      )}
+
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span
+                            style={{
+                              fontSize: 14.5,
+                              fontWeight: c.unreadCount > 0 ? 700 : 500,
+                              color: '#111b21',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {nomeLimpo}
+                          </span>
+                          {c.lastMessageTime && (
+                            <span
+                              style={{
+                                fontSize: 11,
+                                color: c.unreadCount > 0 ? '#00a884' : '#667781',
+                                fontWeight: c.unreadCount > 0 ? 600 : 400,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {formatarHoraCurtaWa(c.lastMessageTime)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span
+                            style={{
+                              fontSize: 12.5,
+                              color: '#667781',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {c.lastMessage || c.phone}
+                          </span>
+                          {c.unreadCount > 0 && (
+                            <span
+                              style={{
+                                minWidth: 19,
+                                height: 19,
+                                borderRadius: 999,
+                                padding: '0 6px',
+                                background: '#25d366',
+                                color: '#ffffff',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {c.unreadCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* COLUNA DIREITA — CONVERSA ATIVA (WHATSAPP WEB) */}
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, background: '#efeae2' }}>
+            {!chatSelecionado ? (
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexDirection: 'column',
+                  gap: 10,
+                  background: '#f0f2f5',
+                  color: '#54656f',
+                  padding: 32,
+                  textAlign: 'center',
+                }}
+              >
+                <WhatsAppIcon size={46} />
+                <div style={{ fontSize: 18, fontWeight: 600, color: '#41525d' }}>
+                  WhatsApp Pessoal · IA Integrada
+                </div>
+                <div style={{ fontSize: 13, maxWidth: 360, color: '#667781' }}>
+                  Selecione uma conversa à esquerda para visualizar o histórico completo, ouvir áudios e responder manualmente ou com a sugestão da sua IA.
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Cabeçalho do chat (#f0f2f5) */}
+                <div
+                  style={{
+                    height: 58,
+                    padding: '0 16px',
+                    background: '#f0f2f5',
+                    borderBottom: '1px solid #e9edef',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexShrink: 0,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                    {chatSelecionado.profilePic && !fotosComErro[chatSelecionado.id] ? (
+                      <img
+                        src={chatSelecionado.profilePic}
+                        alt={chatSelecionado.name}
+                        onError={() => setFotosComErro((prev) => ({ ...prev, [chatSelecionado.id]: true }))}
+                        style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 38,
+                          height: 38,
+                          borderRadius: '50%',
+                          background: chatSelecionado.ehGrupo ? '#d9fdd3' : '#dfe5e7',
+                          color: chatSelecionado.ehGrupo ? '#008069' : '#54656f',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 700,
+                          fontSize: 13,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {chatSelecionado.ehGrupo ? <Users size={16} /> : iniciaisNome(chatSelecionado.name)}
+                      </div>
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 14.5,
+                          fontWeight: 600,
+                          color: '#111b21',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {chatSelecionado.name.replace(/^👥\s*/, '')}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#667781' }}>
+                        {chatSelecionado.ehGrupo ? 'Grupo do WhatsApp' : chatSelecionado.phone}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => carregarMensagensDoChat(chatSelecionado.id)}
+                    title="Atualizar mensagens"
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: '50%',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#54656f',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <RefreshCw size={16} className={carregandoMensagens ? 'animate-spin' : ''} />
+                  </button>
+                </div>
+
+                {/* Área de mensagens com wallpaper clássico WhatsApp Web (#efeae2) */}
+                <div
+                  style={{
+                    flex: 1,
+                    overflowY: 'auto',
+                    padding: '16px 28px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    backgroundColor: '#efeae2',
+                    backgroundImage:
+                      'radial-gradient(rgba(17, 27, 33, 0.045) 1px, transparent 1px)',
+                    backgroundSize: '20px 20px',
+                  }}
+                >
+                  {carregandoMensagens && mensagensChat.length === 0 ? (
+                    <div style={{ margin: 'auto', background: '#ffffff', padding: '8px 16px', borderRadius: 8, fontSize: 12.5, color: '#54656f', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' }}>
+                      Carregando mensagens...
+                    </div>
+                  ) : mensagensChat.length === 0 ? (
+                    <div style={{ margin: 'auto', background: '#ffffff', padding: '8px 16px', borderRadius: 8, fontSize: 12.5, color: '#54656f', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' }}>
+                      Nenhuma mensagem sincronizada nesta conversa ainda.
+                    </div>
+                  ) : (
+                    mensagensChat.map((m, idx) => {
+                      const diaAtual = formatarDiaSeparadorWa(m.timestamp);
+                      const diaAnterior = idx > 0 ? formatarDiaSeparadorWa(mensagensChat[idx - 1].timestamp) : '';
+                      const mostrarSeparador = Boolean(diaAtual && diaAtual !== diaAnterior);
+                      const matchParticipante =
+                        !m.fromMe && chatSelecionado.ehGrupo
+                          ? m.text.match(/^\[([^\]]+)\]:\s*([\s\S]*)$/)
+                          : null;
+                      const autorGrupo = matchParticipante
+                        ? matchParticipante[1]
+                        : !m.fromMe && chatSelecionado.ehGrupo && !m.senderName.startsWith('👥')
+                          ? m.senderName
+                          : '';
+                      const textoExibicao = matchParticipante ? matchParticipante[2] : m.text;
+
+                      return (
+                        <div key={m.id} style={{ display: 'flex', flexDirection: 'column' }}>
+                          {mostrarSeparador && (
+                            <div style={{ alignSelf: 'center', margin: '8px 0 10px' }}>
+                              <span
+                                style={{
+                                  background: '#ffffff',
+                                  color: '#54656f',
+                                  fontSize: 11.5,
+                                  fontWeight: 500,
+                                  padding: '4px 12px',
+                                  borderRadius: 8,
+                                  boxShadow: '0 1px 1px rgba(11, 20, 26, 0.08)',
+                                }}
+                              >
+                                {diaAtual}
+                              </span>
+                            </div>
+                          )}
+
+                          <div
+                            style={{
+                              alignSelf: m.fromMe ? 'flex-end' : 'flex-start',
+                              maxWidth: '72%',
+                              minWidth: 96,
+                              padding: '6px 10px 6px 11px',
+                              marginBottom: 3,
+                              borderRadius: m.fromMe ? '8px 0 8px 8px' : '0 8px 8px 8px',
+                              background: m.fromMe ? '#d9fdd3' : '#ffffff',
+                              boxShadow: '0 1px 0.5px rgba(11, 20, 26, 0.13)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 3,
+                              overflowWrap: 'anywhere',
+                            }}
+                          >
+                            {autorGrupo && (
+                              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#008069' }}>
+                                {autorGrupo}
+                              </div>
+                            )}
+                            {m.fromMe && m.sentBy === 'bot' && (
+                              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#008069' }}>
+                                ✨ Respondido pela sua IA
+                              </div>
+                            )}
+                            {m.mediaType === 'image' && m.mediaUrl && (
+                              <img
+                                src={m.mediaUrl}
+                                alt="Imagem"
+                                style={{ maxWidth: '100%', maxHeight: 260, borderRadius: 6, marginBottom: 3, objectFit: 'cover' }}
+                              />
+                            )}
+                            {m.mediaType === 'audio' && m.mediaUrl && (
+                              <audio controls src={m.mediaUrl} style={{ maxWidth: 250, height: 34 }} />
+                            )}
+                            <div style={{ fontSize: 13.5, color: '#111b21', whiteSpace: 'pre-wrap', lineHeight: 1.42, overflowWrap: 'anywhere' }}>
+                              {textoExibicao}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, fontSize: 10.5, color: '#667781', marginTop: 1 }}>
+                              <span>{formatarHoraCurtaWa(m.timestamp)}</span>
+                              {m.fromMe && (
+                                <span
+                                  style={{
+                                    color: m.status === 'visualizado' ? '#53bdeb' : '#667781',
+                                    fontWeight: 700,
+                                    letterSpacing: '-1px',
+                                  }}
+                                >
+                                  ✓✓
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* Barra inferior de digitação (estilo WhatsApp Web #f0f2f5) */}
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    background: '#f0f2f5',
+                    borderTop: '1px solid #e9edef',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexShrink: 0,
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={sugerindoChatIa}
+                    onClick={handleSugerirRespostaChat}
+                    title="Sugerir resposta com IA no seu jeito de falar"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '8px 11px',
+                      borderRadius: 20,
+                      border: '1px solid #d1d7db',
+                      background: '#ffffff',
+                      color: '#008069',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {sugerindoChatIa ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                    IA
+                  </button>
+
+                  <input
+                    type="text"
+                    value={textoChat}
+                    onChange={(e) => setTextoChat(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleEnviarMensagemChat(false);
+                      }
+                    }}
+                    placeholder="Digite uma mensagem"
+                    style={{
+                      flex: 1,
+                      border: 'none',
+                      outline: 'none',
+                      borderRadius: 24,
+                      background: '#ffffff',
+                      padding: '10px 16px',
+                      fontSize: 13.5,
+                      color: '#111b21',
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    disabled={enviandoChat || !textoChat.trim()}
+                    onClick={() => handleEnviarMensagemChat(true)}
+                    title="Enviar como áudio (voz)"
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: '50%',
+                      border: 'none',
+                      background: textoChat.trim() ? '#e7fce3' : 'transparent',
+                      color: textoChat.trim() ? '#008069' : '#8696a0',
+                      cursor: textoChat.trim() ? 'pointer' : 'default',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Mic size={18} />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={enviandoChat || !textoChat.trim()}
+                    onClick={() => handleEnviarMensagemChat(false)}
+                    title="Enviar mensagem"
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: '50%',
+                      border: 'none',
+                      background: textoChat.trim() ? '#00a884' : '#d1d7db',
+                      color: '#ffffff',
+                      cursor: textoChat.trim() ? 'pointer' : 'default',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {enviandoChat ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ABA 1: TRIAGEM & RESUMOS */}
       {aba === 'triagem' && (
@@ -2025,13 +2837,21 @@ export default function WhatsPessoalPage() {
                 >
                   {tipoRegraForm === 'contato' ? (
                     <>
-                      <option value="auto">Responder automático</option>
+                      <option value="auto">Responder automático (cliente/externo)</option>
+                      <option value="equipe_escritorio">🏢 Equipe do Escritório (responder automático · tom interno)</option>
+                      <option value="equipe_rascunho">🏢 Equipe do Escritório (só rascunhar · tom interno)</option>
+                      <option value="familia_auto">❤️ Família (responder automático · tom familiar)</option>
+                      <option value="familia_rascunho">❤️ Família (só rascunhar · tom familiar)</option>
                       <option value="rascunho">Só resumir / rascunhar</option>
                       <option value="ignorar">Ignorar (não atuar)</option>
                     </>
                   ) : (
                     <>
                       <option value="responder_mencao">Responder se mencionar você</option>
+                      <option value="equipe_escritorio">🏢 Grupo do Escritório (responder menção · tom interno)</option>
+                      <option value="equipe_rascunho">🏢 Grupo do Escritório (só monitorar · tom interno)</option>
+                      <option value="familia_auto">❤️ Grupo da Família (responder menção · tom familiar)</option>
+                      <option value="familia_rascunho">❤️ Grupo da Família (só monitorar · tom familiar)</option>
                       <option value="monitorar_mencao">Só monitorar e resumir menção</option>
                       <option value="ignorar">Ignorar grupo completamente</option>
                     </>
@@ -2232,9 +3052,23 @@ export default function WhatsPessoalPage() {
               </div>
             ) : (
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Assim que você conectar seu WhatsApp pessoal (e o histórico sincronizar), o aprendizado roda sozinho em ~12 segundos — ou clique em <strong>Aprender meu jeito agora</strong>.
+                Assim que você conectar seu WhatsApp pessoal (e o histórico sincronizar), o aprendizado roda sozinho com retentativas automáticas (10s / 35s / 75s) e continua aprendendo com cada mensagem que você envia pelo celular.
               </div>
             )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+              <label style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+                Opcional — quer acelerar? Cole mensagens suas ou uma conversa exportada do WhatsApp (.txt) e clique em Aprender/Reaprender:
+              </label>
+              <textarea
+                className="form-control"
+                rows={2}
+                value={exemplosEstiloTexto}
+                onChange={(e) => setExemplosEstiloTexto(e.target.value)}
+                placeholder={'Ex:\nOpa, tudo certo! Olhei aqui e te mando já\nFechado, combinado amanhã às 15h 👍'}
+                style={{ fontSize: 12.5, resize: 'vertical' }}
+              />
+            </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
             <div>
@@ -2376,6 +3210,52 @@ export default function WhatsPessoalPage() {
               />
             </div>
           )}
+
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+              <label className="form-label" style={{ margin: 0 }}>
+                🏢 Tratamento diferenciado para Equipe do Escritório (contatos/grupos marcados como Equipe na aba Regras)
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfig({ ...config, equipePrompt: DEFAULT_EQUIPE_PROMPT_UI })}
+                style={{ fontSize: 11.5, padding: '4px 10px' }}
+              >
+                Restaurar padrão equipe
+              </button>
+            </div>
+            <textarea
+              className="form-control"
+              rows={3}
+              value={config.equipePrompt || DEFAULT_EQUIPE_PROMPT_UI}
+              onChange={(e) => setConfig({ ...config, equipePrompt: e.target.value })}
+              style={{ fontSize: 13 }}
+            />
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+              <label className="form-label" style={{ margin: 0 }}>
+                ❤️ Tratamento diferenciado para Família (contatos/grupos marcados como Família na aba Regras)
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfig({ ...config, familiaPrompt: DEFAULT_FAMILIA_PROMPT_UI })}
+                style={{ fontSize: 11.5, padding: '4px 10px' }}
+              >
+                Restaurar padrão família
+              </button>
+            </div>
+            <textarea
+              className="form-control"
+              rows={3}
+              value={config.familiaPrompt || DEFAULT_FAMILIA_PROMPT_UI}
+              onChange={(e) => setConfig({ ...config, familiaPrompt: e.target.value })}
+              style={{ fontSize: 13 }}
+            />
+          </div>
 
           {/* Horário comercial */}
           <div

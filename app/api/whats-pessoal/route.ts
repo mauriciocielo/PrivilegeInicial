@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import db from '@/lib/prisma';
 import { getEmailDbPool } from '@/lib/email-db';
-import { listarGruposBaileys } from '@/lib/baileys-manager';
+import { listarGruposBaileys, syncMissingProfilePicsForOwner } from '@/lib/baileys-manager';
 import { createAgendaTaskFromDemand, getNextSlotBrtHorario, getTodayBrtDateStr } from '@/lib/whatsapp-agenda';
 import {
   criarEventoGoogleCalendar,
@@ -70,6 +70,65 @@ export async function GET(req: NextRequest) {
     const ownerId = resolvePersonalOwnerId(auth.session.userId);
     const filtroStatus = req.nextUrl.searchParams.get('status') || 'todos';
     const incluirGrupos = req.nextUrl.searchParams.get('grupos') === '1';
+    const chatIdParam = (req.nextUrl.searchParams.get('chatId') || '').trim();
+    const chatIdsParam = (req.nextUrl.searchParams.get('chatIds') || '').trim();
+
+    // Se pediu apenas as mensagens de uma conversa específica (unificando todos os chatIds mesclados do contato)
+    if (chatIdParam || chatIdsParam) {
+      const ids = Array.from(
+        new Set(
+          (chatIdsParam ? chatIdsParam.split(',') : [chatIdParam])
+            .map((s) => s.trim())
+            .filter(Boolean)
+        )
+      );
+      const pool = getEmailDbPool();
+      if (!pool || ids.length === 0) return NextResponse.json({ ok: true, mensagens: [] });
+      const msgRes = await pool
+        .query(
+          `SELECT id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, status, timestamp, sent_by, wa_key
+             FROM whatsapp_messages
+            WHERE owner_id = $1 AND chat_id = ANY($2::text[])
+            ORDER BY timestamp DESC
+            LIMIT 120`,
+          [ownerId, ids]
+        )
+        .catch(() => null);
+      const vistosWa = new Set<string>();
+      const mensagens: Array<{
+        id: string;
+        chatId: string;
+        fromMe: boolean;
+        senderName: string;
+        text: string;
+        mediaType: string;
+        mediaUrl: string | null;
+        fileName: string | null;
+        status: string;
+        sentBy: string;
+        timestamp: string;
+      }> = [];
+      for (const m of (msgRes?.rows || []).reverse()) {
+        const waId = m.wa_key?.id ? String(m.wa_key.id) : '';
+        const dedupeKey = waId || `${m.from_me}|${String(m.text || '').slice(0, 60)}|${Math.floor(new Date(m.timestamp).getTime() / 2000)}`;
+        if (vistosWa.has(dedupeKey)) continue;
+        vistosWa.add(dedupeKey);
+        mensagens.push({
+          id: m.id,
+          chatId: m.chat_id,
+          fromMe: Boolean(m.from_me),
+          senderName: m.sender_name || '',
+          text: m.text || '',
+          mediaType: m.media_type || 'text',
+          mediaUrl: m.media_url || null,
+          fileName: m.file_name || null,
+          status: m.status || 'enviado',
+          sentBy: m.sent_by || '',
+          timestamp: m.timestamp ? new Date(m.timestamp).toISOString() : '',
+        });
+      }
+      return NextResponse.json({ ok: true, chatId: ids[0], mensagens });
+    }
 
     const [
       config,
@@ -135,6 +194,124 @@ export async function GET(req: NextRequest) {
       gruposDisponiveis = Array.from(mapa.values()).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     }
 
+    // Carrega e deduplica conversas sincronizadas da sessão pessoal (unifica 9º dígito, @lid e grupos)
+    let conversas: Array<{
+      id: string;
+      allChatIds: string[];
+      phone: string;
+      name: string;
+      profilePic: string | null;
+      remoteJid: string;
+      ehGrupo: boolean;
+      lastMessage: string;
+      lastMessageTime: string;
+      unreadCount: number;
+    }> = [];
+    const poolChats = getEmailDbPool();
+    if (poolChats) {
+      const chatsRes = await poolChats
+        .query(
+          `SELECT id, phone, name, profile_pic, remote_jid, last_message, last_message_time, unread_count
+             FROM whatsapp_chats
+            WHERE owner_id = $1
+              AND COALESCE(TRIM(last_message), '') <> ''
+            ORDER BY last_message_time DESC NULLS LAST
+            LIMIT 250`,
+          [ownerId]
+        )
+        .catch(() => null);
+
+      const nomeEhSoNumero = (s: string) => /^[+\d\s().-]+$/.test((s || '').trim());
+      const ehNumeroLid = (phone: string, rjid: string) => {
+        if (rjid.endsWith('@lid')) return true;
+        const dig = (phone || '').replace(/\D/g, '');
+        return dig.length >= 14 && !dig.startsWith('55');
+      };
+      const chaveCanonica = (phone: string, rjid: string, ehGrupo: boolean): string => {
+        if (ehGrupo) return `g:${rjid.toLowerCase()}`;
+        const dig = (phone || '').replace(/\D/g, '');
+        // Telefone BR (com ou sem 55, com ou sem 9º dígito) -> DDD + 8 últimos dígitos
+        const sem55 = dig.startsWith('55') && dig.length >= 12 ? dig.slice(2) : dig;
+        if (sem55.length === 10 || sem55.length === 11) {
+          return `br:${sem55.slice(0, 2)}${sem55.slice(-8)}`;
+        }
+        return `p:${dig || rjid.toLowerCase()}`;
+      };
+
+      const mapa = new Map<string, (typeof conversas)[number]>();
+      const chavePorNomeLimpo = new Map<string, string>();
+
+      for (const c of chatsRes?.rows || []) {
+        const rjid = String(c.remote_jid || '').trim();
+        const ehGrupo = rjid.endsWith('@g.us');
+        const ehLid = ehNumeroLid(String(c.phone || ''), rjid);
+        const phone = String(c.phone || '').trim();
+        const rawName = String(c.name || phone || rjid).trim();
+        const cleanNameKey = !ehGrupo && rawName && !nomeEhSoNumero(rawName)
+          ? rawName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+          : '';
+
+        let key = chaveCanonica(phone, rjid, ehGrupo);
+        // Se for @lid e já existe uma conversa com o mesmo nome real, mescla na mesma conversa!
+        if (ehLid && cleanNameKey && chavePorNomeLimpo.has(cleanNameKey)) {
+          key = chavePorNomeLimpo.get(cleanNameKey)!;
+        } else if (!ehLid && cleanNameKey && !chavePorNomeLimpo.has(cleanNameKey)) {
+          chavePorNomeLimpo.set(cleanNameKey, key);
+        }
+
+        const tsIso = c.last_message_time ? new Date(c.last_message_time).toISOString() : '';
+        const existente = mapa.get(key);
+
+        if (!existente) {
+          mapa.set(key, {
+            id: String(c.id),
+            allChatIds: [String(c.id)],
+            phone,
+            name: rawName,
+            profilePic: c.profile_pic ? String(c.profile_pic) : null,
+            remoteJid: rjid,
+            ehGrupo,
+            lastMessage: String(c.last_message || ''),
+            lastMessageTime: tsIso,
+            unreadCount: Number(c.unread_count || 0),
+          });
+        } else {
+          if (!existente.allChatIds.includes(String(c.id))) {
+            existente.allChatIds.push(String(c.id));
+          }
+          // Prefere nome real ao invés de só número
+          if (nomeEhSoNumero(existente.name) && !nomeEhSoNumero(rawName)) {
+            existente.name = rawName;
+          }
+          // Prefere foto de perfil preenchida
+          if (!existente.profilePic && c.profile_pic) {
+            existente.profilePic = String(c.profile_pic);
+          }
+          // Prefere JID real (@s.whatsapp.net) ao invés de @lid para envio
+          if (existente.remoteJid.endsWith('@lid') && rjid && !ehLid) {
+            existente.remoteJid = rjid;
+            existente.phone = phone || existente.phone;
+          }
+          // Mantém a mensagem mais recente
+          if (tsIso && (!existente.lastMessageTime || tsIso > existente.lastMessageTime)) {
+            existente.lastMessageTime = tsIso;
+            if (c.last_message) existente.lastMessage = String(c.last_message);
+          } else if (!existente.lastMessage && c.last_message) {
+            existente.lastMessage = String(c.last_message);
+          }
+          existente.unreadCount = Math.max(existente.unreadCount, Number(c.unread_count || 0));
+        }
+      }
+
+      conversas = Array.from(mapa.values())
+        .sort((a, b) => (b.lastMessageTime || '').localeCompare(a.lastMessageTime || ''))
+        .slice(0, 100);
+
+      if (conversas.some((c) => !c.profilePic)) {
+        syncMissingProfilePicsForOwner(ownerId, 45).catch(() => {});
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       ownerId,
@@ -149,6 +326,7 @@ export async function GET(req: NextRequest) {
       automacaoConfig,
       blacklist,
       perfilEstilo,
+      conversas,
     });
   } catch (err) {
     console.error('[api/whats-pessoal GET] Erro:', err);
@@ -600,13 +778,92 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'aprender_perfil_estilo') {
-      const resPerf = await aprenderPerfilEstiloDoHistorico(ownerId);
+      const textoExtra = typeof body?.textoExtra === 'string' ? body.textoExtra : undefined;
+      const cfg = await getWhatsPessoalConfig(ownerId);
+      const resPerf = await aprenderPerfilEstiloDoHistorico(ownerId, {
+        textoExtra,
+        nomeDono: cfg.nomeDono,
+      });
       return NextResponse.json(resPerf, { status: resPerf.ok ? 200 : 400 });
     }
 
     if (action === 'toggle_perfil_estilo') {
       await setPerfilEstiloAtivo(ownerId, Boolean(body?.ativo));
       return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'enviar_mensagem_chat') {
+      const chatId = String(body?.chatId || '').trim();
+      const target = String(body?.remoteJid || body?.phone || '').trim();
+      const texto = String(body?.texto || '').trim();
+      const comoAudio = Boolean(body?.comoAudio);
+      if (!target || !texto) {
+        return NextResponse.json({ error: 'Selecione a conversa e digite a mensagem.' }, { status: 400 });
+      }
+      const cfg = await getWhatsPessoalConfig(ownerId);
+      const sendRes = await enviarRespostaWhatsPessoal({
+        ownerId,
+        target,
+        texto,
+        comoAudio,
+        modoHumano: false, // Envio manual direto do painel: sem delay artificial
+        voiceId: cfg.voiceIdClonado || undefined,
+      });
+      if (!sendRes.sent && !sendRes.queued) {
+        return NextResponse.json({ error: sendRes.error || 'Falha ao enviar mensagem.' }, { status: 502 });
+      }
+      const pool = getEmailDbPool();
+      if (pool && chatId) {
+        const msgId = `msg_wp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const textoSalvo = sendRes.enviadoComoAudio ? `🎧 [Áudio] ${texto}` : texto;
+        await pool
+          .query(
+            `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, status, timestamp, sent_by)
+             VALUES ($1, $2, $3, TRUE, 'Você', $4, $5, 'enviado', NOW(), 'consultor')
+             ON CONFLICT (id) DO NOTHING`,
+            [msgId, ownerId, chatId, textoSalvo, sendRes.enviadoComoAudio ? 'audio' : 'text']
+          )
+          .catch(() => {});
+        await pool
+          .query(
+            `UPDATE whatsapp_chats SET last_message = $3, last_message_time = NOW(), unread_count = 0 WHERE owner_id = $1 AND id = $2`,
+            [ownerId, chatId, textoSalvo]
+          )
+          .catch(() => {});
+      }
+      return NextResponse.json({ ok: true, enviadoComoAudio: sendRes.enviadoComoAudio });
+    }
+
+    if (action === 'sugerir_resposta_chat') {
+      const chatId = String(body?.chatId || '').trim();
+      const senderName = String(body?.senderName || 'Contato').trim();
+      const ehGrupo = Boolean(body?.ehGrupo);
+      const pool = getEmailDbPool();
+      if (!pool || !chatId) {
+        return NextResponse.json({ error: 'Conversa inválida.' }, { status: 400 });
+      }
+      const histRes = await pool
+        .query(
+          `SELECT from_me, sender_name, text FROM whatsapp_messages WHERE owner_id = $1 AND chat_id = $2 ORDER BY timestamp DESC LIMIT 10`,
+          [ownerId, chatId]
+        )
+        .catch(() => null);
+      const rows = (histRes?.rows || []).reverse();
+      const ultimaRecebida = [...rows].reverse().find((r) => !r.from_me)?.text || rows[rows.length - 1]?.text || 'Oi';
+      const historicoRecente = rows
+        .map((r) => `${r.from_me ? 'Você' : r.sender_name || senderName}: ${String(r.text || '').slice(0, 220)}`)
+        .join('\n');
+      const config = await getWhatsPessoalConfig(ownerId);
+      const analise = await analisarMensagemWhatsPessoal({
+        ownerId,
+        config,
+        senderName,
+        ehGrupo,
+        mensagem: String(ultimaRecebida),
+        ehAudio: false,
+        historicoRecente,
+      });
+      return NextResponse.json({ ok: true, sugestao: analise.rascunhoResposta });
     }
 
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });

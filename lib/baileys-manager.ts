@@ -493,6 +493,52 @@ export async function syncContactProfilePic(
   return null;
 }
 
+const lastPicBatchSyncByOwner = new Map<string, number>();
+
+/**
+ * Busca em segundo plano (com throttle e espaçamento seguro) as fotos de perfil
+ * das pessoas e grupos que ainda estão sem `profile_pic` no banco.
+ */
+export async function syncMissingProfilePicsForOwner(
+  ownerId = 'default',
+  limit = 45
+): Promise<number> {
+  const sock = getSock(ownerId);
+  if (!sock?.user?.id) return 0;
+
+  const now = Date.now();
+  const last = lastPicBatchSyncByOwner.get(ownerId) || 0;
+  if (now - last < 45_000) return 0;
+  lastPicBatchSyncByOwner.set(ownerId, now);
+
+  const pool = getEmailDbPool();
+  if (!pool) return 0;
+
+  const rows = await pool
+    .query(
+      `SELECT id, phone, remote_jid
+         FROM whatsapp_chats
+        WHERE COALESCE(owner_id, 'default') = $1
+          AND (profile_pic IS NULL OR profile_pic = '')
+        ORDER BY last_message_time DESC NULLS LAST
+        LIMIT $2`,
+      [ownerId, limit]
+    )
+    .catch(() => null);
+
+  let atualizadas = 0;
+  for (const row of rows?.rows || []) {
+    const rawJid = String(row.remote_jid || '').trim();
+    const digits = String(row.phone || '').replace(/\D/g, '');
+    const targetJid = rawJid || (digits ? `${digits}@s.whatsapp.net` : '');
+    if (!targetJid) continue;
+    const url = await syncContactProfilePic(String(row.id), targetJid, ownerId).catch(() => null);
+    if (url) atualizadas++;
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return atualizadas;
+}
+
 export function peekBaileysSessionStatus(ownerId = 'default'): {
   status: 'conectado' | 'qrcode' | 'conectando' | 'desconectado';
   qr_code: string | null;
@@ -1021,6 +1067,9 @@ export async function startBaileysSocket(
               import('./whats-pessoal-automacao')
                 .then(({ registrarPausaManualChat }) => registrarPausaManualChat(ownerId, chatId, cleanPhone))
                 .catch(() => {});
+              import('./whats-pessoal-perfil')
+                .then(({ notificarMensagemManualParaAprendizado }) => notificarMensagemManualParaAprendizado(ownerId))
+                .catch(() => {});
             }
           }
           continue;
@@ -1176,6 +1225,7 @@ export async function startBaileysSocket(
           messages: Array.isArray(histMessages) ? histMessages : [],
         });
         if (ownerId.startsWith('pessoal_')) {
+          syncMissingProfilePicsForOwner(ownerId, 60).catch(() => {});
           import('./whats-pessoal-perfil')
             .then(({ agendarAprendizadoPerfilAposSync }) => agendarAprendizadoPerfilAposSync(ownerId))
             .catch(() => {});

@@ -190,4 +190,48 @@ describe('whats-pessoal — regras de decisão e menções', () => {
     expect(baloes.length).toBeGreaterThanOrEqual(2);
     expect(baloes.length).toBeLessThanOrEqual(3);
   });
+
+  it('aplica tratamento diferenciado para Equipe do Escritório (auto vs rascunho)', () => {
+    const regraEquipeAuto: WhatsPessoalRegra = {
+      id: 'r-eq-1',
+      ownerId: 'pessoal_1',
+      alvoJid: '46991112222',
+      nomeAlvo: 'Analista Fiscal',
+      ehGrupo: false,
+      acao: 'equipe_escritorio',
+      instrucaoExtra: '',
+    };
+    const regraEquipeRascunho: WhatsPessoalRegra = {
+      ...regraEquipeAuto,
+      id: 'r-eq-2',
+      acao: 'equipe_rascunho',
+    };
+
+    const resAuto = decidirSeRespondeAutomatico({
+      config: { ...baseCfg, modo: 'hibrido' },
+      regra: regraEquipeAuto,
+      ehGrupo: false,
+      mencionouVoce: false,
+    });
+    expect(resAuto.responderAuto).toBe(true);
+    expect(resAuto.motivo).toContain('Equipe do Escritório');
+
+    const resRasc = decidirSeRespondeAutomatico({
+      config: { ...baseCfg, modo: 'ausente' },
+      regra: regraEquipeRascunho,
+      ehGrupo: false,
+      mencionouVoce: false,
+    });
+    expect(resRasc.responderAuto).toBe(false);
+    expect(resRasc.motivo).toContain('Equipe do Escritório');
+
+    const resFam = decidirSeRespondeAutomatico({
+      config: { ...baseCfg, modo: 'hibrido' },
+      regra: { ...regraEquipeAuto, id: 'r-fam-1', acao: 'familia_rascunho' },
+      ehGrupo: false,
+      mencionouVoce: false,
+    });
+    expect(resFam.responderAuto).toBe(false);
+    expect(resFam.motivo).toContain('Família');
+  });
 });

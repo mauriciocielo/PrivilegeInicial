@@ -40,7 +40,11 @@ export type AcaoRegraWhatsPessoal =
   | 'rascunho'
   | 'ignorar'
   | 'responder_mencao'
-  | 'monitorar_mencao';
+  | 'monitorar_mencao'
+  | 'equipe_escritorio'
+  | 'equipe_rascunho'
+  | 'familia_auto'
+  | 'familia_rascunho';
 export type UrgenciaTriagem = 'baixa' | 'media' | 'alta' | 'urgente';
 export type CategoriaTriagem =
   | 'compromisso'
@@ -75,6 +79,8 @@ export interface WhatsPessoalConfig {
   usarBaseSistema: boolean;
   comercialAtivo: boolean;
   comercialPrompt: string;
+  equipePrompt: string;
+  familiaPrompt: string;
   modoHumanoAtivo: boolean;
   debounceSegundos: number;
   voiceIdClonado: string;
@@ -153,6 +159,21 @@ export const DEFAULT_COMERCIAL_PROMPT = [
   '- Fechamento ativo (sem ser invasivo): quando sentir abertura, consulte os horários livres da agenda e ofereça SEMPRE 2 opções fechadas (ex.: "Fica melhor amanhã às 10h ou quinta às 15h?"). Nunca termine com "qualquer coisa me chama".',
 ].join('\n');
 
+export const DEFAULT_EQUIPE_PROMPT = [
+  'TRATAMENTO INTERNO — EQUIPE DO ESCRITÓRIO:',
+  '- Esta pessoa/grupo faz parte da nossa própria equipe do escritório. NUNCA use tom de vendas, discurso comercial ou formalidade de atendimento a cliente.',
+  '- Fale como sócio/gestor falando com o time no WhatsApp: direto ao ponto, próximo, ágil, colaborativo e objetivo (1 a 3 linhas).',
+  '- Foque em destravar demandas operacionais (notas, boletos, fechamento, prazos de clientes, reuniões internas), alinhar prioridades e confirmar o que precisa de aprovação.',
+  '- Se for decisão sensível (aprovação financeira, exceção para cliente ou mudança de prazo), diga que vai validar e retornar rapidinho.',
+].join('\n');
+
+export const DEFAULT_FAMILIA_PROMPT = [
+  'TRATAMENTO FAMILIAR / PESSOAL PRÓXIMO:',
+  '- Esta pessoa ou grupo é da sua família. NUNCA use tom comercial, corporativo, formal ou fale de vendas/consultoria.',
+  '- Responda de forma 100% natural, leve, carinhosa, simples e próxima (1 a 2 linhas curtas, exatamente como falando com a família no WhatsApp).',
+  '- Nunca invente compromissos pessoais nem prometa horários sem confirmação; se for assunto importante ou decisão de família, diga com carinho que já viu e retorna/liga assim que sair da correria.',
+].join('\n');
+
 export const DEFAULT_PERSONA =
   'Você responde como eu mesmo: um Consultor Empresarial, Financeiro, Contábil e Tributário experiente, com forte perfil comercial consultivo. Fale de forma natural, segura, próxima e objetiva (como um empresário conversando no WhatsApp — frases curtas, sem parecer robô nem telemarketing). Domine investimentos, empréstimos, consórcios, contabilidade, fiscal, Reforma Tributária (IBS/CBS) e atualidades trabalhistas (como escala 5x2). Quando houver agenda ou dados do sistema do cliente no contexto, use-os com precisão e conduza para o próximo passo claro.';
 
@@ -179,6 +200,8 @@ export function defaultWhatsPessoalConfig(ownerId: string): WhatsPessoalConfig {
     usarBaseSistema: true,
     comercialAtivo: true,
     comercialPrompt: DEFAULT_COMERCIAL_PROMPT,
+    equipePrompt: DEFAULT_EQUIPE_PROMPT,
+    familiaPrompt: DEFAULT_FAMILIA_PROMPT,
     modoHumanoAtivo: true,
     debounceSegundos: 7,
     voiceIdClonado: '',
@@ -221,6 +244,8 @@ export async function ensureWhatsPessoalTables(): Promise<boolean> {
          ADD COLUMN IF NOT EXISTS usar_base_sistema BOOLEAN NOT NULL DEFAULT TRUE,
          ADD COLUMN IF NOT EXISTS comercial_ativo BOOLEAN NOT NULL DEFAULT TRUE,
          ADD COLUMN IF NOT EXISTS comercial_prompt TEXT NOT NULL DEFAULT '',
+         ADD COLUMN IF NOT EXISTS equipe_prompt TEXT NOT NULL DEFAULT '',
+         ADD COLUMN IF NOT EXISTS familia_prompt TEXT NOT NULL DEFAULT '',
          ADD COLUMN IF NOT EXISTS modo_humano_ativo BOOLEAN NOT NULL DEFAULT TRUE,
          ADD COLUMN IF NOT EXISTS debounce_segundos INT NOT NULL DEFAULT 7,
          ADD COLUMN IF NOT EXISTS voice_id_clonado TEXT NOT NULL DEFAULT ''`
@@ -316,6 +341,8 @@ export async function getWhatsPessoalConfig(ownerId: string): Promise<WhatsPesso
     usarBaseSistema: row.usar_base_sistema !== false,
     comercialAtivo: row.comercial_ativo !== false,
     comercialPrompt: String(row.comercial_prompt || DEFAULT_COMERCIAL_PROMPT),
+    equipePrompt: String(row.equipe_prompt || DEFAULT_EQUIPE_PROMPT),
+    familiaPrompt: String(row.familia_prompt || DEFAULT_FAMILIA_PROMPT),
     modoHumanoAtivo: row.modo_humano_ativo !== false,
     debounceSegundos: Math.min(15, Math.max(0, Number(row.debounce_segundos ?? 7))),
     voiceIdClonado: String(row.voice_id_clonado || ''),
@@ -344,9 +371,9 @@ export async function saveWhatsPessoalConfig(
        horario_inicio, horario_fim, dias_semana, responder_fora_horario,
        grupos_modo_padrao, palavras_mencao, notificar_urgencia_telefone,
        resumo_diario_hora, responder_audio_modo, usar_base_sistema,
-       comercial_ativo, comercial_prompt, modo_humano_ativo, debounce_segundos,
+       comercial_ativo, comercial_prompt, equipe_prompt, familia_prompt, modo_humano_ativo, debounce_segundos,
        voice_id_clonado, updated_at
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NOW())
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW())
      ON CONFLICT (owner_id) DO UPDATE SET
        ativo = EXCLUDED.ativo,
        modo = EXCLUDED.modo,
@@ -365,6 +392,8 @@ export async function saveWhatsPessoalConfig(
        usar_base_sistema = EXCLUDED.usar_base_sistema,
        comercial_ativo = EXCLUDED.comercial_ativo,
        comercial_prompt = EXCLUDED.comercial_prompt,
+       equipe_prompt = EXCLUDED.equipe_prompt,
+       familia_prompt = EXCLUDED.familia_prompt,
        modo_humano_ativo = EXCLUDED.modo_humano_ativo,
        debounce_segundos = EXCLUDED.debounce_segundos,
        voice_id_clonado = EXCLUDED.voice_id_clonado,
@@ -388,6 +417,8 @@ export async function saveWhatsPessoalConfig(
       next.usarBaseSistema,
       next.comercialAtivo,
       next.comercialPrompt,
+      next.equipePrompt,
+      next.familiaPrompt,
       next.modoHumanoAtivo,
       Math.min(15, Math.max(0, Number(next.debounceSegundos ?? 7))),
       (next.voiceIdClonado || '').trim(),
@@ -698,6 +729,8 @@ export async function analisarMensagemWhatsPessoal(params: {
   empresaNome?: string | null;
   leadComercialContexto?: string | null;
   memoriaContatoTexto?: string | null;
+  ehEquipeEscritorio?: boolean;
+  ehFamilia?: boolean;
 }): Promise<AnaliseIaWhatsPessoal> {
   const hoje = getTodayBrtDateStr();
   const userId = extractUserIdFromPersonalOwnerId(params.ownerId);
@@ -762,9 +795,21 @@ export async function analisarMensagemWhatsPessoal(params: {
   const systemPrompt = [
     params.config.personaPrompt || DEFAULT_PERSONA,
     blocoEstiloPessoal ? `\n${blocoEstiloPessoal}` : '',
-    CONHECIMENTO_CONSULTOR_EMPRESARIAL,
-    params.config.comercialAtivo ? `\nDIRETRIZ COMERCIAL:\n${params.config.comercialPrompt || DEFAULT_COMERCIAL_PROMPT}` : '',
-    params.leadComercialContexto ? `\nCONTEXTO DO LEAD DE PROSPECÇÃO COMERCIAL:\n${params.leadComercialContexto}` : '',
+    params.ehFamilia
+      ? `\n${params.config.familiaPrompt || DEFAULT_FAMILIA_PROMPT}`
+      : params.ehEquipeEscritorio
+        ? `\n${params.config.equipePrompt || DEFAULT_EQUIPE_PROMPT}`
+        : [
+            CONHECIMENTO_CONSULTOR_EMPRESARIAL,
+            params.config.comercialAtivo
+              ? `\nDIRETRIZ COMERCIAL:\n${params.config.comercialPrompt || DEFAULT_COMERCIAL_PROMPT}`
+              : '',
+            params.leadComercialContexto
+              ? `\nCONTEXTO DO LEAD DE PROSPECÇÃO COMERCIAL:\n${params.leadComercialContexto}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
     params.memoriaContatoTexto ? `\nMEMÓRIA INDIVIDUAL DESTE CONTATO:\n${params.memoriaContatoTexto}` : '',
     contextoBaseSistema ? `\n${contextoBaseSistema}` : '',
     params.config.nomeDono ? `Nome do consultor/dono do WhatsApp: ${params.config.nomeDono}.` : '',
@@ -888,10 +933,23 @@ export function decidirSeRespondeAutomatico(params: {
     if (!mencionouVoce) {
       return { responderAuto: false, motivo: 'Grupo sem menção a você' };
     }
-    if (regra?.acao === 'responder_mencao') {
-      return { responderAuto: true, motivo: 'Regra do grupo: responder quando mencionado' };
+    if (regra?.acao === 'responder_mencao' || regra?.acao === 'equipe_escritorio' || regra?.acao === 'familia_auto') {
+      return {
+        responderAuto: config.modo !== 'copiloto',
+        motivo:
+          regra.acao === 'familia_auto'
+            ? 'Grupo da Família: responder no tom familiar'
+            : regra.acao === 'equipe_escritorio'
+              ? 'Grupo da Equipe do Escritório: responder no tom interno'
+              : 'Regra do grupo: responder quando mencionado',
+      };
     }
-    if (regra?.acao === 'monitorar_mencao' || regra?.acao === 'rascunho') {
+    if (
+      regra?.acao === 'monitorar_mencao' ||
+      regra?.acao === 'rascunho' ||
+      regra?.acao === 'equipe_rascunho' ||
+      regra?.acao === 'familia_rascunho'
+    ) {
       return { responderAuto: false, motivo: 'Regra do grupo: apenas monitorar e resumir' };
     }
     if (config.gruposModoPadrao === 'responder_mencao' && config.modo !== 'copiloto') {
@@ -904,11 +962,27 @@ export function decidirSeRespondeAutomatico(params: {
   if (config.modo === 'copiloto') {
     return { responderAuto: false, motivo: 'Modo Copiloto (sempre aguarda aprovação)' };
   }
-  if (regra?.acao === 'rascunho') {
-    return { responderAuto: false, motivo: 'Regra do contato: apenas resumir e rascunhar' };
+  if (regra?.acao === 'rascunho' || regra?.acao === 'equipe_rascunho' || regra?.acao === 'familia_rascunho') {
+    return {
+      responderAuto: false,
+      motivo:
+        regra.acao === 'familia_rascunho'
+          ? 'Família: rascunhar resposta no tom familiar'
+          : regra.acao === 'equipe_rascunho'
+            ? 'Equipe do Escritório: rascunhar resposta no tom interno'
+            : 'Regra do contato: apenas resumir e rascunhar',
+    };
   }
-  if (regra?.acao === 'auto') {
-    return { responderAuto: true, motivo: 'Regra do contato: resposta automática liberada' };
+  if (regra?.acao === 'auto' || regra?.acao === 'equipe_escritorio' || regra?.acao === 'familia_auto') {
+    return {
+      responderAuto: true,
+      motivo:
+        regra.acao === 'familia_auto'
+          ? 'Família: resposta automática no tom familiar'
+          : regra.acao === 'equipe_escritorio'
+            ? 'Equipe do Escritório: resposta automática no tom interno'
+            : 'Regra do contato: resposta automática liberada',
+    };
   }
   if (config.modo === 'ausente') {
     return { responderAuto: true, motivo: 'Modo Ausente ativo' };
@@ -1030,6 +1104,11 @@ export async function processarMensagemWhatsPessoal(params: {
     ? `Lead prospectado: ${leadComercial.nome}${leadComercial.empresa ? ` (${leadComercial.empresa})` : ''}${leadComercial.segmento ? ` · Segmento: ${leadComercial.segmento}` : ''}. Abordagem inicial enviada: "${leadComercial.mensagemEnviada || 'Prospecção comercial'}". Conduza o atendimento comercial com naturalidade para qualificar e agendar uma reunião.`
     : null;
 
+  const ehEquipeEscritorio =
+    regra?.acao === 'equipe_escritorio' || regra?.acao === 'equipe_rascunho';
+  const ehFamilia =
+    regra?.acao === 'familia_auto' || regra?.acao === 'familia_rascunho';
+
   const analise = await analisarMensagemWhatsPessoal({
     ownerId: params.ownerId,
     config,
@@ -1039,10 +1118,12 @@ export async function processarMensagemWhatsPessoal(params: {
     ehAudio: params.ehAudio,
     historicoRecente,
     instrucaoExtra: regra?.instrucaoExtra,
-    empresaId: empresaVinculada?.id || null,
-    empresaNome: empresaVinculada?.nome || null,
-    leadComercialContexto,
+    empresaId: ehFamilia ? null : empresaVinculada?.id || null,
+    empresaNome: ehFamilia ? null : empresaVinculada?.nome || null,
+    leadComercialContexto: ehEquipeEscritorio || ehFamilia ? null : leadComercialContexto,
     memoriaContatoTexto,
+    ehEquipeEscritorio,
+    ehFamilia,
   });
 
   if (!params.ehGrupo) {
