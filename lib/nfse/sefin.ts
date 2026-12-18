@@ -7,18 +7,38 @@
 import https from 'https';
 import { gunzipSync, gzipSync } from 'zlib';
 import type { CredencialA1 } from './assinatura';
-import type { AmbienteNfse } from './dps';
+import type { AmbienteNfse, VersaoApiNfse } from './dps';
 
-const ENDPOINTS: Record<AmbienteNfse, string> = {
-  producao: 'https://sefin.nfse.gov.br/SefinNacional',
-  homologacao: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
+const ENDPOINTS_SEFIN: Record<VersaoApiNfse, Record<AmbienteNfse, string>> = {
+  v1: {
+    producao: 'https://sefin.nfse.gov.br/SefinNacional',
+    homologacao: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
+  },
+  v2: {
+    producao: 'https://sefin.nfse.gov.br/v2',
+    homologacao: 'https://sefin.producaorestrita.nfse.gov.br/v2',
+  },
 };
 
 // Ambiente de Dados Nacional: distribuição de documentos, também aberta a procuradores.
-const ENDPOINTS_ADN: Record<AmbienteNfse, string> = {
-  producao: 'https://adn.nfse.gov.br',
-  homologacao: 'https://adn.producaorestrita.nfse.gov.br',
+const ENDPOINTS_ADN: Record<VersaoApiNfse, Record<AmbienteNfse, string>> = {
+  v1: {
+    producao: 'https://adn.nfse.gov.br',
+    homologacao: 'https://adn.producaorestrita.nfse.gov.br',
+  },
+  v2: {
+    producao: 'https://adn.nfse.gov.br/v2',
+    homologacao: 'https://adn.producaorestrita.nfse.gov.br/v2',
+  },
 };
+
+export function urlBaseNfse(
+  ambiente: AmbienteNfse,
+  servico: 'sefin' | 'adn' = 'sefin',
+  versaoApi: VersaoApiNfse = 'v1',
+): string {
+  return (servico === 'adn' ? ENDPOINTS_ADN : ENDPOINTS_SEFIN)[versaoApi][ambiente];
+}
 
 const TIMEOUT_MS = 20_000;
 const MAX_NUMEROS_PULADOS = 500;
@@ -57,8 +77,13 @@ function explicarHttp(status: number): string {
   return `Sefin respondeu HTTP ${status}${EXPLICACOES_HTTP[status] ? ` (${EXPLICACOES_HTTP[status]})` : ''}.`;
 }
 
-export function criarTransporteMtls(ambiente: AmbienteNfse, credencial: CredencialA1, servico: 'sefin' | 'adn' = 'sefin'): Transporte {
-  const base = new URL((servico === 'adn' ? ENDPOINTS_ADN : ENDPOINTS)[ambiente]);
+export function criarTransporteMtls(
+  ambiente: AmbienteNfse,
+  credencial: CredencialA1,
+  servico: 'sefin' | 'adn' = 'sefin',
+  versaoApi: VersaoApiNfse = 'v1',
+): Transporte {
+  const base = new URL(urlBaseNfse(ambiente, servico, versaoApi));
   const agent = new https.Agent({ key: credencial.chavePem, cert: credencial.certificadosPem, keepAlive: false });
 
   return (metodo, caminho, corpoJson) => new Promise((resolve, reject) => {

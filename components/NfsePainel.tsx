@@ -913,7 +913,7 @@ export default function NfsePainel({
   const ehSimples = parametros?.opSimpNac === 3;
   const aliquotaSimplesForm = aliquotaSimplesDigitada ?? (parametros?.pTotTribSN != null ? String(parametros.pTotTribSN) : '');
   const aliquotaSimplesValida = (v: number) => v > 0 && v <= 100;
-  const AVISO_ALIQUOTA_SIMPLES = 'Informe a alíquota do Simples Nacional para emitir.';
+  const AVISO_ALIQUOTA_SIMPLES = 'Informe a alíquota nominal do Simples Nacional para emitir.';
 
   // A regra de retenção acompanha o serviço, o tomador e o valor da nota em edição.
   const regrasDaEmpresa = parametros?.regrasRetencao;
@@ -1048,22 +1048,26 @@ export default function NfsePainel({
     try {
       const res = await fetch(`/api/serpro/aliquota-simples?empresaId=${empresaId}`);
       const data = await res.json();
-      if (data.sucesso && data.aliquota > 0) {
-        setAliquotaSimplesDigitada(String(data.aliquota));
+      if (data.sucesso && (data.aliquotaNominal > 0 || data.aliquota > 0)) {
+        const aliqNominal = Number(data.aliquotaNominal ?? data.aliquota);
+        const aliqEfetiva = data.aliquotaEfetiva != null ? Number(data.aliquotaEfetiva) : null;
+        setAliquotaSimplesDigitada(String(aliqNominal));
         if (data.aliquotaIss && Number(data.aliquotaIss) > 0) {
           const aliqIss = Number(data.aliquotaIss);
           setForm(f => ({ ...f, aliquotaIss: aliqIss }));
           salvarUltimaAliquotaIss(empresaId, aliqIss);
         }
+        const parteFaixa = data.anexo && data.faixa ? ` (${data.anexo}, Faixa ${data.faixa})` : '';
+        const parteEfetiva = aliqEfetiva != null && aliqEfetiva > 0 ? ` · Efetiva: ${aliqEfetiva}%` : '';
         const parteIss = data.aliquotaIss ? ` · ISS: ${data.aliquotaIss}%` : '';
         const det = data.rpa && data.valorDevido
-          ? `PGDAS-D (${data.periodoApuracao || 'último PA'}): Simples ${data.aliquota}%${parteIss} (Imposto: R$ ${Number(data.valorDevido).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / RPA: R$ ${Number(data.rpa).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`
-          : `PGDAS-D (${data.periodoApuracao || 'último PA'}): Simples ${data.aliquota}%${parteIss} (RBT12: R$ ${(data.rbt12 || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
+          ? `PGDAS-D (${data.periodoApuracao || 'último PA'}): Nominal ${aliqNominal}%${parteFaixa}${parteEfetiva}${parteIss} · RBT12: R$ ${(data.rbt12 || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+          : `PGDAS-D (${data.periodoApuracao || 'último PA'}): Nominal ${aliqNominal}%${parteFaixa}${parteEfetiva}${parteIss} (RBT12: R$ ${(data.rbt12 || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
         setInfoAliquotaSerpro(det);
         toast.success(
           data.aliquotaIss
-            ? `SERPRO atualizado: Simples ${data.aliquota}% e ISS ${data.aliquotaIss}%`
-            : `Alíquota do Simples atualizada via Integra Contador: ${data.aliquota}%`
+            ? `SERPRO atualizado: Nominal SN ${aliqNominal}%${parteFaixa} e ISS ${data.aliquotaIss}%`
+            : `Alíquota nominal do Simples atualizada via Integra Contador: ${aliqNominal}%${parteFaixa}`
         );
       } else {
         toast.error(data.error || 'Nenhuma apuração recente do Simples Nacional foi localizada no SERPRO para este CNPJ.');
@@ -5161,7 +5165,7 @@ export default function NfsePainel({
                 {ehSimples && (
                   <div className="form-group">
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 20, marginBottom: 4, gap: 6 }}>
-                      <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Alíquota do Simples Nacional (%)">Alíquota Simples (%) *</label>
+                      <label className="form-label" style={{ marginBottom: 0, whiteSpace: 'nowrap' }} title="Alíquota nominal do Simples Nacional (pTotTribSN) conforme faixa do Anexo">Alíquota Nominal SN (%) *</label>
                       <button
                         type="button"
                         onClick={buscarAliquotaIntegraContador}

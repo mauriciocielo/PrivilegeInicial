@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { abrirCredencial, acessoEmissaoNegado } from '../../../../lib/nfse/servidor';
-import { apenasDigitos, type AmbienteNfse } from '../../../../lib/nfse/dps';
+import { apenasDigitos, leiauteDoAmbiente, versaoApiDoLeiaute, type AmbienteNfse } from '../../../../lib/nfse/dps';
 import { consultarAliquotaMunicipio, criarTransporteMtls } from '../../../../lib/nfse/sefin';
 
 export const dynamic = 'force-dynamic';
@@ -41,7 +41,8 @@ export async function GET(request: Request) {
       const aberta = await abrirCredencial(config);
       if (!('erro' in aberta)) {
         const ambiente = (config.ambiente || 'producao') as AmbienteNfse;
-        const transporteAdn = criarTransporteMtls(ambiente, aberta.credencial, 'adn');
+        const versaoApi = versaoApiDoLeiaute(leiauteDoAmbiente(ambiente, config.leiaute));
+        const transporteAdn = criarTransporteMtls(ambiente, aberta.credencial, 'adn', versaoApi);
         const resAdn = await consultarAliquotaMunicipio(transporteAdn, codigoMunicipio, codigoServico, competencia);
         if (resAdn.aliquota !== null) {
           return NextResponse.json({

@@ -4,7 +4,7 @@ import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { abrirCredencialEscritorio } from '../../../../lib/nfse/servidor';
 import { obterEscritorioDaEmpresa } from '../../../../lib/nfse/escritorios-terceiros';
-import { apenasDigitos, cnpjValido } from '../../../../lib/nfse/dps';
+import { apenasDigitos, cnpjValido, leiauteDoAmbiente, versaoApiDoLeiaute } from '../../../../lib/nfse/dps';
 import { criarTransporteMtls, SefinIndisponivelError, verificarProcuracao } from '../../../../lib/nfse/sefin';
 
 const VALIDADE_VERIFICACAO_MS = 24 * 60 * 60 * 1000;
@@ -53,7 +53,8 @@ export async function GET(request: Request) {
       for (const [escId, listaEmpresas] of porEscritorio.entries()) {
         const aberta = await abrirCredencialEscritorio(escId).catch(() => ({ erro: 'certificado indisponível' }));
         if (!('credencial' in aberta)) continue;
-        const transporte = criarTransporteMtls('producao', aberta.credencial, 'adn');
+        const versaoApi = versaoApiDoLeiaute(leiauteDoAmbiente('producao'));
+        const transporte = criarTransporteMtls('producao', aberta.credencial, 'adn', versaoApi);
         for (const empresa of listaEmpresas) {
           try {
             const r = await verificarProcuracao(transporte, apenasDigitos(empresa.cnpj));

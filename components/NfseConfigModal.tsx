@@ -382,6 +382,23 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
               {p.ambiente === 'homologacao' && <div style={ajudaStyle}>Teste, sem valor fiscal</div>}
             </div>
             <div className="form-group">
+              <label className="form-label">Versão da API / Leiaute</label>
+              <select className="form-control" value={p.leiaute || ''} onChange={e => set('leiaute', e.target.value)}>
+                <option value="">Automático (padrão do servidor)</option>
+                <option value="20260209">API v1 · Leiaute 1.01 (transição)</option>
+                <option value="20261020">API v2 · Leiaute 1.02 (NT 009 / Reforma)</option>
+              </select>
+              <div style={ajudaStyle}>
+                {p.leiaute === '20261020'
+                  ? 'Usa endpoints v2 e XML 1.02 (IBS/CBS)'
+                  : p.leiaute === '20260209'
+                    ? 'Usa endpoints v1 e XML 1.01'
+                    : p.ambiente === 'homologacao'
+                      ? 'Em teste usa v2 (1.02)'
+                      : 'Em produção segue padrão do servidor'}
+              </div>
+            </div>
+            <div className="form-group">
               <label className="form-label">Município (código IBGE) *</label>
               <input className="form-control" maxLength={7} value={p.codigoMunicipio || ''} onChange={e => { setMunicipioNome(''); set('codigoMunicipio', e.target.value); }} />
               {municipioNome && <div style={ajudaStyle}>{municipioNome}</div>}
@@ -417,7 +434,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           {p.opSimpNac === 3 && (
             <div className="form-row" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
               <div className="form-group">
-                <label className="form-label">Alíquota do Simples (%) *</label>
+                <label className="form-label" title="Alíquota nominal do Simples Nacional (pTotTribSN) conforme faixa do Anexo">Alíquota Nominal SN (%) *</label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input type="number" step="0.01" min="0" className="form-control" style={{ flex: 1, minWidth: 80 }} value={p.pTotTribSN ?? ''} onChange={e => set('pTotTribSN', num(e.target.value))} />
                   <button

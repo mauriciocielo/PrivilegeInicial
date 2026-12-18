@@ -5,7 +5,7 @@ import { captureError } from '../../../../../lib/sentry-helper';
 import { abrirCredencial, acessoEmissaoNegado, resumirErros } from '../../../../../lib/nfse/servidor';
 import { assinarXml, CertificadoInvalidoError } from '../../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError } from '../../../../../lib/nfse/cofre';
-import { montarCancelamento, MOTIVOS_CANCELAMENTO, validarCancelamento, type AmbienteNfse, type ModoCancelamento } from '../../../../../lib/nfse/dps';
+import { leiauteDoAmbiente, montarCancelamento, MOTIVOS_CANCELAMENTO, validarCancelamento, versaoApiDoLeiaute, type AmbienteNfse, type ModoCancelamento } from '../../../../../lib/nfse/dps';
 import { criarTransporteMtls, registrarEvento, SefinIndisponivelError } from '../../../../../lib/nfse/sefin';
 import { enviarEmailNfseCancelada } from '../../../../../lib/nfse/enviar-email-nfse';
 import { registrarAuditoriaEscritorio } from '../../../../../lib/escritorio-recursos';
@@ -37,9 +37,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     // O ambiente é o da nota, não o da configuração atual.
     const ambiente = nota.ambiente as AmbienteNfse;
-    const pedido = montarCancelamento({ chave: nota.chaveAcesso, cnpjAutor: nota.prestadorCnpj, motivo, justificativa, ambiente, modo });
+    const leiaute = leiauteDoAmbiente(ambiente, config.leiaute);
+    const pedido = montarCancelamento({ chave: nota.chaveAcesso, cnpjAutor: nota.prestadorCnpj, motivo, justificativa, ambiente, modo, leiaute });
     const assinado = assinarXml(pedido.xml, 'infPedReg', pedido.id, aberta.credencial);
-    const resultado = await registrarEvento(criarTransporteMtls(ambiente, aberta.credencial), nota.chaveAcesso, assinado);
+    const resultado = await registrarEvento(criarTransporteMtls(ambiente, aberta.credencial, 'sefin', versaoApiDoLeiaute(leiaute)), nota.chaveAcesso, assinado);
     const motivoCancelamento = `${MOTIVOS_CANCELAMENTO[motivo]}: ${justificativa}`;
 
     if (!resultado.ok) {

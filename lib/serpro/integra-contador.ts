@@ -240,7 +240,16 @@ function extrairTextoPdf(pdfBuf: Buffer): string[] {
 
 export interface AliquotaSimplesResult {
   sucesso: boolean;
+  /** Alíquota nominal do Simples Nacional (%) usada no campo pTotTribSN da NFS-e Nacional. */
   aliquota: number;
+  /** Alíquota nominal da faixa/anexo (LC 123/2006) — enviada em pTotTribSN. */
+  aliquotaNominal?: number;
+  /** Alíquota efetiva apurada no PGDAS-D (Imposto / RPA), usada como referência e para partilha do ISS. */
+  aliquotaEfetiva?: number;
+  /** Anexo identificado (ex: 'Anexo III', 'Anexo IV', 'Anexo V'). */
+  anexo?: string;
+  /** Faixa da tabela do Simples (1 a 6) pela RBT12. */
+  faixa?: number;
   /** Alíquota efetiva do ISS na partilha do Simples Nacional (2% a 5%), usada quando há ISS retido. */
   aliquotaIss?: number;
   valorIss?: number;
@@ -254,6 +263,94 @@ export interface AliquotaSimplesResult {
   pdfBase64?: string;
   detalhes?: string;
   aviso?: string;
+}
+
+interface FaixaSimples {
+  faixa: number;
+  limite: number;
+  nominal: number;
+  pd: number;
+}
+
+const TABELAS_SIMPLES_SERVICOS: Record<'Anexo III' | 'Anexo IV' | 'Anexo V', FaixaSimples[]> = {
+  'Anexo III': [
+    { faixa: 1, limite: 180000, nominal: 6.0, pd: 0 },
+    { faixa: 2, limite: 360000, nominal: 11.2, pd: 9360 },
+    { faixa: 3, limite: 720000, nominal: 13.5, pd: 17640 },
+    { faixa: 4, limite: 1800000, nominal: 16.0, pd: 35640 },
+    { faixa: 5, limite: 3600000, nominal: 21.0, pd: 125640 },
+    { faixa: 6, limite: 4800000, nominal: 33.0, pd: 648000 },
+  ],
+  'Anexo IV': [
+    { faixa: 1, limite: 180000, nominal: 4.5, pd: 0 },
+    { faixa: 2, limite: 360000, nominal: 9.0, pd: 8100 },
+    { faixa: 3, limite: 720000, nominal: 10.2, pd: 12420 },
+    { faixa: 4, limite: 1800000, nominal: 14.0, pd: 39780 },
+    { faixa: 5, limite: 3600000, nominal: 22.0, pd: 183780 },
+    { faixa: 6, limite: 4800000, nominal: 33.0, pd: 828000 },
+  ],
+  'Anexo V': [
+    { faixa: 1, limite: 180000, nominal: 15.5, pd: 0 },
+    { faixa: 2, limite: 360000, nominal: 18.0, pd: 4500 },
+    { faixa: 3, limite: 720000, nominal: 19.5, pd: 9900 },
+    { faixa: 4, limite: 1800000, nominal: 20.5, pd: 17100 },
+    { faixa: 5, limite: 3600000, nominal: 23.0, pd: 62100 },
+    { faixa: 6, limite: 4800000, nominal: 30.5, pd: 540000 },
+  ],
+};
+
+/**
+ * Determina a Alíquota Nominal oficial do Simples Nacional (LC 123/2006) para preencher `pTotTribSN`
+ * a partir da RBT12, texto do extrato PGDAS-D e alíquota efetiva apurada.
+ */
+export function calcularAliquotaNominalSimples(params: {
+  rbt12: number;
+  aliquotaEfetiva?: number;
+  textoPdf?: string;
+}): { aliquotaNominal: number; anexo: 'Anexo III' | 'Anexo IV' | 'Anexo V'; faixa: number } {
+  const rbt12 = Math.max(0, Number(params.rbt12 || 0));
+  const efetiva = Number(params.aliquotaEfetiva || 0);
+  const txt = params.textoPdf || '';
+
+  const acharFaixa = (anexo: 'Anexo III' | 'Anexo IV' | 'Anexo V'): FaixaSimples => {
+    const tabela = TABELAS_SIMPLES_SERVICOS[anexo];
+    return tabela.find((f) => rbt12 <= f.limite) || tabela[tabela.length - 1];
+  };
+
+  // 1) Se o extrato do PGDAS-D mencionar explicitamente o Anexo de serviços
+  if (/\bAnexo\s+V\b/i.test(txt) && !/\bAnexo\s+IV\b/i.test(txt)) {
+    const f = acharFaixa('Anexo V');
+    return { aliquotaNominal: f.nominal, anexo: 'Anexo V', faixa: f.faixa };
+  }
+  if (/\bAnexo\s+IV\b/i.test(txt)) {
+    const f = acharFaixa('Anexo IV');
+    return { aliquotaNominal: f.nominal, anexo: 'Anexo IV', faixa: f.faixa };
+  }
+  if (/\bAnexo\s+III\b/i.test(txt)) {
+    const f = acharFaixa('Anexo III');
+    return { aliquotaNominal: f.nominal, anexo: 'Anexo III', faixa: f.faixa };
+  }
+
+  // 2) Quando o texto do PDF não nomeia o Anexo, identifica pelo melhor encaixe da fórmula oficial:
+  //    alíquota efetiva teórica = ((RBT12 * nominal/100) - PD) / RBT12 * 100
+  if (efetiva > 0) {
+    const candidatos: Array<'Anexo III' | 'Anexo IV' | 'Anexo V'> = ['Anexo III', 'Anexo IV', 'Anexo V'];
+    let melhor: { anexo: 'Anexo III' | 'Anexo IV' | 'Anexo V'; faixa: FaixaSimples; diff: number } | null = null;
+    for (const anexo of candidatos) {
+      const f = acharFaixa(anexo);
+      const teorica = rbt12 > 0 ? ((rbt12 * (f.nominal / 100) - f.pd) / rbt12) * 100 : f.nominal;
+      const diff = Math.abs(teorica - efetiva);
+      if (!melhor || diff < melhor.diff - 0.05) {
+        melhor = { anexo, faixa: f, diff };
+      }
+    }
+    if (melhor) {
+      return { aliquotaNominal: melhor.faixa.nominal, anexo: melhor.anexo, faixa: melhor.faixa.faixa };
+    }
+  }
+
+  const padrao = acharFaixa('Anexo III');
+  return { aliquotaNominal: padrao.nominal, anexo: 'Anexo III', faixa: padrao.faixa };
 }
 
 /**
@@ -441,13 +538,24 @@ export async function buscarAliquotaSimplesNacional(
 
         const { aliquotaIss, valorIss } = extrairIssDoTextoPdf(textoPipe, rpa, aliquotaEfetiva, rbt12);
 
+        // 5. Alíquota nominal oficial (LC 123/2006) — enviada no campo pTotTribSN da NFS-e Nacional
+        const { aliquotaNominal, anexo, faixa } = calcularAliquotaNominalSimples({
+          rbt12,
+          aliquotaEfetiva,
+          textoPdf: textoPipe,
+        });
+
         // Período de apuração formatado (MM/AAAA)
         const paRaw = String(ultimoPeriodoEncontrado.periodoApuracao || '');
         const periodoApuracao = /^\d{6}$/.test(paRaw) ? `${paRaw.slice(4, 6)}/${paRaw.slice(0, 4)}` : paRaw;
 
         return {
           sucesso: true,
-          aliquota: aliquotaEfetiva,
+          aliquota: aliquotaNominal,
+          aliquotaNominal,
+          aliquotaEfetiva,
+          anexo,
+          faixa,
           aliquotaIss,
           valorIss,
           rbt12,
@@ -457,7 +565,7 @@ export async function buscarAliquotaSimplesNacional(
           numeroDas,
           numeroDeclaracao,
           pdfBase64: pdfB64,
-          detalhes: `Alíquota Simples: ${aliquotaEfetiva}%${aliquotaIss ? ` · ISS: ${aliquotaIss}%` : ''} (Imposto: R$ ${valorDevido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / RPA: R$ ${rpa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) - PA: ${periodoApuracao}`,
+          detalhes: `Nominal SN: ${aliquotaNominal.toFixed(2)}% (${anexo} · Faixa ${faixa} · Efetiva ${aliquotaEfetiva}%)${aliquotaIss ? ` · ISS: ${aliquotaIss}%` : ''} - PA: ${periodoApuracao}`,
         };
       }
     } catch (err) {

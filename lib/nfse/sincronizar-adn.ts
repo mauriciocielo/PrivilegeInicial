@@ -9,7 +9,7 @@
 import type { Prisma } from '@prisma/client';
 import db from '../prisma';
 import { abrirCredencial } from './servidor';
-import { apenasDigitos, hojeBrasilia } from './dps';
+import { apenasDigitos, hojeBrasilia, leiauteDoAmbiente, versaoApiDoLeiaute } from './dps';
 import { criarTransporteMtls, lerCaixaDfe } from './sefin';
 import { eventoCancelaNota, extrairDadosEmissor, lerNotaAdn, mesclarServicos, type ServicoConhecido } from './emissor';
 import { registrarLogFiscal } from '../nfe/logger';
@@ -55,7 +55,8 @@ export async function sincronizarNotasAdn(
   const continuar = !!config.adnUltimoNsu && (config.adnMesesImportados ?? 0) >= meses && opcoes.reiniciar !== true;
   const nsuInicial = continuar ? Number(config.adnUltimoNsu) : 0;
 
-  const caixa = await lerCaixaDfe(criarTransporteMtls('producao', aberta.credencial, 'adn'), cnpj, undefined, nsuInicial);
+  const versaoApi = versaoApiDoLeiaute(leiauteDoAmbiente('producao', config.leiaute));
+  const caixa = await lerCaixaDfe(criarTransporteMtls('producao', aberta.credencial, 'adn', versaoApi), cnpj, undefined, nsuInicial);
   if (caixa.status === 'sem_procuracao') {
     return { ok: false, status: 422, error: `O certificado não tem procuração desta empresa. ${caixa.mensagem || ''}`.trim() };
   }

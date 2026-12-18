@@ -6,7 +6,7 @@ import { abrirCredencial, acessoEmissaoNegado, configFiscal, resumirErros } from
 import { assinarXml, CertificadoInvalidoError } from '../../../../lib/nfse/assinatura';
 import { CofreNaoConfiguradoError } from '../../../../lib/nfse/cofre';
 import {
-  alertasEmissao, apenasDigitos, exigeAliquotaNaDps, hojeBrasilia, idDps, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, validarEmissao,
+  alertasEmissao, apenasDigitos, exigeAliquotaNaDps, hojeBrasilia, idDps, leiauteDoAmbiente, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, validarEmissao, versaoApiDoLeiaute,
   type AmbienteNfse, type DadosDps,
 } from '../../../../lib/nfse/dps';
 import { criarTransporteMtls, emitirNfse, SefinIndisponivelError } from '../../../../lib/nfse/sefin';
@@ -343,7 +343,8 @@ export async function POST(request: Request) {
       create: { ...camposNota, id: notaId, empresaId },
     });
 
-    const resultado = await emitirNfse(criarTransporteMtls(ambiente, credencial), {
+    const versaoApi = versaoApiDoLeiaute(leiauteDoAmbiente(ambiente, cfg.leiaute));
+    const resultado = await emitirNfse(criarTransporteMtls(ambiente, credencial, 'sefin', versaoApi), {
       nDps: nDpsInicial,
       retomada: mesmoAmbiente,
       valorServicos,

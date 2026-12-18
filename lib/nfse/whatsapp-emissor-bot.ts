@@ -15,9 +15,11 @@ import {
   apenasDigitos,
   hojeBrasilia,
   idDps,
+  leiauteDoAmbiente,
   montarCancelamento,
   montarDps,
   validarEmissao,
+  versaoApiDoLeiaute,
   type AmbienteNfse,
   type DadosDps,
 } from './dps';
@@ -826,6 +828,7 @@ export async function processarComandoNfseWhatsApp(params: {
         }
         const ambiente = (nota.ambiente === 'producao' ? 'producao' : 'homologacao') as AmbienteNfse;
         const justificativa = dadosSalvos.motivoCancelamento || 'Erro na emissão da nota fiscal de serviço';
+        const leiauteCanc = leiauteDoAmbiente(ambiente, cfg.leiaute);
         const pedido = montarCancelamento({
           chave: nota.chaveAcesso,
           cnpjAutor: nota.prestadorCnpj,
@@ -833,9 +836,10 @@ export async function processarComandoNfseWhatsApp(params: {
           justificativa,
           ambiente,
           modo: 'direto',
+          leiaute: leiauteCanc,
         });
         const assinado = assinarXml(pedido.xml, 'infPedReg', pedido.id, aberta.credencial);
-        const resCanc = await registrarEvento(criarTransporteMtls(ambiente, aberta.credencial), nota.chaveAcesso, assinado);
+        const resCanc = await registrarEvento(criarTransporteMtls(ambiente, aberta.credencial, 'sefin', versaoApiDoLeiaute(leiauteCanc)), nota.chaveAcesso, assinado);
 
         if (!resCanc.ok && !resCanc.erros.some((e) => e.codigo === 'E0840')) {
           const msgErro = resumirErros(resCanc.erros, resCanc.mensagem, cfg.usarProcuracao);
@@ -1059,7 +1063,8 @@ export async function processarComandoNfseWhatsApp(params: {
         return true;
       }
 
-      const retorno = await emitirNfse(criarTransporteMtls(ambiente, aberta.credencial), {
+      const versaoApi = versaoApiDoLeiaute(leiauteDoAmbiente(ambiente, cfgFiscal.leiaute));
+      const retorno = await emitirNfse(criarTransporteMtls(ambiente, aberta.credencial, 'sefin', versaoApi), {
         nDps: nDpsInicial,
         retomada: false,
         valorServicos: dadosSalvos.valorServicos,

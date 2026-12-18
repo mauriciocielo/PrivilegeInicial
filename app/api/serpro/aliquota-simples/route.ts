@@ -50,19 +50,21 @@ export async function GET(request: Request) {
       );
     }
 
-    // Se empresaId foi fornecido e alíquota encontrada > 0, atualiza o NfseConfig
+    const aliquotaNominalParaSn = resultado.aliquotaNominal ?? resultado.aliquota;
+
+    // Se empresaId foi fornecido e alíquota nominal encontrada > 0, atualiza o NfseConfig.pTotTribSN
     let atualizadoNoBanco = false;
-    if (empresaId && resultado.aliquota > 0) {
+    if (empresaId && aliquotaNominalParaSn > 0) {
       try {
         await db.nfseConfig.upsert({
           where: { empresaId },
           create: {
             empresaId,
-            pTotTribSN: resultado.aliquota,
+            pTotTribSN: aliquotaNominalParaSn,
             opSimpNac: 3, // Simples Nacional
           },
           update: {
-            pTotTribSN: resultado.aliquota,
+            pTotTribSN: aliquotaNominalParaSn,
             opSimpNac: 3,
           },
         });
@@ -74,7 +76,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       sucesso: true,
-      aliquota: resultado.aliquota,
+      aliquota: aliquotaNominalParaSn,
+      aliquotaNominal: aliquotaNominalParaSn,
+      aliquotaEfetiva: resultado.aliquotaEfetiva,
+      anexo: resultado.anexo,
+      faixa: resultado.faixa,
       aliquotaIss: resultado.aliquotaIss,
       valorIss: resultado.valorIss,
       rbt12: resultado.rbt12,

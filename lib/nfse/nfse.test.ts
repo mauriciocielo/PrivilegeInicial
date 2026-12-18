@@ -5,12 +5,12 @@ import { DOMParser } from '@xmldom/xmldom';
 import { SignedXml } from 'xml-crypto';
 import {
   LEIAUTE_NT009, LEIAUTE_PRODUCAO, cnpjValido, cpfValido, dataCompetenciaFiscal, dataHoraFiscal,
-  exigeAliquotaNaDps, idDps, montarCancelamento, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, validarCancelamento, validarEmissao,
+  exigeAliquotaNaDps, idDps, leiauteDoAmbiente, montarCancelamento, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, validarCancelamento, validarEmissao, versaoApiDoLeiaute, versaoXmlDoLeiaute,
   type ConfigFiscalNfse, type DadosDps,
 } from './dps';
 import { assinarXml, certificadoPertenceAoCnpj, lerCertificadoA1, CertificadoInvalidoError, type CredencialA1 } from './assinatura';
 import { cifrar, decifrar, CofreNaoConfiguradoError } from './cofre';
-import { emitirNfse, lerErros, lerValoresNfse, SefinIndisponivelError, verificarProcuracao, type RespostaHttp, type Transporte } from './sefin';
+import { emitirNfse, lerErros, lerValoresNfse, SefinIndisponivelError, urlBaseNfse, verificarProcuracao, type RespostaHttp, type Transporte } from './sefin';
 
 const CNPJ = '11222333000181';
 const SENHA = 'senha-de-teste';
@@ -539,5 +539,41 @@ describe('Reforma Tributária 2026/2027 (NT 009 e CNPJ Alfanumérico)', () => {
     expect(xml).toContain('<tpNFSeCredito>02</tpNFSeCredito>');
     expect(xml).toContain(`<gRefNFSe><refNFSe>${chaveOrig}</refNFSe></gRefNFSe>`);
     expect(xml).toContain('<gIBSCBSAjuste><vIBS>12.50</vIBS><vCBS>112.50</vCBS></gIBSCBSAjuste>');
+    expect(xml).toContain('versao="1.02"');
+  });
+
+  it('seleciona endpoints v1/v2 e versao XML 1.01/1.02 conforme o leiaute (NT 009 Dez/2026)', () => {
+    expect(leiauteDoAmbiente('producao')).toBe(LEIAUTE_PRODUCAO);
+    expect(leiauteDoAmbiente('producao', LEIAUTE_NT009)).toBe(LEIAUTE_NT009);
+    expect(leiauteDoAmbiente('homologacao')).toBe(LEIAUTE_NT009);
+
+    expect(versaoXmlDoLeiaute(LEIAUTE_PRODUCAO)).toBe('1.01');
+    expect(versaoXmlDoLeiaute(LEIAUTE_NT009)).toBe('1.02');
+    expect(versaoApiDoLeiaute(LEIAUTE_PRODUCAO)).toBe('v1');
+    expect(versaoApiDoLeiaute(LEIAUTE_NT009)).toBe('v2');
+
+    expect(urlBaseNfse('producao', 'sefin', 'v1')).toBe('https://sefin.nfse.gov.br/SefinNacional');
+    expect(urlBaseNfse('producao', 'sefin', 'v2')).toBe('https://sefin.nfse.gov.br/v2');
+    expect(urlBaseNfse('producao', 'adn', 'v2')).toBe('https://adn.nfse.gov.br/v2');
+    expect(urlBaseNfse('homologacao', 'sefin', 'v2')).toBe('https://sefin.producaorestrita.nfse.gov.br/v2');
+  });
+
+  it('preserva CNPJ alfanumérico no Id da DPS e no CNPJAutor do cancelamento', () => {
+    const cnpjAlfa = '12.ABC.345/01DE-35';
+    const id = idDps({ cnpj: cnpjAlfa, codigoMunicipio: '4305108' }, '10', '1');
+    expect(id).toBe(`DPS4305108212ABC34501DE3500010${'1'.padStart(15, '0')}`);
+
+    const canc = montarCancelamento({
+      chave: '4'.repeat(50),
+      cnpjAutor: cnpjAlfa,
+      motivo: 1,
+      justificativa: 'Erro na emissao da nota fiscal de servico',
+      ambiente: 'producao',
+      modo: 'direto',
+      leiaute: LEIAUTE_NT009,
+      agora: AGORA,
+    });
+    expect(canc.xml).toContain('versao="1.02"');
+    expect(canc.xml).toContain('<CNPJAutor>12ABC34501DE35</CNPJAutor>');
   });
 });

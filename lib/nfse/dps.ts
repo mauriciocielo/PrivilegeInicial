@@ -8,23 +8,35 @@
 import { SEM_RETENCAO, tipoRetencaoPisCofins, totalRetidoFederal, type ValoresRetidos } from './retencao';
 
 export const NS_NFSE = 'http://www.sped.fazenda.gov.br/nfse';
-const VERSAO_XML = '1.01';
+const VERSAO_XML_V1 = '1.01';
+const VERSAO_XML_NT009 = '1.02';
 const VER_APLIC = 'CashflowNFSe-1.0'; // máximo de 20 caracteres (E1235)
 
 export type AmbienteNfse = 'homologacao' | 'producao';
+export type VersaoApiNfse = 'v1' | 'v2';
 
-// Os dois pacotes de esquemas têm o mesmo versao="1.01"; quem define qual vale é
-// o ambiente. A produção restrita já aplica a NT 009 v1.01 (Release 2). `leiaute` na
-// configuração permite forçar o pacote no dia em que a produção virar.
+// A partir de 08/12/2026 (NT 009 Releases 1–3), os novos endpoints v2 da Sefin/ADN operam
+// exclusivamente com versao="1.02" (LEIAUTE_NT009). Os endpoints v1 (/SefinNacional) seguem
+// em transição com versao="1.01" (LEIAUTE_PRODUCAO) até 01/01/2027.
+// `cfg.leiaute` permite migrar por empresa; `NFSE_API_V2=1` vira o padrão global em produção.
 export const LEIAUTE_PRODUCAO = '20260209';
 export const LEIAUTE_NT009 = '20261020';
 export type LeiauteNfse = typeof LEIAUTE_PRODUCAO | typeof LEIAUTE_NT009;
 
 export function leiauteDoAmbiente(ambiente: AmbienteNfse, forcado?: string | null): LeiauteNfse {
-  // No ambiente oficial de produção, utiliza sempre o esquema oficial estável homologado pela Receita Federal
-  if (ambiente === 'producao') return LEIAUTE_PRODUCAO;
   if (forcado === LEIAUTE_PRODUCAO || forcado === LEIAUTE_NT009) return forcado;
+  if (ambiente === 'producao') {
+    return process.env.NFSE_API_V2 === '1' ? LEIAUTE_NT009 : LEIAUTE_PRODUCAO;
+  }
   return LEIAUTE_NT009;
+}
+
+export function versaoXmlDoLeiaute(leiaute: LeiauteNfse): '1.01' | '1.02' {
+  return leiaute === LEIAUTE_NT009 ? VERSAO_XML_NT009 : VERSAO_XML_V1;
+}
+
+export function versaoApiDoLeiaute(leiaute: LeiauteNfse): VersaoApiNfse {
+  return leiaute === LEIAUTE_NT009 ? 'v2' : 'v1';
 }
 
 export interface ConfigFiscalNfse {
@@ -365,7 +377,7 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
   }
 
   if (cfg.opSimpNac === 3 && cfg.pTotTribSN == null) {
-    problemas.push('Informe a alíquota do Simples Nacional na nota ou na configuração do emissor (pTotTribSN).');
+    problemas.push('Informe a alíquota nominal do Simples Nacional na nota ou na configuração do emissor (pTotTribSN).');
   }
 
   if (d.issRetido && !d.semTomador) {
@@ -469,9 +481,9 @@ const tag = (nome: string, ...filhos: Filho[]) => `<${nome}>${filhos.filter(Bool
 const txt = (nome: string, valor: string | number) => `<${nome}>${escapar(limparTexto(String(valor)))}</${nome}>`;
 const dec2 = (valor: number) => (Math.round((valor + Number.EPSILON) * 100) / 100).toFixed(2);
 
-/** `Id` da DPS: "DPS" + IBGE(7) + tipo(2=CNPJ) + CNPJ(14) + série(5) + nDPS(15). É a base da idempotência. */
+/** `Id` da DPS: "DPS" + IBGE(7) + tipo(2=CNPJ) + CNPJ(14, numérico ou alfanumérico) + série(5) + nDPS(15). É a base da idempotência. */
 export function idDps(cfg: Pick<ConfigFiscalNfse, 'cnpj' | 'codigoMunicipio'>, serie: string, nDps: string): string {
-  return `DPS${apenasDigitos(cfg.codigoMunicipio)}2${apenasDigitos(cfg.cnpj)}${serie.padStart(5, '0')}${nDps.padStart(15, '0')}`;
+  return `DPS${apenasDigitos(cfg.codigoMunicipio)}2${limparDocumentoFiscal(cfg.cnpj)}${serie.padStart(5, '0')}${nDps.padStart(15, '0')}`;
 }
 
 function montarEnderecoTomador(d: DadosDps): string {
@@ -728,10 +740,11 @@ export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new 
     montarIbsCbs(cfg, nt009, d.ajusteIbsCbs),
   ].filter(Boolean).join('');
 
+  const versaoXml = versaoXmlDoLeiaute(leiaute);
   return {
     id,
     leiaute,
-    xml: `<DPS xmlns="${NS_NFSE}" versao="${VERSAO_XML}"><infDPS Id="${id}">${infDps}</infDPS></DPS>`,
+    xml: `<DPS xmlns="${NS_NFSE}" versao="${versaoXml}"><infDPS Id="${id}">${infDps}</infDPS></DPS>`,
   };
 }
 
@@ -769,15 +782,18 @@ export function montarCancelamento(params: {
   justificativa: string;
   ambiente: AmbienteNfse;
   modo: ModoCancelamento;
+  leiaute?: string | null;
   agora?: Date;
-}): { id: string; xml: string } {
+}): { id: string; xml: string; leiaute: LeiauteNfse } {
   const evento = EVENTOS_CANCELAMENTO[params.modo];
+  const leiaute = leiauteDoAmbiente(params.ambiente, params.leiaute);
+  const versaoXml = versaoXmlDoLeiaute(leiaute);
   const id = `PRE${params.chave}${evento.codigo}`;
   const inf = [
     txt('tpAmb', params.ambiente === 'producao' ? '1' : '2'),
     txt('verAplic', VER_APLIC),
     txt('dhEvento', dataHoraFiscal(params.agora)),
-    txt('CNPJAutor', apenasDigitos(params.cnpjAutor)),
+    txt('CNPJAutor', limparDocumentoFiscal(params.cnpjAutor)),
     txt('chNFSe', params.chave),
     tag(`e${evento.codigo}`,
       txt('xDesc', evento.descricao),
@@ -787,6 +803,7 @@ export function montarCancelamento(params: {
   ].join('');
   return {
     id,
-    xml: `<pedRegEvento xmlns="${NS_NFSE}" versao="${VERSAO_XML}"><infPedReg Id="${id}">${inf}</infPedReg></pedRegEvento>`,
+    leiaute,
+    xml: `<pedRegEvento xmlns="${NS_NFSE}" versao="${versaoXml}"><infPedReg Id="${id}">${inf}</infPedReg></pedRegEvento>`,
   };
 }
