@@ -15,6 +15,7 @@ import {
 } from './whats-pessoal-perfil';
 import {
   atualizarMemoriaContato,
+  ehMensagemPromocionalOuBot,
   finalizarPresencaHumana,
   humanizarTextoWhatsApp,
   obterMemoriaContato,
@@ -1087,6 +1088,12 @@ export async function processarMensagemWhatsPessoal(params: {
   const regras = await listarRegrasWhatsPessoal(params.ownerId);
   const regra = encontrarRegraParaAlvo(regras, params.remoteJid, params.phone, params.ehGrupo);
   if (regra?.acao === 'ignorar') return { skipped: true };
+
+  // Blindagem Anti-Spam / Anti-Bot: ignora ofertas, supermercados, cupons, códigos OTP e bots automáticos
+  // (a menos que o dono tenha criado uma regra explícita para esse contato)
+  if (!regra && ehMensagemPromocionalOuBot({ text: cleanText, senderName: params.senderName })) {
+    return { skipped: true };
+  }
 
   // Motivo pelo qual a IA NÃO pode responder sozinha (a mensagem vai para a triagem, para o dono).
   let bloqueioAuto: string | null = null;

@@ -17,7 +17,11 @@ import {
   parsearListaLeadsTexto,
 } from './whats-pessoal-comercial';
 import { detectarOptOut } from './whats-pessoal-automacao';
-import { humanizarTextoWhatsApp, quebrarEmBaloesNaturais } from './whats-pessoal-humano';
+import {
+  ehMensagemPromocionalOuBot,
+  humanizarTextoWhatsApp,
+  quebrarEmBaloesNaturais,
+} from './whats-pessoal-humano';
 
 describe('whats-pessoal — regras de decisão e menções', () => {
   const baseCfg = {
@@ -233,6 +237,33 @@ describe('whats-pessoal — regras de decisão e menções', () => {
     });
     expect(resFam.responderAuto).toBe(false);
     expect(resFam.motivo).toContain('Família');
+  });
+
+  it('bloqueia mensagens promocionais, supermercados, códigos OTP e bots automáticos', () => {
+    expect(
+      ehMensagemPromocionalOuBot({
+        senderName: 'supermercado industrial',
+        text: '📷 Imagem\n*É SEXTA!!! Vai de churrasco?* Aproveite a oferta por R$ 29,90',
+      })
+    ).toBe(true);
+    expect(
+      ehMensagemPromocionalOuBot({
+        senderName: 'Banco',
+        text: 'Seu código de verificação é 482910. Não compartilhe este código.',
+      })
+    ).toBe(true);
+    expect(
+      ehMensagemPromocionalOuBot({
+        senderName: 'Atendimento',
+        text: 'Olá! Esta é uma mensagem automática. Digite 1 para financeiro ou 2 para suporte.',
+      })
+    ).toBe(true);
+    expect(
+      ehMensagemPromocionalOuBot({
+        senderName: 'Alex (Millano)',
+        text: 'Bom dia Maurício, podemos marcar uma reunião amanhã às 10h?',
+      })
+    ).toBe(false);
   });
 });
 

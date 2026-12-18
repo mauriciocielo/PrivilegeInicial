@@ -113,6 +113,7 @@ export function montarBlocoPromptEstiloPessoal(perfil: PerfilEstiloAprendido | n
     perfil.tamanhoMedioMensagens ? `• Tamanho das mensagens: ${perfil.tamanhoMedioMensagens}` : '',
     perfil.jeitoComercial ? `• Jeito de atender/negociar: ${perfil.jeitoComercial}` : '',
     perfil.instrucoesClonagem ? `• Regra de ouro para soar exatamente como ele: ${perfil.instrucoesClonagem}` : '',
+    `• REGRA DE ADEQUAÇÃO DE TOM (OBRIGATÓRIA): Nunca use gírias muito íntimas (como "mano", "manooo", "véi", "kkk", "parça", "fala irmão") com clientes, empresas, leads ou desconhecidos — com eles mantenha o jeito direto e leve do dono, mas sempre profissional e respeitoso. Só use gírias descontraídas com contatos de Família ou se a própria pessoa falar assim primeiro.`,
   ].filter(Boolean);
 
   if (Array.isArray(perfil.exemplosReais) && perfil.exemplosReais.length > 0) {

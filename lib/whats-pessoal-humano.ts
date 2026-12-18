@@ -114,6 +114,40 @@ export async function atualizarMemoriaContato(
     .catch(() => {});
 }
 
+// ─── FILTRO ANTI-PROPAGANDA / ANTI-BOT / ANTI-OTP ────────────────────────────
+
+const PROMO_OU_BOT_TEXTO_REGEX =
+  /(c[oó]digo\s+de\s+verifica[cç][aã]o|seu\s+c[oó]digo\s+(?:[eé]|de\s+acesso)|n[aã]o\s+compartilhe\s+este\s+c[oó]digo|mensagem\s+autom[aá]tica|atendimento\s+autom[aá]tico|n[aã]o\s+responda\s+(?:a\s+)?esta\s+mensagem|digite\s+[0-9]\s+para|escolha\s+uma\s+op[cç][aã]o|selecione\s+uma\s+op[cç][aã]o|cupom\s+de\s+desconto|use\s+o\s+cupom|resgate\s+(?:seu|o)\s+cupom|frete\s+gr[aá]tis|[uú]ltimas\s+unidades|s[oó]\s+hoje|compre\s+agora|aproveite\s+a\s+oferta|oferta\s+rel[aâ]mpago|promo[cç][aã]o\s+imperd[ií]vel|de\s+~?r\$\s*[\d.,]+\s*por\s*\*?r\$|link\s+na\s+bio|clique\s+no\s+link\s+para\s+comprar)/i;
+
+const REMETENTE_PROMO_REGEX =
+  /\b(supermercado|hipermercado|atacarejo|promo[sc]?|ofertas?|cupom|cupons|descontos?|drogaria|farm[aá]cia|pizzaria|hamburgueria|delivery|correios|shopee|mercado\s*livre|amazon|magalu)\b/i;
+
+/**
+ * Identifica mensagens promocionais, broadcasts de loja/supermercado, códigos OTP
+ * e menus automáticos de outros bots para a IA NUNCA responder.
+ */
+export function ehMensagemPromocionalOuBot(params: {
+  text: string;
+  senderName?: string;
+}): boolean {
+  const txt = (params.text || '').trim();
+  const sender = (params.senderName || '').trim();
+  if (!txt) return false;
+
+  if (PROMO_OU_BOT_TEXTO_REGEX.test(txt)) return true;
+
+  // Se o remetente é claramente loja/supermercado/promo e a mensagem tem cara de anúncio ou imagem sem pergunta
+  if (sender && REMETENTE_PROMO_REGEX.test(sender)) {
+    const pareceAnuncio =
+      /(r\$\s*\d|%|oferta|promo|churrasco|encarte|tabloide|pre[cç]o|leve\s+j[aá]|📷\s*imagem|n[aã]o\s+se\s+trata\s+de)/i.test(
+        txt
+      );
+    if (pareceAnuncio) return true;
+  }
+
+  return false;
+}
+
 // ─── FILTRO ANTI-"CARA DE IA" ────────────────────────────────────────────────
 
 export function humanizarTextoWhatsApp(texto: string): string {
