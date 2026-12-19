@@ -23,6 +23,7 @@ import {
 import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
   assinaturaAssistenteConsorcio,
+  dataLimitePagamentoBoleto,
   formatarCpfCnpj,
   montarMensagemAvisoVencimento,
   normalizarCodigoCota,
@@ -246,6 +247,23 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS dias_antes_assembleia INT NOT NULL DEFAULT 3`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_vencimento_auto BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_boletos ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ`);
+  // Disparo em lotes (fila no servidor) e confirmação de entrega/leitura do WhatsApp
+  for (const col of [
+    `lote_id TEXT NOT NULL DEFAULT ''`,
+    `ordem INT NOT NULL DEFAULT 0`,
+    `pdf_data TEXT`,
+    `mensagem_personalizada TEXT NOT NULL DEFAULT ''`,
+    `cota_apelido TEXT NOT NULL DEFAULT ''`,
+    `tentativas INT NOT NULL DEFAULT 0`,
+    `wa_msg_id TEXT NOT NULL DEFAULT ''`,
+    `entregue_em TIMESTAMPTZ`,
+    `lido_em TIMESTAMPTZ`,
+    `lido_por TEXT NOT NULL DEFAULT ''`,
+  ]) {
+    await db.$executeRawUnsafe(`ALTER TABLE consorcio_boletos ADD COLUMN IF NOT EXISTS ${col}`);
+  }
+  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_consorcio_boletos_fila ON consorcio_boletos (status_envio, dono_user_id, created_at) WHERE status_envio = 'fila'`);
+  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_consorcio_boletos_wamsg ON consorcio_boletos (wa_msg_id) WHERE wa_msg_id <> ''`);
   // Os avisos gravam destino/detalhes: sem estas colunas o registro falhava calado e o aviso se repetia
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_notificacoes_log ADD COLUMN IF NOT EXISTS destino TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_notificacoes_log ADD COLUMN IF NOT EXISTS detalhes TEXT NOT NULL DEFAULT ''`);
@@ -365,7 +383,7 @@ export async function carregarPainelConsorcio(
       escopoIds
     ),
     db.$queryRawUnsafe<any[]>(
-      `SELECT * FROM consorcio_boletos WHERE dono_user_id = ANY($1::text[]) ORDER BY created_at DESC LIMIT 180`,
+      `SELECT id, dono_user_id, cliente_id, cliente_nome, cota_id, grupo, cota, arquivo_nome, pagador_extraido, cpf_cnpj_extraido, valor, vencimento, linha_digitavel, pix_copia_cola, destino_jid, destino_nome, status_envio, erro_envio, enviado_em, pago_em, lote_id, entregue_em, lido_em, lido_por, created_at FROM consorcio_boletos WHERE dono_user_id = ANY($1::text[]) AND status_envio <> 'cancelado' ORDER BY created_at DESC LIMIT 800`,
       escopoIds
     ),
     db.$queryRawUnsafe<any[]>(
@@ -511,10 +529,14 @@ export async function carregarPainelConsorcio(
     pixCopiaCola: String(r.pix_copia_cola || ''),
     destinoJid: String(r.destino_jid || ''),
     destinoNome: String(r.destino_nome || ''),
-    statusEnvio: (String(r.status_envio || 'pendente') as 'pendente' | 'enviado' | 'erro') || 'pendente',
+    statusEnvio: (String(r.status_envio || 'pendente') as BoletoConsorcioItem['statusEnvio']) || 'pendente',
     erroEnvio: String(r.erro_envio || ''),
     enviadoEm: r.enviado_em ? new Date(r.enviado_em).toISOString() : '',
     pagoEm: r.pago_em ? new Date(r.pago_em).toISOString() : '',
+    loteId: String(r.lote_id || ''),
+    entregueEm: r.entregue_em ? new Date(r.entregue_em).toISOString() : '',
+    lidoEm: r.lido_em ? new Date(r.lido_em).toISOString() : '',
+    lidoPor: String(r.lido_por || ''),
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
   }));
 
@@ -1007,11 +1029,18 @@ export async function processarMensagemConsorcioWhatsApp(params: {
         cancelada: 'Cancelada',
       };
 
+      const sugestaoCliente =
+        cmd.novoStatus === 'contemplada'
+          ? `\n\nMensagem pronta para o cliente:\n_Parabéns, ${(cotaHit.clienteNome || '').split(/\s+/)[0]}! A sua cota ${cotaHit.grupo}/${cotaHit.cota} foi contemplada! 🎉 Vou te passar os próximos passos para liberar a carta de crédito._`
+          : cmd.novoStatus === 'ativa' && cotaHit.status === 'lance_ofertado'
+            ? `\n\nO lance não saiu desta vez: a cota voltou para *Ativa*. Vale combinar com o cliente o lance da próxima assembleia.`
+            : '';
       return (
         `✅ *Status atualizado no sistema!*\n\n` +
         `• *Cliente:* ${cotaHit.clienteNome}\n` +
         `• *Cota:* Grupo ${cotaHit.grupo} · Cota ${cotaHit.cota}${cotaHit.apelido ? ` (${cotaHit.apelido})` : ''}\n` +
-        `• *Novo status:* ${labelStatus[cmd.novoStatus]}`
+        `• *Novo status:* ${labelStatus[cmd.novoStatus]}` +
+        sugestaoCliente
       );
     }
 
@@ -1261,7 +1290,7 @@ export async function responderClienteConsorcio(params: {
     }
     const escolhidos = Array.from(porCota.values()).map((lista) => {
       const abertos = lista.filter((b) => !b.pagoEm);
-      const noPrazo = abertos.filter((b) => b.vencimento >= hojeIso).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+      const noPrazo = abertos.filter((b) => dataLimitePagamentoBoleto(b.vencimento) >= hojeIso).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
       return noPrazo[0] || abertos.sort((a, b) => b.vencimento.localeCompare(a.vencimento))[0] || lista[0];
     });
 
@@ -1279,7 +1308,8 @@ export async function responderClienteConsorcio(params: {
       if (b.pagoEm) {
         return `*${titulo}*\n• Este boleto (venc. ${br(b.vencimento)}) já consta como *pago*. O próximo chega assim que a administradora emitir.`;
       }
-      const vencido = Boolean(b.vencimento) && b.vencimento < hojeIso;
+      // Vencido em fim de semana/feriado ainda vale no próximo dia útil
+      const vencido = Boolean(b.vencimento) && dataLimitePagamentoBoleto(b.vencimento) < hojeIso;
       if (vencido) precisaSegundaVia = true;
       return (
         `*${titulo}*\n` +
@@ -1782,7 +1812,8 @@ export async function executarAvisosVencimentoBoletoConsorcio(
         WHERE b.dono_user_id = $1 AND b.status_envio = 'enviado' AND b.pago_em IS NULL
           AND b.vencimento BETWEEN $2 AND $3`,
       donoUserId,
-      hojeIso,
+      // Vencido em feriado prolongado (ex.: Carnaval) ainda pode ser pago no próximo dia útil
+      hojeIsoMaisDias(hojeIso, -7),
       hojeIsoMaisDias(hojeIso, 1)
     )
     .catch(() => []);
@@ -1957,4 +1988,57 @@ export async function tratarComprovanteConsorcio(params: {
   }
 
   return null;
+}
+
+/**
+ * Dia seguinte à assembleia: pergunta ao consultor o resultado das cotas com lance registrado.
+ * Ele responde "cota 45 grupo 3300 contemplada" ou "cota 45 grupo 3300 não contemplada".
+ */
+export async function executarFollowUpLanceConsorcio(donoUserId: string): Promise<{ enviado: boolean; cotas: number }> {
+  await ensureConsorcioTables();
+  const painel = await carregarPainelConsorcio(donoUserId);
+  const cfg = painel.config;
+  const tel = somenteDigitos(cfg.telefoneAssessor || '');
+  if (tel.length < 10) return { enviado: false, cotas: 0 };
+
+  const { hojeIso } = agoraBrasiliaPartes();
+  const ontemIso = hojeIsoMaisDias(hojeIso, -1);
+  const diaOntem = Number(ontemIso.slice(8, 10));
+  const ultimoDiaMesOntem = new Date(Date.UTC(Number(ontemIso.slice(0, 4)), Number(ontemIso.slice(5, 7)), 0)).getUTCDate();
+  const cotas = painel.cotas.filter((c) => {
+    if (c.status !== 'lance_ofertado') return false;
+    const diaAss = Math.min(Math.max(1, Math.trunc(c.diaAssembleia || 15)), ultimoDiaMesOntem);
+    return diaAss === diaOntem;
+  });
+  if (cotas.length === 0) return { enviado: false, cotas: 0 };
+
+  const chave = `${ontemIso}:${cotas.map((c) => c.id).sort().join(',')}`;
+  const ja = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'followup_lance' AND chave = $2 LIMIT 1`,
+      donoUserId,
+      chave
+    )
+    .catch(() => []);
+  if (Array.isArray(ja) && ja.length > 0) return { enviado: false, cotas: cotas.length };
+
+  const linhas = cotas.map((c) => `• ${c.clienteNome} — Grupo ${c.grupo} · Cota ${c.cota}${c.apelido ? ` (${c.apelido})` : ''}`);
+  const ex = cotas[0];
+  const msg =
+    `📋 *Resultado dos lances da assembleia de ontem*\n${linhas.join('\n')}\n\n` +
+    `Me conta o resultado que eu atualizo o sistema. Exemplo:\n` +
+    `_cota ${ex.cota} grupo ${ex.grupo} contemplada_\nou\n_cota ${ex.cota} grupo ${ex.grupo} não contemplada_`;
+  const destino = tel.startsWith('55') ? tel : `55${tel}`;
+  const env = await sendBaileysLiveMessage(destino, msg, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+  if (!env?.sent) return { enviado: false, cotas: cotas.length };
+  await db
+    .$executeRawUnsafe(
+      `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino) VALUES ($1,$2,'followup_lance',$3,$4) ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+      crypto.randomUUID(),
+      donoUserId,
+      chave,
+      destino
+    )
+    .catch(() => {});
+  return { enviado: true, cotas: cotas.length };
 }

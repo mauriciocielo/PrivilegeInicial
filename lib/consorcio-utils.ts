@@ -126,11 +126,17 @@ export interface BoletoConsorcioItem {
   pixCopiaCola: string;
   destinoJid: string;
   destinoNome: string;
-  statusEnvio: 'pendente' | 'enviado' | 'erro';
+  /** fila: aguardando o disparo em lote · pendente: fila do WhatsApp · cancelado: tirado da fila */
+  statusEnvio: 'fila' | 'pendente' | 'enviado' | 'erro' | 'cancelado';
   erroEnvio: string;
   enviadoEm: string;
   /** Quando o cliente mandou o comprovante desta parcela (vazio = não pago). */
   pagoEm?: string;
+  loteId?: string;
+  /** Confirmação do WhatsApp: entregue no aparelho / visto (lidoPor = números que viram, no grupo). */
+  entregueEm?: string;
+  lidoEm?: string;
+  lidoPor?: string;
   createdAt: string;
 }
 
@@ -747,6 +753,41 @@ function somarDiasIso(iso: string, dias: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher). */
+function pascoaIso(ano: number): string {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+/** Feriados nacionais em que os bancos não abrem (fixos + Carnaval, Sexta-feira Santa e Corpus Christi). */
+export function ehFeriadoBancarioNacional(iso: string): boolean {
+  const ano = Number(iso.slice(0, 4));
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+  if (fixos.includes(iso.slice(5))) return true;
+  const p = pascoaIso(ano);
+  return [somarDiasIso(p, -48), somarDiasIso(p, -47), somarDiasIso(p, -2), somarDiasIso(p, 60)].includes(iso);
+}
+
+export function ehDiaUtilBancario(iso: string): boolean {
+  const dow = new Date(`${iso}T12:00:00Z`).getUTCDay();
+  return dow !== 0 && dow !== 6 && !ehFeriadoBancarioNacional(iso);
+}
+
+/** Boleto que vence em dia não útil pode ser pago no próximo dia útil sem multa. */
+export function dataLimitePagamentoBoleto(vencimentoIso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimentoIso)) return vencimentoIso;
+  let d = vencimentoIso;
+  for (let i = 0; i < 10 && !ehDiaUtilBancario(d); i++) d = somarDiasIso(d, 1);
+  return d;
+}
+
+const NOME_DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const nomeDia = (iso: string) => NOME_DIA[new Date(`${iso}T12:00:00Z`).getUTCDay()];
+const isoParaBr = (iso: string) => iso.split('-').reverse().join('/');
+
 /**
  * Boletos que recebem o aviso desta etapa, agrupados por destino (1 mensagem por grupo/cliente).
  * Só entram boletos que foram de fato enviados ao cliente e que ainda não têm comprovante.
@@ -756,12 +797,16 @@ export function selecionarBoletosParaAvisoVencimento(
   hojeIso: string,
   etapa: EtapaAvisoVencimento
 ): Array<{ destinoJid: string; clienteNome: string; boletos: BoletoParaAviso[] }> {
-  const alvo = etapa === 'vespera' ? somarDiasIso(hojeIso, 1) : hojeIso;
+  // Véspera: o dia antes do vencimento impresso. No dia: o último dia para pagar sem multa
+  // (se vence em fim de semana/feriado, o próximo dia útil).
+  const amanha = somarDiasIso(hojeIso, 1);
   const porDestino = new Map<string, { destinoJid: string; clienteNome: string; boletos: BoletoParaAviso[] }>();
   const vistos = new Set<string>();
   for (const b of boletos) {
     if (b.statusEnvio !== 'enviado' || b.pagoEm) continue;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.vencimento) || b.vencimento !== alvo) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.vencimento)) continue;
+    const ehDoDia = etapa === 'vespera' ? b.vencimento === amanha && dataLimitePagamentoBoleto(b.vencimento) !== hojeIso : dataLimitePagamentoBoleto(b.vencimento) === hojeIso;
+    if (!ehDoDia) continue;
     const destino = String(b.destinoJid || '').trim();
     if (!destino) continue;
     // O mesmo boleto enviado duas vezes (ex.: reenvio) só é lembrado uma vez
@@ -784,13 +829,27 @@ export function montarMensagemAvisoVencimento(params: {
   const fmt = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
   const nome = String(params.clienteNome || '').trim().split(/\s+/)[0] || 'tudo bem';
   const varios = params.boletos.length > 1;
-  const quando = params.etapa === 'vespera' ? '*amanhã*' : '*hoje*';
-  const dataBr = (params.boletos[0]?.vencimento || '').split('-').reverse().join('/');
+  const venc = params.boletos[0]?.vencimento || '';
+  const limite = dataLimitePagamentoBoleto(venc);
+  const dataBr = isoParaBr(venc);
+  const oBoleto = varios ? 'os boletos do seu consórcio' : 'o boleto do seu consórcio';
+  const vence = varios ? 'vencem' : 'vence';
+  const naoUtil = limite !== venc; // vence em fim de semana ou feriado
 
-  const abertura =
-    params.etapa === 'dia_17h'
-      ? `Oi, ${nome}! Último lembrete do dia: ${varios ? 'os boletos do seu consórcio vencem' : 'o boleto do seu consórcio vence'} ${quando} (${dataBr}). Ainda dá tempo de pagar hoje pelo app do banco.`
-      : `Oi, ${nome}! Aqui é a ${params.assinatura}. Passando para lembrar que ${varios ? 'os boletos do seu consórcio vencem' : 'o boleto do seu consórcio vence'} ${quando} (${dataBr}).`;
+  let abertura: string;
+  if (params.etapa === 'vespera') {
+    abertura =
+      `Oi, ${nome}! Aqui é a ${params.assinatura}. Passando para lembrar que ${oBoleto} ${vence} *amanhã* (${nomeDia(venc)}, ${dataBr}).` +
+      (naoUtil ? ` Como é dia sem expediente bancário, dá para pagar até ${nomeDia(limite)} (${isoParaBr(limite)}) sem multa.` : '');
+  } else if (params.etapa === 'dia') {
+    abertura = naoUtil
+      ? `Oi, ${nome}! Aqui é a ${params.assinatura}. ${varios ? 'Os boletos do seu consórcio venceram' : 'O boleto do seu consórcio venceu'} em ${dataBr} (${nomeDia(venc)}, sem expediente bancário) e ${varios ? 'podem' : 'pode'} ser pago${varios ? 's' : ''} *hoje* sem multa.`
+      : `Oi, ${nome}! Aqui é a ${params.assinatura}. Passando para lembrar que ${oBoleto} ${vence} *hoje* (${dataBr}).`;
+  } else {
+    abertura = naoUtil
+      ? `Oi, ${nome}! Último lembrete do dia: hoje é o último dia para pagar ${oBoleto} (venc. ${dataBr}) sem multa. Ainda dá tempo pelo app do banco.`
+      : `Oi, ${nome}! Último lembrete do dia: ${oBoleto} ${vence} *hoje* (${dataBr}). Ainda dá tempo de pagar pelo app do banco.`;
+  }
 
   const blocos = params.boletos.map((b) => {
     const titulo =

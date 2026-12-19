@@ -2098,7 +2098,8 @@ export async function processIncomingMessage(params: {
   ) {
     try {
       const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
-      const textoPdf = (await extrairTextoPdfServidor(params.mediaUrl, { semVision: true })).replace(/\s+/g, ' ').trim();
+      // Sem semVision: PDF escaneado (só imagem) também é lido
+      const textoPdf = (await extrairTextoPdfServidor(params.mediaUrl)).replace(/\s+/g, ' ').trim();
       if (textoPdf.length >= 20) {
         const legenda = cleanText && !/^📄/.test(cleanText) ? `${cleanText}\n` : '';
         cleanText = `${legenda}[Conteúdo do PDF enviado pelo cliente: ${textoPdf.slice(0, 2500)}]`;

@@ -452,47 +452,53 @@ export default function ConsorcioPainel() {
     }
   };
 
-  // Upload e análise de múltiplos boletos PDF
+  // Upload e análise de múltiplos boletos PDF (até 700, analisados em partes de 15 para não estourar o limite de envio)
   const processarArquivosBoletos = async (files: FileList | File[]) => {
     const lista = Array.from(files || []).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
     if (lista.length === 0) {
       toast.error('Selecione arquivos de boleto em formato PDF.');
       return;
     }
-    if (lista.length > 40) {
-      toast.info('Processando os primeiros 40 boletos deste lote.');
+    if (lista.length > 700) {
+      toast.info('Cada lote aceita até 700 boletos: processando os primeiros 700.');
     }
     setAnalisandoLote(true);
+    const selecionados = lista.slice(0, 700);
+    const PARTE = 15;
+    const idToast = toast.loading(`Lendo boletos: 0 de ${selecionados.length}...`);
+    let lidos = 0;
+    let identificados = 0;
     try {
-      const selecionados = lista.slice(0, 40);
-      const dataUrls = await Promise.all(selecionados.map((f) => lerArquivoDataUrl(f)));
-      const payloadArquivos = selecionados.map((f, idx) => ({
-        arquivoNome: f.name,
-        dataUrl: dataUrls[idx],
-      }));
-
-      const res = await fetch('/api/consorcio/boletos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao: 'analisar_lote', arquivos: payloadArquivos }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok || !Array.isArray(d.itens)) {
-        toast.error(d.error || 'Erro ao analisar os boletos.');
-        return;
+      for (let ini = 0; ini < selecionados.length; ini += PARTE) {
+        const parte = selecionados.slice(ini, ini + PARTE);
+        const dataUrls = await Promise.all(parte.map((f) => lerArquivoDataUrl(f)));
+        const res = await fetch('/api/consorcio/boletos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            acao: 'analisar_lote',
+            arquivos: parte.map((f, idx) => ({ arquivoNome: f.name, dataUrl: dataUrls[idx] })),
+          }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !Array.isArray(d.itens)) {
+          toast.error(d.error || `Erro ao analisar os boletos (a partir do ${ini + 1}º).`);
+          break;
+        }
+        const mapeados: ItemPreviewBoleto[] = d.itens.map((it: any, idx: number) => ({
+          ...it,
+          dataUrl: dataUrls[idx] || '',
+          // "Nome parecido — confirmar" não sai marcado: o consultor confere antes de enviar
+          selecionado: Boolean(it.destinoJid && it.confianca === 'alta'),
+        }));
+        lidos += mapeados.length;
+        identificados += mapeados.filter((m) => m.clienteId).length;
+        setPreviewBoletos((prev) => [...prev, ...mapeados]);
+        toast.loading(`Lendo boletos: ${lidos} de ${selecionados.length}...`, { id: idToast });
       }
-
-      const mapeados: ItemPreviewBoleto[] = d.itens.map((it: any, idx: number) => ({
-        ...it,
-        dataUrl: dataUrls[idx] || '',
-        // "Nome parecido — confirmar" não sai marcado: o consultor confere antes de enviar
-        selecionado: Boolean(it.destinoJid && it.confianca === 'alta'),
-      }));
-
-      setPreviewBoletos((prev) => [...mapeados, ...prev]);
-      const identificados = mapeados.filter((m) => m.clienteId).length;
-      toast.success(`${mapeados.length} boleto(s) analisado(s) · ${identificados} identificado(s) automaticamente.`);
+      toast.success(`${lidos} boleto(s) analisado(s) · ${identificados} identificado(s) automaticamente.`, { id: idToast });
     } finally {
+      toast.dismiss(idToast);
       setAnalisandoLote(false);
     }
   };
@@ -546,6 +552,7 @@ export default function ConsorcioPainel() {
     );
   };
 
+  // Coloca os boletos na fila do servidor, em partes de 20 (mesmo lote). O envio é feito aos poucos.
   const dispararLoteSelecionado = async () => {
     const prontos = previewBoletos.filter((b) => b.selecionado && b.destinoJid);
     if (prontos.length === 0) {
@@ -553,63 +560,119 @@ export default function ConsorcioPainel() {
       return;
     }
     setDisparandoLote(true);
+    const idToast = toast.loading(`Colocando na fila: 0 de ${prontos.length}...`);
+    let loteId = '';
+    let naFila = 0;
+    const relatorioTotal: any[] = [];
     try {
-      const res = await fetch('/api/consorcio/boletos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          acao: 'disparar_lote',
-          itens: prontos.map((p) => ({
-            arquivoNome: p.arquivoNome,
-            dataUrl: p.dataUrl,
-            clienteId: p.clienteId,
-            clienteNome: p.clienteNome,
-            cotaId: p.cotaId,
-            cotaApelido: p.cotaApelido || '',
-            grupo: p.grupo,
-            cota: p.cota,
-            pagadorExtraido: p.pagadorExtraido,
-            cpfCnpjExtraido: p.cpfCnpjExtraido,
-            valor: p.valor,
-            vencimento: p.vencimento,
-            linhaDigitavel: p.linhaDigitavel,
-            pixCopiaCola: p.pixCopiaCola,
-            destinoJid: p.destinoJid,
-            destinoNome: p.destinoNome,
-          })),
-        }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(d.error || 'Erro ao disparar boletos.');
-        return;
+      for (let ini = 0; ini < prontos.length; ini += 20) {
+        const parte = prontos.slice(ini, ini + 20);
+        const res = await fetch('/api/consorcio/boletos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            acao: 'disparar_lote',
+            loteId,
+            itens: parte.map((p) => ({
+              arquivoNome: p.arquivoNome,
+              dataUrl: p.dataUrl,
+              clienteId: p.clienteId,
+              clienteNome: p.clienteNome,
+              cotaId: p.cotaId,
+              cotaApelido: p.cotaApelido || '',
+              grupo: p.grupo,
+              cota: p.cota,
+              pagadorExtraido: p.pagadorExtraido,
+              cpfCnpjExtraido: p.cpfCnpjExtraido,
+              valor: p.valor,
+              vencimento: p.vencimento,
+              linhaDigitavel: p.linhaDigitavel,
+              pixCopiaCola: p.pixCopiaCola,
+              destinoJid: p.destinoJid,
+              destinoNome: p.destinoNome,
+            })),
+          }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(d.error || 'Erro ao colocar os boletos na fila.');
+          break;
+        }
+        loteId = d.loteId || loteId;
+        naFila += Number(d.naFila || 0);
+        relatorioTotal.push(...(Array.isArray(d.relatorio) ? d.relatorio : []));
+        toast.loading(`Colocando na fila: ${Math.min(ini + 20, prontos.length)} de ${prontos.length}...`, { id: idToast });
       }
 
-      if (d.enviados > 0) {
-        toast.success(`${d.enviados} boleto(s) enviado(s) nos grupos do WhatsApp!`);
+      if (naFila > 0) {
+        // ~22s por boleto + pausas a cada 35 envios (estimativa)
+        const minutos = Math.ceil((naFila * 22 + Math.floor(naFila / 35) * 8 * 60) / 60);
+        const tempo = minutos >= 60 ? `${Math.floor(minutos / 60)}h${String(minutos % 60).padStart(2, '0')}` : `${minutos} min`;
+        toast.success(`${naFila} boleto(s) na fila. O envio é feito aos poucos para não bloquear o WhatsApp: cerca de ${tempo}, de segunda a sábado das 8h às 20h.`, { id: idToast, duration: 9000 });
+      } else {
+        toast.dismiss(idToast);
       }
-      if (d.naFila > 0) {
-        toast(`${d.naFila} boleto(s) ficaram na fila: o WhatsApp do consórcio não está conectado. Saem assim que conectar.`, { icon: '⏳' });
-      }
-      const repetidos = (Array.isArray(d.relatorio) ? d.relatorio : []).filter((r: any) => /já foi enviado/i.test(r.erro || '')).length;
-      if (repetidos > 0) {
-        toast.error(`${repetidos} boleto(s) já tinham sido enviados e não foram mandados de novo.`);
-      }
-      if (d.falhas - repetidos > 0) {
-        toast.error(`${d.falhas - repetidos} envio(s) falharam. Verifique se o WhatsApp está conectado.`);
-      }
+      const repetidos = relatorioTotal.filter((r: any) => /já foi enviado/i.test(r.erro || '')).length;
+      if (repetidos > 0) toast.error(`${repetidos} boleto(s) já tinham sido enviados e não foram mandados de novo.`);
+      const outros = relatorioTotal.filter((r: any) => !r.naFila && r.erro && !/já foi enviado/i.test(r.erro)).length;
+      if (outros > 0) toast.error(`${outros} boleto(s) não entraram na fila (destino inválido). Confira na lista.`);
 
-      // Sai da lista o que foi enviado, o que ficou na fila e o que já tinha sido enviado
-      const enviadosNomes = new Set(
-        (Array.isArray(d.relatorio) ? d.relatorio : [])
-          .filter((r: any) => r.ok || r.naFila || /já foi enviado/i.test(r.erro || ''))
-          .map((r: any) => r.arquivoNome)
+      // Sai da lista o que entrou na fila ou já tinha sido enviado; o que falhou fica com o motivo
+      const sairam = new Set(
+        relatorioTotal.filter((r: any) => r.naFila || /já foi enviado/i.test(r.erro || '')).map((r: any) => r.arquivoNome)
       );
-      setPreviewBoletos((prev) => prev.filter((p) => !enviadosNomes.has(p.arquivoNome)));
+      const motivo = new Map(relatorioTotal.filter((r: any) => !r.naFila && r.erro).map((r: any) => [r.arquivoNome, r.erro]));
+      setPreviewBoletos((prev) =>
+        prev
+          .filter((p) => !(p.selecionado && sairam.has(p.arquivoNome)))
+          .map((p) => (motivo.has(p.arquivoNome) ? { ...p, motivoMatch: String(motivo.get(p.arquivoNome)), selecionado: false } : p))
+      );
       carregar();
+      carregarAndamentoLotes();
     } finally {
+      toast.dismiss(idToast);
       setDisparandoLote(false);
     }
+  };
+
+  // Andamento dos lotes na fila do servidor
+  const [andamentoLotes, setAndamentoLotes] = useState<{
+    lotes: Array<{ loteId: string; total: number; naFila: number; enviados: number; erros: number; cancelados: number; entregues: number; vistos: number; criadoEm: string }>;
+    proximoEnvioEm: string;
+    horarioPermite: boolean;
+  } | null>(null);
+  const carregarAndamentoLotes = useCallback(async () => {
+    const res = await fetch('/api/consorcio/boletos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'andamento_lotes' }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => null) : null;
+    if (d?.ok) setAndamentoLotes(d);
+  }, []);
+  useEffect(() => {
+    carregarAndamentoLotes();
+  }, [carregarAndamentoLotes]);
+  const temLoteNaFila = Boolean(andamentoLotes?.lotes.some((l) => l.naFila > 0));
+  useEffect(() => {
+    if (!temLoteNaFila) return;
+    const t = setInterval(() => {
+      carregarAndamentoLotes();
+    }, 20000);
+    return () => clearInterval(t);
+  }, [temLoteNaFila, carregarAndamentoLotes]);
+  const cancelarLote = async (loteId: string) => {
+    if (!window.confirm('Cancelar os boletos deste lote que ainda não foram enviados?')) return;
+    const res = await fetch('/api/consorcio/boletos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'cancelar_lote', loteId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) toast.success(`${d.cancelados || 0} boleto(s) tirados da fila.`);
+    else toast.error(d.error || 'Erro ao cancelar o lote.');
+    carregarAndamentoLotes();
+    carregar();
   };
 
   // Salvar Cliente
@@ -1800,8 +1863,8 @@ export default function ConsorcioPainel() {
                   >
                     <Send size={14} />{' '}
                     {disparandoLote
-                      ? 'Disparando nos grupos...'
-                      : `Disparar ${qtdProntosEnvio} Boleto(s) nos Grupos`}
+                      ? 'Colocando na fila...'
+                      : `Enviar ${qtdProntosEnvio} Boleto(s) aos poucos`}
                   </button>
                 </div>
               </div>
@@ -1945,13 +2008,61 @@ export default function ConsorcioPainel() {
             </div>
           )}
 
+          {/* Andamento dos lotes (fila do servidor) */}
+          {andamentoLotes && andamentoLotes.lotes.length > 0 && (
+            <div className="cli-appt-group">
+              <div className="cli-appt-group-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>Envios em lote</span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {temLoteNaFila
+                    ? andamentoLotes.horarioPermite
+                      ? 'Enviando aos poucos para não bloquear o WhatsApp'
+                      : 'Pausado: os envios acontecem de segunda a sábado, das 8h às 20h'
+                    : 'Últimos 30 dias'}
+                </span>
+              </div>
+              {andamentoLotes.lotes.map((l) => {
+                const feitos = l.enviados + l.erros + l.cancelados;
+                const pct = l.total > 0 ? Math.round((feitos / l.total) * 100) : 0;
+                return (
+                  <div key={l.loteId} className="cli-appt-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                    <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Lote de {l.criadoEm ? new Date(l.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} · {l.total} boleto(s)
+                      </div>
+                      <div style={{ height: 6, background: 'var(--border)', borderRadius: 4, marginTop: 6, overflow: 'hidden' }}>
+                        <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent, #2563eb)' }} />
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: '2px 12px', fontVariantNumeric: 'tabular-nums' }}>
+                        <span>Enviados: {l.enviados}</span>
+                        {l.naFila > 0 && <span>Na fila: {l.naFila}</span>}
+                        <span>Entregues: {l.entregues}</span>
+                        <span>Vistos: {l.vistos}</span>
+                        {l.erros > 0 && <span style={{ color: 'var(--red)' }}>Erros: {l.erros}</span>}
+                        {l.cancelados > 0 && <span>Cancelados: {l.cancelados}</span>}
+                      </div>
+                    </div>
+                    {l.naFila > 0 && (
+                      <button type="button" className="cli-icon-action" style={{ height: 32 }} onClick={() => cancelarLote(l.loteId)}>
+                        Cancelar restantes
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <div style={{ padding: '8px 18px', fontSize: 11.5, color: 'var(--text-muted)' }}>
+                &quot;Visto&quot; depende da confirmação de leitura do WhatsApp: quem desligou os tiques azuis aparece só como entregue.
+              </div>
+            </div>
+          )}
+
           {/* Histórico de Envios */}
           <div className="cli-appt-group">
             <div className="cli-appt-group-head">
               <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                Histórico de Boletos Disparados ({boletos.length})
+                Histórico de Boletos ({boletos.length})
               </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Últimos 120 registros</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Últimos 800 registros</span>
             </div>
             {boletos.length === 0 ? (
               <div style={{ padding: 32, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
@@ -1969,8 +2080,24 @@ export default function ConsorcioPainel() {
                         <span
                           className={`saas-delta-pill ${b.statusEnvio === 'enviado' ? 'up' : b.statusEnvio === 'erro' ? 'down' : 'neutral'}`}
                         >
-                          {b.statusEnvio === 'enviado' ? 'Enviado' : b.statusEnvio === 'erro' ? 'Erro' : 'Pendente'}
+                          {b.statusEnvio === 'enviado'
+                            ? b.lidoEm
+                              ? (() => {
+                                  const tel8 = (clientes.find((c) => c.id === b.clienteId)?.telefone || '').replace(/\D/g, '').slice(-8);
+                                  const quem = String(b.lidoPor || '').split(',').filter(Boolean);
+                                  if (tel8 && quem.some((q) => q.endsWith(tel8))) return '👁 Visto pelo cliente';
+                                  return quem.length > 1 ? `👁 Visto por ${quem.length}` : '👁 Visto';
+                                })()
+                              : b.entregueEm
+                                ? '✓✓ Entregue'
+                                : '✓ Enviado'
+                            : b.statusEnvio === 'erro'
+                              ? 'Erro'
+                              : b.statusEnvio === 'fila'
+                                ? 'Na fila'
+                                : 'Pendente'}
                         </span>
+                        {b.pagoEm && <span className="saas-delta-pill up">Pago</span>}
                       </div>
                       <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontVariantNumeric: 'tabular-nums' }}>
                         <span>{b.arquivoNome}</span>

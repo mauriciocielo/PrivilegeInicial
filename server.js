@@ -102,31 +102,46 @@ function agendarRotinasLeo(port) {
   }, 60 * 1000);
 }
 
-// Consórcios: lembrete do boleto no WhatsApp do assessor — véspera e no dia às 9h, último aviso às 17h
-// (horário de Brasília). Só para boletos enviados e ainda sem comprovante. Só no Railway
-// (ou com CONSORCIO_AVISOS_ATIVOS=1): localmente o banco é o de produção.
+// Consórcios (horário de Brasília), só no Railway (ou com CONSORCIO_AVISOS_ATIVOS=1: localmente o banco é o de produção):
+// - 8h: resumo da manhã do assessor, aviso de assembleia (se ligados) e resultado dos lances de ontem
+// - 9h: lembrete do boleto na véspera e no dia · 17h: último lembrete do dia
+// - a cada 5s: fila de disparo de boletos em lote (o ritmo anti-banimento fica no próprio disparo)
 function agendarAvisosVencimentoConsorcio(port) {
   const ativo = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_SERVICE_ID || process.env.CONSORCIO_AVISOS_ATIVOS === '1');
   if (!ativo || process.env.CONSORCIO_AVISOS_DESATIVADOS === '1') return;
   const segredo = process.env.CRON_SECRET || '';
+  const headers = segredo ? { Authorization: `Bearer ${segredo}` } : {};
   const feitos = new Set();
-  const chamar = (etapa) =>
-    fetch(`http://127.0.0.1:${port}/api/cron/consorcio-rotina?modo=vencimento&etapa=${etapa}`, {
-      headers: segredo ? { Authorization: `Bearer ${segredo}` } : {},
-    })
+  const chamar = (query, rotulo) =>
+    fetch(`http://127.0.0.1:${port}/api/cron/consorcio-rotina${query}`, { headers })
       .then((r) => r.json())
-      .then((d) => console.log(`[consorcio-vencimento] ${etapa}:`, JSON.stringify(d).slice(0, 300)))
-      .catch((err) => console.error(`[consorcio-vencimento] Falha em ${etapa}:`, err.message));
+      .then((d) => console.log(`[consorcio] ${rotulo}:`, JSON.stringify(d).slice(0, 300)))
+      .catch((err) => console.error(`[consorcio] Falha em ${rotulo}:`, err.message));
   setInterval(() => {
     const agora = new Date(Date.now() - 3 * 3600 * 1000); // Brasília
     const dia = agora.toISOString().slice(0, 10);
     const hora = agora.getUTCHours();
-    const etapa = hora === 9 ? 'manha' : hora === 17 ? 'dia_17h' : '';
-    if (!etapa || feitos.has(`${dia}|${etapa}`)) return;
+    const tarefa = hora === 8 ? ['', 'rotina'] : hora === 9 ? ['?modo=vencimento&etapa=manha', 'vencimento-manha'] : hora === 17 ? ['?modo=vencimento&etapa=dia_17h', 'vencimento-17h'] : null;
+    if (!tarefa || feitos.has(`${dia}|${tarefa[1]}`)) return;
     if (feitos.size > 60) feitos.clear();
-    feitos.add(`${dia}|${etapa}`);
-    chamar(etapa);
+    feitos.add(`${dia}|${tarefa[1]}`);
+    chamar(tarefa[0], tarefa[1]);
   }, 60 * 1000);
+
+  let filaRodando = false;
+  setInterval(() => {
+    if (filaRodando) return;
+    filaRodando = true;
+    fetch(`http://127.0.0.1:${port}/api/cron/consorcio-rotina?modo=fila`, { headers })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.enviados > 0 || d?.erros > 0) console.log('[consorcio] fila de boletos:', JSON.stringify(d));
+      })
+      .catch(() => {})
+      .finally(() => {
+        filaRodando = false;
+      });
+  }, 5 * 1000);
 }
 
 // Mantém todas as sessões de WhatsApp (Baileys), follow-ups e campanhas em lote rodando

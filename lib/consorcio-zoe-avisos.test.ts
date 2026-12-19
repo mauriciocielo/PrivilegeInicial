@@ -24,7 +24,8 @@ vi.mock('./baileys-manager', () => ({
   }),
 }));
 
-const { selecionarBoletosParaAvisoVencimento, montarMensagemAvisoVencimento } = await import('./consorcio-utils');
+const { selecionarBoletosParaAvisoVencimento, montarMensagemAvisoVencimento, dataLimitePagamentoBoleto } = await import('./consorcio-utils');
+const { classificarComandoConsultorZoe } = await import('./consorcio-rotina');
 const { detectarComprovantePagamentoConsorcio } = await import('./consorcio-carteira-pro');
 const { responderClienteConsorcio, tratarComprovanteConsorcio } = await import('./consorcio-service');
 
@@ -38,7 +39,7 @@ const boleto = (over: Partial<any> = {}) => ({
   grupo: '3300',
   cota: '45',
   valor: 980.5,
-  vencimento: '2027-01-10',
+  vencimento: '2027-01-12', // terça
   linhaDigitavel: LINHA,
   pixCopiaCola: '',
   destinoJid: GRUPO,
@@ -49,10 +50,10 @@ const boleto = (over: Partial<any> = {}) => ({
 
 describe('Lembrete de vencimento do boleto', () => {
   it('véspera pega o boleto que vence amanhã; dia e 17h pegam o que vence hoje', () => {
-    const lista = [boleto(), boleto({ id: 'b2', cota: '46', vencimento: '2027-01-09', linhaDigitavel: '' })];
-    expect(selecionarBoletosParaAvisoVencimento(lista, '2027-01-09', 'vespera')[0].boletos.map((b) => b.id)).toEqual(['b1']);
-    expect(selecionarBoletosParaAvisoVencimento(lista, '2027-01-09', 'dia')[0].boletos.map((b) => b.id)).toEqual(['b2']);
-    expect(selecionarBoletosParaAvisoVencimento(lista, '2027-01-10', 'dia_17h')[0].boletos.map((b) => b.id)).toEqual(['b1']);
+    const lista = [boleto(), boleto({ id: 'b2', cota: '46', vencimento: '2027-01-11', linhaDigitavel: '' })];
+    expect(selecionarBoletosParaAvisoVencimento(lista, '2027-01-11', 'vespera')[0].boletos.map((b) => b.id)).toEqual(['b1']);
+    expect(selecionarBoletosParaAvisoVencimento(lista, '2027-01-11', 'dia')[0].boletos.map((b) => b.id)).toEqual(['b2']);
+    expect(selecionarBoletosParaAvisoVencimento(lista, '2027-01-12', 'dia_17h')[0].boletos.map((b) => b.id)).toEqual(['b1']);
   });
 
   it('não lembra boleto pago, não enviado, sem destino ou repetido; junta as cotas do mesmo grupo', () => {
@@ -64,7 +65,7 @@ describe('Lembrete de vencimento do boleto', () => {
       boleto({ id: 'b-sem-destino', cota: '49', linhaDigitavel: '3'.repeat(47), destinoJid: '' }),
       boleto({ id: 'b-outra-cota', cota: '50', linhaDigitavel: '4'.repeat(47) }),
     ];
-    const grupos = selecionarBoletosParaAvisoVencimento(lista, '2027-01-10', 'dia');
+    const grupos = selecionarBoletosParaAvisoVencimento(lista, '2027-01-12', 'dia');
     expect(grupos).toHaveLength(1);
     expect(grupos[0].boletos.map((b) => b.id)).toEqual(['b1', 'b-outra-cota']);
   });
@@ -74,8 +75,8 @@ describe('Lembrete de vencimento do boleto', () => {
     const v = montarMensagemAvisoVencimento({ ...base, etapa: 'vespera' });
     const d = montarMensagemAvisoVencimento({ ...base, etapa: 'dia' });
     const t = montarMensagemAvisoVencimento({ ...base, etapa: 'dia_17h' });
-    expect(v).toContain('*amanhã* (10/01/2027)');
-    expect(d).toContain('*hoje* (10/01/2027)');
+    expect(v).toContain('*amanhã* (terça, 12/01/2027)');
+    expect(d).toContain('*hoje* (12/01/2027)');
     expect(t).toContain('Último lembrete do dia');
     for (const m of [v, d, t]) {
       expect(m).toContain('Oi, Helena!');
@@ -83,6 +84,25 @@ describe('Lembrete de vencimento do boleto', () => {
       expect(m).toContain('mandar o comprovante');
       expect(m).not.toMatch(/\b(amor|querida|linda|meu bem)\b/i);
     }
+  });
+
+  it('vence no sábado: avisa na sexta que dá para pagar até segunda; o aviso do dia vai na segunda', () => {
+    const sab = [boleto({ vencimento: '2027-01-09' })];
+    const sexta = selecionarBoletosParaAvisoVencimento(sab, '2027-01-08', 'vespera');
+    expect(sexta).toHaveLength(1);
+    expect(montarMensagemAvisoVencimento({ etapa: 'vespera', clienteNome: 'Helena', boletos: sexta[0].boletos, assinatura: 'Zoe' })).toContain(
+      'dá para pagar até segunda (11/01/2027) sem multa'
+    );
+    expect(selecionarBoletosParaAvisoVencimento(sab, '2027-01-09', 'dia')).toHaveLength(0); // sábado: nada
+    const segunda = selecionarBoletosParaAvisoVencimento(sab, '2027-01-11', 'dia');
+    expect(segunda).toHaveLength(1);
+    expect(montarMensagemAvisoVencimento({ etapa: 'dia', clienteNome: 'Helena', boletos: segunda[0].boletos, assinatura: 'Zoe' })).toContain('pode ser pago *hoje* sem multa');
+  });
+
+  it('feriados bancários: Carnaval e Natal empurram o último dia para pagar', () => {
+    expect(dataLimitePagamentoBoleto('2027-02-06')).toBe('2027-02-10'); // sábado de Carnaval → quarta de cinzas
+    expect(dataLimitePagamentoBoleto('2026-12-25')).toBe('2026-12-28'); // Natal (sexta) → segunda
+    expect(dataLimitePagamentoBoleto('2027-01-12')).toBe('2027-01-12');
   });
 });
 
@@ -256,5 +276,13 @@ describe('Respostas da assistente ao cliente', () => {
     expect(r).toContain('Comprovante registrado');
     expect(comandos.some((c) => /parcelas_pagas/.test(c.sql))).toBe(true);
     expect(comandos.some((c) => /SET pago_em = NOW\(\)/.test(c.sql))).toBe(true);
+  });
+});
+
+describe('Resultado do lance (consultor)', () => {
+  it('"não contemplada" volta a cota para ativa; "contemplada" marca contemplada', () => {
+    expect(classificarComandoConsultorZoe('cota 45 grupo 3300 não contemplada')).toMatchObject({ tipo: 'atualizar_status_cota', novoStatus: 'ativa' });
+    expect(classificarComandoConsultorZoe('cota 45 grupo 3300 nao foi contemplada')).toMatchObject({ novoStatus: 'ativa' });
+    expect(classificarComandoConsultorZoe('cota 45 grupo 3300 contemplada')).toMatchObject({ novoStatus: 'contemplada' });
   });
 });

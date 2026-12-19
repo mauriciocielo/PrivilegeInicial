@@ -737,6 +737,7 @@ export async function startBaileysSocket(
         st.sock.ev.removeAllListeners('connection.update');
         st.sock.ev.removeAllListeners('messages.upsert');
         st.sock.ev.removeAllListeners('messages.update');
+        st.sock.ev.removeAllListeners('message-receipt.update');
         st.sock.ev.removeAllListeners('contacts.upsert');
         st.sock.ev.removeAllListeners('contacts.update');
         st.sock.ev.removeAllListeners('messaging-history.set');
@@ -1162,6 +1163,21 @@ export async function startBaileysSocket(
         if (!waId || status < 3) continue;
         const deliveryStatus = status >= 4 ? 'visualizado' : 'entregue';
         updateMessageDeliveryAndReadStatus(waId, deliveryStatus).catch(() => {});
+        if (ownerId.startsWith('consorcio_')) {
+          registrarLeituraBoletoConsorcio(waId, status >= 4 ? 'visto' : 'entregue', String(u.key?.remoteJid || '')).catch(() => {});
+        }
+      }
+    });
+
+    // Em grupo, a confirmação chega por participante: guarda quem viu o boleto
+    sock.ev.on('message-receipt.update', async (recibos: any[]) => {
+      if (!ownerId.startsWith('consorcio_')) return;
+      for (const r of recibos || []) {
+        const waId = r?.key?.id;
+        if (!waId || !r?.key?.fromMe) continue;
+        const viu = Boolean(r?.receipt?.readTimestamp || r?.receipt?.playedTimestamp);
+        const participante = String(r?.receipt?.userJid || '');
+        registrarLeituraBoletoConsorcio(waId, viu ? 'visto' : 'entregue', participante).catch(() => {});
       }
     });
 
@@ -1394,6 +1410,33 @@ async function enfileirarOutboxWhatsApp(params: {
 }
 
 /**
+ * Confirmação do WhatsApp para boletos de consórcio: entregue no aparelho e visto.
+ * lido_por guarda os números (só dígitos) que viram, para saber se foi o próprio cliente.
+ * Quem desligou a confirmação de leitura no WhatsApp nunca aparece como "visto".
+ */
+async function registrarLeituraBoletoConsorcio(waId: string, tipo: 'entregue' | 'visto', quemJid: string) {
+  const pool = getEmailDbPool();
+  if (!pool || !waId) return;
+  const quem = quemJid.endsWith('@g.us') || quemJid.endsWith('@lid') ? '' : quemJid.split('@')[0].split(':')[0].replace(/\D/g, '');
+  if (tipo === 'entregue') {
+    await pool.query(`UPDATE consorcio_boletos SET entregue_em = COALESCE(entregue_em, NOW()) WHERE wa_msg_id = $1`, [waId]);
+    return;
+  }
+  await pool.query(
+    `UPDATE consorcio_boletos
+        SET entregue_em = COALESCE(entregue_em, NOW()),
+            lido_em = COALESCE(lido_em, NOW()),
+            lido_por = CASE
+              WHEN $2 = '' OR (',' || lido_por || ',') LIKE ('%,' || $2 || ',%') THEN lido_por
+              WHEN lido_por = '' THEN $2
+              ELSE left(lido_por || ',' || $2, 2000)
+            END
+      WHERE wa_msg_id = $1`,
+    [waId, quem]
+  );
+}
+
+/**
  * Por qual número sai uma mensagem da fila: sempre pelo mesmo que a criou.
  * Nunca por outro conectado: o boleto de um consultor sairia pelo número do Léo ou
  * pelo WhatsApp pessoal de outra pessoa. Sem o número dono conectado, a mensagem espera.
@@ -1428,6 +1471,12 @@ export function iniciarWorkerOutboxWhatsApp() {
     rodando = true;
     try {
       await ensureWhatsAppOutboxTable(pool);
+      // Mensagem parada há mais de 24h (número desconectado) não sai mais: chegaria fora de hora
+      // (ex.: boleto vencido, "bom dia" à noite) e em rajada quando o número reconectar.
+      await pool.query(
+        `UPDATE whatsapp_outbox SET status = 'expirado', erro = 'Mais de 24h na fila sem o número conectado.'
+          WHERE status = 'pendente' AND created_at < NOW() - INTERVAL '24 hours'`
+      );
       // Só pega mensagens de números conectados agora: as dos outros esperam na fila.
       const { rows } = await pool.query(
         `UPDATE whatsapp_outbox

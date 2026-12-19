@@ -182,7 +182,9 @@ export function classificarComandoConsultorZoe(
   // 1) Atualizar status de cota ("cota 088 grupo 1045 foi contemplada", "marca cota 88 como atrasada")
   const temCotaNum = t.match(/\bcota\s*([a-z0-9]+)/);
   let novoStatus: StatusCotaConsorcio | undefined;
-  if (/\b(contemplad[ao]|contemplou)\b/.test(t)) novoStatus = 'contemplada';
+  // "não foi contemplada" / "não contemplou" volta para ativa (o lance não saiu)
+  if (/\b(nao|n)\s+(foi\s+|saiu\s+)?(contemplad[ao]|contemplou)\b/.test(t)) novoStatus = 'ativa';
+  else if (/\b(contemplad[ao]|contemplou)\b/.test(t)) novoStatus = 'contemplada';
   else if (/\b(lance ofertado|ofertou lance|deu lance|lancar|lance)\b/.test(t) && /\b(marca|marcar|atualiza|atualizar|coloca|colocar|muda|mudar|ofertou|deu)\b/.test(t))
     novoStatus = 'lance_ofertado';
   else if (/\b(atrasad[ao]|em atraso|inadimplente)\b/.test(t)) novoStatus = 'atrasada';

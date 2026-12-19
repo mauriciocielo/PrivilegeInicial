@@ -6,8 +6,10 @@ import {
   ensureConsorcioTables,
   executarAvisosAssembleiaConsorcio,
   executarAvisosVencimentoBoletoConsorcio,
+  executarFollowUpLanceConsorcio,
   executarRotinaMatinalConsorcio,
 } from '../../../../lib/consorcio-service';
+import { processarFilaBoletosConsorcio } from '../../../../lib/consorcio-disparo-lote';
 import type { EtapaAvisoVencimento } from '../../../../lib/consorcio-utils';
 
 /** Lembrete do boleto: véspera e dia às 9h, último aviso no dia às 17h (agendado no server.js). */
@@ -45,12 +47,12 @@ async function rodarRotinasConsorcioTodos() {
   const rows = await db
     .$queryRawUnsafe<any[]>(
       `SELECT dono_user_id, resumo_matinal_ativo, aviso_assembleia_auto
-         FROM consorcio_config
-        WHERE resumo_matinal_ativo = TRUE OR aviso_assembleia_auto = TRUE`
+         FROM consorcio_config`
     )
     .catch(() => []);
 
   let resumosEnviados = 0;
+  let followUpsLance = 0;
   let avisosAssembleiaEnviados = 0;
   let erros = 0;
 
@@ -64,6 +66,9 @@ async function rodarRotinasConsorcioTodos() {
       }));
       if (r.enviado) resumosEnviados++;
     }
+
+    const f = await executarFollowUpLanceConsorcio(donoId).catch(() => ({ enviado: false, cotas: 0 }));
+    if (f.enviado) followUpsLance++;
 
     if (Boolean(row.aviso_assembleia_auto)) {
       const a = await executarAvisosAssembleiaConsorcio(donoId, false).catch(() => ({
@@ -81,6 +86,7 @@ async function rodarRotinasConsorcioTodos() {
     assessoresProcessados: Array.isArray(rows) ? rows.length : 0,
     resumosEnviados,
     avisosAssembleiaEnviados,
+    followUpsLance,
     erros,
   };
 }
@@ -99,6 +105,10 @@ export async function GET(request: Request) {
 
     if (cronSecret && bearer !== cronSecret && querySecret !== cronSecret) {
       return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+    }
+
+    if (url.searchParams.get('modo') === 'fila') {
+      return NextResponse.json({ ok: true, ...(await processarFilaBoletosConsorcio()) });
     }
 
     if (url.searchParams.get('modo') === 'vencimento') {
