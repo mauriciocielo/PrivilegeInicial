@@ -67,11 +67,12 @@ export async function POST(request: Request) {
       const resumoMatinalAtivo = Boolean(body?.resumoMatinalAtivo);
       const avisoAssembleiaAuto = Boolean(body?.avisoAssembleiaAuto);
       const diasAntesAssembleia = Math.min(10, Math.max(1, Math.trunc(Number(body?.diasAntesAssembleia || 3))));
+      const avisoVencimentoAuto = body?.avisoVencimentoAuto !== false;
 
       await db.$executeRawUnsafe(
         `INSERT INTO consorcio_config
-          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
+          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, aviso_vencimento_auto, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW())
          ON CONFLICT (dono_user_id) DO UPDATE SET
           nome_assessoria = EXCLUDED.nome_assessoria,
           administradoras = EXCLUDED.administradoras,
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
           resumo_matinal_ativo = EXCLUDED.resumo_matinal_ativo,
           aviso_assembleia_auto = EXCLUDED.aviso_assembleia_auto,
           dias_antes_assembleia = EXCLUDED.dias_antes_assembleia,
+          aviso_vencimento_auto = EXCLUDED.aviso_vencimento_auto,
           updated_at = NOW()`,
         donoId,
         nomeAssessoria,
@@ -102,7 +104,8 @@ export async function POST(request: Request) {
         zoeAgendarMeetAuto,
         resumoMatinalAtivo,
         avisoAssembleiaAuto,
-        diasAntesAssembleia
+        diasAntesAssembleia,
+        avisoVencimentoAuto
       );
       return NextResponse.json({ ok: true });
     }

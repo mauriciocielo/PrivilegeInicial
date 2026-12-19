@@ -57,6 +57,7 @@ app.prepare().then(() => {
     agendarFilaEmails(port);
     agendarRotinasLeo(port);
     agendarWhatsPessoalAutomacao(port);
+    agendarAvisosVencimentoConsorcio(port);
   });
 });
 
@@ -98,6 +99,33 @@ function agendarRotinasLeo(port) {
     // Lembretes da agenda: a cada 5 min (avisa em 30, 15, 10 e 5 min antes do compromisso)
     if (minuto % 5 === 0) umaVez(`lembretes|${dia}|${hora}|${minuto}`, () => chamar('lembretes'));
     if (feitos.size > 500) feitos.clear();
+  }, 60 * 1000);
+}
+
+// Consórcios: lembrete do boleto no WhatsApp do assessor — véspera e no dia às 9h, último aviso às 17h
+// (horário de Brasília). Só para boletos enviados e ainda sem comprovante. Só no Railway
+// (ou com CONSORCIO_AVISOS_ATIVOS=1): localmente o banco é o de produção.
+function agendarAvisosVencimentoConsorcio(port) {
+  const ativo = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_SERVICE_ID || process.env.CONSORCIO_AVISOS_ATIVOS === '1');
+  if (!ativo || process.env.CONSORCIO_AVISOS_DESATIVADOS === '1') return;
+  const segredo = process.env.CRON_SECRET || '';
+  const feitos = new Set();
+  const chamar = (etapa) =>
+    fetch(`http://127.0.0.1:${port}/api/cron/consorcio-rotina?modo=vencimento&etapa=${etapa}`, {
+      headers: segredo ? { Authorization: `Bearer ${segredo}` } : {},
+    })
+      .then((r) => r.json())
+      .then((d) => console.log(`[consorcio-vencimento] ${etapa}:`, JSON.stringify(d).slice(0, 300)))
+      .catch((err) => console.error(`[consorcio-vencimento] Falha em ${etapa}:`, err.message));
+  setInterval(() => {
+    const agora = new Date(Date.now() - 3 * 3600 * 1000); // Brasília
+    const dia = agora.toISOString().slice(0, 10);
+    const hora = agora.getUTCHours();
+    const etapa = hora === 9 ? 'manha' : hora === 17 ? 'dia_17h' : '';
+    if (!etapa || feitos.has(`${dia}|${etapa}`)) return;
+    if (feitos.size > 60) feitos.clear();
+    feitos.add(`${dia}|${etapa}`);
+    chamar(etapa);
   }, 60 * 1000);
 }
 

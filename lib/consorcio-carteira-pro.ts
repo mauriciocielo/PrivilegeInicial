@@ -271,9 +271,14 @@ export function calcularComissoesCarteiraConsorcio(
 
 export interface ResultadoComprovanteConsorcio {
   ehComprovante: boolean;
+  /** parcela: pagamento do boleto do mês · lance: comprovante/protocolo de oferta de lance */
+  tipo: 'parcela' | 'lance' | '';
   valorDetectado: number;
   grupoDetectado: string;
   cotaDetectada: string;
+  /** Só para lance: percentual ofertado (ex.: 25 para 25%) e modalidade */
+  percentualLance?: number;
+  modalidadeLance?: 'livre' | 'embutido' | 'fixo' | 'fgts' | '';
 }
 
 /**
@@ -284,18 +289,46 @@ export function detectarComprovantePagamentoConsorcio(
   texto: string
 ): ResultadoComprovanteConsorcio {
   const t = normalizarTextoConsorcio(texto);
-  if (!t || t.length < 4) {
-    return { ehComprovante: false, valorDetectado: 0, grupoDetectado: '', cotaDetectada: '' };
-  }
+  const nada: ResultadoComprovanteConsorcio = { ehComprovante: false, tipo: '', valorDetectado: 0, grupoDetectado: '', cotaDetectada: '' };
+  if (!t || t.length < 4) return nada;
 
   const sinaisFortes =
     /\b(comprovante|pagamento realizado|pagamento efetuado|pix enviado|transferencia realizada|autenticacao bancaria|paguei o boleto|boleto pago|parcela paga|segue o comprovante|segue comprovante|ja paguei|acabei de pagar)\b/.test(
       t
     );
-  const pedidoBoleto = /\b(manda|envia|preciso|quero|cad[eê]|2a via|segunda via)\b/.test(t) && !sinaisFortes;
+  // Lance: protocolo/comprovante de oferta de lance (da administradora ou do app), ou o cliente avisando que ofertou
+  const sinalLance =
+    /\b(oferta de lance|lance (?:registrado|ofertado|efetuado|confirmado|enviado|cadastrado|realizado)|registro (?:de|do) lance|protocolo (?:de|do) lance|(?:ofertei|dei|fiz|registrei|mandei) (?:o |um |meu )?lance)\b/.test(t) ||
+    (sinaisFortes && /\blances?\b/.test(t));
+  // "quero dar um lance", "como faço o lance?" são perguntas, não comprovante
+  const perguntaLance = /\b(quero|queria|posso|como|quanto|qual|vale a pena|devo)\b/.test(t) && !sinaisFortes && !sinalLance;
+  const pedidoBoleto = /\b(manda|envia|preciso|quero|cad[eê]|2a via|segunda via)\b/.test(t) && !sinaisFortes && !sinalLance;
 
-  if (!sinaisFortes || pedidoBoleto) {
-    return { ehComprovante: false, valorDetectado: 0, grupoDetectado: '', cotaDetectada: '' };
+  if ((!sinaisFortes && !sinalLance) || pedidoBoleto || perguntaLance) return nada;
+
+  const mGrupoL = t.match(/\bgrupo\s*([a-z]*\d[a-z0-9]*)/);
+  const mCotaL = t.match(/\bcota\s*([a-z]*\d[a-z0-9]*)/);
+  if (sinalLance) {
+    const mPct = String(texto || '').match(/(\d{1,2}(?:[.,]\d{1,4})?)\s*%/);
+    const mValL = String(texto || '').match(/r\$\s*([\d.]+,\d{2})/i);
+    const modalidadeLance: ResultadoComprovanteConsorcio['modalidadeLance'] = /\bembutido\b/.test(t)
+      ? 'embutido'
+      : /\bfgts\b/.test(t)
+        ? 'fgts'
+        : /\bfixo\b/.test(t)
+          ? 'fixo'
+          : /\blivre\b/.test(t)
+            ? 'livre'
+            : '';
+    return {
+      ehComprovante: true,
+      tipo: 'lance',
+      valorDetectado: mValL ? parseValorBR(mValL[1]) || 0 : 0,
+      grupoDetectado: mGrupoL ? mGrupoL[1] : '',
+      cotaDetectada: mCotaL ? mCotaL[1] : '',
+      percentualLance: mPct ? Number(mPct[1].replace(',', '.')) : 0,
+      modalidadeLance,
+    };
   }
 
   let valorDetectado = 0;
@@ -304,13 +337,11 @@ export function detectarComprovantePagamentoConsorcio(
     valorDetectado = parseValorBR(mVal[1] || mVal[2]) || 0;
   }
 
-  const mGrupo = t.match(/\bgrupo\s*([a-z0-9]+)/);
-  const mCota = t.match(/\bcota\s*([a-z0-9]+)/);
-
   return {
     ehComprovante: true,
+    tipo: 'parcela',
     valorDetectado,
-    grupoDetectado: mGrupo ? mGrupo[1] : '',
-    cotaDetectada: mCota ? mCota[1] : '',
+    grupoDetectado: mGrupoL ? mGrupoL[1] : '',
+    cotaDetectada: mCotaL ? mCotaL[1] : '',
   };
 }

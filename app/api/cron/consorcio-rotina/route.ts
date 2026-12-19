@@ -5,8 +5,38 @@ import { captureError } from '../../../../lib/sentry-helper';
 import {
   ensureConsorcioTables,
   executarAvisosAssembleiaConsorcio,
+  executarAvisosVencimentoBoletoConsorcio,
   executarRotinaMatinalConsorcio,
 } from '../../../../lib/consorcio-service';
+import type { EtapaAvisoVencimento } from '../../../../lib/consorcio-utils';
+
+/** Lembrete do boleto: véspera e dia às 9h, último aviso no dia às 17h (agendado no server.js). */
+async function rodarAvisosVencimentoTodos(etapas: EtapaAvisoVencimento[]) {
+  await ensureConsorcioTables();
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT DISTINCT b.dono_user_id
+         FROM consorcio_boletos b
+         LEFT JOIN consorcio_config c ON c.dono_user_id = b.dono_user_id
+        WHERE b.status_envio = 'enviado' AND b.pago_em IS NULL
+          AND COALESCE(c.aviso_vencimento_auto, TRUE) = TRUE
+          AND b.created_at > NOW() - INTERVAL '120 days'`
+    )
+    .catch(() => []);
+  const totais = { assessores: 0, enviados: 0, pulados: 0, erros: 0 };
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const donoId = String(row.dono_user_id || '').trim();
+    if (!donoId) continue;
+    totais.assessores++;
+    for (const etapa of etapas) {
+      const r = await executarAvisosVencimentoBoletoConsorcio(donoId, etapa).catch(() => ({ enviados: 0, pulados: 0, erros: 1 }));
+      totais.enviados += r.enviados;
+      totais.pulados += r.pulados;
+      totais.erros += r.erros;
+    }
+  }
+  return { ok: true, etapas, ...totais };
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +99,16 @@ export async function GET(request: Request) {
 
     if (cronSecret && bearer !== cronSecret && querySecret !== cronSecret) {
       return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+    }
+
+    if (url.searchParams.get('modo') === 'vencimento') {
+      const etapaParam = url.searchParams.get('etapa') || '';
+      const etapas: EtapaAvisoVencimento[] =
+        etapaParam === 'manha' ? ['vespera', 'dia'] : etapaParam === 'dia_17h' ? ['dia_17h'] : [];
+      if (etapas.length === 0) {
+        return NextResponse.json({ error: 'Informe etapa=manha ou etapa=dia_17h.' }, { status: 400 });
+      }
+      return NextResponse.json(await rodarAvisosVencimentoTodos(etapas));
     }
 
     const res = await rodarRotinasConsorcioTodos();

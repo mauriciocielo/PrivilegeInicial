@@ -189,6 +189,7 @@ export default function ConsorcioPainel() {
     resumoMatinalAtivo: false,
     avisoAssembleiaAuto: false,
     diasAntesAssembleia: 3,
+    avisoVencimentoAuto: true,
   });
   const [disparandoRotina, setDisparandoRotina] = useState<'matinal' | 'assembleia' | null>(null);
   const [vendedores, setVendedores] = useState<VendedorConsorcioItem[]>([]);
@@ -484,7 +485,8 @@ export default function ConsorcioPainel() {
       const mapeados: ItemPreviewBoleto[] = d.itens.map((it: any, idx: number) => ({
         ...it,
         dataUrl: dataUrls[idx] || '',
-        selecionado: Boolean(it.destinoJid && it.confianca !== 'nenhuma'),
+        // "Nome parecido — confirmar" não sai marcado: o consultor confere antes de enviar
+        selecionado: Boolean(it.destinoJid && it.confianca === 'alta'),
       }));
 
       setPreviewBoletos((prev) => [...mapeados, ...prev]);
@@ -497,25 +499,34 @@ export default function ConsorcioPainel() {
 
   const alterarClienteNoPreview = (tempId: string, novoClienteId: string) => {
     const cli = clientes.find((c) => c.id === novoClienteId);
-    const cotaCli = cotas.find((ct) => ct.clienteId === novoClienteId && ct.status !== 'cancelada');
     setPreviewBoletos((prev) =>
-      prev.map((it) =>
-        it.tempId === tempId
-          ? {
-              ...it,
-              clienteId: cli?.id || '',
-              clienteNome: cli?.nome || '',
-              cotaId: cotaCli?.id || it.cotaId,
-              grupo: it.grupo || cotaCli?.grupo || '',
-              cota: it.cota || cotaCli?.cota || '',
-              destinoJid: cli?.whatsappGrupoJid || it.destinoJid,
-              destinoNome: cli?.whatsappGrupoNome || it.destinoNome,
-              confianca: cli ? 'alta' : 'nenhuma',
-              motivoMatch: cli ? 'Selecionado manualmente' : 'Sem cliente',
-              selecionado: Boolean(cli?.whatsappGrupoJid || it.destinoJid),
-            }
-          : it
-      )
+      prev.map((it) => {
+        if (it.tempId !== tempId) return it;
+        const norm = (v: string) => String(v || '').trim().replace(/^0+/, '');
+        const cotasCli = cotas.filter((ct) => ct.clienteId === novoClienteId && ct.status !== 'cancelada');
+        const cotaCli =
+          cotasCli.find((ct) => it.grupo && it.cota && norm(ct.grupo) === norm(it.grupo) && norm(ct.cota) === norm(it.cota)) ||
+          cotasCli[0];
+        // O destino vem só do cliente escolhido (ou da cota dele): nunca fica o grupo do cliente anterior
+        const destinoJid = cotaCli?.whatsappGrupoJid || cli?.whatsappGrupoJid || '';
+        const destinoNome = cotaCli?.whatsappGrupoJid
+          ? cotaCli.whatsappGrupoNome || cotaCli.whatsappGrupoJid
+          : cli?.whatsappGrupoNome || '';
+        return {
+          ...it,
+          clienteId: cli?.id || '',
+          clienteNome: cli?.nome || '',
+          cotaId: cotaCli?.id || '',
+          cotaApelido: cotaCli?.apelido || '',
+          grupo: it.grupo || cotaCli?.grupo || '',
+          cota: it.cota || cotaCli?.cota || '',
+          destinoJid,
+          destinoNome,
+          confianca: cli ? 'alta' : 'nenhuma',
+          motivoMatch: cli ? 'Selecionado manualmente' : 'Sem cliente',
+          selecionado: Boolean(cli && destinoJid),
+        };
+      })
     );
   };
 
@@ -577,13 +588,21 @@ export default function ConsorcioPainel() {
       if (d.enviados > 0) {
         toast.success(`${d.enviados} boleto(s) enviado(s) nos grupos do WhatsApp!`);
       }
-      if (d.falhas > 0) {
-        toast.error(`${d.falhas} envio(s) falharam. Verifique se o WhatsApp está conectado.`);
+      if (d.naFila > 0) {
+        toast(`${d.naFila} boleto(s) ficaram na fila: o WhatsApp do consórcio não está conectado. Saem assim que conectar.`, { icon: '⏳' });
+      }
+      const repetidos = (Array.isArray(d.relatorio) ? d.relatorio : []).filter((r: any) => /já foi enviado/i.test(r.erro || '')).length;
+      if (repetidos > 0) {
+        toast.error(`${repetidos} boleto(s) já tinham sido enviados e não foram mandados de novo.`);
+      }
+      if (d.falhas - repetidos > 0) {
+        toast.error(`${d.falhas - repetidos} envio(s) falharam. Verifique se o WhatsApp está conectado.`);
       }
 
+      // Sai da lista o que foi enviado, o que ficou na fila e o que já tinha sido enviado
       const enviadosNomes = new Set(
         (Array.isArray(d.relatorio) ? d.relatorio : [])
-          .filter((r: any) => r.ok)
+          .filter((r: any) => r.ok || r.naFila || /já foi enviado/i.test(r.erro || ''))
           .map((r: any) => r.arquivoNome)
       );
       setPreviewBoletos((prev) => prev.filter((p) => !enviadosNomes.has(p.arquivoNome)));
@@ -4261,6 +4280,25 @@ export default function ConsorcioPainel() {
                       type="checkbox"
                       checked={config.responderGruposAuto}
                       onChange={(e) => setConfig((c) => ({ ...c, responderGruposAuto: e.target.checked }))}
+                    />
+                    <span className="cli-switch-track" />
+                  </span>
+                </label>
+
+                <label className="cli-toggle-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Lembrete de vencimento do boleto
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                      No grupo do cliente: na véspera e no dia às 9h, e último aviso às 17h. Para quando ele manda o comprovante.
+                    </div>
+                  </div>
+                  <span className="cli-switch">
+                    <input
+                      type="checkbox"
+                      checked={config.avisoVencimentoAuto !== false}
+                      onChange={(e) => setConfig((c) => ({ ...c, avisoVencimentoAuto: e.target.checked }))}
                     />
                     <span className="cli-switch-track" />
                   </span>

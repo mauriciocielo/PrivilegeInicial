@@ -33,6 +33,8 @@ export interface ConfigConsorcioItem {
   resumoMatinalAtivo?: boolean;
   avisoAssembleiaAuto?: boolean;
   diasAntesAssembleia?: number;
+  /** Lembrete do boleto na véspera, no dia de manhã e no dia às 17h (só se ainda não pago). */
+  avisoVencimentoAuto?: boolean;
 }
 
 export interface ResumoVendedorEquipe {
@@ -127,6 +129,8 @@ export interface BoletoConsorcioItem {
   statusEnvio: 'pendente' | 'enviado' | 'erro';
   erroEnvio: string;
   enviadoEm: string;
+  /** Quando o cliente mandou o comprovante desta parcela (vazio = não pago). */
+  pagoEm?: string;
   createdAt: string;
 }
 
@@ -380,17 +384,30 @@ export function extrairDadosBoletoConsorcio(
   // 5) Grupo e Cota
   let grupo = '';
   let cota = '';
+  // O código do grupo sempre tem número: "Grupo de consórcio" ou o cabeçalho "Grupo Cota" não são grupo.
   const matchGrupoCotaJunto =
-    texto.match(/grupo\s*\/\s*cota[:\s\-]*([A-Z0-9]{2,10})\s*[\/\-]\s*(\d{1,6})/i) ||
+    texto.match(/grupo\s*\/\s*cota[:\s\-]*([A-Z0-9]*\d[A-Z0-9]*)\s*[\/\-]\s*(\d{1,6})/i) ||
     arquivoNome.match(/G(\d{2,6})[_\-\s]*C(\d{1,5})/i);
   if (matchGrupoCotaJunto) {
     grupo = matchGrupoCotaJunto[1].trim();
     cota = matchGrupoCotaJunto[2].trim();
   } else {
-    const mG = texto.match(/\bgrupo[:\s\-]+([A-Z0-9]{2,10})\b/i);
+    const mG = texto.match(/\bgrupo[:\s\-]+([A-Z0-9]*\d[A-Z0-9]*)\b/i);
     const mC = texto.match(/\bcota[:\s\-]+(\d{1,6})\b/i);
     if (mG) grupo = mG[1].trim();
     if (mC) cota = mC[1].trim();
+  }
+  if (!grupo || !cota) {
+    // Layout de banco: cabeçalho "Grupo  Cota  R  D" e os números na linha de baixo
+    for (let i = 0; i < linhas.length - 1; i++) {
+      if (!/^grupo\s+cota\b/i.test(linhas[i])) continue;
+      const valores = linhas[i + 1].match(/^([A-Z0-9]*\d[A-Z0-9]*)\s+(\d{1,6})\b/i);
+      if (valores) {
+        grupo = grupo || valores[1];
+        cota = cota || valores[2];
+      }
+      break;
+    }
   }
 
   // 6) Pagador e CPF/CNPJ (foco no bloco Pagador/Sacado/Consorciado)
@@ -399,8 +416,12 @@ export function extrairDadosBoletoConsorcio(
 
   const regexDoc = /\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/g;
 
+  // Linhas que nunca são o nome do pagador (cabeçalhos e dados da administradora)
+  const naoEhNome = /^(benefici[aá]rio|cedente|sacador|avalista|cpf|cnpj|endere|cep|banco|ag[eê]ncia|local|data|vencimento|valor|nosso|n[uú]mero|c[oó]digo|recibo|autentica)/i;
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i];
+    // "Recibo do Pagador" é o título do canhoto; "Código do cliente" é um número
+    if (/recibo\s+do\s+pagador|c[oó]digo\s+do\s+cliente/i.test(linha)) continue;
     if (/\b(pagador|sacado|consorciado|cliente)\b/i.test(linha) && !/benefici[aá]rio|cedente/i.test(linha)) {
       const bloco = [linha, linhas[i + 1] || '', linhas[i + 2] || ''].join(' ');
       const docMatch = bloco.match(/\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/);
@@ -417,7 +438,8 @@ export function extrairDadosBoletoConsorcio(
         .replace(/[\s\-–—|:]+$/, '')
         .trim();
 
-      if (candidato.length >= 4 && !/^(cpf|cnpj|endere|cep|banco|ag[eê]ncia)/i.test(candidato) && !pagador) {
+      const temNome = (candidato.match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length >= 2;
+      if (candidato.length >= 4 && temNome && !naoEhNome.test(candidato) && !pagador) {
         pagador = candidato;
       }
       if (pagador && cpfCnpj) break;
@@ -696,4 +718,91 @@ export function montarMensagemBoletoConsorcio(params: {
     .replace(/\{pix\}/gi, params.pixCopiaCola || '')
     .replace(/\{pix_bloco\}/gi, pixBloco)
     .trim();
+}
+
+// ─── Aviso de vencimento do boleto ──────────────────────────────────────────
+
+/** véspera (9h do dia anterior), dia (9h do vencimento) e dia_17h (último lembrete no dia). */
+export type EtapaAvisoVencimento = 'vespera' | 'dia' | 'dia_17h';
+
+export interface BoletoParaAviso {
+  id: string;
+  clienteId: string;
+  clienteNome: string;
+  grupo: string;
+  cota: string;
+  apelido?: string;
+  valor: number;
+  vencimento: string;
+  linhaDigitavel: string;
+  pixCopiaCola: string;
+  destinoJid: string;
+  statusEnvio: string;
+  pagoEm?: string | null;
+}
+
+function somarDiasIso(iso: string, dias: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Boletos que recebem o aviso desta etapa, agrupados por destino (1 mensagem por grupo/cliente).
+ * Só entram boletos que foram de fato enviados ao cliente e que ainda não têm comprovante.
+ */
+export function selecionarBoletosParaAvisoVencimento(
+  boletos: BoletoParaAviso[],
+  hojeIso: string,
+  etapa: EtapaAvisoVencimento
+): Array<{ destinoJid: string; clienteNome: string; boletos: BoletoParaAviso[] }> {
+  const alvo = etapa === 'vespera' ? somarDiasIso(hojeIso, 1) : hojeIso;
+  const porDestino = new Map<string, { destinoJid: string; clienteNome: string; boletos: BoletoParaAviso[] }>();
+  const vistos = new Set<string>();
+  for (const b of boletos) {
+    if (b.statusEnvio !== 'enviado' || b.pagoEm) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.vencimento) || b.vencimento !== alvo) continue;
+    const destino = String(b.destinoJid || '').trim();
+    if (!destino) continue;
+    // O mesmo boleto enviado duas vezes (ex.: reenvio) só é lembrado uma vez
+    const chave = somenteDigitos(b.linhaDigitavel) || `${b.grupo}:${b.cota}:${b.vencimento}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const g = porDestino.get(destino) || { destinoJid: destino, clienteNome: b.clienteNome, boletos: [] };
+    g.boletos.push(b);
+    porDestino.set(destino, g);
+  }
+  return Array.from(porDestino.values());
+}
+
+export function montarMensagemAvisoVencimento(params: {
+  etapa: EtapaAvisoVencimento;
+  clienteNome: string;
+  boletos: BoletoParaAviso[];
+  assinatura: string;
+}): string {
+  const fmt = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  const nome = String(params.clienteNome || '').trim().split(/\s+/)[0] || 'tudo bem';
+  const varios = params.boletos.length > 1;
+  const quando = params.etapa === 'vespera' ? '*amanhã*' : '*hoje*';
+  const dataBr = (params.boletos[0]?.vencimento || '').split('-').reverse().join('/');
+
+  const abertura =
+    params.etapa === 'dia_17h'
+      ? `Oi, ${nome}! Último lembrete do dia: ${varios ? 'os boletos do seu consórcio vencem' : 'o boleto do seu consórcio vence'} ${quando} (${dataBr}). Ainda dá tempo de pagar hoje pelo app do banco.`
+      : `Oi, ${nome}! Aqui é a ${params.assinatura}. Passando para lembrar que ${varios ? 'os boletos do seu consórcio vencem' : 'o boleto do seu consórcio vence'} ${quando} (${dataBr}).`;
+
+  const blocos = params.boletos.map((b) => {
+    const titulo =
+      b.grupo && b.cota ? `Grupo ${b.grupo} · Cota ${b.cota}${b.apelido ? ` (${b.apelido})` : ''}` : b.apelido || 'Parcela do consórcio';
+    const linhas = [`*${titulo}*${b.valor > 0 ? ` — ${fmt(b.valor)}` : ''}`];
+    if (b.pixCopiaCola) linhas.push(`Pix Copia e Cola:\n${b.pixCopiaCola}`);
+    else if (b.linhaDigitavel) linhas.push(`Linha digitável:\n${b.linhaDigitavel}`);
+    return linhas.join('\n');
+  });
+
+  return (
+    `${abertura}\n\n${blocos.join('\n\n')}\n\n` +
+    `Se já pagou, é só mandar o comprovante aqui que eu dou baixa e paro os lembretes.`
+  );
 }

@@ -2088,6 +2088,26 @@ export async function processIncomingMessage(params: {
     }
   }
 
+  // Consórcios: comprovante de pagamento ou de lance costuma chegar em PDF no grupo.
+  // Lê o texto do PDF para a assistente entender o que é (só na sessão do consórcio).
+  if (
+    ownerId.startsWith('consorcio_') &&
+    params.mediaType === 'document' &&
+    params.mediaUrl &&
+    /^data:application\/pdf/i.test(params.mediaUrl)
+  ) {
+    try {
+      const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
+      const textoPdf = (await extrairTextoPdfServidor(params.mediaUrl, { semVision: true })).replace(/\s+/g, ' ').trim();
+      if (textoPdf.length >= 20) {
+        const legenda = cleanText && !/^📄/.test(cleanText) ? `${cleanText}\n` : '';
+        cleanText = `${legenda}[Conteúdo do PDF enviado pelo cliente: ${textoPdf.slice(0, 2500)}]`;
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Falha ao ler PDF do consórcio:', err);
+    }
+  }
+
   // Criação automática de tarefas na Agenda a partir de mensagens do WhatsApp desativada
   // para evitar poluição da Agenda; agendamentos devem ser feitos na tela Agenda ou via /agendar.
 

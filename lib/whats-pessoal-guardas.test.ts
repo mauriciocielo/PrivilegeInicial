@@ -200,4 +200,12 @@ describe('WhatsApp só conecta em produção', () => {
     expect(whatsappPodeConectarNesteProcesso()).toBe(false);
     vi.unstubAllEnvs();
   });
+
+  it('fila do WhatsApp: mensagem só sai pelo número que a criou, nunca por outro conectado', async () => {
+    const { sessaoParaEnviarItemDaFila } = await import('./baileys-manager');
+    expect(sessaoParaEnviarItemDaFila('consorcio_u1', ['default', 'pessoal_u_x'])).toBeNull();
+    expect(sessaoParaEnviarItemDaFila('consorcio_u1', ['default', 'consorcio_u1'])).toBe('consorcio_u1');
+    expect(sessaoParaEnviarItemDaFila('', ['default'])).toBe('default');
+    expect(sessaoParaEnviarItemDaFila('default', ['pessoal_u_x'])).toBeNull();
+  });
 });

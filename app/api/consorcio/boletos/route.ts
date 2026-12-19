@@ -80,13 +80,48 @@ export async function POST(request: Request) {
     }
 
     if (acao === 'disparar_lote') {
-      const itens = Array.isArray(body?.itens) ? body.itens.slice(0, 40) : [];
-      if (itens.length === 0) {
+      const itensRecebidos = Array.isArray(body?.itens) ? body.itens.slice(0, 40) : [];
+      if (itensRecebidos.length === 0) {
         return NextResponse.json({ error: 'Nenhum boleto selecionado para envio.' }, { status: 400 });
       }
 
       const painel = await carregarPainelConsorcio(donoId);
-      const relatorio: Array<{ arquivoNome: string; clienteNome: string; destinoNome: string; ok: boolean; erro?: string }> = [];
+      const relatorio: Array<{ arquivoNome: string; clienteNome: string; destinoNome: string; ok: boolean; naFila?: boolean; erro?: string }> = [];
+
+      // O mesmo boleto (mesma linha digitável) não sai duas vezes: clique duplo, PDF enviado de novo
+      // ou reenvio de um boleto que ainda está na fila.
+      const chaveLinha = (v: unknown) => String(v || '').replace(/\D/g, '');
+      const linhasDoLote = Array.from(new Set(itensRecebidos.map((it: any) => chaveLinha(it?.linhaDigitavel)).filter((l: string) => l.length >= 44)));
+      const linhasJaEnviadas = new Set<string>();
+      if (linhasDoLote.length > 0) {
+        const rows = await db
+          .$queryRawUnsafe<any[]>(
+            `SELECT linha_digitavel FROM consorcio_boletos
+             WHERE dono_user_id = $1 AND status_envio IN ('enviado', 'pendente')
+               AND regexp_replace(linha_digitavel, '\\D', '', 'g') = ANY($2::text[])
+               AND created_at > NOW() - INTERVAL '90 days'`,
+            donoId,
+            linhasDoLote
+          )
+          .catch(() => []);
+        for (const r of Array.isArray(rows) ? rows : []) linhasJaEnviadas.add(chaveLinha(r?.linha_digitavel));
+      }
+      const itens: any[] = [];
+      for (const it of itensRecebidos) {
+        const linha = chaveLinha(it?.linhaDigitavel);
+        if (linha.length >= 44 && linhasJaEnviadas.has(linha)) {
+          relatorio.push({
+            arquivoNome: String(it?.arquivoNome || 'boleto.pdf').trim(),
+            clienteNome: String(it?.clienteNome || it?.pagadorExtraido || 'Sem cliente').trim(),
+            destinoNome: String(it?.destinoNome || it?.destinoJid || '').trim(),
+            ok: false,
+            erro: 'Este boleto já foi enviado (mesma linha digitável). Não foi enviado de novo.',
+          });
+          continue;
+        }
+        if (linha.length >= 44) linhasJaEnviadas.add(linha);
+        itens.push(it);
+      }
 
       // Agrupamento inteligente: quando um mesmo destino (grupo) recebe 2+ boletos no lote,
       // envia primeiro 1 resumo consolidado do mês e depois cada PDF com legenda objetiva.
@@ -179,7 +214,7 @@ export async function POST(request: Request) {
                 pixCopiaCola,
               }));
 
-        let statusEnvio: 'enviado' | 'erro' = 'erro';
+        let statusEnvio: 'enviado' | 'pendente' | 'erro' = 'erro';
         let erroEnvio = '';
 
         if (!destinoJid) {
@@ -199,7 +234,11 @@ export async function POST(request: Request) {
                 : undefined,
               waOwnerId
             );
-            if (envio?.sent || envio?.queued) {
+            if (envio?.queued) {
+              // WhatsApp do consórcio desconectado: ficou na fila e sai quando ele conectar.
+              statusEnvio = 'pendente';
+              erroEnvio = 'Na fila: o WhatsApp do consórcio não está conectado. Sai assim que conectar.';
+            } else if (envio?.sent) {
               statusEnvio = 'enviado';
             } else {
               erroEnvio = envio?.error || 'Falha ao enviar no WhatsApp conectado.';
@@ -239,6 +278,7 @@ export async function POST(request: Request) {
           clienteNome: clienteNome || pagadorExtraido || 'Sem cliente',
           destinoNome,
           ok: statusEnvio === 'enviado',
+          naFila: statusEnvio === 'pendente' || undefined,
           erro: erroEnvio || undefined,
         });
 
@@ -249,8 +289,9 @@ export async function POST(request: Request) {
       }
 
       const enviados = relatorio.filter((r) => r.ok).length;
-      const falhas = relatorio.length - enviados;
-      return NextResponse.json({ ok: true, enviados, falhas, relatorio });
+      const naFila = relatorio.filter((r) => r.naFila).length;
+      const falhas = relatorio.length - enviados - naFila;
+      return NextResponse.json({ ok: true, enviados, naFila, falhas, relatorio });
     }
 
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });

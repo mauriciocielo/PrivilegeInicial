@@ -1394,6 +1394,16 @@ async function enfileirarOutboxWhatsApp(params: {
 }
 
 /**
+ * Por qual número sai uma mensagem da fila: sempre pelo mesmo que a criou.
+ * Nunca por outro conectado: o boleto de um consultor sairia pelo número do Léo ou
+ * pelo WhatsApp pessoal de outra pessoa. Sem o número dono conectado, a mensagem espera.
+ */
+export function sessaoParaEnviarItemDaFila(ownerIdDoItem: string, ownersConectados: string[]): string | null {
+  const dono = String(ownerIdDoItem || '').trim() || 'default';
+  return ownersConectados.includes(dono) ? dono : null;
+}
+
+/**
  * Worker residente (roda no Railway onde o Baileys está conectado 24h):
  * drena a fila `whatsapp_outbox` criada por funções serverless (Vercel/Netlify)
  * — ex.: NFS-e emitida, boas-vindas do Privilege Léo, lembretes e fechamento mensal.
@@ -1418,22 +1428,26 @@ export function iniciarWorkerOutboxWhatsApp() {
     rodando = true;
     try {
       await ensureWhatsAppOutboxTable(pool);
+      // Só pega mensagens de números conectados agora: as dos outros esperam na fila.
       const { rows } = await pool.query(
         `UPDATE whatsapp_outbox
          SET status = 'processando', tentativas = tentativas + 1
          WHERE id IN (
            SELECT id FROM whatsapp_outbox
-           WHERE status = 'pendente' AND tentativas < 3
+           WHERE status = 'pendente' AND tentativas < 3 AND owner_id = ANY($1::text[])
            ORDER BY created_at ASC
            LIMIT 10
            FOR UPDATE SKIP LOCKED
          )
-         RETURNING *`
+         RETURNING *`,
+        [ativas.map((s) => s.ownerId)]
       );
       for (const item of rows) {
-        const ownerAlvo = ativas.some((s) => s.ownerId === item.owner_id)
-          ? String(item.owner_id)
-          : ativas[0].ownerId;
+        const ownerAlvo = sessaoParaEnviarItemDaFila(String(item.owner_id || ''), ativas.map((s) => s.ownerId));
+        if (!ownerAlvo) {
+          await pool.query(`UPDATE whatsapp_outbox SET status = 'pendente', tentativas = tentativas - 1 WHERE id = $1`, [item.id]);
+          continue;
+        }
         const res = await sendBaileysLiveMessage(
           String(item.telefone),
           String(item.texto || ''),

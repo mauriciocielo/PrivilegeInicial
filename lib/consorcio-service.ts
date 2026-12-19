@@ -24,7 +24,11 @@ import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
   assinaturaAssistenteConsorcio,
   formatarCpfCnpj,
+  montarMensagemAvisoVencimento,
   normalizarCodigoCota,
+  selecionarBoletosParaAvisoVencimento,
+  type BoletoParaAviso,
+  type EtapaAvisoVencimento,
   normalizarTextoConsorcio,
   ownerIdWhatsAppConsorcio,
   somenteDigitos,
@@ -240,6 +244,11 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS resumo_matinal_ativo BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_assembleia_auto BOOLEAN NOT NULL DEFAULT FALSE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS dias_antes_assembleia INT NOT NULL DEFAULT 3`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_vencimento_auto BOOLEAN NOT NULL DEFAULT TRUE`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_boletos ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ`);
+  // Os avisos gravam destino/detalhes: sem estas colunas o registro falhava calado e o aviso se repetia
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_notificacoes_log ADD COLUMN IF NOT EXISTS destino TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_notificacoes_log ADD COLUMN IF NOT EXISTS detalhes TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_clientes ADD COLUMN IF NOT EXISTS vendedor_id TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_clientes ADD COLUMN IF NOT EXISTS vendedor_nome TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS vendedor_id TEXT NOT NULL DEFAULT ''`);
@@ -407,6 +416,7 @@ export async function carregarPainelConsorcio(
     resumoMatinalAtivo: c0?.resumo_matinal_ativo !== false,
     avisoAssembleiaAuto: Boolean(c0?.aviso_assembleia_auto),
     diasAntesAssembleia: Math.min(10, Math.max(1, Number(c0?.dias_antes_assembleia || 3))),
+    avisoVencimentoAuto: c0?.aviso_vencimento_auto !== false,
   };
 
   const vendedores: VendedorConsorcioItem[] = (Array.isArray(vendRows) ? vendRows : []).map((r) => ({
@@ -504,6 +514,7 @@ export async function carregarPainelConsorcio(
     statusEnvio: (String(r.status_envio || 'pendente') as 'pendente' | 'enviado' | 'erro') || 'pendente',
     erroEnvio: String(r.erro_envio || ''),
     enviadoEm: r.enviado_em ? new Date(r.enviado_em).toISOString() : '',
+    pagoEm: r.pago_em ? new Date(r.pago_em).toISOString() : '',
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
   }));
 
@@ -797,6 +808,13 @@ export async function processarMensagemConsorcioWhatsApp(params: {
   const painel = await carregarPainelConsorcio(params.donoUserId);
   const ehGrupo = params.remoteJid.endsWith('@g.us');
   if (ehGrupo && !painel.config.responderGruposAuto) {
+    // Grupo sem resposta automática: a assistente não fala no grupo, mas ainda registra
+    // comprovantes (baixa da parcela ou lance) e o consultor fica sabendo.
+    const clienteGrupo = painel.clientes.find((c) => c.whatsappGrupoJid === params.remoteJid);
+    if (clienteGrupo && detectarComprovantePagamentoConsorcio(texto).ehComprovante) {
+      const cotasGrupo = painel.cotas.filter((c) => c.clienteId === clienteGrupo.id && c.status !== 'cancelada');
+      await tratarComprovanteConsorcio({ donoUserId: params.donoUserId, painel, cliente: clienteGrupo, cotasCli: cotasGrupo, texto }).catch(() => null);
+    }
     return null;
   }
 
@@ -1170,7 +1188,7 @@ export async function processarMensagemConsorcioWhatsApp(params: {
 
   const intencaoConsorcio =
     perguntaTecnicaLead ||
-    /\b(boleto|2a via|segunda via|fatura|parcela|pix|codigo de barras|linha digitavel|assembleia|lance|cota|grupo|contempla|vencimento)\b/.test(
+    /\b(boleto|2a via|segunda via|fatura|parcela|pix|codigo de barras|linha digitavel|assembleia|lances?|cota|grupo|contempla\w*|sorteio|vencimento|vence|comprovante|paguei|pago|protocolo)\b/.test(
       tNorm
     );
   if (!intencaoConsorcio) return null;
@@ -1178,150 +1196,207 @@ export async function processarMensagemConsorcioWhatsApp(params: {
   const cotasCli = painel.cotas.filter((c) => c.clienteId === cliente.id && c.status !== 'cancelada');
   const boletosCli = painel.boletos.filter((b) => b.clienteId === cliente.id);
 
-  // Leitura automática de comprovante de pagamento enviado pelo cliente no grupo ou privado
-  const comp = detectarComprovantePagamentoConsorcio(texto);
-  if (comp.ehComprovante && cotasCli.length > 0) {
-    const elegiveis = cotasCli.filter((c) => c.status !== 'quitada');
-    let cotaAlvo =
-      (comp.cotaDetectada
-        ? elegiveis.find(
-            (c) =>
-              normalizarCodigoCota(c.cota) === normalizarCodigoCota(comp.cotaDetectada) &&
-              (!comp.grupoDetectado || normalizarCodigoCota(c.grupo) === normalizarCodigoCota(comp.grupoDetectado))
-          )
-        : undefined) ||
-      (comp.valorDetectado > 0
-        ? elegiveis.find(
-            (c) =>
-              c.valorParcela > 0 &&
-              Math.abs(c.valorParcela - comp.valorDetectado) / c.valorParcela <= 0.15
-          )
-        : undefined) ||
-      elegiveis.find((c) => c.status === 'atrasada') ||
-      elegiveis[0];
+  // Leitura automática de comprovante (parcela ou lance) enviado pelo cliente no grupo ou privado
+  const respComprovante = await tratarComprovanteConsorcio({ donoUserId: params.donoUserId, painel, cliente, cotasCli, texto });
+  if (respComprovante) return respComprovante;
 
-    if (cotaAlvo) {
-      const { anoMes } = agoraBrasiliaPartes();
-      const chaveComp = `${anoMes}:${cotaAlvo.id}`;
-      const jaBaixou = await db
-        .$queryRawUnsafe<any[]>(
-          `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'comprovante_pago' AND chave = $2 LIMIT 1`,
-          params.donoUserId,
-          chaveComp
-        )
-        .catch(() => []);
+  return await responderClienteConsorcio({
+    donoUserId: params.donoUserId,
+    painel,
+    cliente,
+    cotasCli,
+    boletosCli,
+    texto,
+    tNorm,
+  });
+}
 
-      if (Array.isArray(jaBaixou) && jaBaixou.length > 0) {
-        return (
-          `Recebido, ${cliente.nome}! O pagamento deste mês da *Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}* já estava registrado no sistema (${cotaAlvo.parcelasPagas}/${cotaAlvo.prazoTotal} pagas). Obrigado!`
-        );
-      }
+/**
+ * Resposta ao cliente sobre boleto, vencimento, assembleia, lance e contemplação.
+ * Responde o que foi perguntado com os dados do sistema; quando precisa do consultor,
+ * avisa o consultor de verdade antes de dizer ao cliente que avisou.
+ */
+export async function responderClienteConsorcio(params: {
+  donoUserId: string;
+  painel: Awaited<ReturnType<typeof carregarPainelConsorcio>>;
+  cliente: ClienteConsorcioItem;
+  cotasCli: CotaConsorcioItem[];
+  boletosCli: BoletoConsorcioItem[];
+  texto: string;
+  tNorm: string;
+}): Promise<string> {
+  const { painel, cliente, cotasCli, boletosCli, tNorm } = params;
+  const cfg = painel.config;
+  const nome = cliente.nome.split(/\s+/)[0] || cliente.nome;
+  const consultor = cfg.consultorNome ? `o consultor ${cfg.consultorNome}` : 'seu consultor';
+  const fmt = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  const br = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : iso);
+  const { ano, mes, dia, hojeIso } = agoraBrasiliaPartes();
+  const tituloCota = (c: { grupo: string; cota: string; apelido?: string }) =>
+    `Grupo ${c.grupo} · Cota ${c.cota}${c.apelido ? ` (${c.apelido})` : ''}`;
+  const avisar = (motivo: string) =>
+    avisarConsultorConsorcio(params.donoUserId, cfg, `${motivo}\nCliente: ${cliente.nome}\nMensagem: "${params.texto.slice(0, 300)}"`, `${cliente.id}:${motivo}`);
 
-      const novasPagas = Math.min(cotaAlvo.prazoTotal, Number(cotaAlvo.parcelasPagas || 0) + 1);
-      const novoStatus: StatusCotaConsorcio = cotaAlvo.status === 'atrasada' ? 'ativa' : cotaAlvo.status;
-
-      await db.$executeRawUnsafe(
-        `UPDATE consorcio_cotas SET parcelas_pagas = $1, status = $2, updated_at = NOW() WHERE id = $3 AND dono_user_id = $4`,
-        novasPagas,
-        novoStatus,
-        cotaAlvo.id,
-        params.donoUserId
-      );
-      await db
-        .$executeRawUnsafe(
-          `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave) VALUES ($1,$2,'comprovante_pago',$3) ON CONFLICT DO NOTHING`,
-          crypto.randomUUID(),
-          params.donoUserId,
-          chaveComp
-        )
-        .catch(() => {});
-
-      return (
-        `✅ Comprovante registrado, ${cliente.nome}! Aqui é a *${assinaturaAssistenteConsorcio(painel.config)}*.\n\n` +
-        `• *Cota atualizada:* Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}${cotaAlvo.apelido ? ` (${cotaAlvo.apelido})` : ''}\n` +
-        `• *Parcelas pagas:* ${novasPagas}/${cotaAlvo.prazoTotal}` +
-        (cotaAlvo.status === 'atrasada' ? `\n• *Situação:* regularizada para *Ativa* ✅` : '') +
-        `\n\nO consultor ${painel.config.consultorNome || 'responsável'} já visualiza o pagamento em dia no painel!`
-      );
-    }
-  }
-
-  if (/\b(boleto|2a via|segunda via|pix|linha digitavel|codigo de barras)\b/.test(tNorm)) {
-    if (boletosCli.length > 0) {
-      // Verifica se o cliente mencionou um número de cota específico (ex: "boleto da cota 088")
-      const matchCotaPedida = tNorm.match(/\bcota\s*(\d{1,6})\b/);
-      const cotaPedidaNum = matchCotaPedida ? matchCotaPedida[1].replace(/^0+/, '') : '';
-
-      // Seleciona o boleto mais recente de cada cota do cliente
-      const vistos = new Set<string>();
-      const boletosPorCota: typeof boletosCli = [];
-      for (const b of boletosCli) {
-        const chave = b.cotaId || `${b.grupo}:${b.cota.replace(/^0+/, '')}` || b.id;
-        if (vistos.has(chave)) continue;
-        if (cotaPedidaNum) {
-          const cNorm = String(b.cota || '').replace(/^0+/, '');
-          if (cNorm !== cotaPedidaNum) continue;
-        }
-        vistos.add(chave);
-        boletosPorCota.push(b);
-      }
-
-      const listaFinal = boletosPorCota.length > 0 ? boletosPorCota : [boletosCli[0]];
-      const blocos = listaFinal.slice(0, 6).map((b) => {
-        const cotaObj = cotasCli.find((ct) => ct.id === b.cotaId);
-        const apelidoStr = cotaObj?.apelido ? ` — ${cotaObj.apelido}` : '';
-        const valorFmt =
-          b.valor > 0
-            ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(b.valor)
-            : '';
-        const vencFmt =
-          b.vencimento && /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento)
-            ? b.vencimento.split('-').reverse().join('/')
-            : b.vencimento;
-        return (
-          `*${b.grupo ? `Grupo ${b.grupo} · Cota ${b.cota}` : 'Consórcio'}${apelidoStr}*\n` +
-          (valorFmt ? `• Valor: ${valorFmt}\n` : '') +
-          (vencFmt ? `• Vencimento: ${vencFmt}\n` : '') +
-          (b.linhaDigitavel ? `• Linha digitável:\n${b.linhaDigitavel}\n` : '') +
-          (b.pixCopiaCola ? `• Pix Copia e Cola:\n${b.pixCopiaCola}\n` : '')
-        ).trim();
-      });
-
-      const assinaturaCli = assinaturaAssistenteConsorcio(painel.config);
-      const cabecalho =
-        listaFinal.length > 1
-          ? `Olá, ${cliente.nome}! Aqui é ${assinaturaCli}.\n\nEncontrei os boletos mais recentes das suas ${listaFinal.length} cotas:`
-          : `Olá, ${cliente.nome}! Aqui é ${assinaturaCli}.\n\nÚltimo boleto registrado:`;
-
-      return (
-        `${cabecalho}\n\n${blocos.join('\n\n')}\n\n` +
-        `Se precisar de uma 2ª via atualizada em PDF, já avisei ${painel.config.consultorNome ? `o consultor ${painel.config.consultorNome}` : 'seu consultor'} para encaminhar aqui!`
-      ).trim();
-    }
-    return `Olá, ${cliente.nome}! Ainda não encontrei um boleto importado para este mês no sistema. Já sinalizei ${painel.config.consultorNome ? `o consultor ${painel.config.consultorNome}` : `seu assessor em ${painel.config.nomeAssessoria}`} para enviar a 2ª via por aqui.`;
-  }
+  // Cota citada na mensagem ("boleto da cota 088")
+  const mCota = tNorm.match(/\bcota\s*(\d{1,6})\b/);
+  const cotaPedida = mCota ? mCota[1].replace(/^0+/, '') : '';
+  const cotasAlvo = cotaPedida ? cotasCli.filter((c) => c.cota.replace(/^0+/, '') === cotaPedida) : cotasCli;
 
   if (cotasCli.length === 0) {
-    return `Olá, ${cliente.nome}! Aqui é ${assinaturaAssistenteConsorcio(painel.config)}. Recebi sua mensagem e já encaminhei para ${painel.config.consultorNome || 'seu consultor'} responder em instantes.`;
+    const ok = await avisar('Cliente sem cota cadastrada mandou mensagem');
+    return ok
+      ? `Oi, ${nome}! Recebi sua mensagem e já avisei ${consultor}, que te responde por aqui.`
+      : `Oi, ${nome}! Recebi sua mensagem. ${consultor[0].toUpperCase()}${consultor.slice(1)} te responde por aqui assim que possível.`;
   }
 
-  const fmt = (v: number) =>
-    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  // 1) Boleto / 2ª via / código de pagamento
+  if (/\b(boleto|2a via|segunda via|pix|linha digitavel|codigo de barras|fatura)\b/.test(tNorm)) {
+    // Boleto mais útil de cada cota: em aberto e ainda no prazo > em aberto vencido > o mais recente
+    const porCota = new Map<string, BoletoConsorcioItem[]>();
+    for (const b of boletosCli) {
+      if (b.statusEnvio === 'erro') continue;
+      if (cotaPedida && b.cota.replace(/^0+/, '') !== cotaPedida) continue;
+      const k = b.cotaId || `${b.grupo}:${b.cota.replace(/^0+/, '')}`;
+      porCota.set(k, [...(porCota.get(k) || []), b]);
+    }
+    const escolhidos = Array.from(porCota.values()).map((lista) => {
+      const abertos = lista.filter((b) => !b.pagoEm);
+      const noPrazo = abertos.filter((b) => b.vencimento >= hojeIso).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+      return noPrazo[0] || abertos.sort((a, b) => b.vencimento.localeCompare(a.vencimento))[0] || lista[0];
+    });
 
-  const resumoCotas = cotasCli
+    if (escolhidos.length === 0) {
+      const ok = await avisar('Pediu boleto, mas não há boleto importado');
+      return ok
+        ? `Oi, ${nome}! Ainda não tenho o boleto deste mês aqui. Já avisei ${consultor}, que te manda por aqui.`
+        : `Oi, ${nome}! Ainda não tenho o boleto deste mês aqui. ${consultor[0].toUpperCase()}${consultor.slice(1)} te manda por aqui.`;
+    }
+
+    let precisaSegundaVia = false;
+    const blocos = escolhidos.slice(0, 6).map((b) => {
+      const cotaObj = cotasCli.find((ct) => ct.id === b.cotaId);
+      const titulo = b.grupo ? tituloCota({ grupo: b.grupo, cota: b.cota, apelido: cotaObj?.apelido }) : 'Consórcio';
+      if (b.pagoEm) {
+        return `*${titulo}*\n• Este boleto (venc. ${br(b.vencimento)}) já consta como *pago*. O próximo chega assim que a administradora emitir.`;
+      }
+      const vencido = Boolean(b.vencimento) && b.vencimento < hojeIso;
+      if (vencido) precisaSegundaVia = true;
+      return (
+        `*${titulo}*\n` +
+        (b.valor > 0 ? `• Valor: ${fmt(b.valor)}\n` : '') +
+        (b.vencimento ? `• Vencimento: ${br(b.vencimento)}${vencido ? ' ⚠️ *vencido*' : b.vencimento === hojeIso ? ' (*hoje*)' : ''}\n` : '') +
+        (vencido
+          ? '• Vencido, este código pode não ser mais aceito: vou pedir a 2ª via atualizada.'
+          : (b.pixCopiaCola ? `• Pix Copia e Cola:\n${b.pixCopiaCola}\n` : '') +
+            (b.linhaDigitavel ? `• Linha digitável:\n${b.linhaDigitavel}` : ''))
+      ).trim();
+    });
+
+    let rodape = 'Depois de pagar, é só mandar o comprovante aqui que eu dou baixa.';
+    if (precisaSegundaVia) {
+      const ok = await avisar('Cliente precisa de 2ª via de boleto vencido');
+      rodape = ok
+        ? `Já pedi a 2ª via atualizada para ${consultor}, que te manda por aqui.`
+        : `${consultor[0].toUpperCase()}${consultor.slice(1)} te manda a 2ª via atualizada por aqui.`;
+    }
+    return `Oi, ${nome}! ${escolhidos.length > 1 ? `Aqui estão os boletos das suas ${escolhidos.length} cotas:` : 'Aqui está o seu boleto:'}\n\n${blocos.join('\n\n')}\n\n${rodape}`;
+  }
+
+  // 2) Quando vence
+  if (/\b(vence|vencimento|venc)\b/.test(tNorm)) {
+    const linhas = cotasAlvo.map((c) => {
+      const aberto = boletosCli
+        .filter((b) => !b.pagoEm && b.statusEnvio !== 'erro' && (b.cotaId === c.id || (b.grupo === c.grupo && b.cota.replace(/^0+/, '') === c.cota.replace(/^0+/, ''))) && b.vencimento >= hojeIso)
+        .sort((a, b) => a.vencimento.localeCompare(b.vencimento))[0];
+      return aberto
+        ? `• *${tituloCota(c)}*: ${br(aberto.vencimento)}${aberto.valor > 0 ? ` — ${fmt(aberto.valor)}` : ''}`
+        : `• *${tituloCota(c)}*: todo dia ${c.diaVencimento}${c.valorParcela > 0 ? ` — parcela de ${fmt(c.valorParcela)}` : ''}`;
+    });
+    return `Oi, ${nome}! Vencimento${cotasAlvo.length > 1 ? 's' : ''}:\n${linhas.join('\n')}\n\nSe quiser o código para pagar, é só pedir "boleto".`;
+  }
+
+  // 3) Lance (pergunta, não comprovante): explica as opções e chama o consultor para definir a estratégia
+  if (/\blances?\b/.test(tNorm)) {
+    const ativas = cotasAlvo.filter((c) => c.status !== 'contemplada' && c.status !== 'quitada');
+    if (ativas.length === 0) {
+      return `Oi, ${nome}! ${cotasAlvo.length > 0 ? 'Sua cota já está contemplada ou quitada, então não há lance a ofertar.' : 'Não encontrei essa cota.'} Qualquer dúvida, ${consultor} te ajuda por aqui.`;
+    }
+    const linhas = ativas.map((c) => {
+      const dias = diasAteDiaDoMes(c.diaAssembleia || 15, dia, ano, mes);
+      return `• *${tituloCota(c)}*: assembleia dia ${c.diaAssembleia} (${dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`})`;
+    });
+    const temImovel = ativas.some((c) => c.tipoBem === 'imovel');
+    const ok = await avisar('Cliente quer falar sobre lance');
+    return (
+      `Oi, ${nome}! Sobre lance:\n${linhas.join('\n')}\n\n` +
+      `As formas mais comuns são:\n• *Lance livre*: você oferta um percentual com recursos próprios\n• *Lance embutido*: usa parte da própria carta de crédito\n` +
+      (temImovel ? '• *FGTS*: no consórcio de imóvel, pode compor o lance dentro das regras da Caixa\n' : '') +
+      `\nO lance precisa ser registrado antes da assembleia. ${ok ? `Já avisei ${consultor} para montar a melhor estratégia com você.` : `${consultor[0].toUpperCase()}${consultor.slice(1)} te ajuda a montar a melhor estratégia.`} Depois de ofertar, mande o comprovante aqui que eu registro.`
+    );
+  }
+
+  // 4) Assembleia / contemplação
+  if (/\b(assembleia|contempla\w*|sorteio)\b/.test(tNorm)) {
+    const linhas = cotasAlvo.map((c) => {
+      if (c.status === 'contemplada') return `• *${tituloCota(c)}*: ✅ contemplada`;
+      const dias = diasAteDiaDoMes(c.diaAssembleia || 15, dia, ano, mes);
+      return `• *${tituloCota(c)}*: próxima assembleia dia ${c.diaAssembleia} (${dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`})${c.status === 'lance_ofertado' ? ' · lance registrado' : ''}`;
+    });
+    return `Oi, ${nome}! Situação das suas cotas:\n${linhas.join('\n')}\n\nO resultado sai depois da assembleia. Se quiser ofertar lance, é só falar "lance".`;
+  }
+
+  // 5) Outros assuntos do consórcio: resumo das cotas
+  const resumoCotas = cotasAlvo
     .map(
       (ct) =>
-        `• *${ct.administradora || 'Consórcio'}* — Grupo ${ct.grupo} · Cota ${ct.cota}${ct.apelido ? ` (${ct.apelido})` : ''}\n` +
+        `• *${ct.administradora || 'Consórcio'}* — ${tituloCota(ct)}\n` +
         `  Carta: ${fmt(ct.valorCarta)} | Parcela: ${fmt(ct.valorParcela)}\n` +
-        `  Vencimento: dia ${ct.diaVencimento} | Assembleia: dia ${ct.diaAssembleia} | Status: ${ct.status}`
+        `  Vencimento: dia ${ct.diaVencimento} | Assembleia: dia ${ct.diaAssembleia} | Parcelas pagas: ${ct.parcelasPagas}/${ct.prazoTotal}`
     )
     .join('\n\n');
-
   return (
-    `Olá, ${cliente.nome}! Aqui é ${assinaturaAssistenteConsorcio(painel.config)}.\n\n` +
-    `Resumo da(s) sua(s) cota(s):\n\n${resumoCotas}\n\n` +
-    `Para ofertar lance ou tirar dúvidas específicas, responda aqui que ${painel.config.consultorNome || 'seu consultor'} acompanha!`
+    `Oi, ${nome}! Aqui é ${assinaturaAssistenteConsorcio(cfg)}.\n\n` +
+    `Suas cotas:\n\n${resumoCotas}\n\n` +
+    `Posso te mandar o *boleto*, dizer quando *vence*, quando é a *assembleia* ou ajudar com *lance*. É só pedir.`
   );
+}
+
+/**
+ * Manda um aviso ao WhatsApp do consultor (pela sessão do consórcio). No máximo 1 por assunto/cliente a cada hora.
+ * Devolve true só se o aviso saiu de fato, para a assistente nunca dizer "avisei" sem ter avisado.
+ */
+async function avisarConsultorConsorcio(
+  donoUserId: string,
+  cfg: ConfigConsorcioItem,
+  texto: string,
+  assunto: string
+): Promise<boolean> {
+  const tel = somenteDigitos(cfg.telefoneAssessor || '');
+  if (tel.length < 10) return false;
+  const destino = tel.startsWith('55') ? tel : `55${tel}`;
+  const hora = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 13);
+  const chave = `${assunto}:${hora}`;
+  const ja = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'aviso_consultor' AND chave = $2 LIMIT 1`,
+      donoUserId,
+      chave
+    )
+    .catch(() => []);
+  if (Array.isArray(ja) && ja.length > 0) return true;
+  const env = await sendBaileysLiveMessage(destino, `📌 ${texto}`, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+  if (!env?.sent || env.queued) return false;
+  await db
+    .$executeRawUnsafe(
+      `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino) VALUES ($1,$2,'aviso_consultor',$3,$4)
+       ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+      crypto.randomUUID(),
+      donoUserId,
+      chave,
+      destino
+    )
+    .catch(() => {});
+  return true;
 }
 
 function agoraBrasiliaPartes() {
@@ -1579,4 +1654,307 @@ export async function executarAvisosAssembleiaConsorcio(
   }
 
   return { enviados, pulados, erros };
+}
+
+/**
+ * Comprovante (ou protocolo) de oferta de lance enviado no grupo/privado.
+ * Não é pagamento de parcela: não soma parcela paga nem dá baixa em boleto.
+ * Registra o lance na cota, avisa o consultor e confirma ao cliente.
+ */
+async function registrarComprovanteLanceConsorcio(params: {
+  donoUserId: string;
+  painel: Awaited<ReturnType<typeof carregarPainelConsorcio>>;
+  cliente: ClienteConsorcioItem;
+  cotasCli: CotaConsorcioItem[];
+  comp: ReturnType<typeof detectarComprovantePagamentoConsorcio>;
+}): Promise<string> {
+  const { painel, cliente, cotasCli, comp } = params;
+  const cfg = painel.config;
+  const elegiveis = cotasCli.filter((c) => c.status !== 'quitada' && c.status !== 'contemplada');
+  const cotaAlvo =
+    (comp.cotaDetectada
+      ? elegiveis.find(
+          (c) =>
+            normalizarCodigoCota(c.cota) === normalizarCodigoCota(comp.cotaDetectada) &&
+            (!comp.grupoDetectado || normalizarCodigoCota(c.grupo) === normalizarCodigoCota(comp.grupoDetectado))
+        )
+      : undefined) || (elegiveis.length === 1 ? elegiveis[0] : undefined);
+
+  const fmt = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  const detalhesLance = [
+    comp.modalidadeLance ? `lance ${comp.modalidadeLance}` : 'lance',
+    comp.percentualLance ? `${String(comp.percentualLance).replace('.', ',')}%` : '',
+    comp.valorDetectado > 0 ? fmt(comp.valorDetectado) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const { anoMes } = agoraBrasiliaPartes();
+  const chave = `${anoMes}:${cotaAlvo?.id || `cliente_${cliente.id}`}`;
+  const ja = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'comprovante_lance' AND chave = $2 LIMIT 1`,
+      params.donoUserId,
+      chave
+    )
+    .catch(() => []);
+  const jaRegistrado = Array.isArray(ja) && ja.length > 0;
+
+  if (!jaRegistrado) {
+    await db
+      .$executeRawUnsafe(
+        `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino, detalhes)
+         VALUES ($1,$2,'comprovante_lance',$3,$4,$5)
+         ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+        crypto.randomUUID(),
+        params.donoUserId,
+        chave,
+        cliente.whatsappGrupoJid || cliente.telefone || '',
+        detalhesLance
+      )
+      .catch(() => {});
+    if (cotaAlvo && cotaAlvo.status === 'ativa') {
+      await db
+        .$executeRawUnsafe(
+          `UPDATE consorcio_cotas SET status = 'lance_ofertado', updated_at = NOW() WHERE id = $1 AND dono_user_id = $2`,
+          cotaAlvo.id,
+          params.donoUserId
+        )
+        .catch(() => {});
+    }
+    // Avisa o consultor no WhatsApp dele (o lance precisa de acompanhamento na assembleia)
+    const telConsultor = somenteDigitos(cfg.telefoneAssessor || '');
+    if (telConsultor.length >= 10) {
+      const destinoConsultor = telConsultor.startsWith('55') ? telConsultor : `55${telConsultor}`;
+      const cotaTxt = cotaAlvo ? `Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}` : 'cota não identificada (confirmar com o cliente)';
+      await sendBaileysLiveMessage(
+        destinoConsultor,
+        `📌 *Comprovante de lance recebido*\nCliente: ${cliente.nome}\n${cotaTxt}\n${detalhesLance}` +
+          (cotaAlvo?.diaAssembleia ? `\nAssembleia: dia ${cotaAlvo.diaAssembleia}` : ''),
+        undefined,
+        ownerIdWhatsAppConsorcio(params.donoUserId)
+      ).catch(() => null);
+    }
+  }
+
+  const primeiroNome = cliente.nome.split(/\s+/)[0] || cliente.nome;
+  if (!cotaAlvo) {
+    const lista = elegiveis.map((c) => `• Grupo ${c.grupo} · Cota ${c.cota}${c.apelido ? ` (${c.apelido})` : ''}`).join('\n');
+    return (
+      `Recebi o comprovante do lance, ${primeiroNome}! Só me confirma de qual cota ele é, para eu registrar certinho:\n${lista}`
+    );
+  }
+  if (jaRegistrado) {
+    return `Esse lance da *Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}* já está registrado aqui, ${primeiroNome}. O resultado sai na assembleia${cotaAlvo.diaAssembleia ? ` do dia ${cotaAlvo.diaAssembleia}` : ''}.`;
+  }
+  return (
+    `Comprovante do lance recebido, ${primeiroNome}! ✅\n\n` +
+    `• *Cota:* Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}${cotaAlvo.apelido ? ` (${cotaAlvo.apelido})` : ''}\n` +
+    `• *Lance:* ${detalhesLance}\n` +
+    (cotaAlvo.diaAssembleia ? `• *Assembleia:* dia ${cotaAlvo.diaAssembleia}\n` : '') +
+    `\nJá deixei registrado e ${cfg.consultorNome || 'o consultor'} acompanha o resultado. ` +
+    `Lance não substitui a parcela do mês: o boleto continua valendo normalmente.`
+  );
+}
+
+/**
+ * Lembrete do boleto: véspera (9h), no dia (9h) e último aviso no dia (17h).
+ * Só para boletos enviados ao cliente e sem comprovante. Cada etapa sai uma vez por boleto.
+ */
+export async function executarAvisosVencimentoBoletoConsorcio(
+  donoUserId: string,
+  etapa: EtapaAvisoVencimento
+): Promise<{ enviados: number; pulados: number; erros: number; motivo?: string }> {
+  await ensureConsorcioTables();
+  const painel = await carregarPainelConsorcio(donoUserId);
+  const cfg = painel.config;
+  if (cfg.avisoVencimentoAuto === false) {
+    return { enviados: 0, pulados: 0, erros: 0, motivo: 'Aviso de vencimento desativado.' };
+  }
+  const { hojeIso } = agoraBrasiliaPartes();
+
+  // Só os boletos deste assessor (o painel do gestor traz os da equipe, que avisam pelo próprio WhatsApp)
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT b.*, COALESCE(ct.apelido, '') AS cota_apelido
+         FROM consorcio_boletos b
+         LEFT JOIN consorcio_cotas ct ON ct.id = b.cota_id
+        WHERE b.dono_user_id = $1 AND b.status_envio = 'enviado' AND b.pago_em IS NULL
+          AND b.vencimento BETWEEN $2 AND $3`,
+      donoUserId,
+      hojeIso,
+      hojeIsoMaisDias(hojeIso, 1)
+    )
+    .catch(() => []);
+  const boletos: BoletoParaAviso[] = (Array.isArray(rows) ? rows : []).map((r) => ({
+    id: String(r.id),
+    clienteId: String(r.cliente_id || ''),
+    clienteNome: String(r.cliente_nome || r.pagador_extraido || ''),
+    grupo: String(r.grupo || ''),
+    cota: String(r.cota || ''),
+    apelido: String(r.cota_apelido || ''),
+    valor: Number(r.valor || 0),
+    vencimento: String(r.vencimento || ''),
+    linhaDigitavel: String(r.linha_digitavel || ''),
+    pixCopiaCola: String(r.pix_copia_cola || ''),
+    destinoJid: String(r.destino_jid || ''),
+    statusEnvio: String(r.status_envio || ''),
+    pagoEm: r.pago_em ? String(r.pago_em) : null,
+  }));
+
+  const grupos = selecionarBoletosParaAvisoVencimento(boletos, hojeIso, etapa);
+  if (grupos.length === 0) return { enviados: 0, pulados: 0, erros: 0, motivo: 'Nenhum boleto para avisar nesta etapa.' };
+
+  let enviados = 0;
+  let pulados = 0;
+  let erros = 0;
+  for (const g of grupos) {
+    const chave = `${etapa}:${g.boletos.map((b) => b.id).sort().join(',')}`;
+    const ja = await db
+      .$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'aviso_vencimento' AND chave = $2 LIMIT 1`,
+        donoUserId,
+        chave
+      )
+      .catch(() => []);
+    if (Array.isArray(ja) && ja.length > 0) {
+      pulados++;
+      continue;
+    }
+    // Registra antes de enviar: se o servidor reiniciar no meio, o cliente não recebe o aviso duas vezes
+    await db
+      .$executeRawUnsafe(
+        `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino, detalhes)
+         VALUES ($1,$2,'aviso_vencimento',$3,$4,$5)
+         ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+        crypto.randomUUID(),
+        donoUserId,
+        chave,
+        g.destinoJid,
+        `Boletos:${g.boletos.length}`
+      )
+      .catch(() => {});
+    const msg = montarMensagemAvisoVencimento({
+      etapa,
+      clienteNome: g.clienteNome,
+      boletos: g.boletos,
+      assinatura: assinaturaAssistenteConsorcio(cfg),
+    });
+    const env = await sendBaileysLiveMessage(g.destinoJid, msg, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+    if (env?.sent) enviados++;
+    else erros++;
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  return { enviados, pulados, erros };
+}
+
+function hojeIsoMaisDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Comprovante de parcela (dá baixa) ou de lance (registra o lance). Devolve a resposta ao cliente, ou null se não for comprovante. */
+export async function tratarComprovanteConsorcio(params: {
+  donoUserId: string;
+  painel: Awaited<ReturnType<typeof carregarPainelConsorcio>>;
+  cliente: ClienteConsorcioItem;
+  cotasCli: CotaConsorcioItem[];
+  texto: string;
+}): Promise<string | null> {
+  const { painel, cliente, cotasCli, texto } = params;
+  const comp = detectarComprovantePagamentoConsorcio(texto);
+  if (comp.ehComprovante && comp.tipo === 'lance' && cotasCli.length > 0) {
+    return await registrarComprovanteLanceConsorcio({
+      donoUserId: params.donoUserId,
+      painel,
+      cliente,
+      cotasCli,
+      comp,
+    });
+  }
+  if (comp.ehComprovante && cotasCli.length > 0) {
+    const elegiveis = cotasCli.filter((c) => c.status !== 'quitada');
+    let cotaAlvo =
+      (comp.cotaDetectada
+        ? elegiveis.find(
+            (c) =>
+              normalizarCodigoCota(c.cota) === normalizarCodigoCota(comp.cotaDetectada) &&
+              (!comp.grupoDetectado || normalizarCodigoCota(c.grupo) === normalizarCodigoCota(comp.grupoDetectado))
+          )
+        : undefined) ||
+      (comp.valorDetectado > 0
+        ? elegiveis.find(
+            (c) =>
+              c.valorParcela > 0 &&
+              Math.abs(c.valorParcela - comp.valorDetectado) / c.valorParcela <= 0.15
+          )
+        : undefined) ||
+      elegiveis.find((c) => c.status === 'atrasada') ||
+      elegiveis[0];
+
+    if (cotaAlvo) {
+      const { anoMes } = agoraBrasiliaPartes();
+      const chaveComp = `${anoMes}:${cotaAlvo.id}`;
+      const jaBaixou = await db
+        .$queryRawUnsafe<any[]>(
+          `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'comprovante_pago' AND chave = $2 LIMIT 1`,
+          params.donoUserId,
+          chaveComp
+        )
+        .catch(() => []);
+
+      if (Array.isArray(jaBaixou) && jaBaixou.length > 0) {
+        return (
+          `Recebido, ${cliente.nome}! O pagamento deste mês da *Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}* já estava registrado no sistema (${cotaAlvo.parcelasPagas}/${cotaAlvo.prazoTotal} pagas). Obrigado!`
+        );
+      }
+
+      const novasPagas = Math.min(cotaAlvo.prazoTotal, Number(cotaAlvo.parcelasPagas || 0) + 1);
+      const novoStatus: StatusCotaConsorcio = cotaAlvo.status === 'atrasada' ? 'ativa' : cotaAlvo.status;
+
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_cotas SET parcelas_pagas = $1, status = $2, updated_at = NOW() WHERE id = $3 AND dono_user_id = $4`,
+        novasPagas,
+        novoStatus,
+        cotaAlvo.id,
+        params.donoUserId
+      );
+      await db
+        .$executeRawUnsafe(
+          `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave) VALUES ($1,$2,'comprovante_pago',$3) ON CONFLICT DO NOTHING`,
+          crypto.randomUUID(),
+          params.donoUserId,
+          chaveComp
+        )
+        .catch(() => {});
+      // Dá baixa no boleto em aberto desta cota: os lembretes de vencimento param
+      await db
+        .$executeRawUnsafe(
+          `UPDATE consorcio_boletos SET pago_em = NOW()
+            WHERE id = (
+              SELECT id FROM consorcio_boletos
+               WHERE dono_user_id = $1 AND pago_em IS NULL AND status_envio = 'enviado'
+                 AND (cota_id = $2 OR (grupo = $3 AND ltrim(cota, '0') = ltrim($4, '0')))
+               ORDER BY vencimento ASC, created_at ASC
+               LIMIT 1
+            )`,
+          params.donoUserId,
+          cotaAlvo.id,
+          cotaAlvo.grupo,
+          cotaAlvo.cota
+        )
+        .catch(() => {});
+
+      return (
+        `✅ Comprovante registrado, ${cliente.nome}! Aqui é a *${assinaturaAssistenteConsorcio(painel.config)}*.\n\n` +
+        `• *Cota atualizada:* Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}${cotaAlvo.apelido ? ` (${cotaAlvo.apelido})` : ''}\n` +
+        `• *Parcelas pagas:* ${novasPagas}/${cotaAlvo.prazoTotal}` +
+        (cotaAlvo.status === 'atrasada' ? `\n• *Situação:* regularizada para *Ativa* ✅` : '') +
+        `\n\nO consultor ${painel.config.consultorNome || 'responsável'} já visualiza o pagamento em dia no painel!`
+      );
+    }
+  }
+
+  return null;
 }
