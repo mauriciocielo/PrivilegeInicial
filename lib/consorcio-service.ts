@@ -6,7 +6,7 @@ import {
   listarEventosGoogleCalendarUsuario,
   obterGoogleCalendarAccessToken,
 } from './financas-pessoais-assessor';
-import { sendBaileysLiveMessage } from './baileys-manager';
+import { listarSessoesBaileysAtivas, sendBaileysLiveMessage } from './baileys-manager';
 import { parseValorBR } from './valor-br';
 import {
   classificarComandoConsultorZoe,
@@ -476,6 +476,7 @@ export async function carregarPainelConsorcio(
       status: (String(r.status || 'ativo') as StatusClienteConsorcio) || 'ativo',
       observacoes: String(r.observacoes || ''),
       createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
+      donoUserId: String(r.dono_user_id || ''),
     };
   });
 
@@ -544,10 +545,52 @@ export async function carregarPainelConsorcio(
   const mesAtual = hoje.toISOString().slice(0, 7);
   const diaHoje = hoje.getUTCDate();
 
+  // Acompanhamento de boletos por vendedor (agregado no banco: o histórico carregado é limitado)
+  const statsBoletos = new Map<string, any>();
+  const cfgEquipe = new Map<string, any>();
+  let conectadosWa = new Set<string>();
+  if (papelUsuario === 'gestor') {
+    const [st, cf] = await Promise.all([
+      db
+        .$queryRawUnsafe<any[]>(
+          `SELECT dono_user_id,
+                  COUNT(*) FILTER (WHERE status_envio = 'enviado' AND enviado_em >= date_trunc('month', NOW() - INTERVAL '3 hours'))::int AS enviados,
+                  COUNT(*) FILTER (WHERE entregue_em >= date_trunc('month', NOW() - INTERVAL '3 hours'))::int AS entregues,
+                  COUNT(*) FILTER (WHERE lido_em >= date_trunc('month', NOW() - INTERVAL '3 hours'))::int AS vistos,
+                  COUNT(*) FILTER (WHERE pago_em >= date_trunc('month', NOW() - INTERVAL '3 hours'))::int AS pagos,
+                  COUNT(*) FILTER (WHERE status_envio = 'fila')::int AS na_fila,
+                  COUNT(*) FILTER (WHERE status_envio = 'erro' AND created_at >= date_trunc('month', NOW() - INTERVAL '3 hours'))::int AS erros,
+                  MAX(enviado_em) AS ultimo_envio
+             FROM consorcio_boletos WHERE dono_user_id = ANY($1::text[]) GROUP BY dono_user_id`,
+          equipeUserIds
+        )
+        .catch(() => []),
+      db
+        .$queryRawUnsafe<any[]>(`SELECT dono_user_id, telefone_assessor FROM consorcio_config WHERE dono_user_id = ANY($1::text[])`, equipeUserIds)
+        .catch(() => []),
+    ]);
+    for (const r of Array.isArray(st) ? st : []) statsBoletos.set(String(r.dono_user_id), r);
+    for (const r of Array.isArray(cf) ? cf : []) cfgEquipe.set(String(r.dono_user_id), r);
+    conectadosWa = new Set(
+      listarSessoesBaileysAtivas()
+        .filter((s) => s.connected || s.userId)
+        .map((s) => s.ownerId)
+    );
+    // Fora do processo do WhatsApp (ex.: painel servido por outra instância), usa o status salvo
+    const salvos = await db
+      .$queryRawUnsafe<any[]>(
+        `SELECT id FROM whatsapp_config WHERE id = ANY($1::text[]) AND status = 'conectado'`,
+        equipeUserIds.map((u) => ownerIdWhatsAppConsorcio(u))
+      )
+      .catch(() => []);
+    for (const r of Array.isArray(salvos) ? salvos : []) conectadosWa.add(String(r.id));
+  }
+
   // Resumo por vendedor da equipe (quando Gestor)
   const equipeResumo: ResumoVendedorEquipe[] =
     papelUsuario === 'gestor'
       ? equipeUserIds.map((uid) => {
+          const sb = statsBoletos.get(uid) || {};
           const uInfo = usuarioMap.get(uid) || { name: uid === donoUserId ? 'Minha Carteira (Gestor)' : 'Vendedor', email: '' };
           const clisU = (Array.isArray(cliRows) ? cliRows : []).filter((r) => String(r.dono_user_id) === uid);
           const cotasU = (Array.isArray(cotaRows) ? cotaRows : []).filter((r) => String(r.dono_user_id) === uid);
@@ -566,7 +609,15 @@ export async function carregarPainelConsorcio(
             totalCotasAtivas: ativasU.length,
             totalContempladas: cotasU.filter((r) => r.status === 'contemplada').length,
             volumeCartas: ativasU.reduce((acc, r) => acc + Number(r.valor_carta || 0), 0),
-            boletosEnviadosMes: bolsU.length,
+            boletosEnviadosMes: Number(sb.enviados ?? bolsU.length),
+            whatsappConectado: conectadosWa.has(ownerIdWhatsAppConsorcio(uid)),
+            boletosEntreguesMes: Number(sb.entregues || 0),
+            boletosVistosMes: Number(sb.vistos || 0),
+            boletosPagosMes: Number(sb.pagos || 0),
+            boletosNaFila: Number(sb.na_fila || 0),
+            boletosErroMes: Number(sb.erros || 0),
+            ultimoEnvio: sb.ultimo_envio ? new Date(sb.ultimo_envio).toISOString() : '',
+            telefoneConsultorCadastrado: somenteDigitos(String(cfgEquipe.get(uid)?.telefone_assessor || '')).length >= 10,
           };
         })
       : [];

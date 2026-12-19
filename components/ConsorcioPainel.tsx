@@ -637,7 +637,7 @@ export default function ConsorcioPainel() {
 
   // Andamento dos lotes na fila do servidor
   const [andamentoLotes, setAndamentoLotes] = useState<{
-    lotes: Array<{ loteId: string; total: number; naFila: number; enviados: number; erros: number; cancelados: number; entregues: number; vistos: number; criadoEm: string }>;
+    lotes: Array<{ loteId: string; donoUserId: string; meu: boolean; total: number; naFila: number; enviados: number; erros: number; cancelados: number; entregues: number; vistos: number; criadoEm: string }>;
     proximoEnvioEm: string;
     horarioPermite: boolean;
   } | null>(null);
@@ -1653,6 +1653,58 @@ export default function ConsorcioPainel() {
         </div>
       )}
 
+      {/* Acompanhamento da equipe (Gestor): WhatsApp, boletos do mês, entregue/visto/pago e fila */}
+      {config.papelUsuario === 'gestor' && equipeResumo.length > 0 && !filtroGestorVendedorId && (
+        <div className="cli-appt-group">
+          <div className="cli-appt-group-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>Acompanhamento da equipe · boletos do mês</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Clique no nome do vendedor acima para abrir a carteira dele</span>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--text-muted)' }}>
+                  {['Vendedor', 'WhatsApp', 'Clientes', 'Enviados', 'Entregues', 'Vistos', 'Pagos', 'Na fila', 'Erros', 'Último envio'].map((h) => (
+                    <th key={h} style={{ padding: '8px 12px', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {equipeResumo.map((ev) => {
+                  const pct = (n?: number) => (ev.boletosEnviadosMes > 0 ? ` (${Math.round(((n || 0) / ev.boletosEnviadosMes) * 100)}%)` : '');
+                  return (
+                    <tr key={ev.userId} style={{ borderTop: '1px solid var(--border)' }}>
+                      <td style={{ padding: '8px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {ev.nome}
+                        {!ev.telefoneConsultorCadastrado && (
+                          <div style={{ fontSize: 11, color: 'var(--red)', fontWeight: 500 }}>Sem WhatsApp do consultor nas configurações</div>
+                        )}
+                      </td>
+                      <td style={{ padding: '8px 12px', color: ev.whatsappConectado ? 'var(--green, #16a34a)' : 'var(--red)' }}>
+                        {ev.whatsappConectado ? 'Conectado' : 'Desconectado'}
+                      </td>
+                      <td style={{ padding: '8px 12px' }}>{ev.totalClientes}</td>
+                      <td style={{ padding: '8px 12px' }}>{ev.boletosEnviadosMes}</td>
+                      <td style={{ padding: '8px 12px' }}>{ev.boletosEntreguesMes || 0}{pct(ev.boletosEntreguesMes)}</td>
+                      <td style={{ padding: '8px 12px' }}>{ev.boletosVistosMes || 0}{pct(ev.boletosVistosMes)}</td>
+                      <td style={{ padding: '8px 12px' }}>{ev.boletosPagosMes || 0}{pct(ev.boletosPagosMes)}</td>
+                      <td style={{ padding: '8px 12px' }}>{ev.boletosNaFila || 0}</td>
+                      <td style={{ padding: '8px 12px', color: (ev.boletosErroMes || 0) > 0 ? 'var(--red)' : undefined }}>{ev.boletosErroMes || 0}</td>
+                      <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>
+                        {ev.ultimoEnvio ? new Date(ev.ultimoEnvio).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ padding: '8px 18px', fontSize: 11.5, color: 'var(--text-muted)' }}>
+            &quot;Visto&quot; depende da confirmação de leitura do WhatsApp do cliente. &quot;Pago&quot; conta quando o cliente manda o comprovante no grupo.
+          </div>
+        </div>
+      )}
+
       {/* Bento KPI Strip */}
       <div className="saas-bento-kpi-grid" style={{ marginBottom: 0 }}>
         <div className="saas-obsidian-card">
@@ -2028,6 +2080,7 @@ export default function ConsorcioPainel() {
                   <div key={l.loteId} className="cli-appt-row" style={{ flexWrap: 'wrap', gap: 10 }}>
                     <div style={{ flex: '1 1 320px', minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {!l.meu && <span style={{ color: 'var(--text-muted)' }}>{equipeResumo.find((e) => e.userId === l.donoUserId)?.nome || 'Vendedor'} · </span>}
                         Lote de {l.criadoEm ? new Date(l.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} · {l.total} boleto(s)
                       </div>
                       <div style={{ height: 6, background: 'var(--border)', borderRadius: 4, marginTop: 6, overflow: 'hidden' }}>
@@ -2042,7 +2095,7 @@ export default function ConsorcioPainel() {
                         {l.cancelados > 0 && <span>Cancelados: {l.cancelados}</span>}
                       </div>
                     </div>
-                    {l.naFila > 0 && (
+                    {l.naFila > 0 && l.meu && (
                       <button type="button" className="cli-icon-action" style={{ height: 32 }} onClick={() => cancelarLote(l.loteId)}>
                         Cancelar restantes
                       </button>

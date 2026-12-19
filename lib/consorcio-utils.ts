@@ -46,6 +46,15 @@ export interface ResumoVendedorEquipe {
   totalContempladas: number;
   volumeCartas: number;
   boletosEnviadosMes: number;
+  /** Acompanhamento do gestor (mês atual) */
+  whatsappConectado?: boolean;
+  boletosEntreguesMes?: number;
+  boletosVistosMes?: number;
+  boletosPagosMes?: number;
+  boletosNaFila?: number;
+  boletosErroMes?: number;
+  ultimoEnvio?: string;
+  telefoneConsultorCadastrado?: boolean;
 }
 
 export interface VendedorConsorcioItem {
@@ -81,6 +90,8 @@ export interface ClienteConsorcioItem {
   status: StatusClienteConsorcio;
   observacoes: string;
   createdAt: string;
+  /** Usuário dono da carteira (na visão do gestor, a lista traz clientes da equipe). */
+  donoUserId?: string;
 }
 
 export interface CotaConsorcioItem {

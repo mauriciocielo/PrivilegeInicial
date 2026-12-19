@@ -362,4 +362,24 @@ describe('Boletos de consórcio — disparo em lote no WhatsApp (simulado)', () 
     expect(destinoPermitidoParaCliente('120363999@g.us', 'cli-a', CLIENTES, COTAS).ok).toBe(true);
     expect(destinoPermitidoParaCliente('5546988887777', 'cli-a', CLIENTES, COTAS).ok).toBe(true); // telefone do próprio cliente
   });
+
+  it('gestor: boleto de cliente da carteira de um vendedor não sai pelo WhatsApp do gestor', async () => {
+    painelAtual = {
+      config: { mensagemPadraoBoleto: '' },
+      clientes: [{ ...CLIENTES[0], donoUserId: 'u_vendedor', vendedorNome: 'Vendedor Teste' }, { ...CLIENTES[1], donoUserId: 'u_teste' }],
+      cotas: COTAS,
+    };
+    const d = await (
+      await chamar({
+        acao: 'disparar_lote',
+        itens: [
+          { arquivoNome: 'do-vendedor.pdf', clienteId: 'cli-a', destinoJid: '120363000000001@g.us', linhaDigitavel: LINHA_A1 },
+          { arquivoNome: 'do-gestor.pdf', clienteId: 'cli-b', destinoJid: '120363000000002@g.us', linhaDigitavel: LINHA_B1 },
+        ],
+      })
+    ).json();
+    expect(d.naFila).toBe(1);
+    expect(d.relatorio[0].erro).toContain('Cliente da carteira de Vendedor Teste');
+    expect(tabela.map((r) => r.arquivo_nome)).toEqual(['do-gestor.pdf']);
+  });
 });

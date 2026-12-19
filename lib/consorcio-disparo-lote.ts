@@ -104,8 +104,11 @@ export async function enfileirarBoletosConsorcio(
   await ensureConsorcioTables();
   const painel = await carregarPainelConsorcio(donoId);
   const loteId = /^lote_[a-z0-9_]{6,40}$/i.test(String(loteIdInformado || '')) ? String(loteIdInformado) : `lote_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  const clientes = painel.clientes;
-  const cotas = painel.cotas;
+  // Só a carteira do próprio usuário: o gestor vê os clientes da equipe, mas o boleto de um cliente
+  // do vendedor sai pelo WhatsApp do vendedor, não pelo do gestor.
+  const clientes = painel.clientes.filter((c) => !c.donoUserId || c.donoUserId === donoId);
+  const cotas = painel.cotas.filter((ct) => clientes.some((c) => c.id === ct.clienteId));
+  const clienteDaEquipe = (id: string) => painel.clientes.find((c) => c.id === id && c.donoUserId && c.donoUserId !== donoId);
 
   const linhas = Array.from(new Set(itensRecebidos.map((it) => chaveLinha(it?.linhaDigitavel)).filter((l) => l.length >= 44)));
   const jaEnviadas = new Set<string>();
@@ -141,6 +144,11 @@ export async function enfileirarBoletosConsorcio(
     const falha = (erro: string) => relatorio.push({ arquivoNome, clienteNome: clienteNome || 'Sem cliente', destinoNome, ok: false, erro });
     if (linha.length >= 44 && jaEnviadas.has(linha)) {
       falha('Este boleto já foi enviado (mesma linha digitável). Não foi enviado de novo.');
+      continue;
+    }
+    const daEquipe = clienteDaEquipe(clienteId);
+    if (daEquipe) {
+      falha(`Cliente da carteira de ${daEquipe.vendedorNome || 'outro vendedor'}: o envio sai pelo WhatsApp dele, no painel dele.`);
       continue;
     }
     const destinoOk = destinoPermitidoParaCliente(destinoJid, clienteId, clientes, cotas);
@@ -191,9 +199,17 @@ export async function enfileirarBoletosConsorcio(
 /** Andamento dos lotes do assessor (para o painel). */
 export async function andamentoLotesConsorcio(donoId: string) {
   await ensureConsorcioTables();
+  // Gestor acompanha os lotes da equipe (só leitura: cancelar é de quem enviou)
+  const equipe = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT dono_user_id FROM consorcio_config WHERE gestor_user_id = $1 AND EXISTS (SELECT 1 FROM consorcio_config g WHERE g.dono_user_id = $1 AND g.papel_usuario = 'gestor')`,
+      donoId
+    )
+    .catch(() => []);
+  const donos = [donoId, ...(Array.isArray(equipe) ? equipe.map((r) => String(r.dono_user_id)) : [])];
   const rows = await db
     .$queryRawUnsafe<any[]>(
-      `SELECT lote_id,
+      `SELECT lote_id, dono_user_id,
               COUNT(*)::int AS total,
               COUNT(*) FILTER (WHERE status_envio = 'fila')::int AS na_fila,
               COUNT(*) FILTER (WHERE status_envio = 'enviado')::int AS enviados,
@@ -204,17 +220,19 @@ export async function andamentoLotesConsorcio(donoId: string) {
               MIN(created_at) AS criado_em,
               MAX(enviado_em) AS ultimo_envio
          FROM consorcio_boletos
-        WHERE dono_user_id = $1 AND lote_id <> '' AND created_at > NOW() - INTERVAL '30 days'
-        GROUP BY lote_id
+        WHERE dono_user_id = ANY($1::text[]) AND lote_id <> '' AND created_at > NOW() - INTERVAL '30 days'
+        GROUP BY lote_id, dono_user_id
         ORDER BY MIN(created_at) DESC
-        LIMIT 10`,
-      donoId
+        LIMIT 20`,
+      donos
     )
     .catch(() => []);
   const estado = estadoDisparo().get(donoId);
   return {
     lotes: (Array.isArray(rows) ? rows : []).map((r) => ({
       loteId: String(r.lote_id),
+      donoUserId: String(r.dono_user_id || ''),
+      meu: String(r.dono_user_id || '') === donoId,
       total: Number(r.total || 0),
       naFila: Number(r.na_fila || 0),
       enviados: Number(r.enviados || 0),
