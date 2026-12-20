@@ -17,6 +17,11 @@ import { buildWhatsAppAiContext } from './whatsapp-ai-context';
 import { buscarNaInternetParaBot } from './web-search';
 import { formatarTextoParaWhatsApp } from './formatar-whatsapp';
 import { registrarEventoIa } from './ia-monitor';
+import db from './prisma';
+import { INTELIGENCIA_NATIVA_CONSORCIOS, formatarCatalogoOfertasParaIa } from './consorcio-inteligencia';
+import { listarOfertasConsorcioAtivas } from './consorcio-service';
+import { consultarDisponibilidadeAgenda } from './whats-pessoal-contexto';
+import { criarEventoGoogleMeetUsuario } from './financas-pessoais-assessor';
 import {
   analisarImagemWhatsApp,
   enriquecerCrmAutomaticamente,
@@ -192,20 +197,20 @@ Regras estritas:
 - Chame o cliente sempre apenas pelo PRIMEIRO NOME.
 - Tom executivo, próximo, consultivo e simpático.
 - Nunca confirme quem é ou foi cliente. Nunca dê parecer jurídico/técnico definitivo nem prometa resultado garantido.
-- Nunca diga que anotou, registrou, confirmou, agendou ou reservou algo (máximo: "passei para a equipe confirmar").
+- Nunca invente horários confirmados sem consultar a disponibilidade real da agenda; quando o cliente confirmar dia e horário livres, use [AGENDAR_MEET: ...] para gerar o compromisso na hora.
 - Nunca prometa tempo de resposta ("só um minutinho", "já te retorno").
 - Nunca envie marcadores como [link] ou [Nome].
 - Se perguntarem se é robô/IA, diga que é o Léo, assistente virtual da Privilege Contabilidade e Consultoria.`,
   welcome_message: `Olá! Tudo bem? Sou o Léo, assistente virtual da *Privilege Contabilidade e Consultoria*. 😊\n\nComo posso te chamar e qual o principal desafio ou área que você procura para a sua empresa hoje?`,
-  off_hours_message: `Olá! Nosso horário de atendimento é de *Segunda a Sexta-feira, das 08:00 às 18:00*. ⏰\n\nSua mensagem foi registrada com sucesso e retornaremos assim que iniciarmos nosso expediente!`,
+  off_hours_message: '',
   business_hours: {
-    seg: { ativo: true, inicio: '08:00', fim: '18:00' },
-    ter: { ativo: true, inicio: '08:00', fim: '18:00' },
-    qua: { ativo: true, inicio: '08:00', fim: '18:00' },
-    qui: { ativo: true, inicio: '08:00', fim: '18:00' },
-    sex: { ativo: true, inicio: '08:00', fim: '18:00' },
-    sab: { ativo: false, inicio: '08:00', fim: '12:00' },
-    dom: { ativo: false, inicio: '00:00', fim: '00:00' },
+    seg: { ativo: true, inicio: '00:00', fim: '23:59' },
+    ter: { ativo: true, inicio: '00:00', fim: '23:59' },
+    qua: { ativo: true, inicio: '00:00', fim: '23:59' },
+    qui: { ativo: true, inicio: '00:00', fim: '23:59' },
+    sex: { ativo: true, inicio: '00:00', fim: '23:59' },
+    sab: { ativo: true, inicio: '00:00', fim: '23:59' },
+    dom: { ativo: true, inicio: '00:00', fim: '23:59' },
   },
   auto_reply_rules: [
     {
@@ -328,7 +333,7 @@ export async function getWhatsAppConfig(ownerId = 'default'): Promise<WhatsAppCo
           ? r.bot_prompt
           : DEFAULT_CONFIG.bot_prompt,
       welcome_message: r.welcome_message || DEFAULT_CONFIG.welcome_message,
-      off_hours_message: r.off_hours_message || DEFAULT_CONFIG.off_hours_message,
+      off_hours_message: r.off_hours_message ?? DEFAULT_CONFIG.off_hours_message,
       business_hours: typeof r.business_hours === 'string' ? JSON.parse(r.business_hours) : (r.business_hours || DEFAULT_CONFIG.business_hours),
       auto_reply_rules: typeof r.auto_reply_rules === 'string' ? JSON.parse(r.auto_reply_rules) : (r.auto_reply_rules || DEFAULT_CONFIG.auto_reply_rules),
       quick_replies: typeof r.quick_replies === 'string' ? JSON.parse(r.quick_replies) : (r.quick_replies || DEFAULT_CONFIG.quick_replies),
@@ -1560,6 +1565,122 @@ export async function generateGeminiBotReply(
 const HANDOVER_MARKER = /\[\s*CHAMAR[_\s]EQUIPE\s*\]/gi;
 /** Marca que a IA usa quando não sabe a resposta e quer pesquisar na internet antes de responder. */
 const WEB_SEARCH_MARKER = /\[\s*BUSCAR[_\s]WEB\s*:\s*([^\]]+)\]/i;
+/** Marca que a IA usa para criar reunião real no Google Agenda + Google Meet. */
+const AGENDA_MEET_MARKER = /\[\s*AGENDAR[_\s]MEET\s*:\s*([^\]]+)\]/i;
+
+async function resolverUserIdAgendaParaBot(ownerId: string): Promise<string | null> {
+  if (ownerId.startsWith('user_')) return ownerId.slice('user_'.length) || null;
+  if (ownerId.startsWith('consorcio_')) return ownerId.slice('consorcio_'.length) || null;
+  if (ownerId.startsWith('pessoal_')) return ownerId.slice('pessoal_'.length) || null;
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ user_id: string }>>(
+      `SELECT user_id FROM google_calendar_tokens ORDER BY updated_at DESC NULLS LAST LIMIT 1`
+    );
+    if (rows[0]?.user_id) return String(rows[0].user_id);
+  } catch {
+    // tabela opcional
+  }
+  const admin = await db.user.findFirst({ where: { role: 'administrador' }, select: { id: true } }).catch(() => null);
+  return admin?.id || null;
+}
+
+async function obterResumoAgendaParaBot(ownerId: string): Promise<{
+  userId: string | null;
+  connected: boolean;
+  resumo: string;
+}> {
+  const userId = await resolverUserIdAgendaParaBot(ownerId);
+  if (!userId) return { userId: null, connected: false, resumo: '' };
+  try {
+    const disp = await consultarDisponibilidadeAgenda({
+      userId,
+      horarioInicio: '08:00',
+      horarioFim: '18:00',
+      diasJanela: 5,
+    });
+    const dias = Object.entries(disp.horariosLivresPorDia || {})
+      .filter(([, hs]) => hs.length > 0)
+      .slice(0, 4)
+      .map(([dia, hs]) => `- ${dia}: ${hs.slice(0, 5).join(', ')}`)
+      .join('\n');
+    if (!dias) return { userId, connected: disp.googleConectado, resumo: '' };
+    return {
+      userId,
+      connected: disp.googleConectado,
+      resumo: `HORÁRIOS LIVRES REAIS NA AGENDA (${disp.googleConectado ? 'Google Agenda conectada' : 'Agenda interna'}):\n${dias}`,
+    };
+  } catch {
+    return { userId, connected: false, resumo: '' };
+  }
+}
+
+async function processarMarcadorAgendamentoBot(
+  rawText: string,
+  params: { userId: string | null; phone?: string; chatId?: string }
+): Promise<{ texto: string; agendou: boolean }> {
+  const match = rawText.match(AGENDA_MEET_MARKER);
+  const textoLimpo = rawText.replace(AGENDA_MEET_MARKER, '').trim();
+  if (!match || !match[1]) return { texto: textoLimpo, agendou: false };
+
+  const partes = match[1].split('|').map((s) => s.trim());
+  const dataHoraRaw = (partes[0] || '').replace(/\s+/, 'T');
+  const mDt = dataHoraRaw.match(/^(\d{4}-\d{2}-\d{2})T?(\d{2}:\d{2})/);
+  if (!mDt) return { texto: textoLimpo, agendou: false };
+
+  const dateStr = mDt[1];
+  const horario = mDt[2];
+  const dataHoraIso = `${dateStr}T${horario}`;
+  const titulo = (partes[1] || 'Reunião Consultiva · Privilege').slice(0, 120);
+  const email = partes[2] && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(partes[2]) ? partes[2] : undefined;
+  const contato = params.phone || params.chatId || 'WhatsApp';
+
+  let meetLink = '';
+  let googleEventId: string | null = null;
+
+  if (params.userId) {
+    const gRes = await criarEventoGoogleMeetUsuario({
+      userId: params.userId,
+      titulo,
+      dataHoraIso,
+      duracaoMin: 30,
+      descricao: `Reunião agendada automaticamente pelo Léo (WhatsApp: ${contato})`,
+      attendeesEmails: email ? [email] : undefined,
+      gerarMeet: true,
+    }).catch(() => null);
+
+    if (gRes) {
+      meetLink = gRes.meetLink || '';
+      googleEventId = gRes.eventId || null;
+    }
+
+    await db.agendaTask
+      .create({
+        data: {
+          title: titulo,
+          empresaId: '',
+          consultorId: params.userId,
+          dateStr,
+          horario,
+          completed: false,
+          clienteParticipante: contato,
+          googleEventId,
+          location: meetLink || 'WhatsApp / Online',
+        },
+      })
+      .catch(() => {});
+  }
+
+  const dataBr = dateStr.split('-').reverse().join('/');
+  const blocoConfirmacao = meetLink
+    ? `\n\n📅 *Reunião confirmada para ${dataBr} às ${horario}!*\n🔗 Link do Google Meet: ${meetLink}`
+    : `\n\n📅 *Horário reservado na agenda para ${dataBr} às ${horario}!*`;
+
+  const jaTemLink = meetLink && textoLimpo.includes(meetLink);
+  return {
+    texto: jaTemLink ? textoLimpo : `${textoLimpo}${blocoConfirmacao}`.trim(),
+    agendou: true,
+  };
+}
 
 /** Existe algum provedor de IA utilizável (mesma lista que o generateText tenta)? */
 function isAiAvailable(config: WhatsAppConfig): boolean {
@@ -1612,10 +1733,13 @@ async function generateLeoReply(
   const config = await getWhatsAppConfig(ownerId).catch(() => DEFAULT_CONFIG);
 
   const prompt = customPrompt || config.bot_prompt || DEFAULT_CONFIG.bot_prompt;
-  const [taughtContext, aiCtx] = await Promise.all([
+  const [taughtContext, aiCtx, agendaInfo, ofertasConsorcio] = await Promise.all([
     getTaughtLessonsContext().catch(() => ''),
     buildWhatsAppAiContext({ chatId, phone, currentUserMessage: userMessage }),
+    obterResumoAgendaParaBot(ownerId).catch(() => ({ userId: null, connected: false, resumo: '' })),
+    listarOfertasConsorcioAtivas().catch(() => []),
   ]);
+  const catalogoOfertasConsorcio = formatarCatalogoOfertasParaIa(ofertasConsorcio);
 
   const enrichedPrompt = `
 ${prompt}
@@ -1625,10 +1749,14 @@ ${aiCtx.dateTimeBrasilia}
 ${aiCtx.crmSummary ? `\nPERFIL DO CONTATO NO CRM:\n${aiCtx.crmSummary}` : ''}
 ${aiCtx.empresaSummary ? `\n${aiCtx.empresaSummary}` : ''}
 ${aiCtx.financasPfSummary ? `\n${aiCtx.financasPfSummary}` : ''}
+${agendaInfo.resumo ? `\n${agendaInfo.resumo}` : ''}
 ${extraContext ? `\nCONTEXTO COMERCIAL ADICIONAL:\n${extraContext}` : ''}
 
 CONHECIMENTO OFICIAL ENSINADO E APRENDIDO PELA EQUIPE DA PRIVILEGE CONTABILIDADE:
 ${taughtContext || 'Nenhuma lição específica cadastrada ainda.'}
+
+${INTELIGENCIA_NATIVA_CONSORCIOS}
+${catalogoOfertasConsorcio ? `\n${catalogoOfertasConsorcio}` : ''}
 
 REFERÊNCIAS TÉCNICAS OFICIAIS (NUNCA ERRE ESSES CONCEITOS):
 - MEI (Microempreendedor Individual): limite anual de faturamento de R$ 81.000,00/ano (média de R$ 6.750/mês). MEI paga DAS fixo mensal e NÃO usa Fator R.
@@ -1640,20 +1768,27 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
 1. Você está em uma conversa real de WhatsApp (use todo o histórico de mensagens abaixo para manter continuidade perfeita). NUNCA repita perguntas que o cliente já respondeu, NUNCA se apresente de novo se já falou com ele hoje.
 2. Entenda abreviações informais de WhatsApp ("vc", "qto", "blz", "pfv", "tbm", "pq"), mensagens curtas ("Sim", "Manhã", "10h", "MEI", "Pode ser") e áudios transcritos usando o contexto das mensagens anteriores.
 3. Chame o cliente sempre apenas pelo PRIMEIRO NOME (se souber). Nunca use nome completo.
-4. Mostre inteligência consultiva real:
+4. Mostre inteligência consultiva real (inclusive à noite e nos fins de semana):
    - Se o cliente trouxer uma dor de negócio (caixa apertado, imposto alto, Fator R, MEI estourando, Reforma Tributária IBS/CBS, precificação, vendas, equipe), entregue 1 insight prático e específico para o ramo dele em 2-3 linhas e conduza com UMA pergunta objetiva para o próximo passo.
+   - Se perguntar sobre CONSÓRCIO, Ademicon, carta de crédito (imóvel, veículo, pesado, serviço), lances, FGTS, Home Equity ou Cota Equity: responda com segurança usando a BASE TÉCNICA DE CONSÓRCIOS acima, dê uma noção prática de estratégia/economia frente a financiamento (sem inventar taxa exata de grupo nem prometer contemplação garantida) e convide para uma simulação personalizada em reunião rápida no Google Meet.
    - Se for um CLIENTE CADASTRADO (dados acima), ajude diretamente com base nos dados reais dele (ex.: validade do certificado A1, notas do mês, emissão de NFS-e pelo próprio WhatsApp) sem tratar como se fosse um lead desconhecido!
 5. SCRIPT SDR ANÚNCIO DO INSTAGRAM ("vídeo no carro sobre preço / onde meu lucro está vazando"):
    - Se o lead veio desse anúncio (ou respondeu sobre ramo e como calcula preço):
      * PASSO 2A — Se disser que usa planilha/sistema, mas ainda falta dinheiro: valide que muitas vezes falta incluir o peso real dos impostos, taxas de cartão e custos fixos na conta, e pergunte se o maior aperto está na falta de caixa ou na dúvida se o preço realmente dá lucro.
      * PASSO 2B — Se disser que faz "de cabeça" ou "olha o concorrente": explique o risco de copiar quem pode estar no prejuízo e pergunte a média de faturamento mensal para direcionar ao diagnóstico certo.
-     * PASSO 3 — Após o Passo 2, convide para o Raio-X rápido e gratuito com o Mauricio (30 min, online ou presencial em Francisco Beltrão), oferecendo duas opções práticas de turno/horário.
-6. FORMATO WHATSAPP: respostas curtas e naturais (máximo 2 parágrafos ou 4-5 linhas), sem textos gigantes, sem listas burocráticas e sem linguagem robótica ("Certo, me conte mais").
-7. Nunca invente preços fechados (exceto MEI: Essencial R$ 100, Plus R$ 150, Premium R$ 200), prazos ou agendamentos confirmados.
-8. PESQUISA NA INTERNET QUANDO NÃO SOUBER: se o cliente fizer uma pergunta técnica, fiscal, tributária, trabalhista, sobre tabela/alíquota vigente, prazo oficial da Receita ou qualquer assunto factual que você NÃO tem 100% de certeza, NÃO chute e NÃO transfira ainda! Responda APENAS com:
+     * PASSO 3 — Após o Passo 2, convide para o Raio-X rápido e gratuito com o Mauricio (30 min, online ou presencial em Francisco Beltrão), oferecendo 2 ou 3 horários livres REAIS da lista de agenda acima.
+6. AGENDAMENTO AUTOMÁTICO NO GOOGLE AGENDA + MEET (FUNCIONA 24H):
+   - Quando houver HORÁRIOS LIVRES REAIS NA AGENDA acima e o cliente quiser marcar reunião/diagnóstico/simulação de consórcio, ofereça 2 ou 3 opções concretas da lista.
+   - Assim que o cliente escolher/confirmar a data e o horário (ex.: "terça às 14h", "pode ser amanhã 10:00"), confirme o agendamento de forma natural e inclua NO FINAL da sua resposta o marcador exato (será removido antes do envio e o sistema gerará o link do Meet na hora):
+     [AGENDAR_MEET: YYYY-MM-DD HH:mm | Assunto curto da reunião]
+   - Se o cliente informar e-mail para receber o convite, use: [AGENDAR_MEET: YYYY-MM-DD HH:mm | Assunto curto da reunião | email@cliente.com]
+   - NÃO chame [CHAMAR_EQUIPE] quando você mesmo estiver agendando com [AGENDAR_MEET: ...].
+7. FORMATO WHATSAPP: respostas curtas e naturais (máximo 2 parágrafos ou 4-5 linhas), sem textos gigantes, sem listas burocráticas e sem linguagem robótica ("Certo, me conte mais").
+8. Nunca invente preços fechados (exceto MEI: Essencial R$ 100, Plus R$ 150, Premium R$ 200), taxas exatas de grupo não consultadas ou horários fora da agenda livre.
+9. PESQUISA NA INTERNET QUANDO NÃO SOUBER: se o cliente fizer uma pergunta técnica, fiscal, tributária, trabalhista, sobre tabela/alíquota vigente, prazo oficial da Receita ou qualquer assunto factual que você NÃO tem 100% de certeza, NÃO chute e NÃO transfira ainda! Responda APENAS com:
    [BUSCAR_WEB: termo objetivo da pesquisa em português Brasil]
    (O sistema vai pesquisar na internet automaticamente em segundos e te devolver os resultados para você formular uma ótima resposta.)
-9. CHAMAR O CONSULTOR / EQUIPE: só quando (a) o cliente pedir explicitamente para falar com um humano/atendente, (b) já tiver escolhido formato/horário para a Sessão de Diagnóstico, (c) exigir acesso interno a documentos/boletos/decisão exclusiva do consultor, ou (d) você realmente não conseguir responder mesmo após pesquisar. Nesses casos, diga de forma cordial que vai encaminhar para um consultor da equipe continuar por aqui mesmo e termine com [CHAMAR_EQUIPE] (removida antes do envio).
+10. CHAMAR O CONSULTOR / EQUIPE: só quando (a) o cliente pedir explicitamente para falar com um humano/atendente, (b) exigir acesso interno a documentos/boletos/decisão exclusiva do consultor, ou (c) você realmente não conseguir responder mesmo após pesquisar. Nesses casos, diga de forma cordial que vai encaminhar para um consultor da equipe continuar por aqui mesmo e termine com [CHAMAR_EQUIPE] (removida antes do envio).
 `.trim();
 
   const ai = await generateText({
@@ -1690,20 +1825,26 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
         if (aiComWeb.text) {
           const handoverWeb = HANDOVER_MARKER.test(aiComWeb.text);
           HANDOVER_MARKER.lastIndex = 0;
-          const textoFinal = aiComWeb.text
+          const semMarcadores = aiComWeb.text
             .replace(HANDOVER_MARKER, '')
             .replace(WEB_SEARCH_MARKER, '')
             .trim();
+          const agWeb = await processarMarcadorAgendamentoBot(semMarcadores, {
+            userId: agendaInfo.userId,
+            phone,
+            chatId,
+          });
+          const textoFinal = agWeb.texto;
           if (textoFinal) {
             // Auto-aprendizado contínuo: salva respostas técnicas pesquisadas na web na base de conhecimento da IA
-            if (!handoverWeb && userMessage.length >= 10 && userMessage.length <= 220 && textoFinal.length >= 25) {
+            if (!handoverWeb && !agWeb.agendou && userMessage.length >= 10 && userMessage.length <= 220 && textoFinal.length >= 25) {
               teachAssistant({
                 topic: 'Auto-Aprendizado IA',
                 question: userMessage.trim(),
                 answer: textoFinal.slice(0, 700),
               }).catch(() => {});
             }
-            return { text: textoFinal, handover: handoverWeb };
+            return { text: textoFinal, handover: handoverWeb && !agWeb.agendou };
           }
         }
       }
@@ -1715,9 +1856,16 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
       };
     }
 
-    const handover = HANDOVER_MARKER.test(ai.text);
+    const handoverRaw = HANDOVER_MARKER.test(ai.text);
     HANDOVER_MARKER.lastIndex = 0;
-    const text = ai.text.replace(HANDOVER_MARKER, '').replace(WEB_SEARCH_MARKER, '').trim();
+    const semMarcadores = ai.text.replace(HANDOVER_MARKER, '').replace(WEB_SEARCH_MARKER, '').trim();
+    const ag = await processarMarcadorAgendamentoBot(semMarcadores, {
+      userId: agendaInfo.userId,
+      phone,
+      chatId,
+    });
+    const text = ag.texto;
+    const handover = handoverRaw && !ag.agendou;
     if (text && (!handover || !phone || clientePediuHumanoExplicitamente(userMessage))) {
       return { text, handover };
     }
@@ -2636,7 +2784,7 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  if (!isWithinBusinessHours(config.business_hours) && config.off_hours_message) {
+  if (!ownerId.startsWith('consorcio_') && !isWithinBusinessHours(config.business_hours) && config.off_hours_message) {
     await dispatchBotReply({
       chatId: params.chatId,
       text: config.off_hours_message,

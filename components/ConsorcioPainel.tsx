@@ -61,6 +61,8 @@ import {
   PLAYBOOK_INICIAL_ZOE,
   type CategoriaConhecimentoZoe,
   type ConhecimentoZoeItem,
+  type OfertaConsorcioItem,
+  type TipoOfertaConsorcio,
 } from '../lib/consorcio-inteligencia';
 import {
   calcularRadarOportunidadesConsorcio,
@@ -299,10 +301,23 @@ export default function ConsorcioPainel() {
   const [importandoPlanilha, setImportandoPlanilha] = useState(false);
   const planilhaInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Assistente Virtual IA (Zoe — Treinamento + Simulador + Carteira)
-  const [subAbaZoe, setSubAbaZoe] = useState<'ensinar' | 'conversar'>('ensinar');
+  // Assistente Virtual IA (Zoe — Treinamento + Cartas & Promoções + Simulador)
+  const [subAbaZoe, setSubAbaZoe] = useState<'ensinar' | 'ofertas' | 'conversar'>('ensinar');
   const [subAbaWa, setSubAbaWa] = useState<'central' | 'regras'>('central');
   const [conhecimentosZoe, setConhecimentosZoe] = useState<ConhecimentoZoeItem[]>([]);
+  const [ofertas, setOfertas] = useState<OfertaConsorcioItem[]>([]);
+  const [ofertaFiltro, setOfertaFiltro] = useState<'todas' | 'carta' | 'promocao'>('todas');
+  const [ofertaEditId, setOfertaEditId] = useState('');
+  const [ofertaTipo, setOfertaTipo] = useState<TipoOfertaConsorcio>('carta');
+  const [ofertaSeg, setOfertaSeg] = useState('imovel');
+  const [ofertaAdmin, setOfertaAdmin] = useState('Ademicon');
+  const [ofertaTitulo, setOfertaTitulo] = useState('');
+  const [ofertaValor, setOfertaValor] = useState('');
+  const [ofertaPrazo, setOfertaPrazo] = useState('');
+  const [ofertaParcela, setOfertaParcela] = useState('');
+  const [ofertaMeiaParcela, setOfertaMeiaParcela] = useState('');
+  const [ofertaTaxa, setOfertaTaxa] = useState('');
+  const [ofertaObs, setOfertaObs] = useState('');
   const [zoeCat, setZoeCat] = useState<CategoriaConhecimentoZoe>('consorciadora');
   const [zoeTitulo, setZoeTitulo] = useState('');
   const [zoeConteudo, setZoeConteudo] = useState('');
@@ -355,6 +370,7 @@ export default function ConsorcioPainel() {
       setBoletos(Array.isArray(d.boletos) ? d.boletos : []);
       setReunioes(Array.isArray(d.reunioes) ? d.reunioes : []);
       setConhecimentosZoe(Array.isArray(d.conhecimentosZoe) ? d.conhecimentosZoe : []);
+      setOfertas(Array.isArray(d.ofertas) ? d.ofertas : []);
       setGoogleConnected(Boolean(d.googleConnected));
       setGoogleEventos(Array.isArray(d.googleEventos) ? d.googleEventos : []);
       if (d.resumo) setResumo(d.resumo);
@@ -366,20 +382,21 @@ export default function ConsorcioPainel() {
 
   const consultarWhatsApp = useCallback(async () => {
     try {
-      const res = await fetch('/api/whatsapp/qrcode', {
+      const res = await fetch('/api/whatsapp/qrcode?statusOnly=1', {
         headers: { 'x-whatsapp-owner': 'consorcio' },
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) return;
-      if (d.connected) {
+      const statusNorm = String(d.status || '');
+      if (statusNorm === 'conectado' || d.connected) {
         setWaStatus('conectado');
-        setWaPhone(String(d.phone || ''));
-        setWaProfile(String(d.name || ''));
+        setWaPhone(String(d.phone_number || d.phone || ''));
+        setWaProfile(String(d.profile_name || d.name || ''));
         setWaQr('');
-      } else if (d.qr || d.qrCode) {
+      } else if (statusNorm === 'qrcode' || d.qr || d.qrCode) {
         setWaStatus('qrcode');
-        setWaQr(String(d.qr || d.qrCode));
-      } else if (d.connecting) {
+        setWaQr(String(d.qr_code || d.qr || d.qrCode || ''));
+      } else if (statusNorm === 'conectando' || d.connecting) {
         setWaStatus('conectando');
       } else {
         setWaStatus('desconectado');
@@ -397,6 +414,7 @@ export default function ConsorcioPainel() {
       const d = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(d.grupos)) {
         setGruposWa(d.grupos);
+        if (d.conectado) setWaStatus('conectado');
       }
     } finally {
       setCarregandoGrupos(false);
@@ -410,6 +428,12 @@ export default function ConsorcioPainel() {
   }, [carregar, consultarWhatsApp, carregarGruposWa]);
 
   useEffect(() => {
+    if (waStatus === 'conectado') {
+      carregarGruposWa();
+    }
+  }, [waStatus, carregarGruposWa]);
+
+  useEffect(() => {
     if (waStatus !== 'qrcode' && waStatus !== 'conectando') return;
     const t = setInterval(() => {
       consultarWhatsApp();
@@ -420,9 +444,10 @@ export default function ConsorcioPainel() {
   const gerarQrAssessor = async () => {
     setWaCarregando(true);
     try {
-      const res = await fetch('/api/whatsapp/qrcode?action=start', {
+      const res = await fetch('/api/whatsapp/qrcode', {
         method: 'POST',
-        headers: { 'x-whatsapp-owner': 'consorcio' },
+        headers: { 'Content-Type': 'application/json', 'x-whatsapp-owner': 'consorcio' },
+        body: JSON.stringify({ action: 'generate' }),
       });
       if (!res.ok) {
         toast.error('Não foi possível iniciar o WhatsApp.');
@@ -1036,7 +1061,7 @@ export default function ConsorcioPainel() {
   };
 
   const excluirRegistro = async (
-    entidade: 'cliente' | 'cota' | 'boleto' | 'vendedor' | 'administradora' | 'reuniao' | 'conhecimento_zoe',
+    entidade: 'cliente' | 'cota' | 'boleto' | 'vendedor' | 'administradora' | 'reuniao' | 'conhecimento_zoe' | 'oferta',
     id: string
   ) => {
     const res = await fetch(`/api/consorcio?entidade=${entidade}&id=${encodeURIComponent(id)}`, {
@@ -1115,6 +1140,86 @@ export default function ConsorcioPainel() {
     });
     if (res.ok) {
       toast.success(ativo ? 'Ensinamento ativado na Zoe.' : 'Ensinamento pausado.');
+      carregar();
+    }
+  };
+
+  const limparFormOferta = () => {
+    setOfertaEditId('');
+    setOfertaTipo('carta');
+    setOfertaSeg('imovel');
+    setOfertaAdmin(config.consorciadoraNome || 'Ademicon');
+    setOfertaTitulo('');
+    setOfertaValor('');
+    setOfertaPrazo('');
+    setOfertaParcela('');
+    setOfertaMeiaParcela('');
+    setOfertaTaxa('');
+    setOfertaObs('');
+  };
+
+  const editarOferta = (o: OfertaConsorcioItem) => {
+    setOfertaEditId(o.id);
+    setOfertaTipo(o.tipo);
+    setOfertaSeg(o.segmento || 'imovel');
+    setOfertaAdmin(o.administradora || 'Ademicon');
+    setOfertaTitulo(o.titulo || '');
+    setOfertaValor(o.valorCarta > 0 ? o.valorCarta.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    setOfertaPrazo(o.prazoMeses > 0 ? String(o.prazoMeses) : '');
+    setOfertaParcela(o.parcelaNormal > 0 ? o.parcelaNormal.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    setOfertaMeiaParcela(o.parcelaReduzida > 0 ? o.parcelaReduzida.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    setOfertaTaxa(o.taxaAdmPct > 0 ? String(o.taxaAdmPct) : '');
+    setOfertaObs(o.observacoes || '');
+  };
+
+  const salvarOferta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const valorNum = parseValorBR(ofertaValor);
+    if (!ofertaTitulo.trim() && valorNum <= 0) {
+      toast.error('Informe o título/plano ou o valor da carta.');
+      return;
+    }
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'salvar_oferta',
+          id: ofertaEditId || undefined,
+          tipo: ofertaTipo,
+          segmento: ofertaSeg,
+          administradora: ofertaAdmin || 'Ademicon',
+          titulo: ofertaTitulo.trim(),
+          valorCarta: valorNum,
+          prazoMeses: Number(ofertaPrazo) || 0,
+          parcelaNormal: parseValorBR(ofertaParcela),
+          parcelaReduzida: parseValorBR(ofertaMeiaParcela),
+          taxaAdmPct: Number(String(ofertaTaxa).replace(',', '.')) || 0,
+          observacoes: ofertaObs.trim(),
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d.error || 'Erro ao salvar oferta.');
+        return;
+      }
+      toast.success(ofertaEditId ? 'Item atualizado na tabela da IA!' : 'Adicionado ao catálogo de vendas da IA (Zoe e Léo)!');
+      limparFormOferta();
+      carregar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const alternarAtivoOferta = async (id: string, ativo: boolean) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entidade: 'oferta_ativo', id, ativo }),
+    });
+    if (res.ok) {
+      toast.success(ativo ? 'Oferta ativada na IA.' : 'Oferta pausada.');
       carregar();
     }
   };
@@ -2747,24 +2852,47 @@ export default function ConsorcioPainel() {
                     <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                       <div style={{ minWidth: 220 }}>
                         <label className="cli-field-label">Grupo WhatsApp para Boletos</label>
-                        <select
-                          className="form-control"
-                          style={{ height: 34, fontSize: 12.5 }}
-                          value={clienteSel.whatsappGrupoJid}
-                          onChange={(e) => vincularGrupoRapido(clienteSel.id, e.target.value)}
-                        >
-                          <option value="">Sem grupo vinculado</option>
-                          {clienteSel.whatsappGrupoJid && !gruposWa.some((g) => g.jid === clienteSel.whatsappGrupoJid) && (
-                            <option value={clienteSel.whatsappGrupoJid}>
-                              {clienteSel.whatsappGrupoNome || clienteSel.whatsappGrupoJid}
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <select
+                            className="form-control"
+                            style={{ height: 34, fontSize: 12.5, flex: 1 }}
+                            value={clienteSel.whatsappGrupoJid}
+                            onChange={(e) => vincularGrupoRapido(clienteSel.id, e.target.value)}
+                          >
+                            <option value="">
+                              {carregandoGrupos
+                                ? 'Carregando grupos...'
+                                : gruposWa.length === 0
+                                  ? waStatus === 'conectado'
+                                    ? 'Nenhum grupo encontrado'
+                                    : 'Sem grupo (WhatsApp desconectado)'
+                                  : 'Sem grupo vinculado'}
                             </option>
-                          )}
-                          {gruposWa.map((g) => (
-                            <option key={g.jid} value={g.jid}>
-                              {g.nome}
-                            </option>
-                          ))}
-                        </select>
+                            {clienteSel.whatsappGrupoJid && !gruposWa.some((g) => g.jid === clienteSel.whatsappGrupoJid) && (
+                              <option value={clienteSel.whatsappGrupoJid}>
+                                {clienteSel.whatsappGrupoNome || clienteSel.whatsappGrupoJid}
+                              </option>
+                            )}
+                            {gruposWa.map((g) => (
+                              <option key={g.jid} value={g.jid}>
+                                {g.nome}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              consultarWhatsApp();
+                              carregarGruposWa();
+                            }}
+                            disabled={carregandoGrupos}
+                            title="Sincronizar grupos do WhatsApp"
+                            className="btn btn-secondary"
+                            style={{ height: 34, width: 34, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                          >
+                            <RefreshCw size={13} className={carregandoGrupos ? 'animate-spin' : ''} />
+                          </button>
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -3785,6 +3913,13 @@ export default function ConsorcioPainel() {
               </button>
               <button
                 type="button"
+                onClick={() => setSubAbaZoe('ofertas')}
+                className={`cli-filter-pill${subAbaZoe === 'ofertas' ? ' solid-active' : ''}`}
+              >
+                <FileSpreadsheet size={13} /> Cartas &amp; Promoções ({ofertas.filter((o) => o.ativo).length})
+              </button>
+              <button
+                type="button"
                 onClick={() => setSubAbaZoe('conversar')}
                 className={`cli-filter-pill${subAbaZoe === 'conversar' ? ' solid-active' : ''}`}
               >
@@ -4048,6 +4183,238 @@ export default function ConsorcioPainel() {
                     </div>
                   )}
                 </div>
+              </div>
+            </div>
+          ) : subAbaZoe === 'ofertas' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16, alignItems: 'start' }}>
+              <form onSubmit={salvarOferta} className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {ofertaEditId ? 'Editar Carta / Promoção' : 'Cadastrar Carta Básica ou Promoção'}
+                  </div>
+                  {ofertaEditId && (
+                    <button type="button" onClick={limparFormOferta} className="cli-icon-action">
+                      Cancelar edição
+                    </button>
+                  )}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  Tudo o que ficar <strong>Ativo</strong> aqui é usado automaticamente pela <strong>Zoe</strong> e pelo <strong>Léo</strong> no WhatsApp (inclusive após o horário comercial) para passar valores reais aos leads.
+                </div>
+
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => setOfertaTipo('carta')}
+                    className={`cli-filter-pill${ofertaTipo === 'carta' ? ' solid-active' : ''}`}
+                    style={{ flex: 1, justifyContent: 'center' }}
+                  >
+                    Carta Básica
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOfertaTipo('promocao')}
+                    className={`cli-filter-pill${ofertaTipo === 'promocao' ? ' solid-active' : ''}`}
+                    style={{ flex: 1, justifyContent: 'center' }}
+                  >
+                    Promoção / Campanha
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label className="cli-field-label">Segmento</label>
+                    <select className="form-control" value={ofertaSeg} onChange={(e) => setOfertaSeg(e.target.value)}>
+                      <option value="imovel">Imóvel</option>
+                      <option value="veiculo">Veículo Leve</option>
+                      <option value="pesado">Pesados / Agro</option>
+                      <option value="servico">Serviços</option>
+                      <option value="equity">Home / Cota Equity</option>
+                      <option value="geral">Geral</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Administradora</label>
+                    <input
+                      className="form-control"
+                      value={ofertaAdmin}
+                      onChange={(e) => setOfertaAdmin(e.target.value)}
+                      placeholder="Ademicon"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="cli-field-label">
+                    {ofertaTipo === 'promocao' ? 'Título da Promoção / Campanha *' : 'Plano / Grupo / Apelido'}
+                  </label>
+                  <input
+                    className="form-control"
+                    value={ofertaTitulo}
+                    onChange={(e) => setOfertaTitulo(e.target.value)}
+                    placeholder={
+                      ofertaTipo === 'promocao'
+                        ? 'Ex: Campanha Dezembro · 1ª parcela em 2x no cartão'
+                        : 'Ex: Grupo 1045 · Meia Parcela até contemplação'
+                    }
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label className="cli-field-label">Valor da Carta (R$)</label>
+                    <input
+                      className="form-control"
+                      value={ofertaValor}
+                      onChange={(e) => setOfertaValor(e.target.value)}
+                      placeholder="300.000,00"
+                    />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Prazo (meses)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="form-control"
+                      value={ofertaPrazo}
+                      onChange={(e) => setOfertaPrazo(e.target.value)}
+                      placeholder="180"
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label className="cli-field-label">Parcela Cheia (R$)</label>
+                    <input
+                      className="form-control"
+                      value={ofertaParcela}
+                      onChange={(e) => setOfertaParcela(e.target.value)}
+                      placeholder="1.980,00"
+                    />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Meia-Parcela (R$)</label>
+                    <input
+                      className="form-control"
+                      value={ofertaMeiaParcela}
+                      onChange={(e) => setOfertaMeiaParcela(e.target.value)}
+                      placeholder="990,00"
+                    />
+                  </div>
+                  <div>
+                    <label className="cli-field-label">Taxa Adm (%)</label>
+                    <input
+                      className="form-control"
+                      value={ofertaTaxa}
+                      onChange={(e) => setOfertaTaxa(e.target.value)}
+                      placeholder="18"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="cli-field-label">
+                    {ofertaTipo === 'promocao' ? 'Regras, Condições e Validade' : 'Estratégia de Lance / Observações de Venda'}
+                  </label>
+                  <textarea
+                    className="form-control"
+                    rows={3}
+                    value={ofertaObs}
+                    onChange={(e) => setOfertaObs(e.target.value)}
+                    placeholder={
+                      ofertaTipo === 'promocao'
+                        ? 'Válido até 31/12. Aplicável para cartas a partir de R$ 200 mil...'
+                        : 'Ex: Aceita lance embutido de 30% + lance fixo 25%. Ideal para alavancagem com aluguel.'
+                    }
+                  />
+                </div>
+
+                <button type="submit" disabled={salvando} className="btn btn-primary" style={{ justifyContent: 'center' }}>
+                  {salvando ? 'Salvando...' : ofertaEditId ? 'Atualizar na Tabela da IA' : 'Salvar na Tabela da IA'}
+                </button>
+              </form>
+
+              <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Catálogo Ativo na IA ({ofertas.length})
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(['todas', 'carta', 'promocao'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setOfertaFiltro(f)}
+                        className={`cli-filter-pill${ofertaFiltro === f ? ' solid-active' : ''}`}
+                      >
+                        {f === 'todas' ? 'Todas' : f === 'carta' ? 'Cartas' : 'Promoções'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {ofertas.filter((o) => ofertaFiltro === 'todas' || o.tipo === ofertaFiltro).length === 0 ? (
+                  <div style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                    Nenhuma carta básica ou promoção cadastrada ainda. Cadastre ao lado para a Zoe e o Léo usarem nas vendas.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 540, overflowY: 'auto' }}>
+                    {ofertas
+                      .filter((o) => ofertaFiltro === 'todas' || o.tipo === ofertaFiltro)
+                      .map((o) => (
+                        <div key={o.id} className="cli-appt-row" style={{ alignItems: 'flex-start', opacity: o.ativo ? 1 : 0.55 }}>
+                          <div style={{ flex: '1 1 240px', minWidth: 180 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className={`saas-delta-pill ${o.tipo === 'promocao' ? 'up' : 'neutral'}`} style={{ fontSize: 11 }}>
+                                {o.tipo === 'promocao' ? 'Promoção' : 'Carta'}
+                              </span>
+                              <span className="saas-delta-pill neutral" style={{ fontSize: 11 }}>
+                                {o.segmento} · {o.administradora}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4 }}>
+                              {o.titulo || (o.valorCarta > 0 ? `Carta ${fmtBRL(o.valorCarta)}` : 'Oferta')}
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                              {o.valorCarta > 0 && <span>Crédito: <strong>{fmtBRL(o.valorCarta)}</strong></span>}
+                              {o.prazoMeses > 0 && <span>Prazo: <strong>{o.prazoMeses}x</strong></span>}
+                              {o.parcelaNormal > 0 && <span>Parcela: <strong>{fmtBRL(o.parcelaNormal)}</strong></span>}
+                              {o.parcelaReduzida > 0 && <span>Meia: <strong>{fmtBRL(o.parcelaReduzida)}</strong></span>}
+                              {o.taxaAdmPct > 0 && <span>Taxa: <strong>{o.taxaAdmPct}%</strong></span>}
+                            </div>
+                            {o.observacoes && (
+                              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.4 }}>
+                                {o.observacoes}
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => alternarAtivoOferta(o.id, !o.ativo)}
+                              className="cli-icon-action"
+                              style={{ color: o.ativo ? 'var(--green)' : 'var(--text-muted)' }}
+                            >
+                              {o.ativo ? 'Ativo' : 'Pausado'}
+                            </button>
+                            <button type="button" onClick={() => editarOferta(o)} className="cli-icon-action">
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => excluirRegistro('oferta', o.id)}
+                              className="cli-icon-action"
+                              style={{ color: 'var(--red)' }}
+                              title="Excluir"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (

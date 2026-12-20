@@ -17,8 +17,11 @@ import {
 import { detectarComprovantePagamentoConsorcio } from './consorcio-carteira-pro';
 import {
   INTELIGENCIA_NATIVA_CONSORCIOS,
+  formatarCatalogoOfertasParaIa,
   type CategoriaConhecimentoZoe,
   type ConhecimentoZoeItem,
+  type OfertaConsorcioItem,
+  type TipoOfertaConsorcio,
 } from './consorcio-inteligencia';
 import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
@@ -278,7 +281,63 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS comissao_pct NUMERIC(6,2) NOT NULL DEFAULT 0`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS comissao_parcelas INT NOT NULL DEFAULT 1`);
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS consorcio_ofertas (
+      id TEXT PRIMARY KEY,
+      dono_user_id TEXT NOT NULL,
+      tipo TEXT NOT NULL DEFAULT 'carta',
+      segmento TEXT NOT NULL DEFAULT 'imovel',
+      administradora TEXT NOT NULL DEFAULT 'Ademicon',
+      titulo TEXT NOT NULL DEFAULT '',
+      valor_carta NUMERIC(14,2) NOT NULL DEFAULT 0,
+      prazo_meses INTEGER NOT NULL DEFAULT 0,
+      parcela_normal NUMERIC(14,2) NOT NULL DEFAULT 0,
+      parcela_reduzida NUMERIC(14,2) NOT NULL DEFAULT 0,
+      taxa_adm_pct NUMERIC(6,2) NOT NULL DEFAULT 0,
+      observacoes TEXT NOT NULL DEFAULT '',
+      ativo BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await db.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS idx_consorcio_ofertas_dono
+      ON consorcio_ofertas (dono_user_id, ativo)
+  `);
+
   tabelasGarantidas = true;
+}
+
+function mapearOfertaRow(r: any): OfertaConsorcioItem {
+  return {
+    id: String(r.id),
+    tipo: String(r.tipo || 'carta') === 'promocao' ? ('promocao' as TipoOfertaConsorcio) : ('carta' as TipoOfertaConsorcio),
+    segmento: String(r.segmento || 'imovel'),
+    administradora: String(r.administradora || 'Ademicon'),
+    titulo: String(r.titulo || ''),
+    valorCarta: Number(r.valor_carta || 0),
+    prazoMeses: Number(r.prazo_meses || 0),
+    parcelaNormal: Number(r.parcela_normal || 0),
+    parcelaReduzida: Number(r.parcela_reduzida || 0),
+    taxaAdmPct: Number(r.taxa_adm_pct || 0),
+    observacoes: String(r.observacoes || ''),
+    ativo: r.ativo !== false,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
+  };
+}
+
+export async function listarOfertasConsorcioAtivas(donoUserId?: string): Promise<OfertaConsorcioItem[]> {
+  await ensureConsorcioTables();
+  const rows = donoUserId
+    ? await db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM consorcio_ofertas WHERE dono_user_id = $1 AND ativo = TRUE ORDER BY tipo ASC, valor_carta ASC, created_at DESC LIMIT 80`,
+        donoUserId
+      ).catch(() => [])
+    : await db.$queryRawUnsafe<any[]>(
+        `SELECT * FROM consorcio_ofertas WHERE ativo = TRUE ORDER BY tipo ASC, valor_carta ASC, created_at DESC LIMIT 80`
+      ).catch(() => []);
+  return (Array.isArray(rows) ? rows : []).map(mapearOfertaRow);
 }
 
 export async function carregarPainelConsorcio(
@@ -294,6 +353,7 @@ export async function carregarPainelConsorcio(
   boletos: BoletoConsorcioItem[];
   reunioes: ReuniaoLeadConsorcioItem[];
   conhecimentosZoe: ConhecimentoZoeItem[];
+  ofertas: OfertaConsorcioItem[];
   googleConnected: boolean;
   googleEventos: Array<{ id: string; titulo: string; dataHoraIso: string; diaInteiro: boolean; local?: string }>;
   resumo: ResumoConsorcio;
@@ -365,7 +425,7 @@ export async function carregarPainelConsorcio(
     empresaConsultor?.razaoSocial || empresaConsultor?.nomeFantasia || ''
   ).trim();
 
-  const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, googleToken] = await Promise.all([
+  const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, ofertaRows, googleToken] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM consorcio_vendedores WHERE dono_user_id = ANY($1::text[]) ORDER BY nome ASC`,
       escopoIds
@@ -392,6 +452,10 @@ export async function carregarPainelConsorcio(
     ).catch(() => []),
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM consorcio_zoe_conhecimento WHERE dono_user_id = ANY($1::text[]) ORDER BY created_at DESC LIMIT 100`,
+      escopoIds
+    ).catch(() => []),
+    db.$queryRawUnsafe<any[]>(
+      `SELECT * FROM consorcio_ofertas WHERE dono_user_id = ANY($1::text[]) ORDER BY tipo ASC, valor_carta ASC, created_at DESC LIMIT 120`,
       escopoIds
     ).catch(() => []),
     obterGoogleCalendarAccessToken(donoUserId).catch(() => null),
@@ -669,6 +733,8 @@ export async function carregarPainelConsorcio(
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
   }));
 
+  const ofertas: OfertaConsorcioItem[] = (Array.isArray(ofertaRows) ? ofertaRows : []).map(mapearOfertaRow);
+
   return {
     config,
     vendedores,
@@ -679,6 +745,7 @@ export async function carregarPainelConsorcio(
     boletos,
     reunioes,
     conhecimentosZoe,
+    ofertas,
     googleConnected,
     googleEventos,
     resumo,
@@ -803,11 +870,13 @@ export async function executarAssistenteConsorcio(params: {
     .map((k) => `[${k.categoria.toUpperCase()}] ${k.titulo}: ${k.conteudo.slice(0, 900)}`)
     .join('\n');
 
+  const catalogoOfertas = formatarCatalogoOfertasParaIa(painel.ofertas || []);
   const blocoTreinamento = [
     INTELIGENCIA_NATIVA_CONSORCIOS,
     painel.config.consorciadoraNome ? `\nCONSORCIADORA VINCULADA: ${painel.config.consorciadoraNome}` : '',
     painel.config.tomVozZoe ? `TOM DE VOZ CONFIGURADO: ${painel.config.tomVozZoe}` : '',
     painel.config.regrasOuroZoe ? `REGRAS DE OURO DO ASSESSOR:\n${painel.config.regrasOuroZoe}` : '',
+    catalogoOfertas ? `\n${catalogoOfertas}` : '',
     ensinamentosAtivos ? `\nBASE DE CONHECIMENTO ENSINADA PELO ASSESSOR (PRIORIDADE MÁXIMA):\n${ensinamentosAtivos}` : '',
   ]
     .filter(Boolean)

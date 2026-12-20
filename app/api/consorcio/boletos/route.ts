@@ -4,6 +4,7 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { extrairTextoPdfServidor } from '../../../../lib/financas-pessoais-fatura';
+import { generateText, stripJsonFences } from '../../../../lib/ai-provider';
 import { carregarPainelConsorcio, ensureConsorcioTables } from '../../../../lib/consorcio-service';
 import {
   extrairDadosBoletoConsorcio,
@@ -43,7 +44,66 @@ export async function POST(request: Request) {
         const dataUrl = String(arq?.dataUrl || '').trim();
         const textoPdf = dataUrl ? await extrairTextoPdfServidor(dataUrl) : String(arq?.textoExtraido || '');
         const extraido = extrairDadosBoletoConsorcio(textoPdf, arquivoNome);
-        const match = identificarClienteDoBoleto(extraido, painel.clientes, painel.cotas, arquivoNome);
+        let match = identificarClienteDoBoleto(extraido, painel.clientes, painel.cotas, arquivoNome, textoPdf);
+
+        // Fallback inteligente por IA: quando o layout do banco/administradora foge dos padrões determinísticos
+        if (match.confianca === 'nenhuma' && textoPdf.trim().length >= 20 && painel.clientes.length > 0) {
+          try {
+            const listaClientes = painel.clientes
+              .slice(0, 120)
+              .map((c) => `${c.id} | ${c.nome}${c.cpfCnpj ? ` | ${c.cpfCnpj}` : ''}`)
+              .join('\n');
+            const iaResp = await generateText({
+              preferred: 'groq',
+              system:
+                'Você identifica a qual cliente cadastrado pertence um boleto de consórcio. Responda APENAS JSON válido: {"clienteId": string|null, "pagador": string, "cpfCnpj": string, "grupo": string, "cota": string}. Se não tiver certeza razoável, use clienteId: null.',
+              prompt: `ARQUIVO: ${arquivoNome}\n\nTEXTO DO BOLETO:\n${textoPdf.slice(0, 2600)}\n\nCLIENTES CADASTRADOS (id | nome | cpf/cnpj):\n${listaClientes}`,
+              maxTokens: 220,
+              temperature: 0.1,
+              timeoutMs: 12000,
+            });
+            if (iaResp.text) {
+              const parsed = JSON.parse(stripJsonFences(iaResp.text));
+              if (parsed?.pagador && !extraido.pagador) extraido.pagador = String(parsed.pagador).trim();
+              if (parsed?.cpfCnpj && !extraido.cpfCnpj) extraido.cpfCnpj = String(parsed.cpfCnpj).replace(/\D/g, '');
+              if (parsed?.grupo && !extraido.grupo) extraido.grupo = String(parsed.grupo).trim();
+              if (parsed?.cota && !extraido.cota) extraido.cota = String(parsed.cota).trim();
+
+              const cliIa = parsed?.clienteId
+                ? painel.clientes.find((c) => c.id === String(parsed.clienteId))
+                : null;
+              if (cliIa) {
+                const cotaIa =
+                  painel.cotas.find(
+                    (ct) =>
+                      ct.clienteId === cliIa.id &&
+                      extraido.grupo &&
+                      extraido.cota &&
+                      ct.grupo.replace(/^0+/, '') === extraido.grupo.replace(/^0+/, '') &&
+                      ct.cota.replace(/^0+/, '') === extraido.cota.replace(/^0+/, '')
+                  ) || painel.cotas.find((ct) => ct.clienteId === cliIa.id && ct.status !== 'cancelada');
+                match = {
+                  clienteId: cliIa.id,
+                  clienteNome: cliIa.nome,
+                  cotaId: cotaIa?.id || '',
+                  cotaApelido: cotaIa?.apelido || '',
+                  grupo: extraido.grupo || cotaIa?.grupo || '',
+                  cota: extraido.cota || cotaIa?.cota || '',
+                  destinoJid: cotaIa?.whatsappGrupoJid || cliIa.whatsappGrupoJid || '',
+                  destinoNome: cotaIa?.whatsappGrupoJid
+                    ? cotaIa.whatsappGrupoNome || cotaIa.whatsappGrupoJid
+                    : cliIa.whatsappGrupoNome || '',
+                  confianca: 'media',
+                  motivoMatch: `Identificado por IA (${cliIa.nome}) — confirmar`,
+                };
+              } else {
+                match = identificarClienteDoBoleto(extraido, painel.clientes, painel.cotas, arquivoNome, textoPdf);
+              }
+            }
+          } catch {
+            // fallback silencioso
+          }
+        }
 
         const mensagemSugerida = montarMensagemBoletoConsorcio({
           template: painel.config.mensagemPadraoBoleto,

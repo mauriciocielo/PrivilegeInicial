@@ -284,15 +284,50 @@ export async function extrairImagensPdfServidor(dataUrl: string, maxPages = 3): 
   }
 }
 
+function extrairTextoPdfPuroZlib(buf: Buffer): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const zlib = require('zlib') as typeof import('zlib');
+    const pdfStr = buf.toString('binary');
+    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+    let match: RegExpExecArray | null;
+    let allText = '';
+    while ((match = streamRegex.exec(pdfStr)) !== null) {
+      try {
+        allText += '\n' + zlib.inflateSync(Buffer.from(match[1], 'binary')).toString('latin1');
+      } catch {
+        // stream não comprimido com deflate
+      }
+    }
+    const out: string[] = [];
+    const tjRegex = /\(([^()]*)\)\s*Tj/g;
+    let m: RegExpExecArray | null;
+    while ((m = tjRegex.exec(allText)) !== null) {
+      const t = m[1].replace(/\\\(/g, '(').replace(/\\\)/g, ')').replace(/\\\\/g, '\\').trim();
+      if (t) out.push(t);
+    }
+    return out.join('\n').trim();
+  } catch {
+    return '';
+  }
+}
+
 /** Texto de um PDF recebido como data URL (base64), extraído no servidor. Faz fallback para Vision quando o PDF for imagem escaneada. */
 export async function extrairTextoPdfServidor(dataUrl: string, opcoes?: { semVision?: boolean }): Promise<string> {
+  const b64 = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
+  const buf = Buffer.from(b64, 'base64');
+  let texto = '';
   try {
-    const b64 = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
-    const data = new Uint8Array(Buffer.from(b64, 'base64'));
-    // webpackIgnore: carrega do node_modules em tempo de execução (no Railway), como no Node puro.
-    // Empacotado pelo webpack, o pdfjs procura o worker em caminho errado e a leitura falha.
+    const data = new Uint8Array(buf);
     const pdfjs: any = await import(/* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs');
-    const doc = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;
+    if (pdfjs?.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
+      const path = await import('path');
+      const { pathToFileURL } = await import('url');
+      pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(
+        path.join(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs')
+      ).href;
+    }
+    const doc = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false, disableWorker: true }).promise;
     const paginas: string[] = [];
     for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
       const pagina = await doc.getPage(i);
@@ -312,9 +347,19 @@ export async function extrairTextoPdfServidor(dataUrl: string, opcoes?: { semVis
           .join('\n')
       );
     }
-    const texto = paginas.join('\n').trim();
-    if (texto.length >= 20 || opcoes?.semVision) return texto;
+    texto = paginas.join('\n').trim();
+  } catch (err) {
+    console.warn('[Fatura] Falha ao extrair texto com pdfjs, tentando fallback zlib:', err);
+  }
 
+  if (texto.length < 20) {
+    const textoZlib = extrairTextoPdfPuroZlib(buf);
+    if (textoZlib.length > texto.length) texto = textoZlib;
+  }
+
+  if (texto.length >= 20 || opcoes?.semVision) return texto;
+
+  try {
     // PDF sem texto selecionável (imagem escaneada / print de app bancário): extrai imagem e lê com Vision AI
     const imagens = await extrairImagensPdfServidor(dataUrl, 3);
     if (imagens.length === 0) return texto;
@@ -332,8 +377,8 @@ export async function extrairTextoPdfServidor(dataUrl: string, opcoes?: { semVis
     }
     return ocrPaginas.join('\n').trim() || texto;
   } catch (err) {
-    console.warn('[Fatura] Falha ao extrair texto do PDF:', err);
-    return '';
+    console.warn('[Fatura] Falha no fallback Vision do PDF:', err);
+    return texto;
   }
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { listarGruposBaileys, peekBaileysSessionStatus } from '../../../../lib/baileys-manager';
+import { getWhatsAppConfig } from '../../../../lib/whatsapp-service';
 import { getEmailDbPool } from '../../../../lib/email-db';
 import { ownerIdWhatsAppConsorcio } from '../../../../lib/consorcio-utils';
 
@@ -18,11 +19,19 @@ export async function GET(request: Request) {
 
     const ownerId = ownerIdWhatsAppConsorcio(auth.session.userId);
     const status = peekBaileysSessionStatus(ownerId);
+    const config = await getWhatsAppConfig(ownerId).catch(() => null);
     const mapa = new Map<string, { jid: string; nome: string; participantes: number }>();
 
-    const conectado = status?.status === 'conectado';
-    if (conectado) {
+    // Se a sessão ainda não acordou em memória após restart, mas consta conectada no banco,
+    // `listarGruposBaileys` chama `ensureBaileysConnected(true, ownerId)` para restaurar e buscar ao vivo.
+    let conectado = status?.status === 'conectado';
+    if (conectado || config?.status === 'conectado') {
       const aoVivo = await listarGruposBaileys(ownerId).catch(() => []);
+      if (aoVivo.length > 0) {
+        conectado = true;
+      } else {
+        conectado = peekBaileysSessionStatus(ownerId)?.status === 'conectado';
+      }
       for (const g of aoVivo) {
         mapa.set(g.jid, g);
       }

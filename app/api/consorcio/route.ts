@@ -110,6 +110,51 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (acao === 'salvar_oferta') {
+      const tipo = String(body?.tipo || 'carta') === 'promocao' ? 'promocao' : 'carta';
+      const segmento = String(body?.segmento || 'imovel').trim() || 'imovel';
+      const administradora = String(body?.administradora || 'Ademicon').trim() || 'Ademicon';
+      const titulo = String(body?.titulo || '').trim();
+      const valorCarta = Number(body?.valorCarta || 0);
+      const prazoMeses = Math.max(0, Math.trunc(Number(body?.prazoMeses || 0)));
+      const parcelaNormal = Number(body?.parcelaNormal || 0);
+      const parcelaReduzida = Number(body?.parcelaReduzida || 0);
+      const taxaAdmPct = Number(body?.taxaAdmPct || 0);
+      const observacoes = String(body?.observacoes || '').trim();
+
+      if (!titulo && valorCarta <= 0) {
+        return NextResponse.json({ error: 'Informe um título/plano ou o valor da carta.' }, { status: 400 });
+      }
+
+      const id = String(body?.id || '').trim() || crypto.randomUUID();
+      const existe = await db.$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_ofertas WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      if (Array.isArray(existe) && existe.length > 0) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_ofertas
+              SET tipo = $1, segmento = $2, administradora = $3, titulo = $4, valor_carta = $5,
+                  prazo_meses = $6, parcela_normal = $7, parcela_reduzida = $8, taxa_adm_pct = $9,
+                  observacoes = $10, updated_at = NOW()
+            WHERE id = $11 AND dono_user_id = $12`,
+          tipo, segmento, administradora, titulo, valorCarta,
+          prazoMeses, parcelaNormal, parcelaReduzida, taxaAdmPct,
+          observacoes, id, donoId
+        );
+      } else {
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_ofertas
+            (id, dono_user_id, tipo, segmento, administradora, titulo, valor_carta, prazo_meses, parcela_normal, parcela_reduzida, taxa_adm_pct, observacoes, ativo, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW())`,
+          id, donoId, tipo, segmento, administradora, titulo, valorCarta,
+          prazoMeses, parcelaNormal, parcelaReduzida, taxaAdmPct, observacoes
+        );
+      }
+      return NextResponse.json({ ok: true, id });
+    }
+
     if (acao === 'salvar_conhecimento_zoe') {
       const titulo = String(body?.titulo || '').trim();
       let conteudo = String(body?.conteudo || '').trim();
@@ -774,6 +819,16 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (entidade === 'oferta_ativo') {
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_ofertas SET ativo = $1, updated_at = NOW() WHERE id = $2 AND dono_user_id = $3`,
+        Boolean(body?.ativo),
+        id,
+        donoId
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Entidade inválida.' }, { status: 400 });
   } catch (error) {
     console.error('Erro em PATCH /api/consorcio:', error);
@@ -821,6 +876,10 @@ export async function DELETE(request: Request) {
     }
     if (entidade === 'conhecimento_zoe') {
       await db.$executeRawUnsafe(`DELETE FROM consorcio_zoe_conhecimento WHERE id = $1 AND dono_user_id = $2`, id, donoId);
+      return NextResponse.json({ ok: true });
+    }
+    if (entidade === 'oferta') {
+      await db.$executeRawUnsafe(`DELETE FROM consorcio_ofertas WHERE id = $1 AND dono_user_id = $2`, id, donoId);
       return NextResponse.json({ ok: true });
     }
 

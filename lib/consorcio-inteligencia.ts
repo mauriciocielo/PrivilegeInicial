@@ -15,6 +15,71 @@ export interface ConhecimentoZoeItem {
   createdAt: string;
 }
 
+export type TipoOfertaConsorcio = 'carta' | 'promocao';
+
+export interface OfertaConsorcioItem {
+  id: string;
+  tipo: TipoOfertaConsorcio;
+  segmento: string;
+  administradora: string;
+  titulo: string;
+  valorCarta: number;
+  prazoMeses: number;
+  parcelaNormal: number;
+  parcelaReduzida: number;
+  taxaAdmPct: number;
+  observacoes: string;
+  ativo: boolean;
+  createdAt: string;
+}
+
+export function formatarCatalogoOfertasParaIa(ofertas: OfertaConsorcioItem[]): string {
+  const ativas = (ofertas || []).filter((o) => o.ativo);
+  if (ativas.length === 0) return '';
+
+  const fmt = (v: number) =>
+    v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
+
+  const cartas = ativas.filter((o) => o.tipo === 'carta').slice(0, 30);
+  const promos = ativas.filter((o) => o.tipo === 'promocao').slice(0, 15);
+  const blocos: string[] = [];
+
+  if (cartas.length > 0) {
+    const linhasCartas = cartas.map((c) => {
+      const partes = [
+        `[${c.segmento.toUpperCase()}]`,
+        c.administradora ? `${c.administradora}` : '',
+        c.titulo ? `(${c.titulo})` : '',
+        c.valorCarta > 0 ? `Carta ${fmt(c.valorCarta)}` : '',
+        c.prazoMeses > 0 ? `em ${c.prazoMeses}x` : '',
+        c.parcelaNormal > 0 ? `Parcela: ${fmt(c.parcelaNormal)}` : '',
+        c.parcelaReduzida > 0 ? `Meia-Parcela: ${fmt(c.parcelaReduzida)}` : '',
+        c.taxaAdmPct > 0 ? `Taxa Adm: ${c.taxaAdmPct}%` : '',
+        c.observacoes ? `— ${c.observacoes}` : '',
+      ].filter(Boolean);
+      return `• ${partes.join(' · ')}`;
+    });
+    blocos.push(`CARTAS BÁSICAS CADASTRADAS PELO CONSULTOR (USE ESTES VALORES REAIS):\n${linhasCartas.join('\n')}`);
+  }
+
+  if (promos.length > 0) {
+    const linhasPromos = promos.map((p) => {
+      const partes = [
+        `[${p.segmento.toUpperCase()}]`,
+        p.administradora ? p.administradora : '',
+        p.titulo,
+        p.valorCarta > 0 ? `Carta ${fmt(p.valorCarta)}` : '',
+        p.parcelaReduzida > 0 ? `Parcela reduzida ${fmt(p.parcelaReduzida)}` : p.parcelaNormal > 0 ? `Parcela ${fmt(p.parcelaNormal)}` : '',
+        p.observacoes ? `— ${p.observacoes}` : '',
+      ].filter(Boolean);
+      return `• ${partes.join(' · ')}`;
+    });
+    blocos.push(`PROMOÇÕES E CAMPANHAS ATIVAS DO CONSULTOR:\n${linhasPromos.join('\n')}`);
+  }
+
+  return blocos.join('\n\n');
+}
+
 export const CATEGORIAS_CONHECIMENTO_ZOE: Array<{ id: CategoriaConhecimentoZoe; label: string }> = [
   { id: 'consorciadora', label: 'Regras da Consorciadora' },
   { id: 'tabelas_grupos', label: 'Tabelas & Grupos' },
@@ -61,12 +126,17 @@ BASE TÉCNICA DE INTELIGÊNCIA EM CONSÓRCIOS (BRASIL · LEI 11.795/2008 · BANC
      * Aposentadoria Imobiliária: construir patrimônio via consórcio de imóveis para gerar renda passiva vitalícia com aluguéis, reduzindo dependência do INSS (o aluguel pós-contemplação ajuda a pagar parcelas restantes e escalar novos imóveis).
      * Investimento e Alavancagem Patrimonial: compra programada sem juros, negociação à vista com desconto, diversificação de imóveis/terrenos e valorização patrimonial.
    - SOLUÇÕES DE CRÉDITO COMPLEMENTARES ADEMICON:
-     * Home Equity (Crédito com Garantia de Imóvel): utiliza imóvel quitado (residencial ou comercial) em alienação fiduciária sem precisar vender (mantém posse, uso e aluguel); dinheiro de uso livre (expansão de negócios, quitação de dívidas caras, investimentos ou bens no exterior) com prazos longos e juros bem menores que crédito pessoal/cheque especial.
-     * Cota Equity: modalidade de crédito que utiliza cotas ativas de consórcio como garantia (conforme regras vigentes).
+     * Home Equity (Crédito com Garantia de Imóvel): utiliza imóvel próprio quitado (ou saldo baixo), residencial ou comercial, em alienação fiduciária sem precisar vender (mantém posse, uso e aluguel); recurso de uso livre (capital de giro, expansão de negócios, quitação de dívidas caras, investimentos). Prazos de até 240 meses e taxas a partir de ~1,09% a.m. + IPCA (sujeito à análise de crédito e avaliação do imóvel).
+     * Cota Equity: solução rápida para quem já tem cota ativa NÃO contemplada (imóveis ou serviços) na Ademicon, usando a própria cota como garantia, com prazos estendidos e taxas a partir de ~1,99% a.m. (simulação exata pelo app/consultor).
    - MODALIDADES DE LANCE E PLANOS ADEMICON:
-     * Sorteio mensal (Loteria Federal), Lance Livre (maior percentual vence), Lance Fixo (percentual pré-definido no grupo, ex.: 20%, 25% ou 30%, com desempate pela aproximação do 1º prêmio da Loteria Federal), Lance Embutido (usa parte da própria carta como lance, ex.: carta 100k com 30k embutido = 70k líquidos), Lance Limitado e Lance Fidelidade (diferencial Ademicon que premia pontualidade e histórico de permanência em grupos elegíveis).
+     * Sorteio mensal (Loteria Federal), Lance Livre (maior percentual vence), Lance Fixo (percentual definido no grupo, com desempate pela aproximação da Loteria Federal), Lance Embutido (usa parte da própria carta como lance, ex.: carta 100k com 30k embutido = 70k líquidos), Lance Limitado e Lance Fidelidade (diferencial Ademicon que premia pontualidade e permanência em grupos elegíveis).
      * O valor do lance só é cobrado/descontado se a proposta for vencedora na assembleia.
-     * Meia-Parcela / Parcela Reduzida: disponível em grupos/condições específicas para dar fôlego financeiro inicial até a contemplação (sempre confirmar no regulamento/aditivo do grupo).
+     * Meia-Parcela / Parcela Reduzida: disponível em grupos/condições específicas para dar fôlego financeiro inicial até a contemplação (ideal para quem ainda paga aluguel; sempre confirmar no regulamento/aditivo do grupo).
+   - REGRAS DE FATURAMENTO, GARANTIAS, TAXAS E TRANSFERÊNCIA:
+     * Taxa de Administração (remuneração da Ademicon diluída nas parcelas) + Fundo de Reserva (poupança coletiva de segurança para cobrir inadimplências/imprevistos do grupo — eventual sobra ao final do grupo é devolvida proporcionalmente aos participantes adimplentes).
+     * Pós-contemplação / Faturamento: após aprovação cadastral, a Ademicon paga diretamente ao vendedor/fornecedor. Imóveis exigem certidões negativas, avaliação de engenharia e registro da alienação fiduciária em cartório. Veículos novos exigem NF/proposta; usados exigem vistoria cautelar e CRV/CRLV.
+     * Garantias: o próprio bem adquirido fica alienado fiduciariamente até a quitação; avalistas/fiadores podem ser exigidos conforme análise de risco e saldo devedor.
+     * Transferência de Cota: é permitida a cessão/transferência de cotas ativas mediante análise cadastral prévia do novo titular e taxa administrativa prevista em regulamento.
 
 6. BOAS PRÁTICAS DE COMPLIANCE (OBRIGATÓRIO):
    - NUNCA prometer data exata ou garantia de contemplação em assembleia específica (é vedado pelas normas do BACEN).
@@ -135,5 +205,11 @@ export const PLAYBOOK_INICIAL_ZOE: Array<{
     titulo: 'Convite para Reunião de Diagnóstico no Google Meet',
     conteudo:
       'Sempre que um lead demonstrar interesse em valores, parcelas ou prazos, oferecer uma conversa rápida de 15 minutos pelo Google Meet para mostrar na tela o comparativo real de grupos, histórico de lances e melhor estratégia para o objetivo dele.',
+  },
+  {
+    categoria: 'faq',
+    titulo: 'Faturamento, Garantias e Transferência de Cota Ademicon',
+    conteudo:
+      'Após a contemplação e análise cadastral, a Ademicon paga diretamente ao vendedor/fornecedor (alienação fiduciária do imóvel ou veículo; usados passam por vistoria cautelar e imóveis por avaliação de engenharia). É possível transferir cota ativa mediante aprovação cadastral e taxa prevista em contrato. Sobras do Fundo de Reserva são devolvidas proporcionalmente ao final do grupo.',
   },
 ];
