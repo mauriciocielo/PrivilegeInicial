@@ -238,6 +238,16 @@ export function somenteDigitos(v: string): string {
 }
 
 /**
+ * Alguns bancos (ex.: Caixa) imprimem o CPF na máscara de CNPJ, com zeros na frente:
+ * "00.006.074/9539-10" é o CPF 060.749.539-10. Devolve o documento como ele é de verdade.
+ */
+export function normalizarDocumentoBoleto(v: string): string {
+  const d = somenteDigitos(v);
+  if (d.length === 14 && d.startsWith('000') && !/^0+$/.test(d)) return d.slice(3);
+  return d;
+}
+
+/**
  * Namespace unificado da sessão Baileys/WhatsApp do assessor de consórcios,
  * compartilhado entre a Central de Conversas (/cliente/whatsapp e /consultor/whatsapp)
  * e os disparos de boletos, rotina matinal e avisos de assembleia.
@@ -362,13 +372,21 @@ export function extrairDadosBoletoConsorcio(
           vencimento = parseDataBrParaIso(naLinha[1]);
           break;
         }
-        const naProx = (linhas[i + 1] || '').match(/([0-3]\d\/[0-1]\d\/20\d{2})/);
+        // Layout de banco: a data pode estar 1 a 3 linhas abaixo do rótulo (ex.: Caixa)
+        const naProx = [linhas[i + 1], linhas[i + 2], linhas[i + 3]]
+          .map((l) => (l || '').match(/([0-3]\d\/[0-1]\d\/20\d{2})/))
+          .find(Boolean);
         if (naProx) {
           vencimento = parseDataBrParaIso(naProx[1]);
           break;
         }
       }
     }
+  }
+
+  if (!vencimento) {
+    const permitido = texto.match(/pagamento\s+permitido\s+at[eé]\s+([0-3]\d\/[0-1]\d\/20\d{2})/i);
+    if (permitido) vencimento = parseDataBrParaIso(permitido[1]);
   }
 
   // 4) Valor
@@ -434,20 +452,27 @@ export function extrairDadosBoletoConsorcio(
   const regexDoc = /\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/g;
 
   // Linhas que nunca são o nome do pagador (cabeçalhos e dados da administradora)
-  const naoEhNome = /^(benefici[aá]rio|cedente|sacador|avalista|cpf|cnpj|endere|cep|banco|ag[eê]ncia|local|data|vencimento|valor|nosso|n[uú]mero|c[oó]digo|recibo|autentica)/i;
+  const naoEhNome = /^(benefici[aá]rio|cedente|sacador|avalista|cpf|cnpj|endere|cep|banco|ag[eê]ncia|local|data|vencimento|valor|nosso|n[uú]mero|c[oó]digo|recibo|autentica|pix|qr ?code|pague)/i;
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i];
     // "Recibo do Pagador" é o título do canhoto; "Código do cliente" é um número
     if (/recibo\s+do\s+pagador|c[oó]digo\s+do\s+cliente/i.test(linha)) continue;
     if (/\b(pagador|sacado|consorciado|cliente)\b/i.test(linha) && !/benefici[aá]rio|cedente/i.test(linha)) {
       const bloco = [linha, linhas[i + 1] || '', linhas[i + 2] || ''].join(' ');
-      const docMatch = bloco.match(/\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/);
+      const docMatch = bloco.match(/\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/) ||
+        bloco.match(/(?:cpf|cnpj)[^\d]{0,8}(\d{11}|\d{14})(?!\d)/i);
       if (docMatch && !cpfCnpj) {
-        cpfCnpj = somenteDigitos(docMatch[1]);
+        cpfCnpj = normalizarDocumentoBoleto(docMatch[1]);
       }
 
       const inlineNome = linha.match(/(?:pagador|sacado|consorciado|cliente)\s*[:\-]\s*(.+)$/i);
-      let candidato = inlineNome ? inlineNome[1] : linhas[i + 1] || '';
+      // Sem nome na própria linha: a primeira das 2 linhas de baixo que tenha nome seguido do CPF/CNPJ
+      // (ex.: Caixa põe "PIX COPIA E COLA" entre o rótulo e o nome)
+      const linhaComDoc = [linhas[i + 1], linhas[i + 2]].find((l) =>
+        /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s.&'-]{3,}\s+(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/.test(l || '')
+      );
+      const inlineValido = inlineNome && /[A-Za-zÀ-ÿ]{2,}/.test(inlineNome[1].replace(/\b(?:cpf|cnpj)\b.*$/i, ''));
+      let candidato = inlineValido ? inlineNome![1] : linhaComDoc || linhas[i + 1] || '';
       candidato = candidato
         .replace(/\b(?:cpf|cnpj)\b.*$/i, '')
         .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b.*$/, '')
@@ -455,7 +480,8 @@ export function extrairDadosBoletoConsorcio(
         .replace(/[\s\-–—|:]+$/, '')
         .trim();
 
-      const temNome = (candidato.match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length >= 2;
+      const palavrasValidas = candidato.match(/[A-Za-zÀ-ÿ]{2,}/g) || [];
+      const temNome = palavrasValidas.length >= 2 || (palavrasValidas.length === 1 && candidato.length >= 4);
       if (candidato.length >= 4 && temNome && !naoEhNome.test(candidato) && !pagador) {
         pagador = candidato;
       }
@@ -465,7 +491,9 @@ export function extrairDadosBoletoConsorcio(
 
   // Fallback CPF/CNPJ: se houver múltiplos documentos no boleto, o último costuma ser o Pagador (o primeiro é o Beneficiário)
   if (!cpfCnpj) {
-    const todosDocs = Array.from(texto.matchAll(regexDoc)).map((m) => somenteDigitos(m[1]));
+    const todosDocs = Array.from(texto.matchAll(regexDoc))
+      .map((m) => normalizarDocumentoBoleto(m[1]))
+      .filter((d) => !/^0+$/.test(d)); // "00.000.000/0000-00" (sem sacador) não é documento
     if (todosDocs.length > 0) {
       cpfCnpj = todosDocs[todosDocs.length - 1];
     }
@@ -505,7 +533,8 @@ export function identificarClienteDoBoleto(
   dados: DadosBoletoExtraido,
   clientes: ClienteConsorcioItem[],
   cotas: CotaConsorcioItem[],
-  arquivoNome = ''
+  arquivoNome = '',
+  textoPdf = ''
 ): ResultadoMatchBoleto {
   const vazio: ResultadoMatchBoleto = {
     clienteId: '',
@@ -519,33 +548,66 @@ export function identificarClienteDoBoleto(
     motivoMatch: 'Não identificado automaticamente — selecione o cliente',
   };
 
-  const docAlvo = somenteDigitos(dados.cpfCnpj);
+  const montarResultado = (
+    cli: ClienteConsorcioItem,
+    confianca: 'alta' | 'media',
+    motivoMatch: string,
+    cotaForcada?: CotaConsorcioItem
+  ): ResultadoMatchBoleto => {
+    const cotaMatch =
+      cotaForcada ||
+      cotas.find(
+        (ct) =>
+          ct.clienteId === cli.id &&
+          dados.grupo &&
+          dados.cota &&
+          normalizarCodigoCota(ct.grupo) === normalizarCodigoCota(dados.grupo) &&
+          normalizarCodigoCota(ct.cota) === normalizarCodigoCota(dados.cota)
+      ) ||
+      cotas.find((ct) => ct.clienteId === cli.id && ct.status !== 'cancelada');
+    return {
+      clienteId: cli.id,
+      clienteNome: cli.nome,
+      cotaId: cotaMatch?.id || '',
+      cotaApelido: cotaMatch?.apelido || '',
+      grupo: dados.grupo || cotaMatch?.grupo || '',
+      cota: dados.cota || cotaMatch?.cota || '',
+      destinoJid: cotaMatch?.whatsappGrupoJid || cli.whatsappGrupoJid || '',
+      destinoNome: cotaMatch?.whatsappGrupoJid
+        ? cotaMatch.whatsappGrupoNome || cotaMatch.whatsappGrupoJid
+        : cli.whatsappGrupoNome || '',
+      confianca,
+      motivoMatch,
+    };
+  };
+
+  const docAlvo = normalizarDocumentoBoleto(dados.cpfCnpj);
   if (docAlvo.length === 11 || docAlvo.length === 14) {
-    const cli = clientes.find((c) => somenteDigitos(c.cpfCnpj) === docAlvo);
+    // CPF cadastrado sem o zero da frente (planilha que virou número) também confere
+    const cli = clientes.find((c) => {
+      const d = normalizarDocumentoBoleto(c.cpfCnpj);
+      return d === docAlvo || (d.length >= 9 && d.length < docAlvo.length && d.padStart(docAlvo.length, '0') === docAlvo);
+    });
     if (cli) {
-      const cotaMatch =
-        cotas.find(
-          (ct) =>
-            ct.clienteId === cli.id &&
-            dados.grupo &&
-            dados.cota &&
-            normalizarCodigoCota(ct.grupo) === normalizarCodigoCota(dados.grupo) &&
-            normalizarCodigoCota(ct.cota) === normalizarCodigoCota(dados.cota)
-        ) || cotas.find((ct) => ct.clienteId === cli.id && ct.status !== 'cancelada');
-      return {
-        clienteId: cli.id,
-        clienteNome: cli.nome,
-        cotaId: cotaMatch?.id || '',
-        cotaApelido: cotaMatch?.apelido || '',
-        grupo: dados.grupo || cotaMatch?.grupo || '',
-        cota: dados.cota || cotaMatch?.cota || '',
-        destinoJid: cotaMatch?.whatsappGrupoJid || cli.whatsappGrupoJid || '',
-        destinoNome: cotaMatch?.whatsappGrupoJid
-          ? cotaMatch.whatsappGrupoNome || cotaMatch.whatsappGrupoJid
-          : cli.whatsappGrupoNome || '',
-        confianca: 'alta',
-        motivoMatch: `CPF/CNPJ conferido (${formatarCpfCnpj(docAlvo)})`,
-      };
+      return montarResultado(cli, 'alta', `CPF/CNPJ conferido (${formatarCpfCnpj(docAlvo)})`);
+    }
+  }
+
+  // 1b) Varredura direta dos CPFs/CNPJs cadastrados no texto do PDF
+  // Cobre CPF/CNPJ sem pontuação, com espaços/quebras de linha, ou CPF preenchido com zeros à esquerda (14 dígitos).
+  if (textoPdf) {
+    const textoSemPontuacao = textoPdf.replace(/[.\-/]/g, '');
+    const textoCompacto = textoPdf.replace(/[\s.\-/]+/g, '');
+    for (const cli of clientes) {
+      const docCli = somenteDigitos(cli.cpfCnpj);
+      if (docCli.length !== 11 && docCli.length !== 14) continue;
+      const rx =
+        docCli.length === 11
+          ? new RegExp(`(?:(?<!\\d)|(?<!\\d)0{1,3})${docCli}(?!\\d)`)
+          : new RegExp(`(?<!\\d)${docCli}(?!\\d)`);
+      if (rx.test(textoSemPontuacao) || rx.test(textoCompacto)) {
+        return montarResultado(cli, 'alta', `CPF/CNPJ encontrado no boleto (${formatarCpfCnpj(docCli)})`);
+      }
     }
   }
 
@@ -560,18 +622,9 @@ export function identificarClienteDoBoleto(
       const cli = clientes.find((c) => c.id === cotaHit.clienteId);
       if (cli) {
         return {
-          clienteId: cli.id,
-          clienteNome: cli.nome,
-          cotaId: cotaHit.id,
-          cotaApelido: cotaHit.apelido || '',
+          ...montarResultado(cli, 'alta', `Grupo ${cotaHit.grupo} · Cota ${cotaHit.cota}`, cotaHit),
           grupo: cotaHit.grupo,
           cota: cotaHit.cota,
-          destinoJid: cotaHit.whatsappGrupoJid || cli.whatsappGrupoJid || '',
-          destinoNome: cotaHit.whatsappGrupoJid
-            ? cotaHit.whatsappGrupoNome || cotaHit.whatsappGrupoJid
-            : cli.whatsappGrupoNome || '',
-          confianca: 'alta',
-          motivoMatch: `Grupo ${cotaHit.grupo} · Cota ${cotaHit.cota}`,
         };
       }
     }
@@ -590,7 +643,7 @@ export function identificarClienteDoBoleto(
 
     for (const fonte of fontes) {
       if (fonte === nomeNorm || fonte.includes(nomeNorm) || nomeNorm.includes(fonte)) {
-        if (fonte.length >= 5) {
+        if (fonte.length >= 5 || fonte === nomeNorm) {
           melhorScore = 1;
           melhorCli = cli;
           break;
@@ -599,7 +652,10 @@ export function identificarClienteDoBoleto(
       const tokensFonte = new Set(fonte.split(' ').filter((t) => t.length >= 2));
       const acertos = tokensCli.filter((t) => tokensFonte.has(t)).length;
       const ratio = acertos / tokensCli.length;
-      if (acertos >= 2 && ratio > melhorScore) {
+      if (tokensCli.length === 1 && tokensCli[0].length >= 4 && acertos === 1 && 0.6 > melhorScore) {
+        melhorScore = 0.6;
+        melhorCli = cli;
+      } else if (acertos >= 2 && ratio > melhorScore) {
         melhorScore = ratio;
         melhorCli = cli;
       }
@@ -608,32 +664,34 @@ export function identificarClienteDoBoleto(
   }
 
   if (melhorCli && melhorScore >= 0.5) {
-    const cotaMatch =
-      cotas.find(
-        (ct) =>
-          ct.clienteId === melhorCli!.id &&
-          dados.grupo &&
-          dados.cota &&
-          normalizarCodigoCota(ct.grupo) === normalizarCodigoCota(dados.grupo) &&
-          normalizarCodigoCota(ct.cota) === normalizarCodigoCota(dados.cota)
-      ) || cotas.find((ct) => ct.clienteId === melhorCli!.id && ct.status !== 'cancelada');
-    return {
-      clienteId: melhorCli.id,
-      clienteNome: melhorCli.nome,
-      cotaId: cotaMatch?.id || '',
-      cotaApelido: cotaMatch?.apelido || '',
-      grupo: dados.grupo || cotaMatch?.grupo || '',
-      cota: dados.cota || cotaMatch?.cota || '',
-      destinoJid: cotaMatch?.whatsappGrupoJid || melhorCli.whatsappGrupoJid || '',
-      destinoNome: cotaMatch?.whatsappGrupoJid
-        ? cotaMatch.whatsappGrupoNome || cotaMatch.whatsappGrupoJid
-        : melhorCli.whatsappGrupoNome || '',
-      confianca: melhorScore >= 0.78 ? 'alta' : 'media',
-      motivoMatch:
-        melhorScore >= 0.78
-          ? `Nome identificado (${melhorCli.nome})`
-          : `Nome parecido — confirmar (${melhorCli.nome})`,
-    };
+    return montarResultado(
+      melhorCli,
+      melhorScore >= 0.78 ? 'alta' : 'media',
+      melhorScore >= 0.78 ? `Nome identificado (${melhorCli.nome})` : `Nome parecido — confirmar (${melhorCli.nome})`
+    );
+  }
+
+  // 4) Fallback no texto completo do PDF quando o layout do banco separou o rótulo Pagador do nome
+  // ou quando o PDF veio com palavras coladas sem espaço (ex.: "ELSACASTILHO").
+  if (textoPdf) {
+    const textoNorm = normalizarTextoConsorcio(textoPdf);
+    const textoSemEspaco = textoNorm.replace(/\s+/g, '');
+    const tokensTexto = new Set(textoNorm.split(' ').filter((t) => t.length >= 2));
+    for (const cli of clientes) {
+      const nomeNorm = normalizarTextoConsorcio(cli.nome);
+      if (!nomeNorm || nomeNorm.length < 4) continue;
+      const nomeSemEspaco = nomeNorm.replace(/\s+/g, '');
+      const tokensCli = nomeNorm.split(' ').filter((t) => t.length >= 3);
+      if (tokensCli.length >= 2 && (textoNorm.includes(nomeNorm) || (nomeSemEspaco.length >= 7 && textoSemEspaco.includes(nomeSemEspaco)))) {
+        return montarResultado(cli, 'alta', `Nome encontrado no boleto (${cli.nome})`);
+      }
+      if (tokensCli.length >= 2 && tokensCli.every((t) => tokensTexto.has(t))) {
+        return montarResultado(cli, 'media', `Nome encontrado no boleto — confirmar (${cli.nome})`);
+      }
+      if (tokensCli.length === 1 && tokensCli[0].length >= 4 && (tokensTexto.has(tokensCli[0]) || textoSemEspaco.includes(tokensCli[0]))) {
+        return montarResultado(cli, 'media', `Nome parecido no boleto — confirmar (${cli.nome})`);
+      }
+    }
   }
 
   return vazio;

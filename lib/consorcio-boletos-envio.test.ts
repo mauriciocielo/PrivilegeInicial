@@ -197,6 +197,32 @@ describe('Boletos de consórcio — leitura do PDF', () => {
     expect(m).toMatchObject({ clienteId: 'cli-b', cotaId: 'cota-b1', confianca: 'alta' });
   });
 
+  it('layout da Caixa: nome depois de "PIX COPIA E COLA", vencimento 2 linhas abaixo e CPF na máscara de CNPJ', () => {
+    const texto = [
+      'Beneficiário CPF/CNPJ',
+      'CAIXA ECONOMICA FEDERAL - SIAPI 00.360.305/0001-04',
+      'Pagador CPF/CNPJ',
+      'PIX COPIA E COLA',
+      'ROBERTO ANTUNES SILVEIRA 00.032.165/4987-11',
+      'Sacador/Beneficiário Final CPF/CNPJ',
+      '00.000.000/0000-00',
+      'Valor do Documento Vencimento',
+      '14039800000002547-0 0647/0837039',
+      '15/01/2027 R$ 560,21',
+    ].join('\n');
+    const d = extrairDadosBoletoConsorcio(texto, 'boleto.pdf');
+    expect(d.pagador).toBe('ROBERTO ANTUNES SILVEIRA');
+    expect(d.cpfCnpj).toBe('32165498711');
+    expect(d.vencimento).toBe('2027-01-15');
+    expect(identificarClienteDoBoleto(d, CLIENTES, COTAS, 'boleto.pdf')).toMatchObject({ clienteId: 'cli-a', confianca: 'alta' });
+  });
+
+  it('CPF cadastrado sem o zero da frente (planilha) ainda confere', () => {
+    const cli = [{ ...CLIENTES[0], cpfCnpj: '6074953910' }];
+    const d = extrairDadosBoletoConsorcio('Pagador: FULANO DE TAL CPF: 060.749.539-10', 'b.pdf');
+    expect(identificarClienteDoBoleto(d, cli, [], 'b.pdf')).toMatchObject({ clienteId: 'cli-a', confianca: 'alta' });
+  });
+
   it('não pega palavra como número do grupo ("Grupo de consórcio", "Grupo Cota")', () => {
     const d = extrairDadosBoletoConsorcio('Seu grupo de consórcio\nGrupo Cota\nPagador: FULANO DE TAL', 'x.pdf');
     expect(d.grupo).toBe('');
@@ -209,6 +235,44 @@ describe('Boletos de consórcio — leitura do PDF', () => {
       'boleto.pdf'
     );
     expect(d.pagador).toBe('');
+  });
+
+  it('identifica cliente por CPF/CNPJ com pontuação, sem pontuação, com espaços ou zeros à esquerda', () => {
+    const textos = [
+      'Dados do documento\nCPF 32165498711\nBeneficiário CNPJ 99.888.777/0001-66',
+      'Pagador\n321 . 654 . 987 - 11\nVencimento 10/01/2027',
+      'SACADO 00032165498711\nValor 1.250,00',
+    ];
+    for (const texto of textos) {
+      const d = extrairDadosBoletoConsorcio(texto, 'boleto-avulso.pdf');
+      const m = identificarClienteDoBoleto(d, CLIENTES, COTAS, 'boleto-avulso.pdf', texto);
+      expect(m.clienteId).toBe('cli-a');
+      expect(m.confianca).toBe('alta');
+    }
+
+    const textoCnpj = 'Tomador CNPJ 11222333000144 Valor 3.100,00';
+    const dCnpj = extrairDadosBoletoConsorcio(textoCnpj, 'boleto-pj.pdf');
+    const mCnpj = identificarClienteDoBoleto(dCnpj, CLIENTES, COTAS, 'boleto-pj.pdf', textoCnpj);
+    expect(mCnpj.clienteId).toBe('cli-b');
+    expect(mCnpj.confianca).toBe('alta');
+  });
+
+  it('identifica cliente mesmo quando o PDF junta palavras sem espaço (ex.: ELSACASTILHO)', () => {
+    const clientesTeste = [
+      { id: 'cli-elsa', nome: 'Elsa Castilho', cpfCnpj: '167.471.439-49', whatsappGrupoJid: '123@g.us', whatsappGrupoNome: 'Grupo Elsa' },
+    ] as ClienteConsorcioItem[];
+    const clientesSemCpf = [
+      { id: 'cli-elsa', nome: 'Elsa Castilho', cpfCnpj: '', whatsappGrupoJid: '123@g.us', whatsappGrupoNome: 'Grupo Elsa' },
+    ] as ClienteConsorcioItem[];
+
+    const textoHavan = 'Pagador\nELSACASTILHO- 167.471.439-49\nVencimento 10/09/2026\nValor Cobrado 111,98';
+    const d = extrairDadosBoletoConsorcio(textoHavan, 'boleto-havan.pdf');
+    expect(d.cpfCnpj).toBe('16747143949');
+    expect(d.valor).toBe(111.98);
+    expect(d.vencimento).toBe('2026-09-10');
+
+    expect(identificarClienteDoBoleto(d, clientesTeste, [], 'boleto-havan.pdf', textoHavan).clienteId).toBe('cli-elsa');
+    expect(identificarClienteDoBoleto(d, clientesSemCpf, [], 'boleto-havan.pdf', textoHavan).clienteId).toBe('cli-elsa');
   });
 });
 
