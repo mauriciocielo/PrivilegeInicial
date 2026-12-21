@@ -1356,6 +1356,8 @@ async function ensureWhatsAppOutboxTable(pool: ReturnType<typeof getEmailDbPool>
   await pool.query(
     `CREATE INDEX IF NOT EXISTS idx_wa_outbox_status_dt ON whatsapp_outbox(status, created_at ASC)`
   );
+  // Marca de quem passou pelo portão do consórcio. Item de número consorcio_* sem a marca nunca sai.
+  await pool.query(`ALTER TABLE whatsapp_outbox ADD COLUMN IF NOT EXISTS liberado_consorcio BOOLEAN NOT NULL DEFAULT FALSE`);
   outboxTableEnsured = true;
 }
 
@@ -1384,6 +1386,7 @@ async function enfileirarOutboxWhatsApp(params: {
     mediaUrl?: string;
     fileName?: string;
     mimeType?: string;
+    liberadoConsorcio?: boolean;
   };
 }): Promise<{ queued: boolean; id?: string; error?: string }> {
   const pool = getEmailDbPool();
@@ -1392,8 +1395,8 @@ async function enfileirarOutboxWhatsApp(params: {
     await ensureWhatsAppOutboxTable(pool);
     const id = `out_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     await pool.query(
-      `INSERT INTO whatsapp_outbox (id, owner_id, telefone, texto, media_type, media_url, file_name, mime_type, status, tentativas, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pendente', 0, NOW())`,
+      `INSERT INTO whatsapp_outbox (id, owner_id, telefone, texto, media_type, media_url, file_name, mime_type, status, tentativas, created_at, liberado_consorcio)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pendente', 0, NOW(), $9)`,
       [
         id,
         params.ownerId || 'default',
@@ -1403,6 +1406,7 @@ async function enfileirarOutboxWhatsApp(params: {
         params.options?.mediaUrl || null,
         params.options?.fileName || null,
         params.options?.mimeType || null,
+        params.options?.liberadoConsorcio === true,
       ]
     );
     console.log(`[Baileys:Outbox] Mensagem enfileirada (${id}) para ${params.telefone} (owner=${params.ownerId || 'default'}).`);
@@ -1529,9 +1533,9 @@ export function iniciarWorkerOutboxWhatsApp() {
                 mediaUrl: String(item.media_url),
                 fileName: item.file_name ? String(item.file_name) : undefined,
                 mimeType: item.mime_type ? String(item.mime_type) : undefined,
-                liberadoConsorcio: true,
+                liberadoConsorcio: item.liberado_consorcio === true,
               }
-            : { liberadoConsorcio: true },
+            : { liberadoConsorcio: item.liberado_consorcio === true },
           ownerAlvo,
           true
         );
