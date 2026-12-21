@@ -244,6 +244,22 @@ export default function ConsorcioPainel() {
   const [resAssLegenda, setResAssLegenda] = useState(
     '📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre lance para a próxima assembleia, é só chamar por aqui.'
   );
+  // Variável ({nome}, {cota}...) entra onde está o cursor, não só no fim do texto
+  const legendaAssembleiaRef = useRef<HTMLTextAreaElement | null>(null);
+  const inserirVariavelLegenda = (tag: string) => {
+    const el = legendaAssembleiaRef.current;
+    const atual = el ? el.value : resAssLegenda;
+    const ini = el && typeof el.selectionStart === 'number' ? el.selectionStart : atual.length;
+    const fim = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : ini;
+    const novo = atual.slice(0, ini) + tag + atual.slice(fim);
+    setResAssLegenda(novo);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = ini + tag.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
   const [vendedores, setVendedores] = useState<VendedorConsorcioItem[]>([]);
   const [administradoras, setAdministradoras] = useState<AdministradoraConsorcioItem[]>([]);
   const [equipeResumo, setEquipeResumo] = useState<ResumoVendedorEquipe[]>([]);
@@ -5762,7 +5778,9 @@ export default function ConsorcioPainel() {
                   <button
                     key={tag}
                     type="button"
-                    onClick={() => setResAssLegenda((prev) => (prev ? `${prev} ${tag}` : tag))}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => inserirVariavelLegenda(tag)}
+                    title="Coloca a variável onde está o cursor no texto"
                     className="btn btn-secondary"
                     style={{ fontSize: 11, padding: '2px 7px', height: 22 }}
                   >
@@ -5788,6 +5806,8 @@ export default function ConsorcioPainel() {
               rows={5}
               style={{ fontSize: 12.5 }}
               value={resAssLegenda}
+              ref={legendaAssembleiaRef}
+              onFocus={(e) => (legendaAssembleiaRef.current = e.currentTarget)}
               onChange={(e) => setResAssLegenda(e.target.value)}
               placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
             />
@@ -5930,7 +5950,9 @@ export default function ConsorcioPainel() {
                   <button
                     key={tag}
                     type="button"
-                    onClick={() => setResAssLegenda((prev) => (prev ? `${prev} ${tag}` : tag))}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => inserirVariavelLegenda(tag)}
+                    title="Coloca a variável onde está o cursor no texto"
                     className="btn btn-secondary"
                     style={{ fontSize: 11, padding: '2px 7px', height: 22 }}
                   >
@@ -5943,6 +5965,8 @@ export default function ConsorcioPainel() {
                 rows={5}
                 style={{ fontSize: 12.5 }}
                 value={resAssLegenda}
+                ref={legendaAssembleiaRef}
+                onFocus={(e) => (legendaAssembleiaRef.current = e.currentTarget)}
                 onChange={(e) => setResAssLegenda(e.target.value)}
                 placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
               />
