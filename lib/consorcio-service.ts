@@ -6,7 +6,7 @@ import {
   listarEventosGoogleCalendarUsuario,
   obterGoogleCalendarAccessToken,
 } from './financas-pessoais-assessor';
-import { listarSessoesBaileysAtivas, sendBaileysLiveMessage } from './baileys-manager';
+import { ensureBaileysConnected, listarSessoesBaileysAtivas, sendBaileysLiveMessage } from './baileys-manager';
 import { parseValorBR } from './valor-br';
 import {
   classificarComandoConsultorZoe,
@@ -1328,6 +1328,59 @@ export async function executarAssistenteConsorcio(params: {
         `• Assembleias nos próximos 7 dias: ${painel.resumo.proximasAssembleias}`,
     };
   }
+}
+
+/**
+ * Trava geral (decisão de 21/12/2026): no WhatsApp do consórcio nenhuma IA responde sozinha.
+ * O número fica só para as mensagens que o consultor manda (boletos em lote, resultado de
+ * assembleia, conversa manual). Para voltar a ter resposta automática: CONSORCIO_IA_RESPONDER=1.
+ */
+/**
+ * WhatsApp do consórcio pronto para enviar. Se a sessão não está na memória (servidor reiniciou, conexão
+ * caiu), mas o número consta conectado, reconecta antes de desistir: a tela fazia isso e mostrava
+ * "conectado", enquanto o envio do resultado da assembleia dizia "desconectado".
+ */
+export async function whatsappConsorcioProntoParaEnviar(ownerId: string): Promise<boolean> {
+  if (listarSessoesBaileysAtivas().some((s) => s.ownerId === ownerId && s.connected)) return true;
+  const pool = getEmailDbPool();
+  const cfg = pool
+    ? await pool.query(`SELECT status FROM whatsapp_config WHERE id = $1`, [ownerId]).catch(() => ({ rows: [] as any[] }))
+    : { rows: [] as any[] };
+  if (String(cfg.rows?.[0]?.status || '') !== 'conectado') return false;
+  const sock = await ensureBaileysConnected(true, ownerId).catch(() => null);
+  return Boolean(sock?.user);
+}
+
+export function iaConsorcioRespondeAutomatico(): boolean {
+  return process.env.CONSORCIO_IA_RESPONDER === '1';
+}
+
+/**
+ * Com a IA desligada, a mensagem não recebe resposta, mas o comprovante de pagamento (ou de lance)
+ * enviado pelo cliente continua dando baixa no boleto, para os lembretes não cobrarem quem já pagou.
+ */
+export async function registrarComprovanteSemResponderConsorcio(params: {
+  donoUserId: string;
+  remoteJid: string;
+  telefoneRemetente?: string;
+  texto: string;
+}): Promise<void> {
+  const texto = String(params.texto || '').trim();
+  if (!texto || !detectarComprovantePagamentoConsorcio(texto).ehComprovante) return;
+  const painel = await carregarPainelConsorcio(params.donoUserId);
+  const proprios = painel.clientes.filter((c) => !c.donoUserId || c.donoUserId === params.donoUserId);
+  const telLimpo = somenteDigitos(params.telefoneRemetente || params.remoteJid.split('@')[0] || '').replace(/^55/, '');
+  const cliente = params.remoteJid.endsWith('@g.us')
+    ? proprios.find((c) => c.whatsappGrupoJid === params.remoteJid)
+    : proprios.find((c) => {
+        const cTel = somenteDigitos(c.telefone).replace(/^55/, '');
+        if (!cTel || !telLimpo) return false;
+        // DDD + 8 últimos dígitos (isolamento estrito)
+        return cTel.slice(-10) === telLimpo.slice(-10) || (cTel.slice(0, 2) === telLimpo.slice(0, 2) && cTel.slice(-8) === telLimpo.slice(-8));
+      });
+  if (!cliente) return;
+  const cotasCli = painel.cotas.filter((c) => c.clienteId === cliente.id && c.status !== 'cancelada');
+  await tratarComprovanteConsorcio({ donoUserId: params.donoUserId, painel, cliente, cotasCli, texto }).catch(() => null);
 }
 
 /**
@@ -2665,6 +2718,8 @@ export async function executarFollowUpLeadsZoeConsorcio(
   const pool = getEmailDbPool();
   if (!pool) return { enviados: 0, pulados: 0 };
 
+  // Follow-up é texto escrito pela IA: com a IA do consórcio desligada, não sai
+  if (!iaConsorcioRespondeAutomatico()) return { enviados: 0, pulados: 0 };
   const ownerId = ownerIdWhatsAppConsorcio(donoUserId);
   const ativas = listarSessoesBaileysAtivas();
   if (!ativas.some((s) => s.ownerId === ownerId && s.connected)) return { enviados: 0, pulados: 0 };
@@ -2849,9 +2904,13 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
   if (!imagem) return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'Anexe a imagem do resultado da assembleia.' };
 
   const ownerId = ownerIdWhatsAppConsorcio(params.donoUserId);
-  const ativas = listarSessoesBaileysAtivas();
-  if (!ativas.some((s) => s.ownerId === ownerId && s.connected)) {
-    return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'WhatsApp de Consórcios desconectado.' };
+  if (!(await whatsappConsorcioProntoParaEnviar(ownerId))) {
+    return {
+      enviados: 0,
+      erros: 0,
+      totalDestinos: 0,
+      motivo: 'O WhatsApp do consórcio está desconectado. Abra "WhatsApp & Rotina" e leia o QR Code com o celular do consultor.',
+    };
   }
 
   const painel = await carregarPainelConsorcio(params.donoUserId);

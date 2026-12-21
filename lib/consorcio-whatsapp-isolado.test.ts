@@ -30,8 +30,17 @@ vi.mock('./baileys-manager', () => ({
   }),
   listarSessoesBaileysAtivas: vi.fn(() => []),
 }));
+const zoeChamada: string[] = [];
+const comprovantesRegistrados: string[] = [];
 vi.mock('./consorcio-service', () => ({
-  processarMensagemConsorcioWhatsApp: vi.fn(async () => respostaZoe),
+  iaConsorcioRespondeAutomatico: () => process.env.CONSORCIO_IA_RESPONDER === '1',
+  registrarComprovanteSemResponderConsorcio: vi.fn(async (p: any) => {
+    comprovantesRegistrados.push(p.texto);
+  }),
+  processarMensagemConsorcioWhatsApp: vi.fn(async (p: any) => {
+    zoeChamada.push(p.texto);
+    return respostaZoe;
+  }),
   deveResponderAudioConsorcio: vi.fn(async () => false),
 }));
 // Robôs que não podem falar no número do consórcio
@@ -76,13 +85,46 @@ const msg = (over: Record<string, any> = {}) =>
   });
 
 beforeEach(() => {
+  delete process.env.CONSORCIO_IA_RESPONDER;
+  zoeChamada.length = 0;
+  comprovantesRegistrados.length = 0;
   enviados.length = 0;
   presencas.length = 0;
   chamadosOutrosRobos.length = 0;
   respostaZoe = null;
 });
 
-describe('WhatsApp do consórcio isolado dos outros robôs', () => {
+describe('IA do consórcio desligada (padrão): só mensagens manuais', () => {
+  it('ninguém responde, nem a assistente de consórcio, no privado e no grupo', async () => {
+    respostaZoe = 'Oi! Aqui está o seu boleto.';
+    for (const over of [
+      { text: 'me manda o boleto' },
+      { text: 'quanto gastei esse mês?' },
+      { chatId: `${OWNER}_chat_120363000000555`, remoteJid: '120363000000555@g.us', isGroup: true, text: 'qual o vencimento?' },
+    ]) {
+      const r = await msg(over);
+      expect(r.source).toBe('none');
+    }
+    expect(zoeChamada).toEqual([]);
+    expect(enviados).toHaveLength(0);
+    expect(presencas).toHaveLength(0);
+    expect(chamadosOutrosRobos).toEqual([]);
+  });
+
+  it('o comprovante do cliente continua sendo registrado, sem resposta', async () => {
+    const t = 'Comprovante de pagamento Pix. Valor R$ 980,50. Pagamento realizado com sucesso';
+    const r = await msg({ chatId: `${OWNER}_chat_120363000000555`, remoteJid: '120363000000555@g.us', isGroup: true, text: t });
+    expect(r.source).toBe('none');
+    expect(comprovantesRegistrados).toEqual([t]);
+    expect(enviados).toHaveLength(0);
+  });
+});
+
+describe('Com a IA do consórcio ligada (CONSORCIO_IA_RESPONDER=1): isolada dos outros robôs', () => {
+  beforeEach(() => {
+    process.env.CONSORCIO_IA_RESPONDER = '1';
+  });
+
   it('assistente desligada (ou sem resposta): ninguém responde no privado', async () => {
     const r = await msg();
     expect(r.source).toBe('none');

@@ -2355,6 +2355,25 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
+  // WhatsApp do consórcio com a IA desligada (padrão desde 21/12/2026): nenhuma resposta automática,
+  // nem da assistente de consórcio, nem do Léo, nem do escritório. A mensagem já ficou salva no painel;
+  // o comprovante enviado pelo cliente continua dando baixa no boleto, sem responder.
+  if (ownerId.startsWith('consorcio_')) {
+    const { iaConsorcioRespondeAutomatico, registrarComprovanteSemResponderConsorcio } = await import('./consorcio-service');
+    if (!iaConsorcioRespondeAutomatico()) {
+      if (cleanText) {
+        const { extrairUserIdDeOwnerConsorcio } = await import('./consorcio-utils');
+        await registrarComprovanteSemResponderConsorcio({
+          donoUserId: extrairUserIdDeOwnerConsorcio(ownerId),
+          remoteJid: params.remoteJid || params.phone,
+          telefoneRemetente: params.phone,
+          texto: cleanText,
+        }).catch((err) => console.warn('[WhatsApp] Falha ao registrar comprovante do consórcio:', err));
+      }
+      return { source: 'none' };
+    }
+  }
+
   // Trava robô × robô (04/12/2026: alerta do Monitor → URA do número de gestão → Léo → URA… ~70 mensagens/min).
   // A mensagem fica salva no painel; só não sai resposta automática.
   if (!ehGrupo && params.phone) {

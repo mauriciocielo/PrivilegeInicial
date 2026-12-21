@@ -2460,12 +2460,14 @@ export default function WhatsAppPage() {
                 >
                   Follow-up ({pendingFollowups})
                 </button>
-                <button
-                  onClick={() => setChatFilter('triagem')}
-                  className={`wa-filter-chip ${chatFilter === 'triagem' ? 'active' : ''}`}
-                >
-                  Aguardando Humano
-                </button>
+                {!modoConsorcio && (
+                  <button
+                    onClick={() => setChatFilter('triagem')}
+                    className={`wa-filter-chip ${chatFilter === 'triagem' ? 'active' : ''}`}
+                  >
+                    Aguardando Humano
+                  </button>
+                )}
                 <button
                   onClick={() => setChatFilter('unreads')}
                   className={`wa-filter-chip ${chatFilter === 'unreads' ? 'active' : ''}`}
@@ -2620,7 +2622,7 @@ export default function WhatsAppPage() {
                                 </span>
                               ) : isBotPaused ? (
                                 <span className="wa-tag humano">Humano</span>
-                              ) : chat.bot_enabled ? (
+                              ) : chat.bot_enabled && !modoConsorcio ? (
                                 <span className="wa-tag bot">Bot</span>
                               ) : null)}
 
@@ -2858,15 +2860,17 @@ export default function WhatsAppPage() {
                       Agenda
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBot(selectedChat.id, selectedChat.bot_enabled)}
-                      className="wa-btn wa-btn-secondary"
-                      style={{ padding: 6 }}
-                      title={selectedChat.bot_enabled ? 'Bot ligado neste chat' : 'Bot desligado neste chat'}
-                    >
-                      <Bot size={15} color={selectedChat.bot_enabled ? 'var(--blue)' : 'var(--red)'} />
-                    </button>
+                    {!modoConsorcio && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBot(selectedChat.id, selectedChat.bot_enabled)}
+                        className="wa-btn wa-btn-secondary"
+                        style={{ padding: 6 }}
+                        title={selectedChat.bot_enabled ? 'Bot ligado neste chat' : 'Bot desligado neste chat'}
+                      >
+                        <Bot size={15} color={selectedChat.bot_enabled ? 'var(--blue)' : 'var(--red)'} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2932,7 +2936,7 @@ export default function WhatsAppPage() {
                 )}
 
                 {/* FICHA RESUMO DA TRIAGEM DO ASSISTENTE */}
-                {selectedChat.triage_summary && selectedChat.ticket_status !== 'encerrado' && (
+                {!modoConsorcio && selectedChat.triage_summary && selectedChat.ticket_status !== 'encerrado' && (
                   <div className="wa-triage-card">
                     <div className="wa-triage-top">
                       <span className="wa-triage-title">
@@ -3022,12 +3026,12 @@ export default function WhatsAppPage() {
                                   isBot ? (
                                     <>
                                       <Bot size={13} />
-                                      <span>{msg.sender_name || 'Léo (Assistente Virtual)'}</span>
+                                      <span>{modoConsorcio ? 'Resposta automática' : msg.sender_name || 'Léo (Assistente Virtual)'}</span>
                                     </>
                                   ) : (
                                     <>
                                       <User size={13} />
-                                      <span>{msg.sender_name || 'Consultor Privilege'}</span>
+                                      <span>{msg.sender_name || (modoConsorcio ? 'Você' : 'Consultor Privilege')}</span>
                                     </>
                                   )
                                 ) : (
@@ -3222,7 +3226,7 @@ export default function WhatsAppPage() {
                           )}
 
                           {/* Botão de Ensinar Resposta Melhor para mensagens do bot */}
-                          {isBot && prevMsg && !prevMsg.from_me && (
+                          {!modoConsorcio && isBot && prevMsg && !prevMsg.from_me && (
                             <button
                               onClick={() => handleOpenTeachForQuestion(prevMsg.text)}
                               style={{
