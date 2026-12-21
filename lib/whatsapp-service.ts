@@ -325,7 +325,7 @@ export async function getWhatsAppConfig(ownerId = 'default'): Promise<WhatsAppCo
       profile_name: r.profile_name || 'Privilege Contabilidade',
       profile_pic: r.profile_pic,
       qr_code: r.qr_code,
-      bot_enabled: r.bot_enabled !== false,
+      bot_enabled: ownerId.startsWith('consorcio_') ? false : r.bot_enabled !== false,
       bot_mode: r.bot_mode || 'hibrido',
       bot_prompt:
         r.bot_prompt && !(r.bot_prompt.includes('CRC-PR 082974/O-7') && r.bot_prompt.length < 400)
@@ -438,7 +438,7 @@ export async function updateWhatsAppConfig(
     merged.profile_name,
     merged.profile_pic,
     merged.qr_code,
-    merged.bot_enabled,
+    ownerId.startsWith('consorcio_') ? false : merged.bot_enabled,
     merged.bot_mode,
     merged.bot_prompt,
     merged.welcome_message,
@@ -802,7 +802,7 @@ export async function listChats(
       last_message: r.last_message,
       last_message_time: r.last_message_time,
       unread_count: r.unread_count || 0,
-      bot_enabled: r.bot_enabled !== false,
+      bot_enabled: ownerId.startsWith('consorcio_') ? false : r.bot_enabled !== false,
       bot_paused_until: r.bot_paused_until,
       tags: typeof r.tags === 'string' ? JSON.parse(r.tags) : (r.tags || []),
       crm_stage: r.crm_stage || 'em_atendimento',
