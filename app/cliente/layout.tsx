@@ -38,6 +38,16 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       }
     }
 
+    // Consultor de consórcio: só a tela de consórcio (WhatsApp e NFS-e ficam nas abas dela), sem o menu da Privilege
+    if (ehUsuarioTelaConsorcio(user.allowedRoutes)) {
+      if (!pathname.startsWith('/cliente/consorcio')) {
+        router.replace('/cliente/consorcio');
+        return;
+      }
+      setAuthorized(true);
+      return;
+    }
+
     if (acessoNfse.carregando) { setAuthorized(false); return; }
 
     const isDashboard2 = pathname.startsWith('/cliente/dashboard2');
@@ -158,7 +168,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   }, []);
 
   const ocultarSidebarConsorcio =
-    pathname === '/cliente/consorcio' && (somenteConsorcioUser || consorcioTelaDedicada);
+    somenteConsorcioUser || (pathname === '/cliente/consorcio' && consorcioTelaDedicada);
 
   return (
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
@@ -184,9 +194,9 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
           </div>
         )}
       </main>
-      {!acessoNfse.liberado && !acessoNfse.carregando && !soClinicaUser && <FloatingCopilot />}
-      <WhatsAppGlobalNotifier whatsappHref="/cliente/whatsapp" />
-      {authorized && !soClinicaUser && <PedirWhatsAppPf />}
+      {!acessoNfse.liberado && !acessoNfse.carregando && !soClinicaUser && !somenteConsorcioUser && <FloatingCopilot />}
+      {!somenteConsorcioUser && <WhatsAppGlobalNotifier whatsappHref="/cliente/whatsapp" />}
+      {authorized && !soClinicaUser && !somenteConsorcioUser && <PedirWhatsAppPf />}
       <TermoSistemaAceite />
     </div>
   );

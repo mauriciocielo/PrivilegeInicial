@@ -92,6 +92,15 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
     } else if (user.role === 'consultor') {
       const allowed = user.allowedRoutes || ['/consultor/dashboard2'];
       const { ehSomenteObras, ehSomenteAgro, ehSomenteClinica, ehSomenteObrasOuAgro } = require('../../lib/rotas-modulos') as typeof import('../../lib/rotas-modulos');
+      // Consultor de consórcio: só a tela de consórcio, sem o menu da Privilege
+      if (ehUsuarioTelaConsorcio(allowed)) {
+        if (!pathname.startsWith('/consultor/consorcio')) {
+          router.replace('/consultor/consorcio');
+          return;
+        }
+        setAuthorized(true);
+        return;
+      }
       if (ehSomenteObrasOuAgro(allowed)) {
         const podeObra = ehSomenteObras(allowed) || allowed.includes('/consultor/obras') || allowed.includes('somente-obras');
         const podeAgro = ehSomenteAgro(allowed) || allowed.includes('/consultor/agro') || allowed.includes('somente-agro');
@@ -173,9 +182,9 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
 
   if (!currentUser) return null;
 
+  const usuarioTelaConsorcio = currentUser.role !== 'administrador' && ehUsuarioTelaConsorcio(currentUser.allowedRoutes);
   const ocultarSidebarConsorcio =
-    pathname === '/consultor/consorcio' &&
-    (ehUsuarioTelaConsorcio(currentUser.allowedRoutes) || consorcioTelaDedicada);
+    usuarioTelaConsorcio || (pathname === '/consultor/consorcio' && consorcioTelaDedicada);
 
   return (
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
@@ -197,8 +206,8 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
         )}
       </main>
       <TermoSistemaAceite />
-      <FloatingCopilot />
-      <WhatsAppGlobalNotifier whatsappHref="/consultor/whatsapp" />
+      {!usuarioTelaConsorcio && <FloatingCopilot />}
+      {!usuarioTelaConsorcio && <WhatsAppGlobalNotifier whatsappHref="/consultor/whatsapp" />}
     </div>
   );
 }
