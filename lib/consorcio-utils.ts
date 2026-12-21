@@ -46,6 +46,8 @@ export interface ConfigConsorcioItem {
   modoCopiloto?: boolean;
   /** Responder em áudio curto quando o cliente enviar mensagem de voz. */
   responderAudioComAudio?: boolean;
+  /** Ativa/desativa respostas automáticas da IA para leads/clientes no privado (sem remover o painel). */
+  responderPrivadoAuto?: boolean;
 }
 
 export interface ResumoVendedorEquipe {

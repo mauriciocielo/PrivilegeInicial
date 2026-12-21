@@ -272,6 +272,7 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS mensagem_ia_indisponivel TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS modo_copiloto BOOLEAN NOT NULL DEFAULT FALSE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS responder_audio_com_audio BOOLEAN NOT NULL DEFAULT TRUE`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS responder_privado_auto BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS dias_antes_assembleia INT NOT NULL DEFAULT 3`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_vencimento_auto BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_boletos ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ`);
@@ -547,6 +548,7 @@ export async function carregarPainelConsorcio(
     modoAusente: Boolean(c0?.modo_ausente),
     modoCopiloto: Boolean(c0?.modo_copiloto),
     responderAudioComAudio: c0?.responder_audio_com_audio !== false,
+    responderPrivadoAuto: c0?.responder_privado_auto !== false,
     mensagemAusencia: String(
       c0?.mensagem_ausencia ||
         'Olá! No momento o consultor está em reunião ou fora do horário de atendimento, mas já posso tirar suas dúvidas de consórcio, simular valores ou agendar um horário no Google Meet com ele!'
@@ -1581,6 +1583,14 @@ export async function processarMensagemConsorcioWhatsApp(params: {
   if (!ehGrupo) {
     const excecao = await contatoEhExcecaoEquipeOuFamilia(params.telefoneRemetente || params.remoteJid).catch(() => ({ bloquear: false }));
     if (excecao.bloquear) return null;
+    // Se o gestor/consultor desativou o atendimento automático no privado, a IA não responde por ele
+    if (painel.config.responderPrivadoAuto === false) {
+      if (cliente && detectarComprovantePagamentoConsorcio(texto).ehComprovante) {
+        const cotasCliSil = painel.cotas.filter((c) => c.clienteId === cliente.id && c.status !== 'cancelada');
+        await tratarComprovanteConsorcio({ donoUserId: params.donoUserId, painel, cliente, cotasCli: cotasCliSil, texto }).catch(() => null);
+      }
+      return null;
+    }
   }
 
   // 1) Agendamento automático de reunião no Google Meet pela Zoe (chat privado)
@@ -2604,6 +2614,7 @@ export async function executarFollowUpLeadsZoeConsorcio(
   if (!ativas.some((s) => s.ownerId === ownerId && s.connected)) return { enviados: 0, pulados: 0 };
 
   const painel = await carregarPainelConsorcio(donoUserId);
+  if (painel.config.responderPrivadoAuto === false) return { enviados: 0, pulados: 0 };
   const nomeIA = painel.config.nomeAssistente || 'Zoe';
   const nomeConsultor = painel.config.consultorNome || 'nosso consultor';
   const { hojeIso } = agoraBrasiliaPartes();

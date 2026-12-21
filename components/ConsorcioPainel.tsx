@@ -222,6 +222,7 @@ export default function ConsorcioPainel() {
     telefonesEquipe: '',
     mensagemPadraoBoleto: MENSAGEM_PADRAO_BOLETO_CONSORCIO,
     responderGruposAuto: false,
+    responderPrivadoAuto: true,
     zoeAgendarMeetAuto: true,
     resumoMatinalAtivo: false,
     avisoAssembleiaAuto: false,
@@ -6022,6 +6023,25 @@ export default function ConsorcioPainel() {
                       type="checkbox"
                       checked={config.zoeAgendarMeetAuto !== false}
                       onChange={(e) => setConfig((c) => ({ ...c, zoeAgendarMeetAuto: e.target.checked }))}
+                    />
+                    <span className="cli-switch-track" />
+                  </span>
+                </label>
+
+                <label className="cli-toggle-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Responder leads e clientes no privado automaticamente
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                      Se o gestor ou consultor preferir atender pessoalmente sem a IA responder por ele, desligue aqui — o painel, boletos em lote e simulador continuam funcionando.
+                    </div>
+                  </div>
+                  <span className="cli-switch">
+                    <input
+                      type="checkbox"
+                      checked={config.responderPrivadoAuto !== false}
+                      onChange={(e) => setConfig((c) => ({ ...c, responderPrivadoAuto: e.target.checked }))}
                     />
                     <span className="cli-switch-track" />
                   </span>
