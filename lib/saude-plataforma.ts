@@ -287,7 +287,7 @@ export async function verificarEAlertarPlataforma(): Promise<{ problemas: string
   if (resolvidos.length) avisos.push(`${avisos.length ? '\n' : ''}✅ *Voltou ao normal:*`, ...resolvidos.map((t) => `• ${t}`));
 
   let enviado = false;
-  const sessao = saude.whatsapp.sessoes.find((s) => s.conectada);
+  const sessao = saude.whatsapp.sessoes.find((s) => s.conectada && !s.ownerId.startsWith('consorcio_'));
   if (avisos.length && sessao) {
     try {
       const { sendBaileysLiveMessage } = await import('./baileys-manager');

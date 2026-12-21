@@ -295,7 +295,7 @@ export async function POST(request: Request) {
       const env = await sendBaileysLiveMessage(
         String(r.remote_jid),
         textoFinal,
-        undefined,
+        { liberadoConsorcio: true },
         ownerIdWhatsAppConsorcio(donoId)
       );
       if (!env?.sent) {
@@ -941,7 +941,7 @@ export async function POST(request: Request) {
         (r.meet_link ? `• *Link Google Meet:* ${r.meet_link}\n` : '') +
         `\nTe aguardo!`;
       const destino = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
-      const env = await sendBaileysLiveMessage(destino, msgConvite, undefined, ownerIdWhatsAppConsorcio(donoId)).catch(() => null);
+      const env = await sendBaileysLiveMessage(destino, msgConvite, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoId)).catch(() => null);
       if (env?.sent || env?.queued) {
         return NextResponse.json({ ok: true, enviado: true });
       }

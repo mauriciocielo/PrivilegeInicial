@@ -1440,6 +1440,25 @@ async function registrarLeituraBoletoConsorcio(waId: string, tipo: 'entregue' | 
   );
 }
 
+/** Sessão de WhatsApp de consultor de consórcio (consorcio_<userId>). */
+export function ehSessaoConsorcio(ownerId?: string | null): boolean {
+  return String(ownerId || '').startsWith('consorcio_');
+}
+
+/**
+ * Portão único do número de consórcio (decisão de 21/12/2026: sem Zoe, sem Léo, sem nenhuma IA).
+ * Pelo número do consultor de consórcio só sai o que o próprio consórcio libera de forma explícita:
+ * boletos em lote, lembretes de vencimento, aviso e resultado de assembleia, avisos ao consultor e
+ * mensagens digitadas por ele no painel. Qualquer outro envio (Léo, escritório, NFS-e, monitor,
+ * campanhas, respostas automáticas de qualquer IA) é recusado aqui, mesmo que alguém crie um novo
+ * recurso amanhã e esqueça da regra.
+ */
+export function envioBloqueadoNoNumeroConsorcio(ownerId: string, liberadoConsorcio?: boolean): boolean {
+  if (!ehSessaoConsorcio(ownerId) || liberadoConsorcio === true) return false;
+  console.warn(`[Baileys:${ownerId}] Envio BLOQUEADO: o número do consórcio só envia o que o consórcio libera.`);
+  return true;
+}
+
 /**
  * Por qual número sai uma mensagem da fila: sempre pelo mesmo que a criou.
  * Nunca por outro conectado: o boleto de um consultor sairia pelo número do Léo ou
@@ -1510,8 +1529,9 @@ export function iniciarWorkerOutboxWhatsApp() {
                 mediaUrl: String(item.media_url),
                 fileName: item.file_name ? String(item.file_name) : undefined,
                 mimeType: item.mime_type ? String(item.mime_type) : undefined,
+                liberadoConsorcio: true,
               }
-            : undefined,
+            : { liberadoConsorcio: true },
           ownerAlvo,
           true
         );
@@ -1635,10 +1655,15 @@ export async function sendBaileysLiveMessage(
     mimeType?: string;
     /** Quem aparece no histórico (padrão: a IA). Envio digitado pelo dono no painel: { nome: 'Você', sentBy: 'consultor' }. */
     remetente?: { nome: string; sentBy: 'bot' | 'consultor' };
+    /** Só os envios do próprio consórcio passam isto. Sem ele, nada sai pelo número consorcio_*. */
+    liberadoConsorcio?: boolean;
   },
   ownerId = 'default',
   pularOutbox = false
 ): Promise<{ sent: boolean; queued?: boolean; waKey?: any; profilePic?: string | null; error?: string }> {
+  if (envioBloqueadoNoNumeroConsorcio(ownerId, options?.liberadoConsorcio)) {
+    return { sent: false, error: 'O número do consórcio só envia mensagens do consórcio.' };
+  }
   const stInicial = getSessionState(ownerId);
   const temSocketVivoEmMemoria = Boolean(stInicial.sock && (stInicial.connected || stInicial.sock.user?.id));
 
@@ -1776,8 +1801,10 @@ export async function sendBaileysReaction(
   phoneOrChatId: string,
   emoji: string,
   waKey?: any,
-  ownerId = 'default'
+  ownerId = 'default',
+  liberadoConsorcio = false
 ): Promise<boolean> {
+  if (envioBloqueadoNoNumeroConsorcio(ownerId, liberadoConsorcio)) return false;
   const sock = await ensureBaileysConnected(true, ownerId);
   if (!sock) return false;
 
@@ -1854,6 +1881,8 @@ export async function sendBaileysPresence(
   presence: 'composing' | 'recording' | 'paused',
   ownerId = 'default'
 ): Promise<void> {
+  // Número do consórcio nunca mostra "digitando…" (era sinal de robô respondendo)
+  if (ehSessaoConsorcio(ownerId)) return;
   try {
     const sock = getBaileysSocketForOwner(ownerId);
     if (!sock?.user?.id || !phoneOrJid) return;

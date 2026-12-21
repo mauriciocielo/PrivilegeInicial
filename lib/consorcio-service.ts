@@ -2082,7 +2082,7 @@ async function avisarConsultorConsorcio(
     )
     .catch(() => []);
   if (Array.isArray(ja) && ja.length > 0) return true;
-  const env = await sendBaileysLiveMessage(destino, `📌 ${texto}`, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+  const env = await sendBaileysLiveMessage(destino, `📌 ${texto}`, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
   if (!env?.sent || env.queued) return false;
   await db
     .$executeRawUnsafe(
@@ -2331,7 +2331,7 @@ export async function executarAvisosAssembleiaConsorcio(
       `Passando para lembrar que a assembleia da sua cota está chegando:\n${linhasCotas}\n\n` +
       `Se quiser alinhar uma estratégia de *lance livre, lance embutido ou uso de FGTS* antes do fechamento, é só responder por aqui que organizamos tudo com ${cfg.consultorNome || 'seu consultor'}!`;
 
-    const env = await sendBaileysLiveMessage(destino, msg, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+    const env = await sendBaileysLiveMessage(destino, msg, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
     if (env?.sent || env?.queued) {
       enviados++;
       await db
@@ -2429,7 +2429,7 @@ async function registrarComprovanteLanceConsorcio(params: {
         destinoConsultor,
         `📌 *Comprovante de lance recebido*\nCliente: ${cliente.nome}\n${cotaTxt}\n${detalhesLance}` +
           (cotaAlvo?.diaAssembleia ? `\nAssembleia: dia ${cotaAlvo.diaAssembleia}` : ''),
-        undefined,
+        { liberadoConsorcio: true },
         ownerIdWhatsAppConsorcio(params.donoUserId)
       ).catch(() => null);
     }
@@ -2539,7 +2539,7 @@ export async function executarAvisosVencimentoBoletoConsorcio(
       boletos: g.boletos,
       assinatura: assinaturaAssistenteConsorcio(cfg),
     });
-    const env = await sendBaileysLiveMessage(g.destinoJid, msg, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+    const env = await sendBaileysLiveMessage(g.destinoJid, msg, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
     if (env?.sent) enviados++;
     else erros++;
     await new Promise((r) => setTimeout(r, 800));
@@ -3003,7 +3003,7 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
     const res = await sendBaileysLiveMessage(
       jid,
       legendaPersonalizada,
-      { mediaType: 'image', mediaUrl: imagem, fileName: 'resultado-assembleia.jpg' },
+      { mediaType: 'image', mediaUrl: imagem, fileName: 'resultado-assembleia.jpg', liberadoConsorcio: true },
       ownerId
     ).catch(() => null);
     if (res?.sent) {

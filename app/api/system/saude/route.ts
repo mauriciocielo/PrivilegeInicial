@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const telefone = telefoneRaw.startsWith('55') ? telefoneRaw : `55${telefoneRaw}`;
     const saude = await coletarSaude();
 
-    const sessaoAtiva = saude.whatsapp.sessoes.find(s => s.conectada);
+    const sessaoAtiva = saude.whatsapp.sessoes.find(s => s.conectada && !s.ownerId.startsWith('consorcio_'));
     if (!sessaoAtiva) {
       return NextResponse.json(
         { error: 'Nenhuma sessão do WhatsApp está conectada no momento para enviar o alerta.' },

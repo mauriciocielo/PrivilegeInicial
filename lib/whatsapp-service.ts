@@ -713,8 +713,11 @@ export async function checkAndDispatchDueFollowups(pool: any) {
       LIMIT 10
     `);
     for (const row of res.rows) {
+      const textoAgendado = (row.followup_message || '').trim();
+      // No número do consórcio só sai o texto que o consultor escreveu: nunca o texto padrão do escritório
+      if (!textoAgendado && String(row.owner_id || '').startsWith('consorcio_')) continue;
       const msgText =
-        (row.followup_message || '').trim() ||
+        textoAgendado ||
         `Olá, ${row.name || 'tudo bem'}! Passando para dar retorno sobre nosso atendimento na Privilege Contabilidade e Consultoria. Como podemos prosseguir?`;
       await pool.query(
         `UPDATE whatsapp_chats SET followup_status = 'enviado', ticket_status = 'aberto' WHERE id = $1`,
@@ -1011,6 +1014,8 @@ export async function sendMessage(params: {
         mediaUrl: params.mediaUrl,
         fileName: params.fileName,
         mimeType: params.mimeType,
+        // Número do consórcio: só sai o que o consultor digitou/agendou. Resposta de robô ('bot') é barrada.
+        liberadoConsorcio: params.sentBy === 'consultor',
       },
       ownerId
     );
@@ -1262,7 +1267,8 @@ export async function reactToMessage(params: {
 
   // Despacha reação para o WhatsApp real via Baileys
   if (waKey) {
-    sendBaileysReaction(params.chatId, params.emoji, waKey, ownerId).catch(() => { });
+    // Reação clicada pelo consultor no painel
+    sendBaileysReaction(params.chatId, params.emoji, waKey, ownerId, true).catch(() => { });
   }
 
   return current;

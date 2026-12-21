@@ -169,17 +169,17 @@ export async function POST(request: Request) {
         (senhaPlana ? `🔑 *Senha:* ${senhaPlana}\n` : '') +
         `\nPor lá você já pode:\n` +
         `• Disparar boletos em lote nos grupos do WhatsApp\n` +
-        `• Conectar seu WhatsApp com a Assistente Virtual (Zoe) 24h\n` +
+        `• Enviar o resultado da assembleia e os lembretes de vencimento nos grupos\n` +
         `• Cadastrar suas cartas básicas, promoções e simular vendas\n` +
-        `• Agendar reuniões no Google Meet e acompanhar assembleias\n\n` +
-        `_Dica: após entrar, acesse WhatsApp & Rotina para conectar seu WhatsApp e personalizar o nome da assistente e as cores do painel._`;
+        `• Acompanhar as assembleias das suas cotas\n\n` +
+        `_Dica: após entrar, acesse WhatsApp & Rotina para conectar o WhatsApp que envia nos grupos dos clientes._`;
 
       if (telLimpo.length >= 10) {
         const destinoWa = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
         const sessoes = listarSessoesBaileysAtivas();
         const ownerCons = ownerIdWhatsAppConsorcio(auth.session.userId);
         const ownerWa = sessoes.some((s) => s.ownerId === ownerCons && s.connected) ? ownerCons : 'default';
-        const envWa = await sendBaileysLiveMessage(destinoWa, msgBoasVindas, undefined, ownerWa).catch(() => null);
+        const envWa = await sendBaileysLiveMessage(destinoWa, msgBoasVindas, { liberadoConsorcio: true }, ownerWa).catch(() => null);
         whatsappEnviado = Boolean(envWa?.sent || envWa?.queued);
       }
 

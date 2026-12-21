@@ -373,7 +373,7 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
             `Olá, ${nome}! Seguem os *${doDestino.length} boletos* das suas cotas` +
             (total > 0 ? ` (total: *${fmtBRL(total)}*)` : '') +
             `:\n\n${linhas.join('\n')}\n\nOs PDFs e códigos de pagamento seguem logo abaixo.`;
-          const r = await sendBaileysLiveMessage(destino, msg, undefined, owner, true).catch(() => null);
+          const r = await sendBaileysLiveMessage(destino, msg, { liberadoConsorcio: true }, owner, true).catch(() => null);
           if (r?.sent) {
             await db
               .$executeRawUnsafe(
@@ -417,7 +417,9 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
       const r = await sendBaileysLiveMessage(
         destino,
         mensagem,
-        pdf ? { mediaType: 'document', mediaUrl: pdf, fileName: String(it.arquivo_nome || 'boleto.pdf'), mimeType: 'application/pdf' } : undefined,
+        pdf
+          ? { mediaType: 'document', mediaUrl: pdf, fileName: String(it.arquivo_nome || 'boleto.pdf'), mimeType: 'application/pdf', liberadoConsorcio: true }
+          : { liberadoConsorcio: true },
         owner,
         true
       ).catch((err: any) => ({ sent: false, error: err?.message || String(err) }) as any);

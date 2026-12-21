@@ -6,6 +6,7 @@ import { gerarDanfsePdf, lerDadosDanfse, marcaDaguaDaNota, urlConsultaPublica } 
 import { obterBrandingDaEmpresa } from './escritorios-terceiros';
 import {
   bootAllSavedBaileysSessions,
+  ehSessaoConsorcio,
   ensureBaileysConnected,
   getBaileysSocketForOwner,
   listarSessoesBaileysAtivas,
@@ -36,6 +37,8 @@ export async function encontrarSessaoAdminPorNumero(
 
     for (const s of ativas) {
       if (!s.connected && !s.userId) continue;
+      // Número de consultor de consórcio é só do consórcio: nota fiscal nunca sai por ele
+      if (ehSessaoConsorcio(s.ownerId)) continue;
       const digitsSessao = s.userId.split(':')[0].replace(/\D/g, '');
       if (ult8 && digitsSessao.endsWith(ult8)) {
         return s.ownerId;
@@ -59,7 +62,7 @@ export async function encontrarSessaoAdminPorNumero(
   if (process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME) {
     try {
       const rows = await db.$queryRawUnsafe<Array<{ id: string; phone_number: string | null }>>(
-        `SELECT id, phone_number FROM whatsapp_config WHERE status = 'conectado' ORDER BY updated_at DESC`
+        `SELECT id, phone_number FROM whatsapp_config WHERE status = 'conectado' AND id NOT LIKE 'consorcio\\_%' ORDER BY updated_at DESC`
       );
       const match = rows.find((r) => ult8 && apenasDigitos(r.phone_number || '').endsWith(ult8));
       if (match?.id) return match.id;
@@ -92,6 +95,7 @@ export async function encontrarSessaoAdminPorNumero(
 
   // Aguarda conexão real (sock?.user?.id) para cada candidato
   for (const ownerId of candidatos) {
+    if (ehSessaoConsorcio(ownerId)) continue;
     let sock = getBaileysSocketForOwner(ownerId);
     if (!sock?.user?.id) {
       sock = await ensureBaileysConnected(true, ownerId).catch(() => null);
@@ -137,7 +141,8 @@ export async function enviarNfsePorWhatsAppAoEmissor(params: {
     const telefone = digits.startsWith('55') ? digits : `55${digits}`;
 
     let ownerId: string | null = null;
-    const pref = String(params.whatsappOwnerIdPreferencial || '').trim();
+    const prefInformado = String(params.whatsappOwnerIdPreferencial || '').trim();
+    const pref = ehSessaoConsorcio(prefInformado) ? '' : prefInformado;
     if (pref) {
       const memPref = listarSessoesBaileysAtivas().find((s) => s.ownerId === pref && (s.connected || s.userId));
       if (memPref) {
