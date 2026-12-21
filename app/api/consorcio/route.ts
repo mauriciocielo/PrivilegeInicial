@@ -26,7 +26,9 @@ import {
 } from '../../../lib/whats-pessoal-perfil';
 import {
   ensureConsorcioAprendizadoTables,
+  excluirMemoriaContatoConsorcio,
   registrarFeedbackManualConsorcio,
+  salvarMemoriaContatoManualConsorcio,
 } from '../../../lib/consorcio-aprendizado';
 import { extrairTextoPdfServidor } from '../../../lib/financas-pessoais-fatura';
 import { criarEventoGoogleMeetUsuario } from '../../../lib/financas-pessoais-assessor';
@@ -87,11 +89,12 @@ export async function POST(request: Request) {
       const mensagemAusencia = String(body?.mensagemAusencia || '').trim();
       const mensagemIaIndisponivel = String(body?.mensagemIaIndisponivel || '').trim();
       const modoCopiloto = Boolean(body?.modoCopiloto);
+      const responderAudioComAudio = body?.responderAudioComAudio !== false;
 
       await db.$executeRawUnsafe(
         `INSERT INTO consorcio_config
-          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, aviso_vencimento_auto, cor_primaria, cor_secundaria, modo_ausente, mensagem_ausencia, mensagem_ia_indisponivel, modo_copiloto, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NOW())
+          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, aviso_vencimento_auto, cor_primaria, cor_secundaria, modo_ausente, mensagem_ausencia, mensagem_ia_indisponivel, modo_copiloto, responder_audio_com_audio, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW())
          ON CONFLICT (dono_user_id) DO UPDATE SET
           nome_assessoria = EXCLUDED.nome_assessoria,
           administradoras = EXCLUDED.administradoras,
@@ -114,6 +117,7 @@ export async function POST(request: Request) {
           mensagem_ausencia = EXCLUDED.mensagem_ausencia,
           mensagem_ia_indisponivel = EXCLUDED.mensagem_ia_indisponivel,
           modo_copiloto = EXCLUDED.modo_copiloto,
+          responder_audio_com_audio = EXCLUDED.responder_audio_com_audio,
           updated_at = NOW()`,
         donoId,
         nomeAssessoria,
@@ -136,7 +140,8 @@ export async function POST(request: Request) {
         modoAusente,
         mensagemAusencia,
         mensagemIaIndisponivel,
-        modoCopiloto
+        modoCopiloto,
+        responderAudioComAudio
       );
       return NextResponse.json({ ok: true });
     }
@@ -315,6 +320,26 @@ export async function POST(request: Request) {
           donoId
         );
       }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'salvar_memoria_contato') {
+      const remoteJid = String(body?.remoteJid || '').trim();
+      if (!remoteJid) return NextResponse.json({ error: 'Contato não informado.' }, { status: 400 });
+      await salvarMemoriaContatoManualConsorcio({
+        donoUserId: donoId,
+        remoteJid,
+        nomePreferido: String(body?.nomePreferido || ''),
+        objetivo: String(body?.objetivo || ''),
+        preferenciaEstrategia: String(body?.preferenciaEstrategia || ''),
+        valorInteresse: Number(body?.valorInteresse || 0),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'excluir_memoria_contato') {
+      const remoteJid = String(body?.remoteJid || '').trim();
+      if (remoteJid) await excluirMemoriaContatoConsorcio(donoId, remoteJid);
       return NextResponse.json({ ok: true });
     }
 

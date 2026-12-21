@@ -44,6 +44,8 @@ export interface ConfigConsorcioItem {
   mensagemIaIndisponivel?: string;
   /** Modo Copiloto: IA gera rascunho no estilo do consultor para aprovação antes de enviar. */
   modoCopiloto?: boolean;
+  /** Responder em áudio curto quando o cliente enviar mensagem de voz. */
+  responderAudioComAudio?: boolean;
 }
 
 export interface ResumoVendedorEquipe {

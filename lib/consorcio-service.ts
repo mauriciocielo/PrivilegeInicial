@@ -26,9 +26,11 @@ import {
 import {
   atualizarMemoriaContatoConsorcio,
   criarRascunhoCopiloto,
+  listarMemoriasContatosConsorcio,
   listarRascunhosCopiloto,
   montarBlocoFeedbackCorrecoesConsorcio,
   montarBlocoMemoriaContatoConsorcio,
+  type MemoriaContatoListaItem,
   type RascunhoCopilotoItem,
 } from './consorcio-aprendizado';
 import {
@@ -269,6 +271,7 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS mensagem_ausencia TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS mensagem_ia_indisponivel TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS modo_copiloto BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS responder_audio_com_audio BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS dias_antes_assembleia INT NOT NULL DEFAULT 3`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_vencimento_auto BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_boletos ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ`);
@@ -392,6 +395,7 @@ export async function carregarPainelConsorcio(
     usoEmojis: string;
   };
   rascunhosCopiloto: RascunhoCopilotoItem[];
+  memoriasContatos: MemoriaContatoListaItem[];
   resumo: ResumoConsorcio;
 }> {
   await ensureConsorcioTables();
@@ -461,7 +465,7 @@ export async function carregarPainelConsorcio(
     empresaConsultor?.razaoSocial || empresaConsultor?.nomeFantasia || ''
   ).trim();
 
-  const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, ofertaRows, googleToken, estiloConsultorRes, rascunhosCopiloto] = await Promise.all([
+  const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, ofertaRows, googleToken, estiloConsultorRes, rascunhosCopiloto, memoriasContatos] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM consorcio_vendedores WHERE dono_user_id = ANY($1::text[]) ORDER BY nome ASC`,
       escopoIds
@@ -497,6 +501,7 @@ export async function carregarPainelConsorcio(
     obterGoogleCalendarAccessToken(donoUserId).catch(() => null),
     getPerfilEstiloAprendido(ownerIdWhatsAppConsorcio(donoUserId)).catch(() => ({ ativo: true, perfil: null })),
     listarRascunhosCopiloto(donoUserId).catch(() => []),
+    listarMemoriasContatosConsorcio(donoUserId).catch(() => []),
   ]);
 
   const googleConnected = Boolean(googleToken);
@@ -541,6 +546,7 @@ export async function carregarPainelConsorcio(
     corSecundaria: String(c0?.cor_secundaria || ''),
     modoAusente: Boolean(c0?.modo_ausente),
     modoCopiloto: Boolean(c0?.modo_copiloto),
+    responderAudioComAudio: c0?.responder_audio_com_audio !== false,
     mensagemAusencia: String(
       c0?.mensagem_ausencia ||
         'Olá! No momento o consultor está em reunião ou fora do horário de atendimento, mas já posso tirar suas dúvidas de consórcio, simular valores ou agendar um horário no Google Meet com ele!'
@@ -809,6 +815,7 @@ export async function carregarPainelConsorcio(
       usoEmojis: estiloConsultorRes.perfil?.usoEmojis || '',
     },
     rascunhosCopiloto,
+    memoriasContatos,
     resumo,
   };
 }
@@ -2812,4 +2819,17 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
   }
 
   return { enviados, erros, totalDestinos: destinos.length };
+}
+
+export async function deveResponderAudioConsorcio(donoUserId: string): Promise<boolean> {
+  if (!donoUserId) return true;
+  await ensureConsorcioTables();
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT responder_audio_com_audio FROM consorcio_config WHERE dono_user_id = $1 LIMIT 1`,
+      donoUserId
+    )
+    .catch(() => []);
+  const r = Array.isArray(rows) ? rows[0] : null;
+  return r ? r.responder_audio_com_audio !== false : true;
 }

@@ -287,6 +287,24 @@ export default function ConsorcioPainel() {
   >([]);
   const [rascunhoEdits, setRascunhoEdits] = useState<Record<string, string>>({});
   const [enviandoRascunhoId, setEnviandoRascunhoId] = useState<string | null>(null);
+  const [memoriasContatos, setMemoriasContatos] = useState<
+    Array<{
+      remoteJid: string;
+      nomePreferido: string;
+      objetivo: string;
+      preferenciaEstrategia: string;
+      valorInteresse: number;
+      resumoContexto: string;
+      updatedAt: string;
+    }>
+  >([]);
+  const [memoriaEditando, setMemoriaEditando] = useState<{
+    remoteJid: string;
+    nomePreferido: string;
+    objetivo: string;
+    preferenciaEstrategia: string;
+    valorInteresse: string;
+  } | null>(null);
 
   // Form Nova Reunião com Lead (Google Meet)
   const [mostrarFormReuniao, setMostrarFormReuniao] = useState(false);
@@ -462,6 +480,7 @@ export default function ConsorcioPainel() {
       setGoogleConnected(Boolean(d.googleConnected));
       setGoogleEventos(Array.isArray(d.googleEventos) ? d.googleEventos : []);
       setRascunhosCopiloto(Array.isArray(d.rascunhosCopiloto) ? d.rascunhosCopiloto : []);
+      setMemoriasContatos(Array.isArray(d.memoriasContatos) ? d.memoriasContatos : []);
       if (d.estiloConsultor) {
         setEstiloConsultor({
           ativo: d.estiloConsultor.ativo !== false,
@@ -4807,6 +4826,16 @@ export default function ConsorcioPainel() {
                         <strong>Modo Copiloto:</strong> gerar rascunho no seu estilo para você aprovar antes de enviar ao cliente
                       </span>
                     </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={config.responderAudioComAudio !== false}
+                        onChange={(e) => setConfig((c) => ({ ...c, responderAudioComAudio: e.target.checked }))}
+                      />
+                      <span>
+                        <strong>Responder áudios em áudio:</strong> quando o cliente mandar mensagem de voz, responder também com áudio curto e natural
+                      </span>
+                    </label>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button type="submit" disabled={salvando} className="btn btn-secondary" style={{ fontSize: 12.5, fontWeight: 600 }}>
                         Salvar Personalidade
@@ -5016,6 +5045,151 @@ export default function ConsorcioPainel() {
                       )}
                     </div>
                   )}
+
+                  {/* Painel da Memória dos Leads & Clientes */}
+                  <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                        Memória dos Leads &amp; Clientes ({memoriasContatos.length})
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        O que a {config.nomeAssistente || 'Zoe'} já lembra de cada conversa para ser pessoal e não repetir perguntas.
+                      </div>
+                    </div>
+                    {memoriasContatos.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', background: 'var(--surface-muted)', borderRadius: 10, padding: 12 }}>
+                        Ainda não há memórias salvas. Conforme leads e clientes conversarem no privado, os objetivos e preferências aparecem aqui automaticamente.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+                        {memoriasContatos.map((m) => {
+                          const editando = memoriaEditando?.remoteJid === m.remoteJid;
+                          const telExib = m.remoteJid.split('@')[0];
+                          return (
+                            <div
+                              key={m.remoteJid}
+                              style={{
+                                border: '1px solid var(--border)',
+                                borderRadius: 10,
+                                padding: 10,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 6,
+                                fontSize: 12.5,
+                              }}
+                            >
+                              {editando && memoriaEditando ? (
+                                <>
+                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                    <input
+                                      className="form-control"
+                                      placeholder="Como chamar"
+                                      value={memoriaEditando.nomePreferido}
+                                      onChange={(e) => setMemoriaEditando({ ...memoriaEditando, nomePreferido: e.target.value })}
+                                    />
+                                    <input
+                                      className="form-control"
+                                      placeholder="Valor interesse (R$)"
+                                      type="number"
+                                      value={memoriaEditando.valorInteresse}
+                                      onChange={(e) => setMemoriaEditando({ ...memoriaEditando, valorInteresse: e.target.value })}
+                                    />
+                                  </div>
+                                  <input
+                                    className="form-control"
+                                    placeholder="Objetivo (ex: Imóvel Próprio, Renda)"
+                                    value={memoriaEditando.objetivo}
+                                    onChange={(e) => setMemoriaEditando({ ...memoriaEditando, objetivo: e.target.value })}
+                                  />
+                                  <input
+                                    className="form-control"
+                                    placeholder="Estratégia / Preferência (ex: Meia-parcela, FGTS)"
+                                    value={memoriaEditando.preferenciaEstrategia}
+                                    onChange={(e) => setMemoriaEditando({ ...memoriaEditando, preferenciaEstrategia: e.target.value })}
+                                  />
+                                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                                    <button type="button" className="btn btn-secondary" style={{ fontSize: 11.5 }} onClick={() => setMemoriaEditando(null)}>
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary"
+                                      style={{ fontSize: 11.5 }}
+                                      onClick={async () => {
+                                        await fetch('/api/consorcio', {
+                                          method: 'POST',
+                                          headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify({
+                                            acao: 'salvar_memoria_contato',
+                                            remoteJid: memoriaEditando.remoteJid,
+                                            nomePreferido: memoriaEditando.nomePreferido,
+                                            objetivo: memoriaEditando.objetivo,
+                                            preferenciaEstrategia: memoriaEditando.preferenciaEstrategia,
+                                            valorInteresse: Number(memoriaEditando.valorInteresse || 0),
+                                          }),
+                                        });
+                                        setMemoriaEditando(null);
+                                        toast.success('Memória do contato atualizada!');
+                                        await carregar();
+                                      }}
+                                    >
+                                      Salvar
+                                    </button>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                    <strong style={{ color: 'var(--text-primary)' }}>
+                                      {m.nomePreferido ? `${m.nomePreferido} (${telExib})` : telExib}
+                                    </strong>
+                                    <div style={{ display: 'flex', gap: 6 }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        style={{ fontSize: 11, padding: '2px 8px' }}
+                                        onClick={() =>
+                                          setMemoriaEditando({
+                                            remoteJid: m.remoteJid,
+                                            nomePreferido: m.nomePreferido,
+                                            objetivo: m.objetivo,
+                                            preferenciaEstrategia: m.preferenciaEstrategia,
+                                            valorInteresse: String(m.valorInteresse || ''),
+                                          })
+                                        }
+                                      >
+                                        Editar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        style={{ fontSize: 11, padding: '2px 8px', color: 'var(--red)' }}
+                                        onClick={async () => {
+                                          await fetch('/api/consorcio', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ acao: 'excluir_memoria_contato', remoteJid: m.remoteJid }),
+                                          });
+                                          await carregar();
+                                        }}
+                                      >
+                                        Limpar
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div style={{ color: 'var(--text-secondary)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                    {m.objetivo && <span>🎯 {m.objetivo}</span>}
+                                    {m.valorInteresse > 0 && <span>💰 R$ {m.valorInteresse.toLocaleString('pt-BR')}</span>}
+                                    {m.preferenciaEstrategia && <span>⚡ {m.preferenciaEstrategia}</span>}
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Coluna Direita: Base de Conhecimento Ensinada */}

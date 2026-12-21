@@ -21,6 +21,11 @@ export interface MemoriaContatoConsorcio {
   resumoContexto: string;
 }
 
+export interface MemoriaContatoListaItem extends MemoriaContatoConsorcio {
+  remoteJid: string;
+  updatedAt: string;
+}
+
 let tabelasAprendizadoGarantidas = false;
 
 export async function ensureConsorcioAprendizadoTables(): Promise<void> {
@@ -334,4 +339,69 @@ export async function listarRascunhosCopiloto(donoUserId: string): Promise<Rascu
     status: (String(r.status || 'pendente') as RascunhoCopilotoItem['status']) || 'pendente',
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
   }));
+}
+
+export async function listarMemoriasContatosConsorcio(
+  donoUserId: string
+): Promise<MemoriaContatoListaItem[]> {
+  await ensureConsorcioAprendizadoTables();
+  const rows = await db
+    .$queryRawUnsafe<any[]>(
+      `SELECT remote_jid, nome_preferido, objetivo, preferencia_estrategia, valor_interesse, resumo_contexto, updated_at
+         FROM consorcio_memoria_contato
+        WHERE dono_user_id = $1
+        ORDER BY updated_at DESC
+        LIMIT 40`,
+      donoUserId
+    )
+    .catch(() => []);
+  return (Array.isArray(rows) ? rows : []).map((r) => ({
+    remoteJid: String(r.remote_jid || ''),
+    nomePreferido: String(r.nome_preferido || ''),
+    objetivo: String(r.objetivo || ''),
+    preferenciaEstrategia: String(r.preferencia_estrategia || ''),
+    valorInteresse: Number(r.valor_interesse || 0),
+    resumoContexto: String(r.resumo_contexto || ''),
+    updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : '',
+  }));
+}
+
+export async function salvarMemoriaContatoManualConsorcio(params: {
+  donoUserId: string;
+  remoteJid: string;
+  nomePreferido: string;
+  objetivo: string;
+  preferenciaEstrategia: string;
+  valorInteresse: number;
+}): Promise<void> {
+  await ensureConsorcioAprendizadoTables();
+  await db.$executeRawUnsafe(
+    `INSERT INTO consorcio_memoria_contato
+      (dono_user_id, remote_jid, nome_preferido, objetivo, preferencia_estrategia, valor_interesse, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, NOW())
+     ON CONFLICT (dono_user_id, remote_jid) DO UPDATE SET
+       nome_preferido = EXCLUDED.nome_preferido,
+       objetivo = EXCLUDED.objetivo,
+       preferencia_estrategia = EXCLUDED.preferencia_estrategia,
+       valor_interesse = EXCLUDED.valor_interesse,
+       updated_at = NOW()`,
+    params.donoUserId,
+    params.remoteJid.trim(),
+    params.nomePreferido.trim(),
+    params.objetivo.trim(),
+    params.preferenciaEstrategia.trim(),
+    Number(params.valorInteresse || 0)
+  );
+}
+
+export async function excluirMemoriaContatoConsorcio(
+  donoUserId: string,
+  remoteJid: string
+): Promise<void> {
+  await ensureConsorcioAprendizadoTables();
+  await db.$executeRawUnsafe(
+    `DELETE FROM consorcio_memoria_contato WHERE dono_user_id = $1 AND remote_jid = $2`,
+    donoUserId,
+    remoteJid
+  );
 }

@@ -2040,6 +2040,7 @@ async function dispatchBotReply(params: {
   // Só responde em áudio com voz de verdade para o assistente (sem chave de voz, o Léo saía com a
   // voz feminina robótica de reserva do Google).
   const vozDisponivel =
+    ownerId.startsWith('consorcio_') ||
     (activeAssistant?.gender || 'male') === 'female' ||
     (await import('./financas-pessoais-premium-plus')).temVozDoLeoConfigurada();
   // Texto curto vira só áudio. Texto longo (lista, resumo, links): vai o texto completo e, em
@@ -2081,7 +2082,7 @@ async function dispatchBotReply(params: {
     const voiceRes = textoFalado
       ? await synthesizeVoiceReplyPtBr({
           text: textoFalado,
-          gender: activeAssistant?.gender || 'male',
+          gender: activeAssistant?.gender || (ownerId.startsWith('consorcio_') ? 'female' : 'male'),
           voiceId: activeAssistant?.voiceId,
           assistantId: activeAssistant?.id,
           assistantName: activeAssistant?.name,
@@ -2502,21 +2503,25 @@ export async function processIncomingMessage(params: {
   // Assistente Virtual de Consórcios (sessão própria do assessor de consórcios: consorcio_<userId>)
   if (ownerId && ownerId !== 'default' && !ownerId.startsWith('clinica_') && cleanText) {
     try {
-      const { processarMensagemConsorcioWhatsApp } = await import('./consorcio-service');
+      const { processarMensagemConsorcioWhatsApp, deveResponderAudioConsorcio } = await import('./consorcio-service');
       const { extrairUserIdDeOwnerConsorcio } = await import('./consorcio-utils');
+      const donoConsorcioId = extrairUserIdDeOwnerConsorcio(ownerId);
       const sendTarget = params.remoteJid || params.phone;
       const respostaConsorcio = await processarMensagemConsorcioWhatsApp({
-        donoUserId: extrairUserIdDeOwnerConsorcio(ownerId),
+        donoUserId: donoConsorcioId,
         remoteJid: sendTarget,
         telefoneRemetente: params.phone,
         texto: cleanText,
       });
       if (respostaConsorcio) {
+        const responderAudio = isIncomingAudio
+          ? await deveResponderAudioConsorcio(donoConsorcioId).catch(() => false)
+          : false;
         await dispatchBotReply({
           chatId: params.chatId || sendTarget,
           text: respostaConsorcio,
           config,
-          isIncomingAudio: false,
+          isIncomingAudio: responderAudio,
           ownerId,
         });
         return { source: 'ai' };
