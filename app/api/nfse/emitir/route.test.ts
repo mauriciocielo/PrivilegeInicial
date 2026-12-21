@@ -39,7 +39,7 @@ describe('alíquota do Simples na emissão', () => {
   it('sem alíquota na nota nem na configuração, barra antes de abrir o certificado', async () => {
     const res = await emitir();
     expect(res.status).toBe(422);
-    expect((await res.json()).error).toMatch(/alíquota do Simples/);
+    expect((await res.json()).error).toMatch(/alíquota nominal do Simples/);
     expect(credencial.abrir).not.toHaveBeenCalled();
   });
 
@@ -51,7 +51,7 @@ describe('alíquota do Simples na emissão', () => {
 
   it.each([0, -1, 101, 'abc'])('recusa a alíquota inválida %s', async (valor) => {
     const res = await emitir({ pTotTribSN: valor });
-    expect((await res.json()).error).toMatch(/alíquota do Simples/);
+    expect((await res.json()).error).toMatch(/alíquota nominal do Simples/);
   });
 
   it('a alíquota salva continua valendo sem nada na nota', async () => {
