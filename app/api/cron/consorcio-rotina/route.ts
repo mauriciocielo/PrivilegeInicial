@@ -7,6 +7,7 @@ import {
   executarAvisosAssembleiaConsorcio,
   executarAvisosVencimentoBoletoConsorcio,
   executarFollowUpLanceConsorcio,
+  executarFollowUpLeadsZoeConsorcio,
   executarRotinaMatinalConsorcio,
 } from '../../../../lib/consorcio-service';
 import { processarFilaBoletosConsorcio } from '../../../../lib/consorcio-disparo-lote';
@@ -53,6 +54,7 @@ async function rodarRotinasConsorcioTodos() {
 
   let resumosEnviados = 0;
   let followUpsLance = 0;
+  let followUpsLeads = 0;
   let avisosAssembleiaEnviados = 0;
   let erros = 0;
 
@@ -69,6 +71,9 @@ async function rodarRotinasConsorcioTodos() {
 
     const f = await executarFollowUpLanceConsorcio(donoId).catch(() => ({ enviado: false, cotas: 0 }));
     if (f.enviado) followUpsLance++;
+
+    const fl = await executarFollowUpLeadsZoeConsorcio(donoId).catch(() => ({ enviados: 0, pulados: 0 }));
+    followUpsLeads += fl.enviados;
 
     if (Boolean(row.aviso_assembleia_auto)) {
       const a = await executarAvisosAssembleiaConsorcio(donoId, false).catch(() => ({
@@ -87,6 +92,7 @@ async function rodarRotinasConsorcioTodos() {
     resumosEnviados,
     avisosAssembleiaEnviados,
     followUpsLance,
+    followUpsLeads,
     erros,
   };
 }

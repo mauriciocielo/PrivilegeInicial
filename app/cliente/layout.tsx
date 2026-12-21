@@ -8,6 +8,7 @@ import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
 import PedirWhatsAppPf from '../../components/PedirWhatsAppPf';
 import { useAcessoNfse } from '../../lib/nfse/use-acesso-nfse';
+import { ehSomenteConsorcio } from '../../lib/rotas-modulos';
 import { ehSomenteAgro, ehSomenteClinica, ehSomenteObras, ehSomenteObrasOuAgro } from '../../lib/rotas-modulos';
 
 const ROTA_NFSE = '/cliente/nfse';
@@ -132,24 +133,37 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   }, []);
 
   const [isSidebarCompact, setIsSidebarCompact] = useState(false);
+  const [consorcioTelaDedicada, setConsorcioTelaDedicada] = useState(false);
+  const [somenteConsorcioUser, setSomenteConsorcioUser] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setIsSidebarCompact(localStorage.getItem('cf_sidebar_compact') === 'true');
+      setConsorcioTelaDedicada(localStorage.getItem('cf_consorcio_tela_dedicada') === '1');
+      const u = store.getCurrentUser();
+      setSomenteConsorcioUser(ehSomenteConsorcio(u?.allowedRoutes));
     }
     const handleCompactChange = (e: Event) => {
       setIsSidebarCompact((e as CustomEvent).detail);
     };
+    const handleConsDedicado = (e: Event) => {
+      setConsorcioTelaDedicada(Boolean((e as CustomEvent).detail));
+    };
     window.addEventListener('cfSidebarCompactChange', handleCompactChange);
+    window.addEventListener('cfConsorcioTelaDedicadaChange', handleConsDedicado);
     return () => {
       window.removeEventListener('cfSidebarCompactChange', handleCompactChange);
+      window.removeEventListener('cfConsorcioTelaDedicadaChange', handleConsDedicado);
     };
   }, []);
 
+  const ocultarSidebarConsorcio =
+    pathname === '/cliente/consorcio' && (somenteConsorcioUser || consorcioTelaDedicada);
+
   return (
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
-      <Sidebar role="cliente" />
-      <main className="main-content">
+      {!ocultarSidebarConsorcio && <Sidebar role="cliente" />}
+      <main className="main-content" style={ocultarSidebarConsorcio ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : undefined}>
         {acessoNfse.carregando || (!authorized && acessoNfse.liberado) || (!authorized && !acessoNfse.liberado && pathname === ROTA_NFSE) ? (
           <div className="page-body" style={{ textAlign: 'center', paddingTop: 80, color: 'var(--text-muted)' }}>Carregando...</div>
         ) : authorized ? (

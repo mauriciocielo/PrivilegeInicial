@@ -35,6 +35,15 @@ export interface ConfigConsorcioItem {
   diasAntesAssembleia?: number;
   /** Lembrete do boleto na véspera, no dia de manhã e no dia às 17h (só se ainda não pago). */
   avisoVencimentoAuto?: boolean;
+  /** Cores personalizadas do painel (hex, ex.: #1e3a8a e #d97706). */
+  corPrimaria?: string;
+  corSecundaria?: string;
+  /** Modo ausente / em reunião + mensagens editáveis de indisponibilidade. */
+  modoAusente?: boolean;
+  mensagemAusencia?: string;
+  mensagemIaIndisponivel?: string;
+  /** Modo Copiloto: IA gera rascunho no estilo do consultor para aprovação antes de enviar. */
+  modoCopiloto?: boolean;
 }
 
 export interface ResumoVendedorEquipe {

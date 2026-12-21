@@ -476,18 +476,29 @@ export default function UsuariosPage() {
       }
 
       if (ehSomenteConsorcio(rotasFinais)) {
-        await fetch('/api/consorcio/perfil-usuario', {
+        const resCons = await fetch('/api/consorcio/perfil-usuario', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             userId: u.id,
             email: u.email,
+            phone: u.phone,
+            senhaPlana: !edit ? senhaPlana : undefined,
+            enviarBoasVindas: !edit,
             consorciadoraNome: consConsorciadora,
             papelUsuario: consPapel,
             gestorUserId: consPapel === 'vendedor' ? consGestorId : '',
             vendedoresVinculadosIds: consPapel === 'gestor' ? consVendedoresIds : undefined,
           }),
         }).catch(() => null);
+        const consDados = resCons?.ok ? await resCons.json().catch(() => null) : null;
+        if (consDados?.boasVindas) {
+          const { whatsappEnviado, emailEnviado } = consDados.boasVindas;
+          if (whatsappEnviado || emailEnviado) {
+            const canais = [whatsappEnviado && 'WhatsApp', emailEnviado && 'e-mail'].filter(Boolean).join(' e ');
+            toast.success(`Boas-vindas enviadas no ${canais} do consultor!`);
+          }
+        }
       }
 
       if (senhaPlana && u.role === 'cliente') {

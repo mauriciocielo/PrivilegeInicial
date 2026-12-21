@@ -18,8 +18,6 @@ import { buscarNaInternetParaBot } from './web-search';
 import { formatarTextoParaWhatsApp } from './formatar-whatsapp';
 import { registrarEventoIa } from './ia-monitor';
 import db from './prisma';
-import { INTELIGENCIA_NATIVA_CONSORCIOS, formatarCatalogoOfertasParaIa } from './consorcio-inteligencia';
-import { listarOfertasConsorcioAtivas } from './consorcio-service';
 import { consultarDisponibilidadeAgenda } from './whats-pessoal-contexto';
 import { criarEventoGoogleMeetUsuario } from './financas-pessoais-assessor';
 import {
@@ -1568,6 +1566,16 @@ const WEB_SEARCH_MARKER = /\[\s*BUSCAR[_\s]WEB\s*:\s*([^\]]+)\]/i;
 /** Marca que a IA usa para criar reunião real no Google Agenda + Google Meet. */
 const AGENDA_MEET_MARKER = /\[\s*AGENDAR[_\s]MEET\s*:\s*([^\]]+)\]/i;
 
+function limparGuardrailBot(texto: string): string {
+  return String(texto || '')
+    .replace(HANDOVER_MARKER, '')
+    .replace(WEB_SEARCH_MARKER, '')
+    .replace(AGENDA_MEET_MARKER, '')
+    .replace(/\[(?:seu\s+nome|nome(?:\s+do\s+cliente)?|link|valor|telefone|data|hor[aá]rio)\]/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 async function resolverUserIdAgendaParaBot(ownerId: string): Promise<string | null> {
   if (ownerId.startsWith('user_')) return ownerId.slice('user_'.length) || null;
   if (ownerId.startsWith('consorcio_')) return ownerId.slice('consorcio_'.length) || null;
@@ -1733,13 +1741,11 @@ async function generateLeoReply(
   const config = await getWhatsAppConfig(ownerId).catch(() => DEFAULT_CONFIG);
 
   const prompt = customPrompt || config.bot_prompt || DEFAULT_CONFIG.bot_prompt;
-  const [taughtContext, aiCtx, agendaInfo, ofertasConsorcio] = await Promise.all([
+  const [taughtContext, aiCtx, agendaInfo] = await Promise.all([
     getTaughtLessonsContext().catch(() => ''),
     buildWhatsAppAiContext({ chatId, phone, currentUserMessage: userMessage }),
     obterResumoAgendaParaBot(ownerId).catch(() => ({ userId: null, connected: false, resumo: '' })),
-    listarOfertasConsorcioAtivas().catch(() => []),
   ]);
-  const catalogoOfertasConsorcio = formatarCatalogoOfertasParaIa(ofertasConsorcio);
 
   const enrichedPrompt = `
 ${prompt}
@@ -1755,9 +1761,6 @@ ${extraContext ? `\nCONTEXTO COMERCIAL ADICIONAL:\n${extraContext}` : ''}
 CONHECIMENTO OFICIAL ENSINADO E APRENDIDO PELA EQUIPE DA PRIVILEGE CONTABILIDADE:
 ${taughtContext || 'Nenhuma lição específica cadastrada ainda.'}
 
-${INTELIGENCIA_NATIVA_CONSORCIOS}
-${catalogoOfertasConsorcio ? `\n${catalogoOfertasConsorcio}` : ''}
-
 REFERÊNCIAS TÉCNICAS OFICIAIS (NUNCA ERRE ESSES CONCEITOS):
 - MEI (Microempreendedor Individual): limite anual de faturamento de R$ 81.000,00/ano (média de R$ 6.750/mês). MEI paga DAS fixo mensal e NÃO usa Fator R.
 - Fator R (Simples Nacional — ME/EPP prestadoras de serviço): é a razão entre a Folha de Pagamento + Pró-labore dos últimos 12 meses (FS12) dividida pelo Faturamento dos últimos 12 meses (RBT12). Se Fator R >= 28%, a empresa é tributada no Anexo III (alíquota inicial 6%); se < 28%, vai para o Anexo V (alíquota inicial 15,5%).
@@ -1770,7 +1773,6 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
 3. Chame o cliente sempre apenas pelo PRIMEIRO NOME (se souber). Nunca use nome completo.
 4. Mostre inteligência consultiva real (inclusive à noite e nos fins de semana):
    - Se o cliente trouxer uma dor de negócio (caixa apertado, imposto alto, Fator R, MEI estourando, Reforma Tributária IBS/CBS, precificação, vendas, equipe), entregue 1 insight prático e específico para o ramo dele em 2-3 linhas e conduza com UMA pergunta objetiva para o próximo passo.
-   - Se perguntar sobre CONSÓRCIO, Ademicon, carta de crédito (imóvel, veículo, pesado, serviço), lances, FGTS, Home Equity ou Cota Equity: responda com segurança usando a BASE TÉCNICA DE CONSÓRCIOS acima, dê uma noção prática de estratégia/economia frente a financiamento (sem inventar taxa exata de grupo nem prometer contemplação garantida) e convide para uma simulação personalizada em reunião rápida no Google Meet.
    - Se for um CLIENTE CADASTRADO (dados acima), ajude diretamente com base nos dados reais dele (ex.: validade do certificado A1, notas do mês, emissão de NFS-e pelo próprio WhatsApp) sem tratar como se fosse um lead desconhecido!
 5. SCRIPT SDR ANÚNCIO DO INSTAGRAM ("vídeo no carro sobre preço / onde meu lucro está vazando"):
    - Se o lead veio desse anúncio (ou respondeu sobre ramo e como calcula preço):
@@ -1778,13 +1780,13 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
      * PASSO 2B — Se disser que faz "de cabeça" ou "olha o concorrente": explique o risco de copiar quem pode estar no prejuízo e pergunte a média de faturamento mensal para direcionar ao diagnóstico certo.
      * PASSO 3 — Após o Passo 2, convide para o Raio-X rápido e gratuito com o Mauricio (30 min, online ou presencial em Francisco Beltrão), oferecendo 2 ou 3 horários livres REAIS da lista de agenda acima.
 6. AGENDAMENTO AUTOMÁTICO NO GOOGLE AGENDA + MEET (FUNCIONA 24H):
-   - Quando houver HORÁRIOS LIVRES REAIS NA AGENDA acima e o cliente quiser marcar reunião/diagnóstico/simulação de consórcio, ofereça 2 ou 3 opções concretas da lista.
+   - Quando houver HORÁRIOS LIVRES REAIS NA AGENDA acima e o cliente quiser marcar reunião/diagnóstico, ofereça 2 ou 3 opções concretas da lista.
    - Assim que o cliente escolher/confirmar a data e o horário (ex.: "terça às 14h", "pode ser amanhã 10:00"), confirme o agendamento de forma natural e inclua NO FINAL da sua resposta o marcador exato (será removido antes do envio e o sistema gerará o link do Meet na hora):
      [AGENDAR_MEET: YYYY-MM-DD HH:mm | Assunto curto da reunião]
    - Se o cliente informar e-mail para receber o convite, use: [AGENDAR_MEET: YYYY-MM-DD HH:mm | Assunto curto da reunião | email@cliente.com]
    - NÃO chame [CHAMAR_EQUIPE] quando você mesmo estiver agendando com [AGENDAR_MEET: ...].
 7. FORMATO WHATSAPP: respostas curtas e naturais (máximo 2 parágrafos ou 4-5 linhas), sem textos gigantes, sem listas burocráticas e sem linguagem robótica ("Certo, me conte mais").
-8. Nunca invente preços fechados (exceto MEI: Essencial R$ 100, Plus R$ 150, Premium R$ 200), taxas exatas de grupo não consultadas ou horários fora da agenda livre.
+8. Nunca invente preços fechados (exceto MEI: Essencial R$ 100, Plus R$ 150, Premium R$ 200), prazos ou horários fora da agenda livre.
 9. PESQUISA NA INTERNET QUANDO NÃO SOUBER: se o cliente fizer uma pergunta técnica, fiscal, tributária, trabalhista, sobre tabela/alíquota vigente, prazo oficial da Receita ou qualquer assunto factual que você NÃO tem 100% de certeza, NÃO chute e NÃO transfira ainda! Responda APENAS com:
    [BUSCAR_WEB: termo objetivo da pesquisa em português Brasil]
    (O sistema vai pesquisar na internet automaticamente em segundos e te devolver os resultados para você formular uma ótima resposta.)
@@ -1825,10 +1827,7 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
         if (aiComWeb.text) {
           const handoverWeb = HANDOVER_MARKER.test(aiComWeb.text);
           HANDOVER_MARKER.lastIndex = 0;
-          const semMarcadores = aiComWeb.text
-            .replace(HANDOVER_MARKER, '')
-            .replace(WEB_SEARCH_MARKER, '')
-            .trim();
+          const semMarcadores = limparGuardrailBot(aiComWeb.text);
           const agWeb = await processarMarcadorAgendamentoBot(semMarcadores, {
             userId: agendaInfo.userId,
             phone,
@@ -1858,7 +1857,7 @@ INSTRUÇÕES DE INTELIGÊNCIA AVANÇADA E ATENDIMENTO:
 
     const handoverRaw = HANDOVER_MARKER.test(ai.text);
     HANDOVER_MARKER.lastIndex = 0;
-    const semMarcadores = ai.text.replace(HANDOVER_MARKER, '').replace(WEB_SEARCH_MARKER, '').trim();
+    const semMarcadores = limparGuardrailBot(ai.text);
     const ag = await processarMarcadorAgendamentoBot(semMarcadores, {
       userId: agendaInfo.userId,
       phone,
@@ -2765,6 +2764,13 @@ export async function processIncomingMessage(params: {
   }
 
   if (!config.bot_enabled) {
+    return { source: 'none' };
+  }
+
+  // Exceção automática para Equipe do Escritório, Família ou contatos marcados como Ignorar
+  const { contatoEhExcecaoEquipeOuFamilia } = await import('./whats-pessoal');
+  const excecaoContato = await contatoEhExcecaoEquipeOuFamilia(params.phone || params.remoteJid || params.chatId).catch(() => ({ bloquear: false }));
+  if (excecaoContato.bloquear) {
     return { source: 'none' };
   }
 

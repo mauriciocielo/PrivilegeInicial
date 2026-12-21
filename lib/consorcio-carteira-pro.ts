@@ -316,6 +316,25 @@ export interface ResumoComissaoVendedor {
   comissaoRecebida: number;
 }
 
+export interface ItemComissaoCota {
+  cotaId: string;
+  clienteNome: string;
+  vendedorNome: string;
+  grupo: string;
+  cota: string;
+  valorCarta: number;
+  pct: number;
+  modalidadeLabel: string;
+  totalParcelasComissao: number;
+  parcelasComissaoPagas: number;
+  parcelasClientePagas: number;
+  aguardandoCarencia1a: boolean;
+  comissaoTotal: number;
+  comissaoRecebida: number;
+  comissaoAReceber: number;
+  proximaParcelaComissao: number;
+}
+
 export interface RelatorioComissoesConsorcio {
   comissaoTotalCarteira: number;
   comissaoRecebida: number;
@@ -324,11 +343,17 @@ export interface RelatorioComissoesConsorcio {
   riscoEstornoValor: number;
   cotasEmRiscoEstorno: number;
   rankingVendedores: ResumoComissaoVendedor[];
+  itensPorCota: ItemComissaoCota[];
 }
 
 /**
  * Calcula comissões totais, recebidas, a receber, previsão do mês (para emissão de NFS-e),
  * risco de estorno (< 3 parcelas pagas ou em atraso) e ranking por vendedor.
+ *
+ * Regras suportadas via `comissaoParcelas`:
+ * - `1`: À vista (100% liberada no 1º pagamento do cliente)
+ * - `13`: Padrão Consórcio 13 meses (1º pagamento é carência; do 2º ao 13º libera 1/12 por pagamento)
+ * - Outro N (2..24): Parcelada em N vezes a partir do 1º pagamento
  */
 export function calcularComissoesCarteiraConsorcio(
   cotas: CotaConsorcioItem[],
@@ -342,22 +367,30 @@ export function calcularComissoesCarteiraConsorcio(
   let cotasEmRiscoEstorno = 0;
 
   const porVendedor = new Map<string, ResumoComissaoVendedor>();
+  const itensPorCota: ItemComissaoCota[] = [];
 
   for (const ct of cotas) {
     if (ct.status === 'cancelada') continue;
     const pct = ct.comissaoPct && ct.comissaoPct > 0 ? ct.comissaoPct : comissaoPadraoPct;
-    const parcelasCom = Math.max(1, Math.trunc(Number(ct.comissaoParcelas || 1)));
+    const configParcelas = Math.max(1, Math.trunc(Number(ct.comissaoParcelas || 1)));
+    const ehRegra13 = configParcelas === 13;
+    const totalParcelasComissao = ehRegra13 ? 12 : configParcelas;
     const valorTotalCom = Math.round(Number(ct.valorCarta || 0) * (pct / 100) * 100) / 100;
 
     const pagasEfetivas = Math.max(0, Math.trunc(Number(ct.parcelasPagas || 0)));
-    const parcelasComPagas = Math.min(parcelasCom, pagasEfetivas);
-    const recebidaCota = Math.round((valorTotalCom * (parcelasComPagas / parcelasCom)) * 100) / 100;
+    const parcelasComPagas = ehRegra13
+      ? Math.min(12, Math.max(0, pagasEfetivas - 1))
+      : Math.min(totalParcelasComissao, pagasEfetivas);
+    const aguardandoCarencia1a = ehRegra13 && pagasEfetivas === 0;
+
+    const recebidaCota = Math.round((valorTotalCom * (parcelasComPagas / totalParcelasComissao)) * 100) / 100;
     const aReceberCota = Math.max(0, Math.round((valorTotalCom - recebidaCota) * 100) / 100);
 
     // Se ainda faltam parcelas de comissão e a cota está ativa/contemplada/lance, entra na previsão do mês
+    // Na regra 13m, se o cliente ainda não pagou nem a 1ª parcela (carência), o próximo pagamento ainda não gera comissão.
     const parcelaMensalCom =
-      aReceberCota > 0 && ct.status !== 'atrasada'
-        ? Math.min(aReceberCota, Math.round((valorTotalCom / parcelasCom) * 100) / 100)
+      aReceberCota > 0 && ct.status !== 'atrasada' && !aguardandoCarencia1a
+        ? Math.min(aReceberCota, Math.round((valorTotalCom / totalParcelasComissao) * 100) / 100)
         : 0;
 
     // Risco de estorno típico de consórcio: cota em atraso ou com menos de 3 parcelas pagas
@@ -386,6 +419,29 @@ export function calcularComissoesCarteiraConsorcio(
     atual.comissaoMesAtual = Math.round((atual.comissaoMesAtual + parcelaMensalCom) * 100) / 100;
     atual.comissaoRecebida = Math.round((atual.comissaoRecebida + recebidaCota) * 100) / 100;
     porVendedor.set(vendNome, atual);
+
+    itensPorCota.push({
+      cotaId: ct.id,
+      clienteNome: ct.clienteNome || 'Cliente',
+      vendedorNome: vendNome,
+      grupo: ct.grupo,
+      cota: ct.cota,
+      valorCarta: Number(ct.valorCarta || 0),
+      pct,
+      modalidadeLabel: ehRegra13
+        ? '13m (12x após 1ª)'
+        : configParcelas === 1
+          ? 'À vista (1x)'
+          : `${configParcelas}x diretas`,
+      totalParcelasComissao,
+      parcelasComissaoPagas: parcelasComPagas,
+      parcelasClientePagas: pagasEfetivas,
+      aguardandoCarencia1a,
+      comissaoTotal: valorTotalCom,
+      comissaoRecebida: recebidaCota,
+      comissaoAReceber: aReceberCota,
+      proximaParcelaComissao: parcelaMensalCom,
+    });
   }
 
   const rankingVendedores = Array.from(porVendedor.values()).sort(
@@ -400,6 +456,7 @@ export function calcularComissoesCarteiraConsorcio(
     riscoEstornoValor: Math.round(riscoEstornoValor * 100) / 100,
     cotasEmRiscoEstorno,
     rankingVendedores,
+    itensPorCota,
   };
 }
 

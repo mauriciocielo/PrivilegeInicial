@@ -1092,6 +1092,10 @@ export async function startBaileysSocket(
                   await registrarPausaManualChat(ownerId, chatId, cleanPhone);
                   const { notificarMensagemManualParaAprendizado } = await import('./whats-pessoal-perfil');
                   notificarMensagemManualParaAprendizado(ownerId);
+                  if (ownerId.startsWith('consorcio_') && text) {
+                    const { registrarCorrecaoConsultorConsorcio } = await import('./consorcio-aprendizado');
+                    await registrarCorrecaoConsultorConsorcio(ownerId, chatId, cleanPhone, text).catch(() => {});
+                  }
                 })
                 .catch(() => {});
             }

@@ -29,6 +29,7 @@ export interface OfertaConsorcioItem {
   parcelaReduzida: number;
   taxaAdmPct: number;
   observacoes: string;
+  imagemUrl?: string;
   ativo: boolean;
   createdAt: string;
 }
@@ -56,6 +57,7 @@ export function formatarCatalogoOfertasParaIa(ofertas: OfertaConsorcioItem[]): s
         c.parcelaReduzida > 0 ? `Meia-Parcela: ${fmt(c.parcelaReduzida)}` : '',
         c.taxaAdmPct > 0 ? `Taxa Adm: ${c.taxaAdmPct}%` : '',
         c.observacoes ? `— ${c.observacoes}` : '',
+        c.imagemUrl ? `[TEM_IMAGEM: ${c.id}]` : '',
       ].filter(Boolean);
       return `• ${partes.join(' · ')}`;
     });
@@ -71,10 +73,15 @@ export function formatarCatalogoOfertasParaIa(ofertas: OfertaConsorcioItem[]): s
         p.valorCarta > 0 ? `Carta ${fmt(p.valorCarta)}` : '',
         p.parcelaReduzida > 0 ? `Parcela reduzida ${fmt(p.parcelaReduzida)}` : p.parcelaNormal > 0 ? `Parcela ${fmt(p.parcelaNormal)}` : '',
         p.observacoes ? `— ${p.observacoes}` : '',
+        p.imagemUrl ? `[TEM_IMAGEM: ${p.id}]` : '',
       ].filter(Boolean);
       return `• ${partes.join(' · ')}`;
     });
     blocos.push(`PROMOÇÕES E CAMPANHAS ATIVAS DO CONSULTOR:\n${linhasPromos.join('\n')}`);
+  }
+
+  if (ativas.some((o) => Boolean(o.imagemUrl))) {
+    blocos.push('Quando apresentar uma carta/promoção que possui [TEM_IMAGEM: id], inclua [ENVIAR_IMAGEM_OFERTA: id] no fim da resposta para enviar a imagem dela ao cliente.');
   }
 
   return blocos.join('\n\n');

@@ -127,6 +127,48 @@ export function montarBlocoPromptEstiloPessoal(perfil: PerfilEstiloAprendido | n
 }
 
 /**
+ * Formata o perfil aprendido do consultor de consórcios para manter o atendimento
+ * próximo, humano e pessoal, sem perder o profissionalismo consultivo.
+ */
+export function montarBlocoEstiloConsultorConsorcio(
+  perfil: PerfilEstiloAprendido | null,
+  ativo = true
+): string {
+  if (!ativo) return '';
+
+  const baseDiretriz = [
+    'JEITO DO CONSULTOR (ATENDIMENTO PESSOAL E PROFISSIONAL):',
+    '• Seja próximo, caloroso e humano — chame o cliente pelo primeiro nome quando souber e converse como um consultor de confiança no WhatsApp, nunca como robô ou telemarketing.',
+    '• Mantenha sempre o equilíbrio entre proximidade e profissionalismo: evite gírias íntimas ("mano", "véi", "parça", "kkk") e nunca prometa contemplação garantida.',
+  ];
+
+  if (!perfil) {
+    return baseDiretriz.join('\n');
+  }
+
+  const linhas = [
+    `JEITO REAL DO CONSULTOR (APRENDIDO CONTINUAMENTE DE ${perfil.mensagensAnalisadas} MENSAGENS REAIS DELE NO WHATSAPP):`,
+    `• Estilo de comunicação: ${perfil.resumoEstilo}`,
+    perfil.saudacoes?.length ? `• Saudações naturais dele: ${perfil.saudacoes.join(', ')}` : '',
+    perfil.expressoesTipicas?.length ? `• Expressões típicas dele (use com naturalidade e moderação): ${perfil.expressoesTipicas.join(', ')}` : '',
+    perfil.usoEmojis ? `• Uso de emojis: ${perfil.usoEmojis}` : '',
+    perfil.tamanhoMedioMensagens ? `• Tamanho das respostas: ${perfil.tamanhoMedioMensagens}` : '',
+    perfil.jeitoComercial ? `• Como ele atende e conduz o cliente: ${perfil.jeitoComercial}` : '',
+    perfil.instrucoesClonagem ? `• Adaptação contínua: ${perfil.instrucoesClonagem}` : '',
+    '• EQUILÍBRIO OBRIGATÓRIO: Use essa proximidade e o vocabulário natural do consultor para o cliente sentir que está falando com alguém próximo, mas mantenha postura consultiva, clara e profissional em todo momento (sem gírias íntimas excessivas).',
+  ].filter(Boolean);
+
+  if (Array.isArray(perfil.exemplosReais) && perfil.exemplosReais.length > 0) {
+    linhas.push('• Exemplos reais de como o consultor atende:');
+    for (const ex of perfil.exemplosReais.slice(0, 6)) {
+      linhas.push(`  - Cliente: "${ex.pergunta}" -> Consultor: "${ex.respostaDono}"`);
+    }
+  }
+
+  return linhas.join('\n');
+}
+
+/**
  * Extração estatística local garantida caso a IA não devolva JSON estrito —
  * garante que o perfil SEMPRE é aprendido a partir das mensagens reais do usuário.
  */
@@ -469,7 +511,7 @@ export async function aprenderPerfilEstiloDoHistorico(
  * para garantir que o histórico do Baileys tenha terminado de gravar no banco antes de analisar.
  */
 export function agendarAprendizadoPerfilAposSync(ownerId: string, tentativa = 0): void {
-  if (!ownerId.startsWith('pessoal_')) return;
+  if (!ownerId.startsWith('pessoal_') && !ownerId.startsWith('consorcio_')) return;
   const existing = learningDebounceTimers.get(ownerId);
   if (existing) clearTimeout(existing);
 
@@ -496,7 +538,7 @@ export function agendarAprendizadoPerfilAposSync(ownerId: string, tentativa = 0)
  * aprende logo nas primeiras mensagens ou atualiza o DNA a cada 12 novas mensagens reais.
  */
 export function notificarMensagemManualParaAprendizado(ownerId: string): void {
-  if (!ownerId.startsWith('pessoal_')) return;
+  if (!ownerId.startsWith('pessoal_') && !ownerId.startsWith('consorcio_')) return;
   const count = (manualMsgsCounter.get(ownerId) || 0) + 1;
   manualMsgsCounter.set(ownerId, count);
   if (count === 3 || count % 12 === 0) {

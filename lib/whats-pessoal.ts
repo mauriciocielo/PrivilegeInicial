@@ -346,6 +346,64 @@ async function criarTabelasWhatsPessoal(): Promise<boolean> {
   return true;
 }
 
+/**
+ * Verifica se um contato/telefone foi classificado como Equipe do Escritório,
+ * Família ou Ignorar no Whats Pessoal (ou marcado com tags equivalentes no WhatsApp).
+ * Usado por Léo e Zoe para não enviar atendimento comercial/robótico para equipe ou família.
+ */
+export async function contatoEhExcecaoEquipeOuFamilia(
+  telefoneOuJid?: string | null
+): Promise<{ bloquear: boolean; motivo?: string }> {
+  const raw = String(telefoneOuJid || '').trim();
+  if (!raw || raw.endsWith('@g.us')) return { bloquear: false };
+  const digitos = raw.replace(/@.*/, '').replace(/\D/g, '');
+  const tel8 = digitos.slice(-8);
+  if (tel8.length < 8) return { bloquear: false };
+
+  const pool = getEmailDbPool();
+  if (!pool) return { bloquear: false };
+
+  try {
+    const regraRes = await pool.query(
+      `SELECT acao
+         FROM whats_pessoal_regras
+        WHERE eh_grupo = FALSE
+          AND acao IN ('ignorar', 'equipe_escritorio', 'equipe_rascunho', 'familia_auto', 'familia_rascunho')
+          AND REGEXP_REPLACE(SPLIT_PART(alvo_jid, '@', 1), '[^0-9]', '', 'g') LIKE '%' || $1
+        LIMIT 1`,
+      [tel8]
+    );
+    if (regraRes.rows?.[0]?.acao) {
+      return { bloquear: true, motivo: String(regraRes.rows[0].acao) };
+    }
+  } catch {
+    // tabela opcional
+  }
+
+  try {
+    const chatRes = await pool.query(
+      `SELECT tags
+         FROM whatsapp_chats
+        WHERE remote_jid NOT LIKE '%@g.us'
+          AND REGEXP_REPLACE(SPLIT_PART(remote_jid, '@', 1), '[^0-9]', '', 'g') LIKE '%' || $1
+          AND (
+            tags::text ILIKE '%equipe%'
+            OR tags::text ILIKE '%familia%'
+            OR tags::text ILIKE '%nao_responder%'
+          )
+        LIMIT 1`,
+      [tel8]
+    );
+    if (chatRes.rows?.length > 0) {
+      return { bloquear: true, motivo: 'tag_equipe_familia' };
+    }
+  } catch {
+    // silencioso
+  }
+
+  return { bloquear: false };
+}
+
 export async function getWhatsPessoalConfig(ownerId: string): Promise<WhatsPessoalConfig> {
   const def = defaultWhatsPessoalConfig(ownerId);
   const pool = getEmailDbPool();

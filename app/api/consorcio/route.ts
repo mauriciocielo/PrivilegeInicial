@@ -7,6 +7,7 @@ import { parseValorBR } from '../../../lib/valor-br';
 import {
   carregarPainelConsorcio,
   ensureConsorcioTables,
+  enviarResultadoAssembleiaImagemConsorcio,
   executarAvisosAssembleiaConsorcio,
   executarRotinaMatinalConsorcio,
 } from '../../../lib/consorcio-service';
@@ -19,6 +20,14 @@ import {
   somenteDigitos,
 } from '../../../lib/consorcio-utils';
 import { PLAYBOOK_INICIAL_ZOE } from '../../../lib/consorcio-inteligencia';
+import {
+  aprenderPerfilEstiloDoHistorico,
+  setPerfilEstiloAtivo,
+} from '../../../lib/whats-pessoal-perfil';
+import {
+  ensureConsorcioAprendizadoTables,
+  registrarFeedbackManualConsorcio,
+} from '../../../lib/consorcio-aprendizado';
 import { extrairTextoPdfServidor } from '../../../lib/financas-pessoais-fatura';
 import { criarEventoGoogleMeetUsuario } from '../../../lib/financas-pessoais-assessor';
 import { sendBaileysLiveMessage } from '../../../lib/baileys-manager';
@@ -68,11 +77,21 @@ export async function POST(request: Request) {
       const avisoAssembleiaAuto = Boolean(body?.avisoAssembleiaAuto);
       const diasAntesAssembleia = Math.min(10, Math.max(1, Math.trunc(Number(body?.diasAntesAssembleia || 3))));
       const avisoVencimentoAuto = body?.avisoVencimentoAuto !== false;
+      const hexValido = (v: unknown) => {
+        const s = String(v || '').trim();
+        return /^#[0-9a-fA-F]{6}$/.test(s) ? s : '';
+      };
+      const corPrimaria = hexValido(body?.corPrimaria);
+      const corSecundaria = hexValido(body?.corSecundaria);
+      const modoAusente = Boolean(body?.modoAusente);
+      const mensagemAusencia = String(body?.mensagemAusencia || '').trim();
+      const mensagemIaIndisponivel = String(body?.mensagemIaIndisponivel || '').trim();
+      const modoCopiloto = Boolean(body?.modoCopiloto);
 
       await db.$executeRawUnsafe(
         `INSERT INTO consorcio_config
-          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, aviso_vencimento_auto, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW())
+          (dono_user_id, nome_assessoria, administradoras, telefone_assessor, nome_assistente, tom_voz_zoe, regras_ouro_zoe, horario_atendimento, telefones_equipe, mensagem_padrao_boleto, responder_grupos_auto, zoe_agendar_meet_auto, resumo_matinal_ativo, aviso_assembleia_auto, dias_antes_assembleia, aviso_vencimento_auto, cor_primaria, cor_secundaria, modo_ausente, mensagem_ausencia, mensagem_ia_indisponivel, modo_copiloto, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NOW())
          ON CONFLICT (dono_user_id) DO UPDATE SET
           nome_assessoria = EXCLUDED.nome_assessoria,
           administradoras = EXCLUDED.administradoras,
@@ -89,6 +108,12 @@ export async function POST(request: Request) {
           aviso_assembleia_auto = EXCLUDED.aviso_assembleia_auto,
           dias_antes_assembleia = EXCLUDED.dias_antes_assembleia,
           aviso_vencimento_auto = EXCLUDED.aviso_vencimento_auto,
+          cor_primaria = EXCLUDED.cor_primaria,
+          cor_secundaria = EXCLUDED.cor_secundaria,
+          modo_ausente = EXCLUDED.modo_ausente,
+          mensagem_ausencia = EXCLUDED.mensagem_ausencia,
+          mensagem_ia_indisponivel = EXCLUDED.mensagem_ia_indisponivel,
+          modo_copiloto = EXCLUDED.modo_copiloto,
           updated_at = NOW()`,
         donoId,
         nomeAssessoria,
@@ -105,7 +130,13 @@ export async function POST(request: Request) {
         resumoMatinalAtivo,
         avisoAssembleiaAuto,
         diasAntesAssembleia,
-        avisoVencimentoAuto
+        avisoVencimentoAuto,
+        corPrimaria,
+        corSecundaria,
+        modoAusente,
+        mensagemAusencia,
+        mensagemIaIndisponivel,
+        modoCopiloto
       );
       return NextResponse.json({ ok: true });
     }
@@ -121,6 +152,7 @@ export async function POST(request: Request) {
       const parcelaReduzida = Number(body?.parcelaReduzida || 0);
       const taxaAdmPct = Number(body?.taxaAdmPct || 0);
       const observacoes = String(body?.observacoes || '').trim();
+      const imagemUrl = String(body?.imagemUrl || '').trim();
 
       if (!titulo && valorCarta <= 0) {
         return NextResponse.json({ error: 'Informe um título/plano ou o valor da carta.' }, { status: 400 });
@@ -137,19 +169,19 @@ export async function POST(request: Request) {
           `UPDATE consorcio_ofertas
               SET tipo = $1, segmento = $2, administradora = $3, titulo = $4, valor_carta = $5,
                   prazo_meses = $6, parcela_normal = $7, parcela_reduzida = $8, taxa_adm_pct = $9,
-                  observacoes = $10, updated_at = NOW()
-            WHERE id = $11 AND dono_user_id = $12`,
+                  observacoes = $10, imagem_url = $11, updated_at = NOW()
+            WHERE id = $12 AND dono_user_id = $13`,
           tipo, segmento, administradora, titulo, valorCarta,
           prazoMeses, parcelaNormal, parcelaReduzida, taxaAdmPct,
-          observacoes, id, donoId
+          observacoes, imagemUrl, id, donoId
         );
       } else {
         await db.$executeRawUnsafe(
           `INSERT INTO consorcio_ofertas
-            (id, dono_user_id, tipo, segmento, administradora, titulo, valor_carta, prazo_meses, parcela_normal, parcela_reduzida, taxa_adm_pct, observacoes, ativo, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW())`,
+            (id, dono_user_id, tipo, segmento, administradora, titulo, valor_carta, prazo_meses, parcela_normal, parcela_reduzida, taxa_adm_pct, observacoes, imagem_url, ativo, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE,NOW(),NOW())`,
           id, donoId, tipo, segmento, administradora, titulo, valorCarta,
-          prazoMeses, parcelaNormal, parcelaReduzida, taxaAdmPct, observacoes
+          prazoMeses, parcelaNormal, parcelaReduzida, taxaAdmPct, observacoes, imagemUrl
         );
       }
       return NextResponse.json({ ok: true, id });
@@ -221,6 +253,69 @@ export async function POST(request: Request) {
         adicionados++;
       }
       return NextResponse.json({ ok: true, adicionados });
+    }
+
+    if (acao === 'aprender_estilo_consultor') {
+      const textoExtra = String(body?.textoExtra || '').trim();
+      const nomeDono = String(body?.nomeDono || '').trim();
+      const res = await aprenderPerfilEstiloDoHistorico(ownerIdWhatsAppConsorcio(donoId), {
+        textoExtra: textoExtra || undefined,
+        nomeDono: nomeDono || undefined,
+      });
+      return NextResponse.json(res);
+    }
+
+    if (acao === 'toggle_estilo_consultor') {
+      const ativo = Boolean(body?.ativo);
+      await setPerfilEstiloAtivo(ownerIdWhatsAppConsorcio(donoId), ativo);
+      return NextResponse.json({ ok: true, ativo });
+    }
+
+    if (acao === 'aprovar_rascunho_copiloto') {
+      await ensureConsorcioAprendizadoTables();
+      const id = String(body?.id || '').trim();
+      const textoEditado = String(body?.texto || '').trim();
+      if (!id) return NextResponse.json({ error: 'Rascunho não informado.' }, { status: 400 });
+      const rows = await db.$queryRawUnsafe<any[]>(
+        `SELECT id, remote_jid, rascunho_ia FROM consorcio_rascunhos_copiloto WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
+        id,
+        donoId
+      );
+      const r = Array.isArray(rows) ? rows[0] : null;
+      if (!r) return NextResponse.json({ error: 'Rascunho não encontrado.' }, { status: 404 });
+      const textoFinal = textoEditado || String(r.rascunho_ia || '');
+      const env = await sendBaileysLiveMessage(
+        String(r.remote_jid),
+        textoFinal,
+        undefined,
+        ownerIdWhatsAppConsorcio(donoId)
+      );
+      if (!env?.sent) {
+        return NextResponse.json({ error: env?.error || 'WhatsApp não conectado para enviar.' }, { status: 400 });
+      }
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_rascunhos_copiloto SET status = 'aprovado', rascunho_ia = $1, updated_at = NOW() WHERE id = $2 AND dono_user_id = $3`,
+        textoFinal,
+        id,
+        donoId
+      );
+      if (textoEditado && textoEditado !== String(r.rascunho_ia || '').trim()) {
+        await registrarFeedbackManualConsorcio(donoId, String(r.remote_jid), String(r.rascunho_ia || ''), textoEditado);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (acao === 'descartar_rascunho_copiloto') {
+      await ensureConsorcioAprendizadoTables();
+      const id = String(body?.id || '').trim();
+      if (id) {
+        await db.$executeRawUnsafe(
+          `UPDATE consorcio_rascunhos_copiloto SET status = 'descartado', updated_at = NOW() WHERE id = $1 AND dono_user_id = $2`,
+          id,
+          donoId
+        );
+      }
+      return NextResponse.json({ ok: true });
     }
 
     if (acao === 'salvar_vendedor') {
@@ -800,6 +895,19 @@ export async function POST(request: Request) {
 
     if (acao === 'disparar_avisos_assembleia') {
       const r = await executarAvisosAssembleiaConsorcio(donoId, true);
+      return NextResponse.json({ ok: true, ...r });
+    }
+
+    if (acao === 'enviar_resultado_assembleia_imagem') {
+      const imagemDataUrl = String(body?.imagemDataUrl || '').trim();
+      const legenda = String(body?.legenda || '').trim();
+      const filtroGrupo = String(body?.filtroGrupo || '').trim();
+      const r = await enviarResultadoAssembleiaImagemConsorcio({
+        donoUserId: donoId,
+        imagemDataUrl,
+        legenda,
+        filtroGrupo,
+      });
       return NextResponse.json({ ok: true, ...r });
     }
 

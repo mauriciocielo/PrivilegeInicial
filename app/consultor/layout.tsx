@@ -6,6 +6,7 @@ import Sidebar from '../../components/Sidebar';
 import TermoSistemaAceite from '../../components/TermoSistemaAceite';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
+import { ehSomenteConsorcio } from '../../lib/rotas-modulos';
 
 export default function ConsultorLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -148,13 +149,20 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isSidebarCompact, setIsSidebarCompact] = useState(false);
+  const [consorcioTelaDedicada, setConsorcioTelaDedicada] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setIsSidebarCompact(localStorage.getItem('cf_sidebar_compact') === 'true');
+      setConsorcioTelaDedicada(localStorage.getItem('cf_consorcio_tela_dedicada') === '1');
       const onCompact = (e: Event) => setIsSidebarCompact(Boolean((e as CustomEvent).detail));
+      const onConsDedicado = (e: Event) => setConsorcioTelaDedicada(Boolean((e as CustomEvent).detail));
       window.addEventListener('cfSidebarCompactChange', onCompact);
-      return () => window.removeEventListener('cfSidebarCompactChange', onCompact);
+      window.addEventListener('cfConsorcioTelaDedicadaChange', onConsDedicado);
+      return () => {
+        window.removeEventListener('cfSidebarCompactChange', onCompact);
+        window.removeEventListener('cfConsorcioTelaDedicadaChange', onConsDedicado);
+      };
     }
   }, []);
 
@@ -165,10 +173,14 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
 
   if (!currentUser) return null;
 
+  const ocultarSidebarConsorcio =
+    pathname === '/consultor/consorcio' &&
+    (ehSomenteConsorcio(currentUser.allowedRoutes) || consorcioTelaDedicada);
+
   return (
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
-      <Sidebar role={currentUser.role as any} />
-      <main className="main-content">
+      {!ocultarSidebarConsorcio && <Sidebar role={currentUser.role as any} />}
+      <main className="main-content" style={ocultarSidebarConsorcio ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : undefined}>
         {authorized ? (
           children
         ) : (

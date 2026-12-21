@@ -3,7 +3,8 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { ensureConsorcioTables } from '../../../../lib/consorcio-service';
-import { MENSAGEM_PADRAO_BOLETO_CONSORCIO } from '../../../../lib/consorcio-utils';
+import { MENSAGEM_PADRAO_BOLETO_CONSORCIO, ownerIdWhatsAppConsorcio, somenteDigitos } from '../../../../lib/consorcio-utils';
+import { listarSessoesBaileysAtivas, sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
 
 export const dynamic = 'force-dynamic';
 
@@ -140,12 +141,88 @@ export async function POST(request: Request) {
       }
     }
 
+    let whatsappEnviado = false;
+    let emailEnviado = false;
+
+    if (body?.enviarBoasVindas === true) {
+      const originUrl = (() => {
+        const envUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
+        if (envUrl) return `${envUrl}/login`;
+        try {
+          const u = new URL(request.url);
+          if (!u.hostname.includes('localhost')) return `${u.origin}/login`;
+        } catch {
+          // ignore
+        }
+        return 'https://app.privilegecontabilidade.cnt.br/login';
+      })();
+
+      const primeiroNome = (user.name || 'Consultor').trim().split(/\s+/)[0];
+      const senhaPlana = String(body?.senhaPlana || '').trim();
+      const telLimpo = somenteDigitos(String(body?.phone || ''));
+
+      const msgBoasVindas =
+        `Olá, *${primeiroNome}*! Seja bem-vindo(a) ao seu painel exclusivo de *Consórcios${consorciadoraNome ? ` · ${consorciadoraNome}` : ''}*! 🎉\n\n` +
+        `Seu acesso já está liberado:\n` +
+        `🔗 *Link:* ${originUrl}\n` +
+        `👤 *Login:* ${user.email}\n` +
+        (senhaPlana ? `🔑 *Senha:* ${senhaPlana}\n` : '') +
+        `\nPor lá você já pode:\n` +
+        `• Disparar boletos em lote nos grupos do WhatsApp\n` +
+        `• Conectar seu WhatsApp com a Assistente Virtual (Zoe) 24h\n` +
+        `• Cadastrar suas cartas básicas, promoções e simular vendas\n` +
+        `• Agendar reuniões no Google Meet e acompanhar assembleias\n\n` +
+        `_Dica: após entrar, acesse WhatsApp & Rotina para conectar seu WhatsApp e personalizar o nome da assistente e as cores do painel._`;
+
+      if (telLimpo.length >= 10) {
+        const destinoWa = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
+        const sessoes = listarSessoesBaileysAtivas();
+        const ownerCons = ownerIdWhatsAppConsorcio(auth.session.userId);
+        const ownerWa = sessoes.some((s) => s.ownerId === ownerCons && s.connected) ? ownerCons : 'default';
+        const envWa = await sendBaileysLiveMessage(destinoWa, msgBoasVindas, undefined, ownerWa).catch(() => null);
+        whatsappEnviado = Boolean(envWa?.sent || envWa?.queued);
+      }
+
+      if (user.email && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+        try {
+          const nodemailer = (await import('nodemailer')).default;
+          const porta = Number(process.env.SMTP_PORT) || 465;
+          const transporter = nodemailer.createTransport({
+            host: process.env.SMTP_HOST,
+            port: porta,
+            secure: porta === 465,
+            auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+          });
+          const html = msgBoasVindas
+            .split('\n')
+            .map((l) =>
+              l
+                .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
+                .replace(/\*([^*]+)\*/g, '<b>$1</b>')
+                .replace(/_([^_]+)_/g, '<i>$1</i>')
+            )
+            .join('<br>');
+          await transporter.sendMail({
+            from: `Privilege Consórcios <${process.env.SMTP_USER}>`,
+            to: user.email,
+            subject: `Bem-vindo(a) ao seu Painel de Consórcios${consorciadoraNome ? ` (${consorciadoraNome})` : ''}`,
+            text: msgBoasVindas.replace(/[*_]/g, ''),
+            html,
+          });
+          emailEnviado = true;
+        } catch (err) {
+          console.warn('[Consorcio] Erro ao enviar e-mail de boas-vindas:', err);
+        }
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       userId: user.id,
       consorciadoraNome,
       papelUsuario,
       gestorUserId,
+      boasVindas: body?.enviarBoasVindas === true ? { whatsappEnviado, emailEnviado } : undefined,
     });
   } catch (error) {
     console.error('Erro em POST /api/consorcio/perfil-usuario:', error);

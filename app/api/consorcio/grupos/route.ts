@@ -5,19 +5,41 @@ import { listarGruposBaileys, peekBaileysSessionStatus } from '../../../../lib/b
 import { getWhatsAppConfig } from '../../../../lib/whatsapp-service';
 import { getEmailDbPool } from '../../../../lib/email-db';
 import { ownerIdWhatsAppConsorcio } from '../../../../lib/consorcio-utils';
+import db from '../../../../lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/consorcio/grupos
- * Lista todos os grupos (@g.us) do WhatsApp conectado do próprio assessor de consórcios.
+ * Lista todos os grupos (@g.us) do WhatsApp conectado do assessor (ou do vendedor selecionado pelo Gestor).
  */
 export async function GET(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
 
-    const ownerId = ownerIdWhatsAppConsorcio(auth.session.userId);
+    const { searchParams } = new URL(request.url);
+    const vendedorUserId = String(searchParams.get('vendedorUserId') || '').trim();
+    let alvoUserId = auth.session.userId;
+
+    if (vendedorUserId && vendedorUserId !== auth.session.userId) {
+      if (auth.session.role === 'administrador') {
+        alvoUserId = vendedorUserId;
+      } else {
+        const vinc = await db
+          .$queryRawUnsafe<any[]>(
+            `SELECT dono_user_id FROM consorcio_config WHERE dono_user_id = $1 AND gestor_user_id = $2 LIMIT 1`,
+            vendedorUserId,
+            auth.session.userId
+          )
+          .catch(() => []);
+        if (Array.isArray(vinc) && vinc.length > 0) {
+          alvoUserId = vendedorUserId;
+        }
+      }
+    }
+
+    const ownerId = ownerIdWhatsAppConsorcio(alvoUserId);
     const status = peekBaileysSessionStatus(ownerId);
     const config = await getWhatsAppConfig(ownerId).catch(() => null);
     const mapa = new Map<string, { jid: string; nome: string; participantes: number }>();

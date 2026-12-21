@@ -15,6 +15,22 @@ import {
   sugerirHorariosLivresZoe,
 } from './consorcio-rotina';
 import { detectarComprovantePagamentoConsorcio } from './consorcio-carteira-pro';
+import { simularConsorcioVsFinanciamento } from './consorcio-simulador';
+import { getEmailDbPool } from './email-db';
+import { contatoEhExcecaoEquipeOuFamilia } from './whats-pessoal';
+import { removerPalavrasDeCasal } from './whats-pessoal-guardas';
+import {
+  getPerfilEstiloAprendido,
+  montarBlocoEstiloConsultorConsorcio,
+} from './whats-pessoal-perfil';
+import {
+  atualizarMemoriaContatoConsorcio,
+  criarRascunhoCopiloto,
+  listarRascunhosCopiloto,
+  montarBlocoFeedbackCorrecoesConsorcio,
+  montarBlocoMemoriaContatoConsorcio,
+  type RascunhoCopilotoItem,
+} from './consorcio-aprendizado';
 import {
   INTELIGENCIA_NATIVA_CONSORCIOS,
   formatarCatalogoOfertasParaIa,
@@ -247,6 +263,12 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS zoe_agendar_meet_auto BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS resumo_matinal_ativo BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_assembleia_auto BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS cor_primaria TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS cor_secundaria TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS modo_ausente BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS mensagem_ausencia TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS mensagem_ia_indisponivel TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS modo_copiloto BOOLEAN NOT NULL DEFAULT FALSE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS dias_antes_assembleia INT NOT NULL DEFAULT 3`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_config ADD COLUMN IF NOT EXISTS aviso_vencimento_auto BOOLEAN NOT NULL DEFAULT TRUE`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_boletos ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ`);
@@ -306,6 +328,8 @@ export async function ensureConsorcioTables(): Promise<void> {
       ON consorcio_ofertas (dono_user_id, ativo)
   `);
 
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_ofertas ADD COLUMN IF NOT EXISTS imagem_url TEXT NOT NULL DEFAULT ''`);
+
   tabelasGarantidas = true;
 }
 
@@ -322,6 +346,7 @@ function mapearOfertaRow(r: any): OfertaConsorcioItem {
     parcelaReduzida: Number(r.parcela_reduzida || 0),
     taxaAdmPct: Number(r.taxa_adm_pct || 0),
     observacoes: String(r.observacoes || ''),
+    imagemUrl: String(r.imagem_url || ''),
     ativo: r.ativo !== false,
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
   };
@@ -356,6 +381,17 @@ export async function carregarPainelConsorcio(
   ofertas: OfertaConsorcioItem[];
   googleConnected: boolean;
   googleEventos: Array<{ id: string; titulo: string; dataHoraIso: string; diaInteiro: boolean; local?: string }>;
+  estiloConsultor: {
+    ativo: boolean;
+    mensagensAnalisadas: number;
+    atualizadoEm: string;
+    resumoEstilo: string;
+    jeitoComercial: string;
+    saudacoes: string[];
+    expressoesTipicas: string[];
+    usoEmojis: string;
+  };
+  rascunhosCopiloto: RascunhoCopilotoItem[];
   resumo: ResumoConsorcio;
 }> {
   await ensureConsorcioTables();
@@ -425,7 +461,7 @@ export async function carregarPainelConsorcio(
     empresaConsultor?.razaoSocial || empresaConsultor?.nomeFantasia || ''
   ).trim();
 
-  const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, ofertaRows, googleToken] = await Promise.all([
+  const [vendRows, adminRows, cliRows, cotaRows, bolRows, reunRows, zoeRows, ofertaRows, googleToken, estiloConsultorRes, rascunhosCopiloto] = await Promise.all([
     db.$queryRawUnsafe<any[]>(
       `SELECT * FROM consorcio_vendedores WHERE dono_user_id = ANY($1::text[]) ORDER BY nome ASC`,
       escopoIds
@@ -459,6 +495,8 @@ export async function carregarPainelConsorcio(
       escopoIds
     ).catch(() => []),
     obterGoogleCalendarAccessToken(donoUserId).catch(() => null),
+    getPerfilEstiloAprendido(ownerIdWhatsAppConsorcio(donoUserId)).catch(() => ({ ativo: true, perfil: null })),
+    listarRascunhosCopiloto(donoUserId).catch(() => []),
   ]);
 
   const googleConnected = Boolean(googleToken);
@@ -499,6 +537,18 @@ export async function carregarPainelConsorcio(
     avisoAssembleiaAuto: Boolean(c0?.aviso_assembleia_auto),
     diasAntesAssembleia: Math.min(10, Math.max(1, Number(c0?.dias_antes_assembleia || 3))),
     avisoVencimentoAuto: c0?.aviso_vencimento_auto !== false,
+    corPrimaria: String(c0?.cor_primaria || ''),
+    corSecundaria: String(c0?.cor_secundaria || ''),
+    modoAusente: Boolean(c0?.modo_ausente),
+    modoCopiloto: Boolean(c0?.modo_copiloto),
+    mensagemAusencia: String(
+      c0?.mensagem_ausencia ||
+        'Olá! No momento o consultor está em reunião ou fora do horário de atendimento, mas já posso tirar suas dúvidas de consórcio, simular valores ou agendar um horário no Google Meet com ele!'
+    ),
+    mensagemIaIndisponivel: String(
+      c0?.mensagem_ia_indisponivel ||
+        'Olá! Recebi sua mensagem. No momento estou com uma instabilidade temporária no atendimento automático, mas já avisei o consultor para te responder por aqui!'
+    ),
   };
 
   const vendedores: VendedorConsorcioItem[] = (Array.isArray(vendRows) ? vendRows : []).map((r) => ({
@@ -748,6 +798,17 @@ export async function carregarPainelConsorcio(
     ofertas,
     googleConnected,
     googleEventos,
+    estiloConsultor: {
+      ativo: estiloConsultorRes.ativo,
+      mensagensAnalisadas: estiloConsultorRes.perfil?.mensagensAnalisadas || 0,
+      atualizadoEm: estiloConsultorRes.perfil?.atualizadoEm || '',
+      resumoEstilo: estiloConsultorRes.perfil?.resumoEstilo || '',
+      jeitoComercial: estiloConsultorRes.perfil?.jeitoComercial || '',
+      saudacoes: estiloConsultorRes.perfil?.saudacoes || [],
+      expressoesTipicas: estiloConsultorRes.perfil?.expressoesTipicas || [],
+      usoEmojis: estiloConsultorRes.perfil?.usoEmojis || '',
+    },
+    rascunhosCopiloto,
     resumo,
   };
 }
@@ -828,10 +889,142 @@ export function extrairCadastroConsorcioHeuristico(texto: string): {
   };
 }
 
+function extrairInteresseLead(texto: string): { tipoBem: TipoBemConsorcio; valorCarta: number } {
+  const norm = normalizarTextoConsorcio(texto);
+  let valorCarta = 0;
+  const mMil = texto.match(/R?\$?\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(mil|k)\b/i);
+  if (mMil) {
+    valorCarta = Number(mMil[1].replace(',', '.')) * 1000;
+  } else {
+    const mCheio = texto.match(/R?\$?\s*(\d{2,3}\.\d{3}(?:,\d{2})?)/);
+    if (mCheio) {
+      valorCarta = Number(mCheio[1].replace(/\./g, '').replace(',', '.'));
+    }
+  }
+  if (!Number.isFinite(valorCarta) || valorCarta < 20000 || valorCarta > 20000000) valorCarta = 0;
+  const ehVeiculo = /veic|carro|moto|caminh|frota/.test(norm);
+  const ehServico = /servic|viagem|reforma|solar|estetic|cirurg/.test(norm);
+  const tipoBem: TipoBemConsorcio = ehVeiculo ? 'veiculo' : ehServico ? 'servicos' : 'imovel';
+  return { tipoBem, valorCarta };
+}
+
+function montarCalculoSimulacaoParaPrompt(texto: string): string {
+  const { tipoBem, valorCarta } = extrairInteresseLead(texto);
+  if (valorCarta <= 0) return '';
+
+  const mPrazo = texto.match(/\b(\d{2,3})\s*(?:meses|x|parcelas)\b/i);
+  const prazoMeses = mPrazo ? Math.min(240, Math.max(24, Number(mPrazo[1]))) : tipoBem === 'veiculo' ? 80 : tipoBem === 'servicos' ? 48 : 180;
+  const taxaAdmTotalPct = tipoBem === 'veiculo' ? 16 : tipoBem === 'servicos' ? 20 : 18;
+  const sim = simularConsorcioVsFinanciamento({
+    valorCarta,
+    prazoMeses,
+    taxaAdmTotalPct,
+    fundoReservaPct: 2,
+    lanceEmbutidoPct: 25,
+    tipoBem,
+  });
+  const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
+  return (
+    `SIMULAÇÃO MATEMÁTICA EXATA DO SISTEMA PARA REFERÊNCIA (se o cliente não escolheu carta exata da tabela acima):\n` +
+    `• Carta ${tipoBem} de ${fmt(sim.valorCartaBruta)} em ${prazoMeses}x (taxa adm est. ${taxaAdmTotalPct}% + FR 2%)\n` +
+    `• Parcela cheia estimada: ${fmt(sim.parcelaInicialConsorcio)}/mês (meia-parcela ~${fmt(sim.parcelaInicialConsorcio / 2)}/mês nos grupos elegíveis)\n` +
+    `• Com lance embutido de 25% (${fmt(sim.lanceEmbutidoValor)}): crédito líquido de ${fmt(sim.creditoLiquido)}\n` +
+    `• Economia estimada frente ao financiamento bancário: ${fmt(sim.economiaTotalReais)} (${sim.economiaPct}%)`
+  );
+}
+
+function aplicarGuardrailZoe(resposta: string): string {
+  let limpa = String(resposta || '')
+    .replace(/\[\s*(CHAMAR[_\s]EQUIPE|BUSCAR[_\s]WEB|AGENDAR[_\s]MEET|ENVIAR[_\s]IMAGEM[_\s]OFERTA)[^\]]*\]/gi, '')
+    .replace(/\[(?:seu\s+nome|nome(?:\s+do\s+cliente)?|link|valor|telefone|data|hor[aá]rio)\]/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  // Compliance BACEN: evita promessa de contemplação garantida
+  limpa = limpa.replace(/contempla[cç][aã]o\s+garantida/gi, 'estratégia de contemplação conforme regras do grupo');
+  // Palavras de casal (amor, querida, linda...) nunca saem da assistente, com ninguém
+  return removerPalavrasDeCasal(limpa);
+}
+
+const ZOE_MEET_MARKER = /\[\s*AGENDAR[_\s]MEET\s*:\s*([^\]]+)\]/i;
+const ZOE_IMAGEM_OFERTA_MARKER = /\[\s*ENVIAR[_\s]IMAGEM[_\s]OFERTA\s*:\s*([^\]]+)\]/i;
+
+async function carregarHistoricoChatZoe(
+  donoUserId: string,
+  remoteJid: string,
+  textoAtual: string
+): Promise<{ historyMessages: Array<{ role: 'user' | 'assistant'; content: string }>; conversaRecenteAtiva: boolean }> {
+  try {
+    const pool = getEmailDbPool();
+    if (!pool || !remoteJid) return { historyMessages: [], conversaRecenteAtiva: false };
+    const ownerId = ownerIdWhatsAppConsorcio(donoUserId);
+    const chatRes = await pool.query(
+      `SELECT id FROM whatsapp_chats WHERE owner_id = $1 AND remote_jid = $2 LIMIT 1`,
+      [ownerId, remoteJid]
+    );
+    const chatId = chatRes.rows?.[0]?.id;
+    if (!chatId) return { historyMessages: [], conversaRecenteAtiva: false };
+
+    const msgRes = await pool.query(
+      `SELECT from_me, text, timestamp
+         FROM whatsapp_messages
+        WHERE chat_id = $1 AND text IS NOT NULL AND TRIM(text) <> ''
+        ORDER BY timestamp DESC
+        LIMIT 10`,
+      [chatId]
+    );
+    const rows = Array.isArray(msgRes.rows) ? [...msgRes.rows].reverse() : [];
+    const agoraMs = Date.now();
+    const conversaRecenteAtiva = rows.some((r: any) => {
+      const ts = r.timestamp ? new Date(r.timestamp).getTime() : 0;
+      return Boolean(r.from_me) && ts > 0 && agoraMs - ts < 12 * 60 * 60 * 1000;
+    });
+
+    const historyMessages: Array<{ role: 'user' | 'assistant'; content: string }> = rows.map((r: any) => ({
+      role: r.from_me ? ('assistant' as const) : ('user' as const),
+      content: String(r.text || '').trim().slice(0, 1000),
+    }));
+
+    // Evita duplicar a mensagem atual se o webhook já a gravou no banco antes de chamar a Zoe
+    const ultima = historyMessages[historyMessages.length - 1];
+    if (ultima && ultima.role === 'user' && ultima.content === textoAtual.trim()) {
+      historyMessages.pop();
+    }
+    return { historyMessages, conversaRecenteAtiva };
+  } catch {
+    return { historyMessages: [], conversaRecenteAtiva: false };
+  }
+}
+
+function montarResumoHorariosZoe(painel: Awaited<ReturnType<typeof carregarPainelConsorcio>>): string {
+  const ocupados = [
+    ...painel.reunioes.filter((r) => r.status !== 'cancelada').map((r) => r.dataHoraIso),
+    ...painel.googleEventos.map((e) => e.dataHoraIso),
+  ];
+  const hojeBr = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const linhas: string[] = [];
+  for (let offset = 0; offset <= 5 && linhas.length < 4; offset++) {
+    const dt = new Date(hojeBr.getTime() + offset * 24 * 60 * 60 * 1000);
+    const dow = dt.getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    const diaIso = dt.toISOString().slice(0, 10);
+    const livres = sugerirHorariosLivresZoe(diaIso, ocupados, 4);
+    if (livres.length > 0) {
+      linhas.push(`- ${diaIso.split('-').reverse().join('/')}: ${livres.join(', ')}`);
+    }
+  }
+  return linhas.length > 0 ? `HORÁRIOS LIVRES REAIS NA AGENDA DO CONSULTOR:\n${linhas.join('\n')}` : '';
+}
+
 export async function executarAssistenteConsorcio(params: {
   donoUserId: string;
   modo: 'cadastro' | 'duvida' | 'mensagem' | 'simular_lead';
   texto: string;
+  historicoMensagens?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  leadNome?: string;
+  leadTelefone?: string;
+  leadEmail?: string;
+  clienteId?: string;
+  remoteJid?: string;
 }): Promise<{ resposta?: string; campos?: Record<string, any>; usadoFallback?: boolean }> {
   const painel = await carregarPainelConsorcio(params.donoUserId);
   const nomeIA = painel.config.nomeAssistente || 'Zoe';
@@ -870,13 +1063,38 @@ export async function executarAssistenteConsorcio(params: {
     .map((k) => `[${k.categoria.toUpperCase()}] ${k.titulo}: ${k.conteudo.slice(0, 900)}`)
     .join('\n');
 
+  const [estiloConsultor, blocoMemoriaContato, blocoFeedback] = await Promise.all([
+    getPerfilEstiloAprendido(ownerIdWhatsAppConsorcio(params.donoUserId)).catch(() => ({
+      ativo: true,
+      perfil: null,
+    })),
+    montarBlocoMemoriaContatoConsorcio(params.donoUserId, params.remoteJid).catch(() => ''),
+    montarBlocoFeedbackCorrecoesConsorcio(params.donoUserId).catch(() => ''),
+  ]);
+  const blocoEstiloConsultor = montarBlocoEstiloConsultorConsorcio(
+    estiloConsultor.perfil,
+    estiloConsultor.ativo
+  );
+
+  const historico = Array.isArray(params.historicoMensagens) ? params.historicoMensagens.slice(-10) : [];
+  const textoCombinadoCalc = [...historico.filter((m) => m.role === 'user').slice(-3).map((m) => m.content), params.texto].join(' ');
   const catalogoOfertas = formatarCatalogoOfertasParaIa(painel.ofertas || []);
+  const calculoRef = params.modo === 'simular_lead' || params.modo === 'duvida' ? montarCalculoSimulacaoParaPrompt(textoCombinadoCalc) : '';
+  const resumoHorarios = params.modo === 'simular_lead' && painel.config.zoeAgendarMeetAuto !== false ? montarResumoHorariosZoe(painel) : '';
   const blocoTreinamento = [
     INTELIGENCIA_NATIVA_CONSORCIOS,
     painel.config.consorciadoraNome ? `\nCONSORCIADORA VINCULADA: ${painel.config.consorciadoraNome}` : '',
     painel.config.tomVozZoe ? `TOM DE VOZ CONFIGURADO: ${painel.config.tomVozZoe}` : '',
+    blocoEstiloConsultor ? `\n${blocoEstiloConsultor}` : '',
+    blocoMemoriaContato ? `\n${blocoMemoriaContato}` : '',
+    blocoFeedback ? `\n${blocoFeedback}` : '',
     painel.config.regrasOuroZoe ? `REGRAS DE OURO DO ASSESSOR:\n${painel.config.regrasOuroZoe}` : '',
+    painel.config.modoAusente && painel.config.mensagemAusencia
+      ? `MODO AUSENTE ATIVO DO CONSULTOR: Se o cliente pedir para falar com o consultor agora, informe que ele está indisponível no momento usando o sentido desta mensagem: "${painel.config.mensagemAusencia}" e ofereça agendar no Google Meet.`
+      : '',
     catalogoOfertas ? `\n${catalogoOfertas}` : '',
+    calculoRef ? `\n${calculoRef}` : '',
+    resumoHorarios ? `\n${resumoHorarios}\nSe o lead confirmar dia e horário para reunião/simulação, inclua no fim: [AGENDAR_MEET: YYYY-MM-DD HH:mm | Conversa de Consórcio]` : '',
     ensinamentosAtivos ? `\nBASE DE CONHECIMENTO ENSINADA PELO ASSESSOR (PRIORIDADE MÁXIMA):\n${ensinamentosAtivos}` : '',
   ]
     .filter(Boolean)
@@ -885,39 +1103,152 @@ export async function executarAssistenteConsorcio(params: {
   const assinaturaIA = assinaturaAssistenteConsorcio(painel.config);
   const nomeConsultor = painel.config.consultorNome || 'seu consultor';
 
-  const contextoCarteira = [
-    `Consultor titular: ${nomeConsultor}`,
-    `Assessoria: ${painel.config.nomeAssessoria}`,
-    `Consorciadora vinculada: ${painel.config.consorciadoraNome || painel.config.administradoras || 'não informada'}`,
-    `Clientes cadastrados: ${painel.resumo.totalClientes} (${painel.resumo.clientesSemGrupo} sem grupo WhatsApp vinculado)`,
-    `Cotas ativas: ${painel.resumo.totalCotasAtivas} | Contempladas: ${painel.resumo.totalContempladas}`,
-    `Volume total de cartas ativas: R$ ${painel.resumo.carteiraTotalCartas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-    `Boletos enviados no mês: ${painel.resumo.boletosEnviadosMes}`,
-    `Assembleias nos próximos 7 dias: ${painel.resumo.proximasAssembleias}`,
-    '',
-    'Amostra de clientes e cotas:',
-    ...painel.cotas.slice(0, 25).map(
-      (ct) =>
-        `- ${ct.clienteNome || 'Cliente'} | Vendedor: ${ct.vendedorNome || 'N/I'} | Consorciadora: ${ct.administradora || 'N/I'} | ${ct.tipoBem} | Grupo ${ct.grupo} Cota ${ct.cota} | Carta R$ ${ct.valorCarta} | Parcela R$ ${ct.valorParcela} | Venc dia ${ct.diaVencimento} | Assembleia dia ${ct.diaAssembleia} | Status: ${ct.status}`
-    ),
-  ].join('\n');
+  // Atendendo lead/cliente: a IA só recebe as cotas DESTE cliente (nunca nome, cota ou valor de outro cliente
+  // da carteira). Os números da carteira toda ficam só para o próprio consultor (modo dúvida/mensagem).
+  const cotasDoCliente = params.clienteId ? painel.cotas.filter((ct) => ct.clienteId === params.clienteId) : [];
+  const contextoCarteira =
+    params.modo === 'simular_lead'
+      ? [
+          `Consultor titular: ${nomeConsultor}`,
+          `Assessoria: ${painel.config.nomeAssessoria}`,
+          `Consorciadora vinculada: ${painel.config.consorciadoraNome || painel.config.administradoras || 'não informada'}`,
+          ...(cotasDoCliente.length > 0
+            ? [
+                '',
+                'Cotas da pessoa com quem você está falando:',
+                ...cotasDoCliente.map(
+                  (ct) =>
+                    `- ${ct.administradora || 'Consórcio'} | ${ct.tipoBem} | Grupo ${ct.grupo} Cota ${ct.cota} | Carta R$ ${ct.valorCarta} | Parcela R$ ${ct.valorParcela} | Venc dia ${ct.diaVencimento} | Assembleia dia ${ct.diaAssembleia} | Status: ${ct.status}`
+                ),
+              ]
+            : []),
+        ].join('\n')
+      : [
+        `Consultor titular: ${nomeConsultor}`,
+        `Assessoria: ${painel.config.nomeAssessoria}`,
+        `Consorciadora vinculada: ${painel.config.consorciadoraNome || painel.config.administradoras || 'não informada'}`,
+        `Clientes cadastrados: ${painel.resumo.totalClientes} (${painel.resumo.clientesSemGrupo} sem grupo WhatsApp vinculado)`,
+        `Cotas ativas: ${painel.resumo.totalCotasAtivas} | Contempladas: ${painel.resumo.totalContempladas}`,
+        `Volume total de cartas ativas: R$ ${painel.resumo.carteiraTotalCartas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+        `Boletos enviados no mês: ${painel.resumo.boletosEnviadosMes}`,
+        `Assembleias nos próximos 7 dias: ${painel.resumo.proximasAssembleias}`,
+        '',
+        'Amostra de clientes e cotas:',
+        ...painel.cotas.slice(0, 25).map(
+          (ct) =>
+            `- ${ct.clienteNome || 'Cliente'} | Vendedor: ${ct.vendedorNome || 'N/I'} | Consorciadora: ${ct.administradora || 'N/I'} | ${ct.tipoBem} | Grupo ${ct.grupo} Cota ${ct.cota} | Carta R$ ${ct.valorCarta} | Parcela R$ ${ct.valorParcela} | Venc dia ${ct.diaVencimento} | Assembleia dia ${ct.diaAssembleia} | Status: ${ct.status}`
+        ),
+      ].join('\n');
 
   const instrucaoModo =
     params.modo === 'mensagem'
       ? `Redija uma mensagem limpa, cordial e profissional em português pronta para copiar e enviar no grupo de WhatsApp do cliente (objetiva e persuasiva, respeitando o tom de voz configurado, assinando como ${assinaturaIA}).`
       : params.modo === 'simular_lead'
-        ? `Você está ATENDENDO UM LEAD/CLIENTE NO WHATSAPP agora. Responda diretamente ao lead em primeira pessoa apresentando-se como ${assinaturaIA}, de forma natural e consultiva, quebrando objeções com a base de inteligência e ensinamentos abaixo, sem revelar dados internos de outros clientes, e convidando para uma conversa rápida no Google Meet com ${nomeConsultor} quando fizer sentido.`
+        ? `Você está ATENDENDO UM LEAD/CLIENTE NO WHATSAPP agora como ${assinaturaIA}, especialista sênior em consórcios e fechamento consultivo.\n` +
+          `ROTEIRO DE FECHAMENTO EM 4 ETAPAS (SIGA COM NATURALIDADE, MÁX. 2 PARÁGRAFOS CURTOS):\n` +
+          `1. DIAGNÓSTICO (1 pergunta por vez): se ainda não souber objetivo/valor, descubra o objetivo (morar, renda de aluguel, carro/frota, Home Equity) e o valor desejado.\n` +
+          `2. ANCORAGEM FINANCEIRA: use os valores da tabela de Cartas/Promoções ou da Simulação Matemática acima e compare com o financiamento bancário (mostrando economia em juros compostos + poder de compra à vista).\n` +
+          `3. QUEBRA DE OBJEÇÕES: responda objeções ("demora", "reajuste", "prefiro financiar") com estratégia (lance embutido/fixo/fidelidade/FGTS/meia-parcela), sem prometer contemplação garantida.\n` +
+          `4. FECHAMENTO POR ESCOLHA DUPLA: conduza para uma conversa rápida no Google Meet com ${nomeConsultor} oferecendo 2 horários livres reais da agenda ("Fica melhor amanhã às XX:XX ou depois às YY:YY?"). Nunca revele dados de outros clientes.`
         : `Responda com precisão executiva ao consultor ${nomeConsultor} usando a inteligência de consórcios, os ensinamentos cadastrados e os dados reais da carteira abaixo.`;
 
   try {
     const r = await generateText({
       system: `Você é ${assinaturaIA}, especialista sênior em consórcios.\n${instrucaoModo}\n\n${blocoTreinamento}\n\nDADOS REAIS DA CARTEIRA:\n${contextoCarteira}`,
-      messages: [{ role: 'user', content: params.texto }],
+      messages: [...historico, { role: 'user', content: params.texto }],
       maxTokens: 750,
       temperature: 0.35,
     });
     if (!r.text) throw new Error(r.error || 'IA indisponível');
-    return { resposta: r.text.trim() };
+
+    let respostaFinal = r.text;
+    const mImg = respostaFinal.match(ZOE_IMAGEM_OFERTA_MARKER);
+    if (mImg && mImg[1] && params.remoteJid) {
+      const ofertaId = mImg[1].trim();
+      const ofertaAlvo = (painel.ofertas || []).find((o) => o.id === ofertaId && o.imagemUrl);
+      if (ofertaAlvo?.imagemUrl) {
+        sendBaileysLiveMessage(
+          params.remoteJid,
+          ofertaAlvo.titulo || 'Confira os detalhes desta condição:',
+          { mediaType: 'image', mediaUrl: ofertaAlvo.imagemUrl, fileName: 'oferta-consorcio.jpg' },
+          ownerIdWhatsAppConsorcio(params.donoUserId)
+        ).catch(() => {});
+      }
+    }
+
+    const mAgenda = respostaFinal.match(ZOE_MEET_MARKER);
+    if (mAgenda && mAgenda[1]) {
+      const partes = mAgenda[1].split('|').map((s) => s.trim());
+      const mDt = (partes[0] || '').replace(/\s+/, 'T').match(/^(\d{4}-\d{2}-\d{2})T?(\d{2}:\d{2})/);
+      if (mDt) {
+        const dataHoraIso = `${mDt[1]}T${mDt[2]}`;
+        const leadNome = params.leadNome || 'Lead WhatsApp';
+        const titulo = (partes[1] || `Conversa de Consórcio · ${leadNome}`).slice(0, 120);
+        const gRes = await criarEventoGoogleMeetUsuario({
+          userId: params.donoUserId,
+          titulo,
+          dataHoraIso,
+          duracaoMin: 45,
+          descricao: `Agendado via WhatsApp com ${nomeIA}.\nTelefone: ${params.leadTelefone || ''}`,
+          attendeesEmails: params.leadEmail ? [params.leadEmail] : [],
+          gerarMeet: true,
+        }).catch(() => null);
+
+        const interesse = extrairInteresseLead(textoCombinadoCalc);
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_reunioes
+            (id, dono_user_id, cliente_id, lead_nome, lead_telefone, lead_email, titulo, tipo_bem_interesse, valor_carta_interesse, data_hora_iso, duracao_min, status, meet_link, google_event_id, observacoes, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,45,'confirmada',$11,$12,$13,NOW(),NOW())`,
+          crypto.randomUUID(),
+          params.donoUserId,
+          params.clienteId || '',
+          leadNome,
+          params.leadTelefone || '',
+          params.leadEmail || '',
+          titulo,
+          interesse.tipoBem,
+          interesse.valorCarta,
+          dataHoraIso,
+          gRes?.meetLink || '',
+          gRes?.eventId || '',
+          `Agendado via WhatsApp com ${nomeIA}`
+        ).catch(() => {});
+
+        const dataBr = mDt[1].split('-').reverse().join('/');
+        await avisarConsultorConsorcio(
+          params.donoUserId,
+          painel.config,
+          `🗓️ *Lead agendou Google Meet via ${nomeIA}!*\n• *Lead:* ${leadNome}${params.leadTelefone ? ` (${params.leadTelefone})` : ''}\n• *Interesse:* ${interesse.tipoBem}${interesse.valorCarta > 0 ? ` · Carta R$ ${interesse.valorCarta.toLocaleString('pt-BR')}` : ''}\n• *Data:* ${dataBr} às ${mDt[2]}${gRes?.meetLink ? `\n• *Meet:* ${gRes.meetLink}` : ''}`,
+          `meet:${params.leadTelefone || leadNome}:${dataHoraIso}`
+        ).catch(() => false);
+
+        respostaFinal =
+          aplicarGuardrailZoe(respostaFinal) +
+          (gRes?.meetLink
+            ? `\n\n📅 *Reunião confirmada para ${dataBr} às ${mDt[2]}!*\n🔗 *Link Google Meet:* ${gRes.meetLink}`
+            : `\n\n📅 *Horário reservado para ${dataBr} às ${mDt[2]}!*`);
+        return { resposta: respostaFinal };
+      }
+    }
+
+    // Alerta instantâneo de lead quente com intenção de contratar/simular
+    if (
+      params.modo === 'simular_lead' &&
+      params.leadTelefone &&
+      /\b(fechar|contratar|aderir|quero fazer|como contrato|manda o link|proposta|simular|simulacao)\b/.test(
+        normalizarTextoConsorcio(params.texto)
+      )
+    ) {
+      const interesse = extrairInteresseLead(textoCombinadoCalc);
+      avisarConsultorConsorcio(
+        params.donoUserId,
+        painel.config,
+        `🔥 *Lead Quente na ${nomeIA}!*\n• *Contato:* ${params.leadNome || 'Lead'} (${params.leadTelefone})\n• *Interesse:* ${interesse.tipoBem}${interesse.valorCarta > 0 ? ` · R$ ${interesse.valorCarta.toLocaleString('pt-BR')}` : ''}\n• *Mensagem:* "${params.texto.slice(0, 200)}"`,
+        `lead_quente:${params.leadTelefone}:${interesse.valorCarta}`
+      ).catch(() => false);
+    }
+
+    return { resposta: aplicarGuardrailZoe(respostaFinal) };
   } catch {
     const fmt = (v: number) =>
       new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
@@ -1239,6 +1570,12 @@ export async function processarMensagemConsorcioWhatsApp(params: {
     if (iaLivre.resposta) return iaLivre.resposta;
   }
 
+  // Contatos marcados como Equipe do Escritório, Família ou Ignorar nunca recebem atendimento comercial automático da Zoe
+  if (!ehGrupo) {
+    const excecao = await contatoEhExcecaoEquipeOuFamilia(params.telefoneRemetente || params.remoteJid).catch(() => ({ bloquear: false }));
+    if (excecao.bloquear) return null;
+  }
+
   // 1) Agendamento automático de reunião no Google Meet pela Zoe (chat privado)
   if (!ehGrupo && painel.config.zoeAgendarMeetAuto !== false) {
     const intAgenda = extrairIntencaoAgendamentoZoe(texto);
@@ -1318,21 +1655,102 @@ export async function processarMensagemConsorcioWhatsApp(params: {
   }
 
   const perguntaTecnicaLead =
-    /\b(consorcio|carta de credito|lance embutido|lance fixo|fgts|financiamento|incc|taxa de administracao|contemplar|contemplacao|como funciona|simulacao|simular)\b/.test(
+    /\b(consorcio|ademicon|carta de credito|carta|credito|lance embutido|lance fixo|lance fidelidade|meia parcela|home equity|cota equity|fgts|financiamento|incc|taxa de administracao|contemplar|contemplacao|como funciona|simulacao|simular|promocao|imovel|veiculo|caminhao)\b/.test(
       tNorm
     );
 
-  // Se for lead novo no privado perguntando sobre consórcio e o assessor já tiver base/config de consórcio, Zoe responde com a inteligência treinada
+  const histZoe = !ehGrupo ? await carregarHistoricoChatZoe(params.donoUserId, params.remoteJid, texto) : { historyMessages: [], conversaRecenteAtiva: false };
+
+  if (!ehGrupo && params.remoteJid) {
+    atualizarMemoriaContatoConsorcio({
+      donoUserId: params.donoUserId,
+      remoteJid: params.remoteJid,
+      texto,
+      nomeContato: cliente?.nome,
+    }).catch(() => {});
+  }
+
+  // Se for lead novo no privado perguntando sobre consórcio (ou continuando conversa recente), Zoe responde com histórico + catálogo + calculadora
   if (!cliente) {
-    if (!ehGrupo && perguntaTecnicaLead && (painel.config.consorciadoraNome || painel.conhecimentosZoe.length > 0)) {
+    if (!ehGrupo && (perguntaTecnicaLead || histZoe.conversaRecenteAtiva)) {
       const ia = await executarAssistenteConsorcio({
         donoUserId: params.donoUserId,
         modo: 'simular_lead',
         texto,
+        historicoMensagens: histZoe.historyMessages,
+        leadTelefone: telLimpo,
+        remoteJid: params.remoteJid,
       });
-      if (ia.resposta && !ia.usadoFallback) return ia.resposta;
+      if (ia.resposta && !ia.usadoFallback) {
+        if (painel.config.modoCopiloto) {
+          await criarRascunhoCopiloto({
+            donoUserId: params.donoUserId,
+            remoteJid: params.remoteJid,
+            leadNome: telLimpo || 'Lead WhatsApp',
+            mensagemCliente: texto,
+            rascunhoIa: ia.resposta,
+          }).catch(() => '');
+          avisarConsultorConsorcio(
+            params.donoUserId,
+            painel.config,
+            `✍️ *Copiloto · Rascunho pronto para aprovação*\n• *Contato:* ${telLimpo || params.remoteJid}\n• *Cliente:* "${texto.slice(0, 140)}"\n• *Sugestão:* "${ia.resposta.slice(0, 220)}"\n\nAprove com 1 clique no painel de Consórcios.`,
+            `copiloto:${params.remoteJid}:${Date.now()}`
+          ).catch(() => false);
+          return null;
+        }
+        return ia.resposta;
+      }
+      if (ia.usadoFallback) {
+        avisarConsultorConsorcio(
+          params.donoUserId,
+          painel.config,
+          `⚠️ *Lead aguardando retorno (IA em fallback)*\n• *Contato:* ${telLimpo || params.remoteJid}\n• *Mensagem:* "${texto.slice(0, 200)}"`,
+          `ia_fallback:${telLimpo || params.remoteJid}`
+        ).catch(() => false);
+        return painel.config.modoAusente && painel.config.mensagemAusencia
+          ? painel.config.mensagemAusencia
+          : painel.config.mensagemIaIndisponivel || null;
+      }
+    }
+    if (!ehGrupo && painel.config.modoAusente && painel.config.mensagemAusencia) {
+      return painel.config.mensagemAusencia;
     }
     return null;
+  }
+
+  // Cliente já cadastrado fazendo pergunta comercial / simulação / nova carta / Home Equity (não operacional de boleto/assembleia)
+  const ehOperacionalCliente = /\b(boleto|2a via|segunda via|fatura|pix|codigo de barras|linha digitavel|assembleia|vencimento|vence|comprovante|paguei|pago|protocolo|atras\w*|minha cota|minhas cotas)\b/.test(tNorm);
+  if (!ehGrupo && !ehOperacionalCliente && (perguntaTecnicaLead || histZoe.conversaRecenteAtiva)) {
+    const ia = await executarAssistenteConsorcio({
+      donoUserId: params.donoUserId,
+      modo: 'simular_lead',
+      texto,
+      historicoMensagens: histZoe.historyMessages,
+      leadNome: cliente.nome,
+      leadTelefone: telLimpo,
+      leadEmail: cliente.email,
+      clienteId: cliente.id,
+      remoteJid: params.remoteJid,
+    });
+    if (ia.resposta && !ia.usadoFallback) {
+      if (painel.config.modoCopiloto) {
+        await criarRascunhoCopiloto({
+          donoUserId: params.donoUserId,
+          remoteJid: params.remoteJid,
+          leadNome: cliente.nome,
+          mensagemCliente: texto,
+          rascunhoIa: ia.resposta,
+        }).catch(() => '');
+        avisarConsultorConsorcio(
+          params.donoUserId,
+          painel.config,
+          `✍️ *Copiloto · Rascunho para ${cliente.nome}*\n• *Cliente:* "${texto.slice(0, 140)}"\n• *Sugestão:* "${ia.resposta.slice(0, 220)}"\n\nAprove com 1 clique no painel de Consórcios.`,
+          `copiloto:${params.remoteJid}:${Date.now()}`
+        ).catch(() => false);
+        return null;
+      }
+      return ia.resposta;
+    }
   }
 
   const intencaoConsorcio =
@@ -2161,4 +2579,237 @@ export async function executarFollowUpLanceConsorcio(donoUserId: string): Promis
     )
     .catch(() => {});
   return { enviado: true, cotas: cotas.length };
+}
+
+/**
+ * Follow-up D+1 automático da Zoe para leads que pediram simulação/informação no privado
+ * entre 18h e 48h atrás e ainda não agendaram reunião no Google Meet.
+ */
+export async function executarFollowUpLeadsZoeConsorcio(
+  donoUserId: string
+): Promise<{ enviados: number; pulados: number }> {
+  await ensureConsorcioTables();
+  const pool = getEmailDbPool();
+  if (!pool) return { enviados: 0, pulados: 0 };
+
+  const ownerId = ownerIdWhatsAppConsorcio(donoUserId);
+  const ativas = listarSessoesBaileysAtivas();
+  if (!ativas.some((s) => s.ownerId === ownerId && s.connected)) return { enviados: 0, pulados: 0 };
+
+  const painel = await carregarPainelConsorcio(donoUserId);
+  const nomeIA = painel.config.nomeAssistente || 'Zoe';
+  const nomeConsultor = painel.config.consultorNome || 'nosso consultor';
+  const { hojeIso } = agoraBrasiliaPartes();
+  const mesChave = hojeIso.slice(0, 7);
+
+  // Busca chats privados que tiveram atividade entre 18h e 48h atrás e alguma resposta da Zoe
+  const chatsRes = await pool
+    .query(
+      `SELECT c.id, c.remote_jid, c.name, MAX(m.timestamp) AS ultima_msg
+         FROM whatsapp_chats c
+         JOIN whatsapp_messages m ON m.chat_id = c.id
+        WHERE c.owner_id = $1
+          AND c.remote_jid NOT LIKE '%@g.us'
+          AND c.remote_jid NOT LIKE '%@broadcast'
+        GROUP BY c.id, c.remote_jid, c.name
+       HAVING MAX(m.timestamp) BETWEEN NOW() - INTERVAL '48 hours' AND NOW() - INTERVAL '18 hours'
+          AND BOOL_OR(m.from_me = TRUE)
+        ORDER BY MAX(m.timestamp) DESC
+        LIMIT 20`,
+      [ownerId]
+    )
+    .catch(() => ({ rows: [] }));
+
+  const candidatos = Array.isArray(chatsRes.rows) ? chatsRes.rows : [];
+  if (candidatos.length === 0) return { enviados: 0, pulados: 0 };
+
+  const telsClientes = new Set(painel.clientes.map((c) => somenteDigitos(c.telefone)).filter((t) => t.length >= 8));
+  const telsReunioes = new Set(
+    painel.reunioes
+      .filter((r) => r.status !== 'cancelada')
+      .map((r) => somenteDigitos(r.leadTelefone))
+      .filter((t) => t.length >= 8)
+  );
+
+  const resumoHorarios = montarResumoHorariosZoe(painel);
+  const estiloFollow = await getPerfilEstiloAprendido(ownerId).catch(() => ({ ativo: true, perfil: null }));
+  const blocoEstiloFollow = montarBlocoEstiloConsultorConsorcio(estiloFollow.perfil, estiloFollow.ativo);
+  let enviados = 0;
+  let pulados = 0;
+
+  for (const chat of candidatos) {
+    if (enviados >= 10) break;
+    const remoteJid = String(chat.remote_jid || '').trim();
+    const tel = somenteDigitos(remoteJid.split('@')[0] || '');
+    const tel8 = tel.slice(-8);
+    if (!remoteJid || tel8.length < 8) {
+      pulados++;
+      continue;
+    }
+
+    // Não envia follow-up de lead novo para quem já é cliente com cota, já tem Meet marcado ou é Equipe/Família
+    if (Array.from(telsClientes).some((t) => t.endsWith(tel8)) || Array.from(telsReunioes).some((t) => t.endsWith(tel8))) {
+      pulados++;
+      continue;
+    }
+    const excecaoFollow = await contatoEhExcecaoEquipeOuFamilia(remoteJid).catch(() => ({ bloquear: false }));
+    if (excecaoFollow.bloquear) {
+      pulados++;
+      continue;
+    }
+
+    const chave = `${remoteJid}:${mesChave}`;
+    const ja = await db
+      .$queryRawUnsafe<any[]>(
+        `SELECT id FROM consorcio_notificacoes_log WHERE dono_user_id = $1 AND tipo = 'followup_lead_d1' AND chave = $2 LIMIT 1`,
+        donoUserId,
+        chave
+      )
+      .catch(() => []);
+    if (Array.isArray(ja) && ja.length > 0) {
+      pulados++;
+      continue;
+    }
+
+    const msgsRes = await pool
+      .query(
+        `SELECT from_me, text FROM whatsapp_messages WHERE chat_id = $1 AND text IS NOT NULL AND TRIM(text) <> '' ORDER BY timestamp DESC LIMIT 6`,
+        [chat.id]
+      )
+      .catch(() => ({ rows: [] }));
+    const histTexto = (Array.isArray(msgsRes.rows) ? [...msgsRes.rows].reverse() : [])
+      .map((m: any) => `${m.from_me ? nomeIA : 'Lead'}: ${String(m.text || '').slice(0, 220)}`)
+      .join('\n');
+
+    const interesse = extrairInteresseLead(histTexto);
+    const primeiroNome = String(chat.name || '').trim().split(/\s+/)[0] || '';
+    const saudacao = primeiroNome && !/^\d+$/.test(primeiroNome) ? `Oi, ${primeiroNome}! ` : 'Oi! ';
+
+    let msgFollow =
+      `${saudacao}Aqui é a ${nomeIA} (${painel.config.nomeAssessoria}). 😊\n` +
+      `Passando para saber se ficou alguma dúvida sobre a simulação${interesse.valorCarta > 0 ? ` da carta de R$ ${interesse.valorCarta.toLocaleString('pt-BR')}` : ''}. ` +
+      `Consigo uma conversa rápida de 15 min no Google Meet com ${nomeConsultor} para te mostrar as melhores condições de lance e parcela — prefere hoje ou amanhã?`;
+
+    try {
+      const memoriaFollow = await montarBlocoMemoriaContatoConsorcio(donoUserId, remoteJid).catch(() => '');
+      const ia = await generateText({
+        system:
+          `Você é ${nomeIA}, especialista em consórcios (${painel.config.nomeAssessoria}). Escreva UM follow-up curto de D+1 (máximo 3 linhas, tom leve, próximo, pessoal e profissional, sem pressão) para retomar um lead que conversou ontem e não agendou Meet ainda.\n` +
+          (blocoEstiloFollow ? `\n${blocoEstiloFollow}\n` : '') +
+          (memoriaFollow ? `\n${memoriaFollow}\n` : '') +
+          (resumoHorarios ? `${resumoHorarios}\nOfereça 2 horários livres reais da lista acima.` : `Pergunte qual melhor horário para uma conversa rápida de 15 min no Google Meet com ${nomeConsultor}.`) +
+          `\nNão use marcadores internos nem prometa contemplação garantida.`,
+        prompt: `Nome do contato: ${primeiroNome || 'não informado'}\nHistórico recente:\n${histTexto}`,
+        maxTokens: 200,
+        temperature: 0.4,
+      });
+      if (ia.text && ia.text.trim().length >= 20) {
+        msgFollow = aplicarGuardrailZoe(ia.text);
+      }
+    } catch {
+      // usa fallback determinístico
+    }
+
+    const env = await sendBaileysLiveMessage(remoteJid, msgFollow, undefined, ownerId).catch(() => null);
+    if (env?.sent) {
+      enviados++;
+      await db
+        .$executeRawUnsafe(
+          `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino) VALUES ($1,$2,'followup_lead_d1',$3,$4) ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+          crypto.randomUUID(),
+          donoUserId,
+          chave,
+          remoteJid
+        )
+        .catch(() => {});
+      await new Promise((r) => setTimeout(r, 4000));
+    } else {
+      pulados++;
+    }
+  }
+
+  return { enviados, pulados };
+}
+
+/**
+ * Envia uma imagem com o resultado da assembleia para os grupos de WhatsApp dos clientes
+ * (todos os grupos vinculados ou filtrado por número do grupo do consórcio).
+ */
+export async function enviarResultadoAssembleiaImagemConsorcio(params: {
+  donoUserId: string;
+  imagemDataUrl: string;
+  legenda?: string;
+  filtroGrupo?: string;
+}): Promise<{ enviados: number; erros: number; totalDestinos: number; motivo?: string }> {
+  await ensureConsorcioTables();
+  const imagem = String(params.imagemDataUrl || '').trim();
+  if (!imagem) return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'Anexe a imagem do resultado da assembleia.' };
+
+  const ownerId = ownerIdWhatsAppConsorcio(params.donoUserId);
+  const ativas = listarSessoesBaileysAtivas();
+  if (!ativas.some((s) => s.ownerId === ownerId && s.connected)) {
+    return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'WhatsApp de Consórcios desconectado.' };
+  }
+
+  const painel = await carregarPainelConsorcio(params.donoUserId);
+  const grupoFiltroNorm = normalizarCodigoCota(params.filtroGrupo || '');
+  const destinosMap = new Map<string, string>();
+
+  for (const cota of painel.cotas) {
+    if (cota.status === 'cancelada' || cota.status === 'quitada') continue;
+    if (grupoFiltroNorm && normalizarCodigoCota(cota.grupo) !== grupoFiltroNorm) continue;
+    const cli = painel.clientes.find((c) => c.id === cota.clienteId);
+    const jid = String(cota.whatsappGrupoJid || cli?.whatsappGrupoJid || '').trim();
+    if (jid.endsWith('@g.us') && !destinosMap.has(jid)) {
+      destinosMap.set(jid, cota.whatsappGrupoNome || cli?.whatsappGrupoNome || cli?.nome || jid);
+    }
+  }
+
+  if (!grupoFiltroNorm) {
+    for (const cli of painel.clientes) {
+      if (cli.status === 'inativo') continue;
+      const jid = String(cli.whatsappGrupoJid || '').trim();
+      if (jid.endsWith('@g.us') && !destinosMap.has(jid)) {
+        destinosMap.set(jid, cli.whatsappGrupoNome || cli.nome || jid);
+      }
+    }
+  }
+
+  const destinos = Array.from(destinosMap.keys());
+  if (destinos.length === 0) {
+    return {
+      enviados: 0,
+      erros: 0,
+      totalDestinos: 0,
+      motivo: grupoFiltroNorm
+        ? `Nenhum grupo de WhatsApp vinculado encontrado para o grupo ${params.filtroGrupo}.`
+        : 'Nenhum grupo de WhatsApp vinculado encontrado nos clientes.',
+    };
+  }
+
+  const legenda =
+    String(params.legenda || '').trim() ||
+    `📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre estratégia de lance para a próxima assembleia, é só chamar por aqui.`;
+
+  let enviados = 0;
+  let erros = 0;
+  for (let i = 0; i < destinos.length; i++) {
+    const jid = destinos[i];
+    const res = await sendBaileysLiveMessage(
+      jid,
+      legenda,
+      { mediaType: 'image', mediaUrl: imagem, fileName: 'resultado-assembleia.jpg' },
+      ownerId
+    ).catch(() => null);
+    if (res?.sent) {
+      enviados++;
+    } else {
+      erros++;
+    }
+    if (i < destinos.length - 1) {
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  }
+
+  return { enviados, erros, totalDestinos: destinos.length };
 }

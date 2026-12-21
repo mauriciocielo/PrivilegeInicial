@@ -17,6 +17,8 @@ import {
 } from './consorcio-carteira-pro';
 import { resolveWhatsAppOwnerId } from './whatsapp-owner';
 import { extrairCadastroConsorcioHeuristico } from './consorcio-service';
+import { montarBlocoEstiloConsultorConsorcio } from './whats-pessoal-perfil';
+import { extrairSinaisMemoriaContato } from './consorcio-aprendizado';
 import {
   CATEGORIAS_CONHECIMENTO_ZOE,
   INTELIGENCIA_NATIVA_CONSORCIOS,
@@ -439,5 +441,117 @@ describe('Módulo Assessores de Consórcio — Parser de Boletos, Match Automát
 
     const naoComp = detectarComprovantePagamentoConsorcio('Oi Zoe, manda a 2ª via do meu boleto?');
     expect(naoComp.ehComprovante).toBe(false);
+  });
+
+  it('calcula comissão em 13 meses (carência no 1º pagamento + 1/12 do 2º ao 13º) e à vista (1x)', () => {
+    // Regra 13 meses: carta 600k, 2% => R$ 12.000 total (R$ 1.000/mês em 12x após o 1º pagto)
+    // 1) Cliente pagou 1 parcela => 0/12 liberada (carência), R$ 0 recebida, R$ 12.000 a receber, próxima R$ 1.000
+    const rel1 = calcularComissoesCarteiraConsorcio([
+      {
+        ...COTAS_MOCK[0],
+        id: 'c-13m-1',
+        valorCarta: 600000,
+        parcelasPagas: 1,
+        comissaoPct: 2,
+        comissaoParcelas: 13,
+        status: 'ativa',
+      },
+    ]);
+    expect(rel1.comissaoTotalCarteira).toBe(12000);
+    expect(rel1.comissaoRecebida).toBe(0);
+    expect(rel1.comissaoAReceber).toBe(12000);
+    expect(rel1.previsaoMesAtual).toBe(1000);
+    expect(rel1.itensPorCota[0].parcelasComissaoPagas).toBe(0);
+    expect(rel1.itensPorCota[0].totalParcelasComissao).toBe(12);
+    expect(rel1.itensPorCota[0].aguardandoCarencia1a).toBe(false);
+
+    // 2) Cliente ainda não pagou (0 pagas) => aguardandoCarencia1a = true e próxima parcela = 0
+    const rel0 = calcularComissoesCarteiraConsorcio([
+      {
+        ...COTAS_MOCK[0],
+        id: 'c-13m-0',
+        valorCarta: 600000,
+        parcelasPagas: 0,
+        comissaoPct: 2,
+        comissaoParcelas: 13,
+        status: 'ativa',
+      },
+    ]);
+    expect(rel0.previsaoMesAtual).toBe(0);
+    expect(rel0.itensPorCota[0].aguardandoCarencia1a).toBe(true);
+
+    // 3) Cliente pagou 4 parcelas => 3/12 liberadas (R$ 3.000 recebida, R$ 9.000 a receber)
+    // + 1 cota à vista (comissaoParcelas: 1) com 1 paga => 100% recebida
+    const relMisto = calcularComissoesCarteiraConsorcio([
+      {
+        ...COTAS_MOCK[0],
+        id: 'c-13m-4',
+        valorCarta: 600000,
+        parcelasPagas: 4,
+        comissaoPct: 2,
+        comissaoParcelas: 13,
+        status: 'ativa',
+      },
+      {
+        ...COTAS_MOCK[0],
+        id: 'c-avista',
+        valorCarta: 200000,
+        parcelasPagas: 1,
+        comissaoPct: 1.5,
+        comissaoParcelas: 1,
+        status: 'ativa',
+      },
+    ]);
+    // 12.000 + 3.000 = 15.000 total; 3.000 + 3.000 = 6.000 recebida; 9.000 a receber
+    expect(relMisto.comissaoTotalCarteira).toBe(15000);
+    expect(relMisto.comissaoRecebida).toBe(6000);
+    expect(relMisto.comissaoAReceber).toBe(9000);
+    expect(relMisto.itensPorCota[0].parcelasComissaoPagas).toBe(3);
+    expect(relMisto.itensPorCota[1].modalidadeLabel).toBe('À vista (1x)');
+    expect(relMisto.itensPorCota[1].parcelasComissaoPagas).toBe(1);
+    expect(relMisto.itensPorCota[1].proximaParcelaComissao).toBe(0);
+  });
+
+  it('monta diretriz de estilo pessoal e profissional para o consultor de consórcios', () => {
+    const base = montarBlocoEstiloConsultorConsorcio(null, true);
+    expect(base).toContain('próximo, caloroso e humano');
+    expect(base).toContain('profissionalismo');
+
+    const pausado = montarBlocoEstiloConsultorConsorcio(null, false);
+    expect(pausado).toBe('');
+
+    const comPerfil = montarBlocoEstiloConsultorConsorcio(
+      {
+        resumoEstilo: 'Direto, acolhedor e consultivo.',
+        saudacoes: ['Bom dia', 'Tudo certo?'],
+        expressoesTipicas: ['combinado', 'perfeito'],
+        usoEmojis: 'Usa poucos emojis (👍).',
+        tamanhoMedioMensagens: '2 a 3 linhas',
+        jeitoComercial: 'Escuta o objetivo antes de mandar simulação.',
+        exemplosReais: [
+          { pergunta: 'Quanto fica uma carta de 300k?', respostaDono: 'Bom dia! Para 300 mil consigo montar uma estratégia bem leve pra você.' },
+        ],
+        instrucoesClonagem: 'Mantenha tom próximo sem perder a postura consultiva.',
+        mensagensAnalisadas: 42,
+        atualizadoEm: '2026-12-21T10:00:00.000Z',
+      },
+      true
+    );
+    expect(comPerfil).toContain('42 MENSAGENS REAIS');
+    expect(comPerfil).toContain('Direto, acolhedor e consultivo.');
+    expect(comPerfil).toContain('Bom dia, Tudo certo?');
+    expect(comPerfil).toContain('EQUILÍBRIO OBRIGATÓRIO');
+  });
+
+  it('extrai sinais de memória individual por contato (nome, objetivo, estratégia e valor)', () => {
+    const s = extrairSinaisMemoriaContato(
+      'Oi, quero uma carta de 450 mil para investir em renda de aluguel usando lance embutido e FGTS',
+      'Ricardo Almeida'
+    );
+    expect(s.nomePreferido).toBe('Ricardo');
+    expect(s.objetivo).toBe('Renda / Investimento Imobiliário');
+    expect(s.valorInteresse).toBe(450000);
+    expect(s.preferenciaEstrategia).toContain('Lance embutido');
+    expect(s.preferenciaEstrategia).toContain('Uso de FGTS');
   });
 });
