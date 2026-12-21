@@ -7,6 +7,7 @@ import {
   obterGoogleCalendarAccessToken,
 } from './financas-pessoais-assessor';
 import { ensureBaileysConnected, listarSessoesBaileysAtivas, sendBaileysLiveMessage } from './baileys-manager';
+import { aguardarVezRitmo, fimDoHorarioDeHojeMs, registrarEnvioRitmo } from './consorcio-ritmo';
 import { parseValorBR } from './valor-br';
 import {
   classificarComandoConsultorZoe,
@@ -2331,7 +2332,10 @@ export async function executarAvisosAssembleiaConsorcio(
       `Passando para lembrar que a assembleia da sua cota está chegando:\n${linhasCotas}\n\n` +
       `Se quiser alinhar uma estratégia de *lance livre, lance embutido ou uso de FGTS* antes do fechamento, é só responder por aqui que organizamos tudo com ${cfg.consultorNome || 'seu consultor'}!`;
 
+    // Ritmo anti-banimento do número; o aviso de hoje não fica para amanhã
+    if (!(await aguardarVezRitmo(ownerIdWhatsAppConsorcio(donoUserId), { ate: fimDoHorarioDeHojeMs() }))) break;
     const env = await sendBaileysLiveMessage(destino, msg, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+    registrarEnvioRitmo(ownerIdWhatsAppConsorcio(donoUserId), Boolean(env?.sent));
     if (env?.sent || env?.queued) {
       enviados++;
       await db
@@ -2520,6 +2524,12 @@ export async function executarAvisosVencimentoBoletoConsorcio(
       pulados++;
       continue;
     }
+    // Ritmo anti-banimento do número (o mesmo dos boletos). Lembrete de hoje não sai amanhã: acabou o
+    // horário de envio, o resto desta etapa é descartado.
+    if (!(await aguardarVezRitmo(ownerIdWhatsAppConsorcio(donoUserId), { ate: fimDoHorarioDeHojeMs() }))) {
+      pulados += grupos.length - (enviados + erros + pulados);
+      break;
+    }
     // Registra antes de enviar: se o servidor reiniciar no meio, o cliente não recebe o aviso duas vezes
     await db
       .$executeRawUnsafe(
@@ -2540,9 +2550,9 @@ export async function executarAvisosVencimentoBoletoConsorcio(
       assinatura: assinaturaAssistenteConsorcio(cfg),
     });
     const env = await sendBaileysLiveMessage(g.destinoJid, msg, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+    registrarEnvioRitmo(ownerIdWhatsAppConsorcio(donoUserId), Boolean(env?.sent));
     if (env?.sent) enviados++;
     else erros++;
-    await new Promise((r) => setTimeout(r, 800));
   }
   return { enviados, pulados, erros };
 }
@@ -2902,7 +2912,9 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
   filtroGrupo?: string;
   cotaContemplada?: string;
   semLegenda?: boolean;
-}): Promise<{ enviados: number; erros: number; totalDestinos: number; motivo?: string }> {
+  /** Só para testes: sem esperar o ritmo anti-banimento. */
+  semRitmo?: boolean;
+}): Promise<{ enviados: number; erros: number; totalDestinos: number; motivo?: string; emSegundoPlano?: boolean }> {
   await ensureConsorcioTables();
   const imagem = String(params.imagemDataUrl || '').trim();
   if (!imagem) return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'Anexe a imagem do resultado da assembleia.' };
@@ -2987,36 +2999,32 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
     : String(params.legenda || '').trim() ||
       `📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre estratégia de lance para a próxima assembleia, é só chamar por aqui.`;
 
-  let enviados = 0;
-  let erros = 0;
-  for (let i = 0; i < destinos.length; i++) {
-    const [jid, info] = destinos[i];
-    const legendaPersonalizada = legendaTemplate
-      ? renderizarLegendaAssembleiaConsorcio({
-          template: legendaTemplate,
-          clienteNome: info.nomeCliente,
-          cota: Array.from(info.cotas).join(', '),
-          grupo: Array.from(info.grupos).join(', '),
-          cotaContemplada: params.cotaContemplada,
-        })
-      : '';
-    const res = await sendBaileysLiveMessage(
+  // Em segundo plano, no ritmo anti-banimento do número (o mesmo dos boletos). Antes saía um grupo a
+  // cada 2,5 s: 443 grupos em 18 minutos, padrão de robô que o WhatsApp bloqueia.
+  const { iniciarEnvioGruposConsorcio } = await import('./consorcio-comunicados');
+  await iniciarEnvioGruposConsorcio({
+    donoUserId: params.donoUserId,
+    tipo: 'assembleia',
+    textoResumo: legendaTemplate || 'Resultado da assembleia (só imagem)',
+    destinos: destinos.map(([jid, info]) => ({
       jid,
-      legendaPersonalizada,
-      { mediaType: 'image', mediaUrl: imagem, fileName: 'resultado-assembleia.jpg', liberadoConsorcio: true },
-      ownerId
-    ).catch(() => null);
-    if (res?.sent) {
-      enviados++;
-    } else {
-      erros++;
-    }
-    if (i < destinos.length - 1) {
-      await new Promise((r) => setTimeout(r, 2500));
-    }
-  }
+      texto: legendaTemplate
+        ? renderizarLegendaAssembleiaConsorcio({
+            template: legendaTemplate,
+            clienteNome: info.nomeCliente,
+            cota: Array.from(info.cotas).join(', '),
+            grupo: Array.from(info.grupos).join(', '),
+            cotaContemplada: params.cotaContemplada,
+          })
+        : '',
+    })),
+    anexoDataUrl: imagem,
+    anexoNome: 'resultado-assembleia.jpg',
+    anexoTipo: 'image',
+    semRitmo: params.semRitmo,
+  });
 
-  return { enviados, erros, totalDestinos: destinos.length };
+  return { enviados: 0, erros: 0, totalDestinos: destinos.length, emSegundoPlano: true };
 }
 
 export async function deveResponderAudioConsorcio(donoUserId: string): Promise<boolean> {

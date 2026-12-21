@@ -18,6 +18,8 @@ import {
   Landmark,
   LogOut,
   Maximize2,
+  Megaphone,
+  Paperclip,
   MessageSquare,
   Minimize2,
   Phone,
@@ -228,7 +230,7 @@ export default function ConsorcioPainel() {
     router.push('/login');
   };
 
-  const [aba, setAba] = useState<'boletos' | 'carteira' | 'assembleia' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
+  const [aba, setAba] = useState<'boletos' | 'carteira' | 'assembleia' | 'comunicados' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
@@ -269,15 +271,39 @@ export default function ConsorcioPainel() {
   const [resAssLegenda, setResAssLegenda] = useState(
     '📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre lance para a próxima assembleia, é só chamar por aqui.'
   );
+  // Comunicados nos grupos dos clientes
+  const [comTexto, setComTexto] = useState('');
+  const [comAnexo, setComAnexo] = useState('');
+  const [comAnexoNome, setComAnexoNome] = useState('');
+  const [comModo, setComModo] = useState<'todos' | 'escolher'>('todos');
+  const [comSelecionados, setComSelecionados] = useState<string[]>([]);
+  const [comBusca, setComBusca] = useState('');
+  const [comDestinos, setComDestinos] = useState<
+    Array<{ jid: string; nomeCliente: string; nomeGrupo: string; cotas: string[]; grupos: string[] }>
+  >([]);
+  const [comHistorico, setComHistorico] = useState<
+    Array<{ id: string; texto: string; anexoNome: string; anexoTipo: string; total: number; enviados: number; erros: number; status: string; tipo?: string; espera?: string; criadoEm: string }>
+  >([]);
+  const [comEnviando, setComEnviando] = useState(false);
+  const [comConfirmar, setComConfirmar] = useState(false);
+  const comunicadoRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Editor de texto (legenda da assembleia ou comunicado): o alvo diz qual caixa recebe a edição
+  type AlvoEditor = 'legenda' | 'comunicado';
+  const editorDoAlvo = (alvo: AlvoEditor) =>
+    alvo === 'comunicado'
+      ? { el: comunicadoRef.current, valor: comTexto, set: setComTexto }
+      : { el: legendaAssembleiaRef.current, valor: resAssLegenda, set: setResAssLegenda };
+
   // Variável ({nome}, {cota}...) entra onde está o cursor, não só no fim do texto
   const legendaAssembleiaRef = useRef<HTMLTextAreaElement | null>(null);
-  const inserirVariavelLegenda = (tag: string) => {
-    const el = legendaAssembleiaRef.current;
-    const atual = el ? el.value : resAssLegenda;
+  const inserirVariavelLegenda = (tag: string, alvo: AlvoEditor = 'legenda') => {
+    const { el, valor, set: setValor } = editorDoAlvo(alvo);
+    const atual = el ? el.value : valor;
     const ini = el && typeof el.selectionStart === 'number' ? el.selectionStart : atual.length;
     const fim = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : ini;
     const novo = atual.slice(0, ini) + tag + atual.slice(fim);
-    setResAssLegenda(novo);
+    setValor(novo);
     requestAnimationFrame(() => {
       if (!el) return;
       el.focus();
@@ -286,9 +312,9 @@ export default function ConsorcioPainel() {
     });
   };
   // Negrito/itálico/riscado do WhatsApp em volta do trecho selecionado (ou do cursor)
-  const formatarLegenda = (marca: string, fim: string = marca) => {
-    const el = legendaAssembleiaRef.current;
-    const atual = el ? el.value : resAssLegenda;
+  const formatarLegenda = (marca: string, fim: string = marca, alvo: AlvoEditor = 'legenda') => {
+    const { el, valor, set: setValor } = editorDoAlvo(alvo);
+    const atual = el ? el.value : valor;
     const ini = el && typeof el.selectionStart === 'number' ? el.selectionStart : atual.length;
     const fimSel = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : ini;
     let sel = atual.slice(ini, fimSel);
@@ -296,7 +322,7 @@ export default function ConsorcioPainel() {
     const espacoFinal = sel.match(/\s+$/)?.[0] || '';
     sel = sel.slice(0, sel.length - espacoFinal.length);
     const novo = atual.slice(0, ini) + marca + sel + fim + espacoFinal + atual.slice(fimSel);
-    setResAssLegenda(novo);
+    setValor(novo);
     requestAnimationFrame(() => {
       if (!el) return;
       el.focus();
@@ -304,9 +330,9 @@ export default function ConsorcioPainel() {
       else el.setSelectionRange(ini + marca.length, ini + marca.length);
     });
   };
-  const listaLegenda = () => {
-    const el = legendaAssembleiaRef.current;
-    const atual = el ? el.value : resAssLegenda;
+  const listaLegenda = (alvo: AlvoEditor = 'legenda') => {
+    const { el, valor, set: setValor } = editorDoAlvo(alvo);
+    const atual = el ? el.value : valor;
     const ini = el && typeof el.selectionStart === 'number' ? el.selectionStart : atual.length;
     const fimSel = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : ini;
     const inicioLinha = atual.lastIndexOf('\n', ini - 1) + 1;
@@ -315,7 +341,7 @@ export default function ConsorcioPainel() {
       .split('\n')
       .map((l) => (l.trim() && !/^\s*•\s/.test(l) ? `• ${l}` : l || '• '))
       .join('\n');
-    setResAssLegenda(atual.slice(0, inicioLinha) + comMarcador + atual.slice(fimSel));
+    setValor(atual.slice(0, inicioLinha) + comMarcador + atual.slice(fimSel));
     requestAnimationFrame(() => {
       if (!el) return;
       el.focus();
@@ -1762,13 +1788,78 @@ export default function ConsorcioPainel() {
         toast.error(d.error || 'Erro ao disparar avisos de assembleia.');
         return;
       }
-      if (d.enviados > 0) {
+      if (d.emSegundoPlano) {
+        toast.success('Avisos pré-assembleia em envio, no ritmo seguro do WhatsApp (um grupo a cada 15 a 30 segundos).');
+      } else if (d.enviados > 0) {
         toast.success(`${d.enviados} aviso(s) pré-assembleia enviado(s) no WhatsApp!`);
       } else {
         toast(d.motivo || 'Nenhuma cota elegível para aviso de assembleia nesta janela.');
       }
     } finally {
       setDisparandoRotina(null);
+    }
+  };
+
+  const carregarComunicados = useCallback(async (comDestinos = false) => {
+    const res = await fetch('/api/consorcio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'listar_comunicados', comDestinos }),
+    }).catch(() => null);
+    if (!res || !res.ok) return;
+    const d = await res.json().catch(() => ({}));
+    if (Array.isArray(d.comunicados)) setComHistorico(d.comunicados);
+    if (Array.isArray(d.destinos)) setComDestinos(d.destinos);
+  }, []);
+
+  // Ao abrir a aba: grupos + histórico. Enquanto houver envio em andamento, atualiza o progresso.
+  useEffect(() => {
+    if (aba !== 'comunicados') return;
+    carregarComunicados(true);
+  }, [aba, carregarComunicados]);
+  const comHaEnvioEmAndamento = comHistorico.some((c) => c.status === 'enviando');
+  useEffect(() => {
+    if (aba !== 'comunicados' || !comHaEnvioEmAndamento) return;
+    const t = setInterval(() => carregarComunicados(false), 4000);
+    return () => clearInterval(t);
+  }, [aba, comHaEnvioEmAndamento, carregarComunicados]);
+
+  const comTotalDestinos = comModo === 'todos' ? comDestinos.length : comSelecionados.length;
+
+  const enviarComunicado = async () => {
+    if (!comTexto.trim() && !comAnexo) {
+      toast.error('Escreva o comunicado ou anexe uma imagem/PDF.');
+      return;
+    }
+    if (comTotalDestinos === 0) {
+      toast.error(comModo === 'todos' ? 'Nenhum cliente com grupo de WhatsApp vinculado.' : 'Marque pelo menos um grupo.');
+      return;
+    }
+    setComEnviando(true);
+    try {
+      const res = await fetch('/api/consorcio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acao: 'enviar_comunicado',
+          texto: comTexto.trim(),
+          anexoDataUrl: comAnexo,
+          anexoNome: comAnexoNome,
+          gruposJids: comModo === 'todos' ? [] : comSelecionados,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) {
+        toast.error(d.motivo || d.error || 'Não foi possível enviar o comunicado.');
+        return;
+      }
+      toast.success(`Comunicado em envio para ${d.totalDestinos} grupo(s). Acompanhe o andamento abaixo.`);
+      setComConfirmar(false);
+      setComAnexo('');
+      setComAnexoNome('');
+      carregarComunicados(false);
+    } finally {
+      setComEnviando(false);
     }
   };
 
@@ -1796,7 +1887,10 @@ export default function ConsorcioPainel() {
         toast.error(d.error || 'Erro ao enviar resultado da assembleia.');
         return;
       }
-      if (d.enviados > 0) {
+      if (d.emSegundoPlano) {
+        toast.success(`Resultado da assembleia em envio para ${d.totalDestinos} grupo(s), no ritmo seguro do WhatsApp. Acompanhe na aba Comunicados.`);
+        setResAssImgUrl('');
+      } else if (d.enviados > 0) {
         toast.success(`Resultado enviado por imagem em ${d.enviados} grupo(s) do WhatsApp!`);
         setResAssImgUrl('');
       } else {
@@ -2189,6 +2283,7 @@ export default function ConsorcioPainel() {
           { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
           { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
           { id: 'assembleia', label: 'Resultado da Assembleia', icon: CalendarCheck2, badge: '' },
+          { id: 'comunicados', label: 'Comunicados', icon: Megaphone, badge: comHaEnvioEmAndamento ? '…' : '' },
           { id: 'whatsapp', label: 'WhatsApp & Grupos', icon: WhatsAppIcon, badge: '' },
           { id: 'agenda', label: 'Agenda', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
           { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
@@ -5840,7 +5935,7 @@ export default function ConsorcioPainel() {
                   { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
                   { r: 'S', t: 'Riscado (~texto~)', a: () => formatarLegenda('~'), s: { textDecoration: 'line-through' } },
                   { r: '</>', t: 'Monoespaçado (```texto```)', a: () => formatarLegenda('```'), s: { fontFamily: 'monospace', fontSize: 11 } },
-                  { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: listaLegenda, s: { fontSize: 11 } },
+                  { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: () => listaLegenda(), s: { fontSize: 11 } },
                 ].map((b) => (
                   <button
                     key={b.r}
@@ -5908,6 +6003,339 @@ export default function ConsorcioPainel() {
                 Limpar imagem
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {!carregando && aba === 'comunicados' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 16, alignItems: 'start' }}>
+          {/* Escrever o comunicado */}
+          <div className="cli-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Megaphone size={18} color="var(--accent)" /> Novo comunicado
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                Mande um aviso para os grupos de WhatsApp dos seus clientes: novidades, prazos, feriados, campanhas. O texto aceita as variáveis de cada cliente.
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 11.5, color: 'var(--text-muted)' }}>
+              <span>Variáveis:</span>
+              {['{nome}', '{cota}', '{grupo}'].map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => inserirVariavelLegenda(tag, 'comunicado')}
+                  title="Coloca a variável onde está o cursor no texto"
+                  className="btn btn-secondary"
+                  style={{ fontSize: 11, padding: '2px 7px', height: 22 }}
+                >
+                  + {tag}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, #faf9f6)' }}>
+                {[
+                  { r: 'B', t: 'Negrito (*texto*)', a: () => formatarLegenda('*', '*', 'comunicado'), s: { fontWeight: 800 } },
+                  { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_', '_', 'comunicado'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
+                  { r: 'S', t: 'Riscado (~texto~)', a: () => formatarLegenda('~', '~', 'comunicado'), s: { textDecoration: 'line-through' } },
+                  { r: '</>', t: 'Monoespaçado (```texto```)', a: () => formatarLegenda('```', '```', 'comunicado'), s: { fontFamily: 'monospace', fontSize: 11 } },
+                  { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: () => listaLegenda('comunicado'), s: { fontSize: 11 } },
+                ].map((b) => (
+                  <button
+                    key={b.r}
+                    type="button"
+                    title={b.t}
+                    aria-label={b.t}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={b.a}
+                    className="btn btn-secondary"
+                    style={{ height: 26, minWidth: 28, padding: '0 8px', fontSize: 12.5, ...(b.s as any) }}
+                  >
+                    {b.r}
+                  </button>
+                ))}
+                <span style={{ width: 1, height: 18, background: 'var(--border)', margin: '0 4px' }} />
+                {['📢', '📌', '⚠️', '🎉', '✅', '📅', '💰', '🙏'].map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    title={`Inserir ${em}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => inserirVariavelLegenda(em, 'comunicado')}
+                    className="btn btn-secondary"
+                    style={{ height: 26, width: 28, padding: 0, fontSize: 14 }}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="form-control"
+                rows={9}
+                style={{ fontSize: 13.5, lineHeight: 1.45, borderRadius: '0 0 10px 10px', resize: 'vertical' }}
+                value={comTexto}
+                ref={comunicadoRef}
+                onChange={(e) => setComTexto(e.target.value)}
+                placeholder={'Ex: 📢 *Comunicado*\nOlá, {nome}! Na próxima segunda (feriado) não teremos atendimento. Qualquer dúvida sobre a sua cota {cota}, é só chamar aqui.'}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label className="btn btn-secondary" style={{ height: 34, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+                <Paperclip size={14} /> {comAnexo ? 'Trocar anexo' : 'Anexar imagem ou PDF'}
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    if (f.size > 15 * 1024 * 1024) {
+                      toast.error('O arquivo passa de 15 MB.');
+                      return;
+                    }
+                    if (!/^image\//.test(f.type) && f.type !== 'application/pdf') {
+                      toast.error('Envie uma imagem ou um PDF.');
+                      return;
+                    }
+                    setComAnexo(await lerArquivoDataUrl(f));
+                    setComAnexoNome(f.name);
+                  }}
+                />
+              </label>
+              {comAnexo && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, padding: '4px 10px', borderRadius: 99, background: 'var(--bg-card2, #f4f3ef)', border: '1px solid var(--border)' }}>
+                  {/^data:image\//.test(comAnexo) ? '🖼️' : '📄'} {comAnexoNome}
+                  <button type="button" onClick={() => { setComAnexo(''); setComAnexoNome(''); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex' }} aria-label="Remover anexo">
+                    <X size={13} />
+                  </button>
+                </span>
+              )}
+            </div>
+
+            {(comTexto.trim() || comAnexo) && (
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>Prévia no WhatsApp (com dados de exemplo)</div>
+                <div style={{ background: '#efeae2', borderRadius: 10, padding: 10 }}>
+                  <div style={{ background: '#d9fdd3', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 440, fontSize: 13, lineHeight: 1.35, color: '#111b21', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
+                    {comAnexo && /^data:image\//.test(comAnexo) && (
+                      <img src={comAnexo} alt="" style={{ display: 'block', width: '100%', borderRadius: 6, marginBottom: comTexto.trim() ? 6 : 0 }} />
+                    )}
+                    {comAnexo && !/^data:image\//.test(comAnexo) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'rgba(0,0,0,0.05)', borderRadius: 6, marginBottom: comTexto.trim() ? 6 : 0 }}>
+                        📄 <span style={{ fontWeight: 600 }}>{comAnexoNome}</span>
+                      </div>
+                    )}
+                    {comTexto.trim() && previaFormatacaoWhatsApp(comTexto)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Para quem vai + envio + histórico */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="cli-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Para quem vai</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`cli-filter-pill${comModo === 'todos' ? ' solid-active' : ''}`}
+                  onClick={() => setComModo('todos')}
+                  style={{ height: 32 }}
+                >
+                  Todos os grupos dos clientes ({comDestinos.length})
+                </button>
+                <button
+                  type="button"
+                  className={`cli-filter-pill${comModo === 'escolher' ? ' solid-active' : ''}`}
+                  onClick={() => setComModo('escolher')}
+                  style={{ height: 32 }}
+                >
+                  Escolher grupos{comSelecionados.length > 0 ? ` (${comSelecionados.length})` : ''}
+                </button>
+              </div>
+
+              {comModo === 'escolher' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ position: 'relative', flex: 1 }}>
+                      <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: 'var(--text-muted)' }} />
+                      <input
+                        className="form-control"
+                        value={comBusca}
+                        onChange={(e) => setComBusca(e.target.value)}
+                        placeholder="Buscar cliente, grupo ou cota..."
+                        style={{ paddingLeft: 30, height: 34, fontSize: 13 }}
+                      />
+                    </div>
+                    <button type="button" className="btn btn-secondary" style={{ height: 34, fontSize: 12 }} onClick={() => setComSelecionados([])}>
+                      Limpar
+                    </button>
+                  </div>
+                  {(() => {
+                    const q = comBusca.trim().toLowerCase();
+                    const lista = comDestinos.filter(
+                      (d) =>
+                        !q ||
+                        d.nomeCliente.toLowerCase().includes(q) ||
+                        d.nomeGrupo.toLowerCase().includes(q) ||
+                        d.cotas.some((c) => c.toLowerCase().includes(q)) ||
+                        d.grupos.some((g) => g.toLowerCase().includes(q))
+                    );
+                    const todosMarcados = lista.length > 0 && lista.every((d) => comSelecionados.includes(d.jid));
+                    return (
+                      <>
+                        {lista.length > 0 && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={todosMarcados}
+                              onChange={() =>
+                                setComSelecionados((prev) =>
+                                  todosMarcados
+                                    ? prev.filter((j) => !lista.some((d) => d.jid === j))
+                                    : Array.from(new Set([...prev, ...lista.map((d) => d.jid)]))
+                                )
+                              }
+                            />
+                            Marcar {q ? 'os encontrados' : 'todos'} ({lista.length})
+                          </label>
+                        )}
+                        <div style={{ maxHeight: 340, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
+                          {lista.length === 0 ? (
+                            <div style={{ padding: 16, fontSize: 12.5, color: 'var(--text-muted)', textAlign: 'center' }}>
+                              {comDestinos.length === 0 ? 'Nenhum cliente com grupo de WhatsApp vinculado.' : 'Nada encontrado.'}
+                            </div>
+                          ) : (
+                            lista.map((d) => {
+                              const marcado = comSelecionados.includes(d.jid);
+                              return (
+                                <label
+                                  key={d.jid}
+                                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-light, #f0efeb)', cursor: 'pointer', background: marcado ? 'rgba(96,0,0,0.04)' : undefined }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={marcado}
+                                    onChange={() =>
+                                      setComSelecionados((prev) => (marcado ? prev.filter((j) => j !== d.jid) : [...prev, d.jid]))
+                                    }
+                                  />
+                                  <span style={{ minWidth: 0 }}>
+                                    <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{d.nomeCliente || d.nomeGrupo}</span>
+                                    <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                      {d.nomeGrupo}
+                                      {d.grupos.length > 0 ? ` · Grupo ${d.grupos.join(', ')}` : ''}
+                                      {d.cotas.length > 0 ? ` · Cota ${d.cotas.join(', ')}` : ''}
+                                    </span>
+                                  </span>
+                                </label>
+                              );
+                            })
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
+
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                🛡️ <strong>Envio seguro contra bloqueio:</strong> um grupo a cada 15 a 30 segundos, pausa de 6 a 10 min a cada 35 envios, só de segunda a sábado das 8h às 20h e no máximo 800 mensagens por dia neste número (somando boletos, lembretes e comunicados).
+                {comTotalDestinos > 0 && (
+                  <>
+                    {' '}Tempo estimado: cerca de{' '}
+                    <strong>
+                      {(() => {
+                        const min = Math.ceil((comTotalDestinos * 22.5 + Math.floor(comTotalDestinos / 35) * 480) / 60);
+                        return min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`;
+                      })()}
+                    </strong>
+                    . Pode fechar a tela: o envio continua sozinho.
+                  </>
+                )}
+              </div>
+
+              {!comConfirmar ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={comEnviando || comHaEnvioEmAndamento || (!comTexto.trim() && !comAnexo) || comTotalDestinos === 0}
+                  onClick={() => setComConfirmar(true)}
+                  style={{ height: 40, fontSize: 13.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                >
+                  <Send size={15} />
+                  {comHaEnvioEmAndamento ? 'Aguarde o comunicado em andamento' : `Enviar para ${comTotalDestinos} grupo(s)`}
+                </button>
+              ) : (
+                <div style={{ padding: 12, borderRadius: 10, background: 'rgba(96,0,0,0.05)', border: '1px solid rgba(96,0,0,0.18)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-primary)' }}>
+                    Confirma o envio deste comunicado para <strong>{comTotalDestinos} grupo(s)</strong> de clientes? Depois de enviado, ele não pode ser desfeito.
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="btn btn-primary" disabled={comEnviando} onClick={enviarComunicado} style={{ height: 36, fontWeight: 600 }}>
+                      {comEnviando ? 'Iniciando...' : 'Sim, enviar agora'}
+                    </button>
+                    <button type="button" className="btn btn-secondary" disabled={comEnviando} onClick={() => setComConfirmar(false)} style={{ height: 36 }}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="cli-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Envios nos grupos</span>
+                <button type="button" className="cli-icon-action" onClick={() => carregarComunicados(false)} title="Atualizar">
+                  <RefreshCw size={13} />
+                </button>
+              </div>
+              {comHistorico.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Nenhum comunicado enviado ainda.</div>
+              ) : (
+                comHistorico.map((c) => {
+                  const pct = c.total > 0 ? Math.round(((c.enviados + c.erros) / c.total) * 100) : 0;
+                  return (
+                    <div key={c.id} style={{ padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                        <span>{new Date(c.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{c.anexoNome ? ` · ${c.anexoTipo === 'image' ? '🖼️' : '📄'} ${c.anexoNome}` : ''}</span>
+                        <span style={{ fontWeight: 700, color: c.status === 'enviando' ? '#a16207' : c.status === 'interrompido' ? 'var(--red)' : '#15803d' }}>
+                          {c.status === 'enviando'
+                            ? c.espera === 'horario'
+                              ? `Aguardando horário (seg a sáb, 8h–20h) · ${c.enviados + c.erros} de ${c.total}`
+                              : c.espera === 'limite_dia'
+                                ? `Limite diário atingido, continua amanhã · ${c.enviados + c.erros} de ${c.total}`
+                                : `Enviando ${c.enviados + c.erros} de ${c.total}`
+                            : c.status === 'interrompido'
+                              ? 'Interrompido'
+                              : 'Concluído'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {c.tipo === 'assembleia' && <strong style={{ color: 'var(--accent)' }}>Resultado da assembleia · </strong>}
+                        {c.texto || '(só anexo)'}
+                      </div>
+                      {c.status === 'enviando' && (
+                        <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-card2, #f0efeb)', overflow: 'hidden' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent, #600000)', transition: 'width .4s' }} />
+                        </div>
+                      )}
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {c.enviados} enviado(s){c.erros > 0 ? ` · ${c.erros} com erro` : ''} · {c.total} grupo(s)
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -6048,7 +6476,7 @@ export default function ConsorcioPainel() {
                     { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
                     { r: 'S', t: 'Riscado (~texto~)', a: () => formatarLegenda('~'), s: { textDecoration: 'line-through' } },
                     { r: '</>', t: 'Monoespaçado (```texto```)', a: () => formatarLegenda('```'), s: { fontFamily: 'monospace', fontSize: 11 } },
-                    { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: listaLegenda, s: { fontSize: 11 } },
+                    { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: () => listaLegenda(), s: { fontSize: 11 } },
                   ].map((b) => (
                     <button
                       key={b.r}

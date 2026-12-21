@@ -33,6 +33,11 @@ import {
 import { extrairTextoPdfServidor } from '../../../lib/financas-pessoais-fatura';
 import { criarEventoGoogleMeetUsuario } from '../../../lib/financas-pessoais-assessor';
 import { sendBaileysLiveMessage } from '../../../lib/baileys-manager';
+import {
+  enviarComunicadoConsorcio,
+  listarComunicadosConsorcio,
+  listarDestinosComunicado,
+} from '../../../lib/consorcio-comunicados';
 
 export const dynamic = 'force-dynamic';
 
@@ -958,8 +963,32 @@ export async function POST(request: Request) {
     }
 
     if (acao === 'disparar_avisos_assembleia') {
-      const r = await executarAvisosAssembleiaConsorcio(donoId, true);
-      return NextResponse.json({ ok: true, ...r });
+      // No ritmo anti-banimento pode levar horas: roda em segundo plano
+      executarAvisosAssembleiaConsorcio(donoId, true)
+        .then((r) => console.log('[consorcio] avisos de assembleia (manual):', JSON.stringify(r).slice(0, 200)))
+        .catch((err) => captureError(err));
+      return NextResponse.json({ ok: true, emSegundoPlano: true });
+    }
+
+    if (acao === 'listar_comunicados') {
+      const [comunicados, destinos] = await Promise.all([
+        listarComunicadosConsorcio(donoId),
+        body?.comDestinos ? listarDestinosComunicado(donoId) : Promise.resolve(null),
+      ]);
+      return NextResponse.json({ ok: true, comunicados, ...(destinos ? { destinos } : {}) });
+    }
+
+    if (acao === 'enviar_comunicado') {
+      const r = await enviarComunicadoConsorcio({
+        donoUserId: donoId,
+        texto: String(body?.texto || ''),
+        anexoDataUrl: String(body?.anexoDataUrl || ''),
+        anexoNome: String(body?.anexoNome || ''),
+        gruposJids: Array.isArray(body?.gruposJids) ? body.gruposJids.map((j: any) => String(j || '')) : [],
+      });
+      const { concluido: _emSegundoPlano, ...resposta } = r;
+      if (!r.ok) return NextResponse.json(resposta, { status: 400 });
+      return NextResponse.json(resposta);
     }
 
     if (acao === 'enviar_resultado_assembleia_imagem') {

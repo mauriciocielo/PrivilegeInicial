@@ -286,7 +286,7 @@ describe('Boletos de consórcio — disparo em lote no WhatsApp (simulado)', () 
     conectados = ['consorcio_u_teste'];
     respostaEnvio = { sent: true };
     painelAtual = { config: { mensagemPadraoBoleto: '' }, clientes: CLIENTES, cotas: COTAS };
-    (globalThis as any).__consorcioDisparoEstado = new Map();
+    (globalThis as any).__consorcioRitmoEstado = new Map();
   });
 
   const chamar = (body: any) =>

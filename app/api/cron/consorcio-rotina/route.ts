@@ -28,21 +28,44 @@ async function rodarAvisosVencimentoTodos(etapas: EtapaAvisoVencimento[]) {
     )
     .catch(() => []);
   const totais = { assessores: 0, enviados: 0, pulados: 0, erros: 0 };
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const donoId = String(row.dono_user_id || '').trim();
-    if (!donoId) continue;
-    totais.assessores++;
-    for (const etapa of etapas) {
-      const r = await executarAvisosVencimentoBoletoConsorcio(donoId, etapa).catch(() => ({ enviados: 0, pulados: 0, erros: 1 }));
-      totais.enviados += r.enviados;
-      totais.pulados += r.pulados;
-      totais.erros += r.erros;
-    }
-  }
+  // Cada consultor tem o seu número: rodam em paralelo; dentro de cada número vale o ritmo anti-banimento
+  const donos = (Array.isArray(rows) ? rows : []).map((r) => String(r.dono_user_id || '').trim()).filter(Boolean);
+  totais.assessores = donos.length;
+  await Promise.all(
+    donos.map(async (donoId) => {
+      for (const etapa of etapas) {
+        const r = await executarAvisosVencimentoBoletoConsorcio(donoId, etapa).catch(() => ({ enviados: 0, pulados: 0, erros: 1 }));
+        totais.enviados += r.enviados;
+        totais.pulados += r.pulados;
+        totais.erros += r.erros;
+      }
+    })
+  );
   return { ok: true, etapas, ...totais };
 }
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Com o ritmo anti-banimento, lembretes para centenas de grupos levam horas: rodam em segundo plano no
+ * servidor contínuo e a resposta volta na hora. A trava impede a próxima chamada de repetir o que ainda
+ * está saindo.
+ */
+function rodarEmSegundoPlano(chave: string, tarefa: () => Promise<unknown>): { ok: true; emSegundoPlano: true; jaEmAndamento: boolean } {
+  const g = globalThis as any;
+  if (!g.__consorcioRotinasEmAndamento) g.__consorcioRotinasEmAndamento = new Set<string>();
+  const travas: Set<string> = g.__consorcioRotinasEmAndamento;
+  if (travas.has(chave)) return { ok: true, emSegundoPlano: true, jaEmAndamento: true };
+  travas.add(chave);
+  tarefa()
+    .then((r) => console.log(`[consorcio] ${chave} concluído:`, JSON.stringify(r).slice(0, 300)))
+    .catch((err) => {
+      console.error(`[consorcio] Falha em ${chave}:`, err);
+      captureError(err);
+    })
+    .finally(() => travas.delete(chave));
+  return { ok: true, emSegundoPlano: true, jaEmAndamento: false };
+}
 
 async function rodarRotinasConsorcioTodos() {
   await ensureConsorcioTables();
@@ -59,9 +82,9 @@ async function rodarRotinasConsorcioTodos() {
   let avisosAssembleiaEnviados = 0;
   let erros = 0;
 
-  for (const row of Array.isArray(rows) ? rows : []) {
+  await Promise.all((Array.isArray(rows) ? rows : []).map(async (row) => {
     const donoId = String(row.dono_user_id || '').trim();
-    if (!donoId) continue;
+    if (!donoId) return;
 
     // Desde 21/12/2026 a única automação do consórcio é o envio nos grupos dos clientes (boletos, lembrete de
     // vencimento e aviso de assembleia). Resumo matinal e acompanhamento de lance (no WhatsApp do consultor)
@@ -90,7 +113,7 @@ async function rodarRotinasConsorcioTodos() {
       avisosAssembleiaEnviados += a.enviados;
       erros += a.erros;
     }
-  }
+  }));
 
   return {
     ok: true,
@@ -130,11 +153,10 @@ export async function GET(request: Request) {
       if (etapas.length === 0) {
         return NextResponse.json({ error: 'Informe etapa=manha ou etapa=dia_17h.' }, { status: 400 });
       }
-      return NextResponse.json(await rodarAvisosVencimentoTodos(etapas));
+      return NextResponse.json(rodarEmSegundoPlano(`vencimento:${etapaParam}`, () => rodarAvisosVencimentoTodos(etapas)));
     }
 
-    const res = await rodarRotinasConsorcioTodos();
-    return NextResponse.json(res);
+    return NextResponse.json(rodarEmSegundoPlano('rotina', () => rodarRotinasConsorcioTodos()));
   } catch (error) {
     console.error('Erro em GET /api/cron/consorcio-rotina:', error);
     captureError(error);
@@ -155,8 +177,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Acesso restrito.' }, { status: 403 });
     }
 
-    const res = await rodarRotinasConsorcioTodos();
-    return NextResponse.json(res);
+    return NextResponse.json(rodarEmSegundoPlano('rotina', () => rodarRotinasConsorcioTodos()));
   } catch (error) {
     console.error('Erro em POST /api/cron/consorcio-rotina:', error);
     captureError(error);

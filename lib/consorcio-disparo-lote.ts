@@ -11,6 +11,14 @@ import db from './prisma';
 import { listarSessoesBaileysAtivas, sendBaileysLiveMessage } from './baileys-manager';
 import { carregarPainelConsorcio, ensureConsorcioTables } from './consorcio-service';
 import {
+  RITMO_CONSORCIO,
+  horarioPermiteEnvioConsorcio,
+  intervaloRitmoMs,
+  estadoRitmo,
+  registrarEnvioRitmo,
+  tentarReservarVez,
+} from './consorcio-ritmo';
+import {
   dataLimitePagamentoBoleto,
   montarMensagemBoletoConsorcio,
   ownerIdWhatsAppConsorcio,
@@ -20,40 +28,11 @@ import {
 } from './consorcio-utils';
 
 export const LIMITE_BOLETOS_POR_LOTE = 700;
-export const LIMITE_ENVIOS_POR_DIA = 800;
-
-/** Ritmo anti-banimento (milissegundos). */
-export const RITMO_DISPARO = {
-  mesmoDestino: [4000, 8000] as const, // próximo PDF no mesmo grupo
-  outroDestino: [15000, 30000] as const, // próximo grupo/cliente
-  blocoEnvios: 35, // a cada 35 envios...
-  pausaBloco: [6 * 60000, 10 * 60000] as const, // ...pausa de 6 a 10 minutos
-  horaInicio: 8,
-  horaFim: 19, // último envio começa até 19:59
-};
-
-const sortear = ([min, max]: readonly [number, number], rnd = Math.random) => Math.round(min + (max - min) * rnd());
-
-/** Segunda a sábado, 8h às 19h59 de Brasília. */
-export function horarioPermiteDisparo(agora = new Date()): boolean {
-  const br = new Date(agora.getTime() - 3 * 3600 * 1000);
-  const diaSemana = br.getUTCDay();
-  const hora = br.getUTCHours();
-  return diaSemana !== 0 && hora >= RITMO_DISPARO.horaInicio && hora <= RITMO_DISPARO.horaFim;
-}
-
-/** Quanto esperar até o próximo envio deste número. */
-export function proximoIntervaloDisparoMs(params: {
-  enviadosNaSequencia: number;
-  proximoMesmoDestino: boolean;
-  rnd?: () => number;
-}): number {
-  const rnd = params.rnd || Math.random;
-  if (params.enviadosNaSequencia > 0 && params.enviadosNaSequencia % RITMO_DISPARO.blocoEnvios === 0) {
-    return sortear(RITMO_DISPARO.pausaBloco, rnd);
-  }
-  return sortear(params.proximoMesmoDestino ? RITMO_DISPARO.mesmoDestino : RITMO_DISPARO.outroDestino, rnd);
-}
+// O ritmo anti-banimento é um só por número (boletos, comunicados, assembleia, vencimento): ver consorcio-ritmo.ts
+export const LIMITE_ENVIOS_POR_DIA = RITMO_CONSORCIO.limitePorDia;
+export const RITMO_DISPARO = RITMO_CONSORCIO;
+export const horarioPermiteDisparo = horarioPermiteEnvioConsorcio;
+export const proximoIntervaloDisparoMs = intervaloRitmoMs;
 
 /**
  * O boleto só pode ir para o grupo/WhatsApp do próprio cliente (ou da cota dele), ou para um grupo
@@ -227,7 +206,7 @@ export async function andamentoLotesConsorcio(donoId: string) {
       donos
     )
     .catch(() => []);
-  const estado = estadoDisparo().get(donoId);
+  const estado = estadoRitmo(ownerIdWhatsAppConsorcio(donoId));
   return {
     lotes: (Array.isArray(rows) ? rows : []).map((r) => ({
       loteId: String(r.lote_id),
@@ -259,12 +238,6 @@ export async function cancelarLoteConsorcio(donoId: string, loteId: string): Pro
   return Number(n || 0);
 }
 
-type EstadoDono = { proximoEnvioEm: number; enviadosNaSequencia: number; enviadosHoje: number; dia: string };
-function estadoDisparo(): Map<string, EstadoDono> {
-  const g = globalThis as any;
-  if (!g.__consorcioDisparoEstado) g.__consorcioDisparoEstado = new Map<string, EstadoDono>();
-  return g.__consorcioDisparoEstado;
-}
 
 const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 const dataBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : iso);
@@ -314,18 +287,12 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
         .filter((s) => s.connected || s.userId)
         .map((s) => s.ownerId)
     );
-    const estados = estadoDisparo();
 
     for (const row of donos) {
       const donoId = String(row.dono_user_id || '');
       const owner = ownerIdWhatsAppConsorcio(donoId);
       // Sem o WhatsApp do consórcio conectado, espera (nunca sai por outro número)
       if (!conectados.has(owner)) continue;
-
-      const est = estados.get(donoId) || { proximoEnvioEm: 0, enviadosNaSequencia: 0, enviadosHoje: 0, dia: hojeIso };
-      if (est.dia !== hojeIso) Object.assign(est, { dia: hojeIso, enviadosHoje: 0, enviadosNaSequencia: 0 });
-      estados.set(donoId, est);
-      if (agora.getTime() < est.proximoEnvioEm || est.enviadosHoje >= LIMITE_ENVIOS_POR_DIA) continue;
 
       const itens = await db
         .$queryRawUnsafe<any[]>(
@@ -337,6 +304,8 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
       const it = Array.isArray(itens) ? itens[0] : null;
       if (!it) continue;
       const proximo = itens[1];
+      // Vez do número no ritmo compartilhado (horário, teto diário, intervalo, pausa por falhas)
+      if (!tentarReservarVez(owner, agora).ok) continue;
 
       const painel = await carregarPainelConsorcio(donoId);
       const destino = String(it.destino_jid || '');
@@ -374,6 +343,7 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
             (total > 0 ? ` (total: *${fmtBRL(total)}*)` : '') +
             `:\n\n${linhas.join('\n')}\n\nOs PDFs e códigos de pagamento seguem logo abaixo.`;
           const r = await sendBaileysLiveMessage(destino, msg, { liberadoConsorcio: true }, owner, true).catch(() => null);
+          registrarEnvioRitmo(owner, Boolean(r?.sent), { proximoMesmoDestino: true, agora });
           if (r?.sent) {
             await db
               .$executeRawUnsafe(
@@ -384,7 +354,6 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
                 destino
               )
               .catch(() => {});
-            est.proximoEnvioEm = agora.getTime() + sortear(RITMO_DISPARO.mesmoDestino);
           }
           continue;
         }
@@ -426,8 +395,6 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
 
       if (r?.sent) {
         enviados++;
-        est.enviadosHoje++;
-        est.enviadosNaSequencia++;
         await db.$executeRawUnsafe(
           `UPDATE consorcio_boletos SET status_envio = 'enviado', erro_envio = '', enviado_em = NOW(), wa_msg_id = $2, pdf_data = NULL WHERE id = $1`,
           it.id,
@@ -444,12 +411,10 @@ export async function processarFilaBoletosConsorcio(agora = new Date()): Promise
           String(r?.error || 'Falha ao enviar no WhatsApp.').slice(0, 300)
         );
       }
-      est.proximoEnvioEm =
-        agora.getTime() +
-        proximoIntervaloDisparoMs({
-          enviadosNaSequencia: est.enviadosNaSequencia,
-          proximoMesmoDestino: Boolean(proximo && String(proximo.destino_jid) === destino),
-        });
+      registrarEnvioRitmo(owner, Boolean(r?.sent), {
+        proximoMesmoDestino: Boolean(proximo && String(proximo.destino_jid) === destino),
+        agora,
+      });
     }
   } finally {
     g.__consorcioDisparoRodando = false;

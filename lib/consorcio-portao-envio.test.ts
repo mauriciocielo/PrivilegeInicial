@@ -49,6 +49,7 @@ describe('Quem libera envio pelo número do consórcio (lista fechada)', () => {
     const permitidos = new Set([
       'lib/consorcio-service.ts',
       'lib/consorcio-disparo-lote.ts',
+      'lib/consorcio-comunicados.ts',
       'app/api/consorcio/route.ts',
       'app/api/consorcio/perfil-usuario/route.ts',
       'lib/baileys-manager.ts',
