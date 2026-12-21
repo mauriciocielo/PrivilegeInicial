@@ -278,8 +278,9 @@ export function extrairUserIdDeOwnerConsorcio(ownerId: string): string {
 }
 
 /**
- * Monta a assinatura oficial da Zoe vinculada ao consultor titular cadastrado no usuário.
- * Ex.: "Zoe, assistente virtual do consultor Carlos Mendes (Ademicon)"
+ * Assinatura das mensagens que saem nos grupos (lembretes de boleto e de assembleia).
+ * Desde 21/12/2026 não há assistente virtual no consórcio: a mensagem sai em nome da equipe do consultor.
+ * Ex.: "equipe do consultor Carlos Mendes (Ademicon)" → "Aqui é a equipe do consultor Carlos Mendes (Ademicon)".
  */
 export function assinaturaAssistenteConsorcio(config: {
   nomeAssistente?: string;
@@ -287,14 +288,13 @@ export function assinaturaAssistenteConsorcio(config: {
   consorciadoraNome?: string;
   nomeAssessoria?: string;
 }): string {
-  const nomeIA = (config.nomeAssistente || 'Zoe').trim();
   const consultor = (config.consultorNome || '').trim();
   const consorciadora = (config.consorciadoraNome || '').trim();
   if (consultor) {
-    return `${nomeIA}, assistente virtual do consultor ${consultor}${consorciadora ? ` (${consorciadora})` : ''}`;
+    return `equipe do consultor ${consultor}${consorciadora ? ` (${consorciadora})` : ''}`;
   }
   const assessoria = (config.nomeAssessoria || 'sua assessoria de consórcios').trim();
-  return `${nomeIA}, assistente virtual de ${assessoria}${consorciadora ? ` (${consorciadora})` : ''}`;
+  return `equipe ${assessoria}${consorciadora && !assessoria.toLowerCase().includes(consorciadora.toLowerCase()) ? ` (${consorciadora})` : ''}`;
 }
 
 export function normalizarCodigoCota(v: string): string {

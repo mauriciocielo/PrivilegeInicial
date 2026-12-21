@@ -9,6 +9,7 @@ import {
   executarFollowUpLanceConsorcio,
   executarFollowUpLeadsZoeConsorcio,
   executarRotinaMatinalConsorcio,
+  iaConsorcioRespondeAutomatico,
 } from '../../../../lib/consorcio-service';
 import { processarFilaBoletosConsorcio } from '../../../../lib/consorcio-disparo-lote';
 import type { EtapaAvisoVencimento } from '../../../../lib/consorcio-utils';
@@ -62,18 +63,23 @@ async function rodarRotinasConsorcioTodos() {
     const donoId = String(row.dono_user_id || '').trim();
     if (!donoId) continue;
 
-    if (Boolean(row.resumo_matinal_ativo)) {
-      const r = await executarRotinaMatinalConsorcio(donoId, false).catch(() => ({
-        enviado: false,
-      }));
-      if (r.enviado) resumosEnviados++;
+    // Desde 21/12/2026 a única automação do consórcio é o envio nos grupos dos clientes (boletos, lembrete de
+    // vencimento e aviso de assembleia). Resumo matinal e acompanhamento de lance (no WhatsApp do consultor)
+    // e follow-up de leads (texto da IA) não saem mais. A Zoe foi removida.
+    if (iaConsorcioRespondeAutomatico()) {
+      if (Boolean(row.resumo_matinal_ativo)) {
+        const r = await executarRotinaMatinalConsorcio(donoId, false).catch(() => ({
+          enviado: false,
+        }));
+        if (r.enviado) resumosEnviados++;
+      }
+
+      const f = await executarFollowUpLanceConsorcio(donoId).catch(() => ({ enviado: false, cotas: 0 }));
+      if (f.enviado) followUpsLance++;
+
+      const fl = await executarFollowUpLeadsZoeConsorcio(donoId).catch(() => ({ enviados: 0, pulados: 0 }));
+      followUpsLeads += fl.enviados;
     }
-
-    const f = await executarFollowUpLanceConsorcio(donoId).catch(() => ({ enviado: false, cotas: 0 }));
-    if (f.enviado) followUpsLance++;
-
-    const fl = await executarFollowUpLeadsZoeConsorcio(donoId).catch(() => ({ enviados: 0, pulados: 0 }));
-    followUpsLeads += fl.enviados;
 
     if (Boolean(row.aviso_assembleia_auto)) {
       const a = await executarAvisosAssembleiaConsorcio(donoId, false).catch(() => ({

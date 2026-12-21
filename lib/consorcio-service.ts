@@ -1333,7 +1333,7 @@ export async function executarAssistenteConsorcio(params: {
 /**
  * Trava geral (decisão de 21/12/2026): no WhatsApp do consórcio nenhuma IA responde sozinha.
  * O número fica só para as mensagens que o consultor manda (boletos em lote, resultado de
- * assembleia, conversa manual). Para voltar a ter resposta automática: CONSORCIO_IA_RESPONDER=1.
+ * assembleia, conversa manual).
  */
 /**
  * WhatsApp do consórcio pronto para enviar. Se a sessão não está na memória (servidor reiniciou, conexão
@@ -1351,8 +1351,12 @@ export async function whatsappConsorcioProntoParaEnviar(ownerId: string): Promis
   return Boolean(sock?.user);
 }
 
-export function iaConsorcioRespondeAutomatico(): boolean {
-  return process.env.CONSORCIO_IA_RESPONDER === '1';
+/**
+ * A Zoe foi removida (21/12/2026): no WhatsApp do consórcio nenhuma IA responde, em nenhuma hipótese.
+ * Fixo no código de propósito: nenhuma variável de ambiente ou configuração do painel religa isso.
+ */
+export function iaConsorcioRespondeAutomatico(): false {
+  return false;
 }
 
 /**
@@ -2323,7 +2327,7 @@ export async function executarAvisosAssembleiaConsorcio(
       .join('\n');
 
     const msg =
-      `Olá, ${cliente.nome}! Aqui é a *${assinaturaAssistenteConsorcio(cfg)}*.\n\n` +
+      `Olá, ${cliente.nome}! Aqui é a ${assinaturaAssistenteConsorcio(cfg)}.\n\n` +
       `Passando para lembrar que a assembleia da sua cota está chegando:\n${linhasCotas}\n\n` +
       `Se quiser alinhar uma estratégia de *lance livre, lance embutido ou uso de FGTS* antes do fechamento, é só responder por aqui que organizamos tudo com ${cfg.consultorNome || 'seu consultor'}!`;
 

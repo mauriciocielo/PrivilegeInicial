@@ -1886,13 +1886,6 @@ export default function ConsorcioPainel() {
       acao: () => setAba('whatsapp'),
     },
     {
-      id: 'telefone',
-      titulo: 'Cadastrar o seu WhatsApp',
-      detalhe: `Para a ${config.nomeAssistente || 'Zoe'} avisar você quando o cliente pedir ajuda.`,
-      feito: (config.telefoneAssessor || '').replace(/\D/g, '').length >= 10,
-      acao: () => setAba('whatsapp'),
-    },
-    {
       id: 'clientes',
       titulo: 'Importar os clientes',
       detalhe: 'Planilha do Excel com nome, CPF, telefone, grupo e cota.',
@@ -2051,7 +2044,6 @@ export default function ConsorcioPainel() {
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                 {config.razaoSocialConsultor || config.nomeAssessoria || config.consultorNome || 'Ademicon · Consórcio e Investimento'}
                 {config.papelUsuario !== 'gestor' && config.gestorNome ? ` · Gestor: ${config.gestorNome}` : ''}
-                {` · ${config.nomeAssistente || 'Zoe'} responde os clientes nos grupos`}
               </div>
             </div>
           </div>
@@ -2157,7 +2149,6 @@ export default function ConsorcioPainel() {
               { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
               { id: 'assembleia', label: 'Resultado Assembleia', icon: CalendarCheck2, badge: '' },
               { id: 'whatsapp', label: 'WhatsApp & Rotina', icon: WhatsAppIcon, badge: '' },
-              { id: 'assistente', label: `${config.nomeAssistente || 'Zoe'} IA`, icon: Bot, badge: '' },
               { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
               { id: 'agenda', label: 'Agenda Meet', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
               { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
@@ -2391,9 +2382,6 @@ export default function ConsorcioPainel() {
                         >
                           {ev.nome} ↗
                         </button>
-                        {!ev.telefoneConsultorCadastrado && (
-                          <div style={{ fontSize: 11, color: 'var(--red)', fontWeight: 500 }}>Sem WhatsApp do consultor nas configurações</div>
-                        )}
                       </td>
                       <td style={{ padding: '8px 12px', color: ev.whatsappConectado ? 'var(--green, #16a34a)' : 'var(--red)' }}>
                         {ev.whatsappConectado ? 'Conectado' : 'Desconectado'}
@@ -2481,7 +2469,7 @@ export default function ConsorcioPainel() {
           </div>
         </div>
 
-        <div className="saas-bento-kpi-card" onClick={() => setAba('assistente')} style={{ cursor: 'pointer' }}>
+        <div className="saas-bento-kpi-card" onClick={() => setAba('carteira')} style={{ cursor: 'pointer' }}>
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Assembleias (7 dias)</span>
             <span className="saas-icon-box gold">
@@ -2490,7 +2478,7 @@ export default function ConsorcioPainel() {
           </div>
           <div className="saas-bento-kpi-val">{resumo.proximasAssembleias}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Consultar {config.nomeAssistente || 'Zoe'} para avisos e lances
+            Cotas com assembleia nos próximos 7 dias
           </div>
         </div>
       </div>
@@ -3316,35 +3304,6 @@ export default function ConsorcioPainel() {
                 {editClienteId ? 'Editar Cliente da Carteira' : 'Cadastrar Cliente de Consórcio'}
               </div>
 
-              {!editClienteId && (
-                <div className="cli-theo-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 700, color: 'var(--accent)' }}>
-                      <Bot size={14} /> Assistente {config.nomeAssistente || 'Zoe'} · Preenchimento rápido
-                    </div>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Descreva cliente e cota em linguagem natural</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      className="form-control"
-                      style={{ flex: '1 1 240px', background: 'var(--bg-card)' }}
-                      placeholder='Ex: "João Silva CPF 123.456.789-00 tel 46999887766 Porto Seguro Imóvel 400 mil grupo 1045 cota 88"'
-                      value={iaCadastroTxt}
-                      onChange={(e) => setIaCadastroTxt(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      disabled={iaCadastroLoading || iaCadastroTxt.trim().length < 3}
-                      onClick={preencherComIA}
-                      className="btn"
-                      style={{ background: '#161514', color: '#f5e6c4', border: '1px solid rgba(168,137,72,0.36)', fontSize: 12.5, fontWeight: 600 }}
-                    >
-                      <Wand2 size={13} /> {iaCadastroLoading ? 'Analisando...' : 'Preencher com IA'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
               <div className="cli-form-section-title">Dados do Cliente</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 195px), 1fr))', gap: 12, alignItems: 'end' }}>
                 <div>
@@ -3383,7 +3342,7 @@ export default function ConsorcioPainel() {
               {!editClienteId && (
                 <div style={{ marginTop: 18 }}>
                   <div className="cli-form-section-title">
-                    Dados da Cota / Consórcio (opcional — ou preenchido pela {config.nomeAssistente || 'Zoe'})
+                    Dados da Cota / Consórcio (opcional)
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))', gap: 12, alignItems: 'end' }}>
                     <div>
@@ -4254,7 +4213,7 @@ export default function ConsorcioPainel() {
                               if (op.clienteId) setClienteSelId(op.clienteId);
                               setAba('carteira');
                             } else {
-                              setAba('assistente');
+                              setAba('carteira');
                             }
                           }}
                           className="cli-icon-action"
@@ -5879,7 +5838,7 @@ export default function ConsorcioPainel() {
                 }}
                 className={`cli-filter-pill${subAbaWa === 'regras' ? ' solid-active' : ''}`}
               >
-                <Settings2 size={14} /> Regras da {config.nomeAssistente || 'Zoe'}, Grupos &amp; Rotina
+                <Settings2 size={14} /> Grupos, Mensagens &amp; Rotina
               </button>
             </div>
             <button
@@ -6021,7 +5980,7 @@ export default function ConsorcioPainel() {
                 <QrCode size={18} color="var(--accent)" /> WhatsApp Próprio do Assessor
               </div>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                Conecte seu WhatsApp por QR Code para listar os grupos dos clientes, disparar boletos em PDF automaticamente e ativar o assistente {config.nomeAssistente || 'Zoe'}.
+                Conecte seu WhatsApp por QR Code para listar os grupos dos clientes, enviar os boletos em PDF e o resultado da assembleia direto nos grupos.
               </p>
             </div>
 
@@ -6145,15 +6104,6 @@ export default function ConsorcioPainel() {
                   onChange={(e) => setConfig((c) => ({ ...c, nomeAssessoria: e.target.value }))}
                 />
               </div>
-              <div>
-                <label className="cli-field-label">Nome do Assistente Virtual</label>
-                <input
-                  className="form-control"
-                  placeholder="Zoe"
-                  value={config.nomeAssistente}
-                  onChange={(e) => setConfig((c) => ({ ...c, nomeAssistente: e.target.value }))}
-                />
-              </div>
             </div>
 
             <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -6229,39 +6179,6 @@ export default function ConsorcioPainel() {
                   onChange={(e) => setConfig((c) => ({ ...c, horarioAtendimento: e.target.value }))}
                 />
               </div>
-              <div>
-                <label className="cli-field-label">WhatsApp do consultor (Modo Consultor + Resumo)</label>
-                <input
-                  className="form-control"
-                  placeholder="Ex: 46999887766"
-                  value={config.telefoneAssessor || ''}
-                  onChange={(e) => setConfig((c) => ({ ...c, telefoneAssessor: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="cli-field-label">Equipe autorizada (WhatsApps p/ comandos Zoe)</label>
-                <input
-                  className="form-control"
-                  placeholder="Ex: 46999112233, 46998445566"
-                  value={config.telefonesEquipe || ''}
-                  onChange={(e) => setConfig((c) => ({ ...c, telefonesEquipe: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <div className="cli-theo-bar" style={{ marginBottom: 0 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Bot size={14} /> Modo Consultor no WhatsApp — fale ou escreva e a {config.nomeAssistente || 'Zoe'} preenche no sistema
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                Envie texto ou áudio do seu WhatsApp cadastrado acima:
-                <br />
-                • <strong>Cadastrar cliente + cota:</strong> <em>&quot;Cadastra João Silva, CPF 123.456.789-00, tel 46999887766, imóvel 400 mil, grupo 1045 cota 088, parcela 2.450&quot;</em>
-                <br />
-                • <strong>Atualizar cota:</strong> <em>&quot;Cota 088 do grupo 1045 foi contemplada&quot;</em> (ou atrasada / lance ofertado / quitada)
-                <br />
-                • <strong>Agendar Meet:</strong> <em>&quot;Agenda Meet com Rafael Souza tel 46999112233 amanhã às 15h&quot;</em> · <strong>Carteira:</strong> <em>&quot;Resumo da carteira&quot;</em>
-              </div>
             </div>
 
             <div>
@@ -6279,110 +6196,13 @@ export default function ConsorcioPainel() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="cli-form-section-title" style={{ marginBottom: 0 }}>
-                Automações da {config.nomeAssistente || 'Zoe'} (Meet &amp; Rotina WhatsApp)
+                Envios automáticos nos grupos dos clientes
               </div>
 
               <div className="cli-toggle-list">
-                <label className="cli-toggle-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Modo Ausente / Indisponível do Consultor
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                      Ative quando estiver em reunião ou fora do expediente para avisar que você está indisponível no momento.
-                    </div>
-                  </div>
-                  <span className="cli-switch">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(config.modoAusente)}
-                      onChange={(e) => setConfig((c) => ({ ...c, modoAusente: e.target.checked }))}
-                    />
-                    <span className="cli-switch-track" />
-                  </span>
-                </label>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 0' }}>
-                  <div>
-                    <label className="cli-field-label">Mensagem de Ausência (quando o consultor estiver indisponível)</label>
-                    <textarea
-                      className="form-control"
-                      rows={2}
-                      style={{ fontSize: 12.5 }}
-                      value={config.mensagemAusencia || ''}
-                      onChange={(e) => setConfig((c) => ({ ...c, mensagemAusencia: e.target.value }))}
-                      placeholder="Olá! No momento o consultor está em atendimento..."
-                    />
-                  </div>
-                  <div>
-                    <label className="cli-field-label">Mensagem quando a IA estiver temporariamente indisponível</label>
-                    <textarea
-                      className="form-control"
-                      rows={2}
-                      style={{ fontSize: 12.5 }}
-                      value={config.mensagemIaIndisponivel || ''}
-                      onChange={(e) => setConfig((c) => ({ ...c, mensagemIaIndisponivel: e.target.value }))}
-                      placeholder="Olá! Recebi sua mensagem. Já avisei o consultor para te responder por aqui!"
-                    />
-                  </div>
-                </div>
 
-                <label className="cli-toggle-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Agendar Google Meet automaticamente
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                      Quando um lead pedir conversa ou simulação no privado, a {config.nomeAssistente || 'Zoe'} verifica a agenda e envia o link do Meet.
-                    </div>
-                  </div>
-                  <span className="cli-switch">
-                    <input
-                      type="checkbox"
-                      checked={config.zoeAgendarMeetAuto !== false}
-                      onChange={(e) => setConfig((c) => ({ ...c, zoeAgendarMeetAuto: e.target.checked }))}
-                    />
-                    <span className="cli-switch-track" />
-                  </span>
-                </label>
 
-                <label className="cli-toggle-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Responder leads e clientes no privado automaticamente
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                      Se o gestor ou consultor preferir atender pessoalmente sem a IA responder por ele, desligue aqui — o painel, boletos em lote e simulador continuam funcionando.
-                    </div>
-                  </div>
-                  <span className="cli-switch">
-                    <input
-                      type="checkbox"
-                      checked={config.responderPrivadoAuto !== false}
-                      onChange={(e) => setConfig((c) => ({ ...c, responderPrivadoAuto: e.target.checked }))}
-                    />
-                    <span className="cli-switch-track" />
-                  </span>
-                </label>
-
-                <label className="cli-toggle-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Responder dúvidas nos grupos dos clientes
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                      Permite responder sobre 2ª via de boleto, vencimento e resumo de cotas nos grupos vinculados.
-                    </div>
-                  </div>
-                  <span className="cli-switch">
-                    <input
-                      type="checkbox"
-                      checked={config.responderGruposAuto}
-                      onChange={(e) => setConfig((c) => ({ ...c, responderGruposAuto: e.target.checked }))}
-                    />
-                    <span className="cli-switch-track" />
-                  </span>
-                </label>
 
                 <label className="cli-toggle-row">
                   <div style={{ minWidth: 0 }}>
@@ -6403,24 +6223,6 @@ export default function ConsorcioPainel() {
                   </span>
                 </label>
 
-                <label className="cli-toggle-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Resumo Matinal no WhatsApp do assessor
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                      Briefing diário com reuniões Meet do dia, assembleias próximas e pendências da carteira.
-                    </div>
-                  </div>
-                  <span className="cli-switch">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(config.resumoMatinalAtivo)}
-                      onChange={(e) => setConfig((c) => ({ ...c, resumoMatinalAtivo: e.target.checked }))}
-                    />
-                    <span className="cli-switch-track" />
-                  </span>
-                </label>
 
                 <div className="cli-toggle-row" style={{ flexWrap: 'wrap' }}>
                   <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flex: '1 1 260px', cursor: 'pointer' }}>
@@ -6463,15 +6265,6 @@ export default function ConsorcioPainel() {
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-                <button
-                  type="button"
-                  disabled={disparandoRotina !== null}
-                  onClick={dispararResumoMatinalAgora}
-                  className="btn btn-secondary"
-                  style={{ fontSize: 12.5, fontWeight: 600 }}
-                >
-                  {disparandoRotina === 'matinal' ? 'Enviando...' : 'Enviar Resumo Matinal Agora'}
-                </button>
                 <button
                   type="button"
                   disabled={disparandoRotina !== null}

@@ -71,7 +71,7 @@ describe('Lembrete de vencimento do boleto', () => {
   });
 
   it('mensagens: amanhã / hoje / último aviso, com o código para pagar e sem palavras de casal', () => {
-    const base = { clienteNome: 'Helena Moraes Duarte', boletos: [boleto()], assinatura: 'Zoe, assistente virtual do consultor Paulo' };
+    const base = { clienteNome: 'Helena Moraes Duarte', boletos: [boleto()], assinatura: 'equipe do consultor Paulo' };
     const v = montarMensagemAvisoVencimento({ ...base, etapa: 'vespera' });
     const d = montarMensagemAvisoVencimento({ ...base, etapa: 'dia' });
     const t = montarMensagemAvisoVencimento({ ...base, etapa: 'dia_17h' });
