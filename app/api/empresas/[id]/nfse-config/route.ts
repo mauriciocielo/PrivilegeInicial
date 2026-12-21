@@ -70,7 +70,9 @@ const numeroOuNull = (v: unknown) => (v === '' || v === null || v === undefined 
 function validarParametros(b: Record<string, unknown>): string | null {
   if (b.ambiente !== 'homologacao' && b.ambiente !== 'producao') return 'Ambiente inválido.';
   if (![1, 2, 3].includes(Number(b.opSimpNac))) return 'Regime tributário inválido.';
-  if (Number(b.opSimpNac) === 3 && ![1, 2, 3].includes(Number(b.regApTribSN))) return 'Regime de apuração do Simples inválido.';
+  if (Number(b.opSimpNac) === 3 && b.regApTribSN != null && b.regApTribSN !== '' && ![1, 2, 3].includes(Number(b.regApTribSN))) {
+    return 'Regime de apuração do Simples inválido.';
+  }
   const municipio = digitosOuNull(b.codigoMunicipio);
   if (municipio && municipio.length !== 7) return 'O código IBGE do município deve ter 7 dígitos.';
   if (!/^\d{1,5}$/.test(String(b.serie || ''))) return 'A série da DPS deve ter de 1 a 5 dígitos.';
@@ -151,7 +153,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       codigoMunicipio: digitosOuNull(body.codigoMunicipio),
       inscricaoMunicipal: digitosOuNull(body.inscricaoMunicipal),
       opSimpNac,
-      regApTribSN: opSimpNac === 3 ? Number(body.regApTribSN) : null,
+      regApTribSN: opSimpNac === 3 ? (Number(body.regApTribSN) || 1) : null,
       regEspTrib: Number(body.regEspTrib) || 0,
       pTotTribSN: numeroOuNull(body.pTotTribSN),
       piscofinsCst: textoOuNull(body.piscofinsCst) || '08',

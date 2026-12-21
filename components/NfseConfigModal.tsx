@@ -262,6 +262,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
     try {
       const corpo = {
         ...p,
+        regApTribSN: p.opSimpNac === 3 ? (p.regApTribSN ?? 1) : null,
         ...(enviarCertificado && arquivo ? { certificado: { pfxBase64: await lerArquivoBase64(arquivo), senha, nomeArquivo: arquivo.name } } : {}),
       };
       const res = await fetch(`/api/empresas/${empresaId}/nfse-config`, {
@@ -414,7 +415,18 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
           <div className="form-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
             <div className="form-group">
               <label className="form-label">Regime tributário</label>
-              <select className="form-control" value={p.opSimpNac} onChange={e => set('opSimpNac', Number(e.target.value))}>
+              <select
+                className="form-control"
+                value={p.opSimpNac}
+                onChange={e => {
+                  const novoRegime = Number(e.target.value);
+                  setP(prev => ({
+                    ...prev,
+                    opSimpNac: novoRegime,
+                    regApTribSN: novoRegime === 3 ? (prev.regApTribSN ?? 1) : prev.regApTribSN,
+                  }));
+                }}
+              >
                 <option value={3}>Simples Nacional (ME/EPP)</option>
                 <option value={2}>MEI</option>
                 <option value={1}>Regime Regular (Presumido/Real)</option>
