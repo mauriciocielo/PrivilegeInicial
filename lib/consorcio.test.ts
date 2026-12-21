@@ -16,7 +16,10 @@ import {
   parsearPlanilhaCarteiraConsorcio,
 } from './consorcio-carteira-pro';
 import { resolveWhatsAppOwnerId } from './whatsapp-owner';
-import { extrairCadastroConsorcioHeuristico } from './consorcio-service';
+import {
+  extrairCadastroConsorcioHeuristico,
+  renderizarLegendaAssembleiaConsorcio,
+} from './consorcio-service';
 import { montarBlocoEstiloConsultorConsorcio } from './whats-pessoal-perfil';
 import { extrairSinaisMemoriaContato } from './consorcio-aprendizado';
 import {
@@ -553,5 +556,19 @@ describe('Módulo Assessores de Consórcio — Parser de Boletos, Match Automát
     expect(s.valorInteresse).toBe(450000);
     expect(s.preferenciaEstrategia).toContain('Lance embutido');
     expect(s.preferenciaEstrategia).toContain('Uso de FGTS');
+  });
+
+  it('personaliza legenda de assembleia com {nome}, {cota_contemplada}, {cota} e {grupo}', () => {
+    const out = renderizarLegendaAssembleiaConsorcio({
+      template:
+        'Bom dia {nome}! Tudo bem?\nNeste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}.',
+      clienteNome: 'Mauricio Silva',
+      cota: '3147',
+      grupo: '910',
+      cotaContemplada: '762',
+    });
+    expect(out).toBe(
+      'Bom dia Mauricio! Tudo bem?\nNeste mês, a cota contemplada foi a 762, e a sua cota é: 3147 do grupo 910.'
+    );
   });
 });

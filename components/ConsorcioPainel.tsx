@@ -203,7 +203,7 @@ export default function ConsorcioPainel() {
     router.push('/login');
   };
 
-  const [aba, setAba] = useState<'boletos' | 'carteira' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
+  const [aba, setAba] = useState<'boletos' | 'carteira' | 'assembleia' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
@@ -239,12 +239,26 @@ export default function ConsorcioPainel() {
   const [disparandoRotina, setDisparandoRotina] = useState<'matinal' | 'assembleia' | 'resultado_img' | null>(null);
   const [resAssImgUrl, setResAssImgUrl] = useState('');
   const [resAssGrupo, setResAssGrupo] = useState('');
+  const [resAssCotaContemplada, setResAssCotaContemplada] = useState('');
+  const [resAssSemLegenda, setResAssSemLegenda] = useState(false);
   const [resAssLegenda, setResAssLegenda] = useState(
     '📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre lance para a próxima assembleia, é só chamar por aqui.'
   );
   const [vendedores, setVendedores] = useState<VendedorConsorcioItem[]>([]);
   const [administradoras, setAdministradoras] = useState<AdministradoraConsorcioItem[]>([]);
   const [equipeResumo, setEquipeResumo] = useState<ResumoVendedorEquipe[]>([]);
+  const [consultoresDisponiveis, setConsultoresDisponiveis] = useState<
+    Array<{
+      userId: string;
+      nome: string;
+      email: string;
+      consorciadoraNome: string;
+      vinculadoAMim: boolean;
+    }>
+  >([]);
+  const [mostrarModalEquipeGestor, setMostrarModalEquipeGestor] = useState(false);
+  const [equipeGestorSel, setEquipeGestorSel] = useState<string[]>([]);
+  const [salvandoEquipeGestor, setSalvandoEquipeGestor] = useState(false);
   const [filtroGestorVendedorId, setFiltroGestorVendedorId] = useState('');
   const [clientes, setClientes] = useState<ClienteConsorcioItem[]>([]);
   const [cotas, setCotas] = useState<CotaConsorcioItem[]>([]);
@@ -409,7 +423,7 @@ export default function ConsorcioPainel() {
 
   // Assistente Virtual IA (Zoe — Treinamento + Cartas & Promoções + Simulador)
   const [subAbaZoe, setSubAbaZoe] = useState<'ensinar' | 'ofertas' | 'conversar'>('ensinar');
-  const [subAbaWa, setSubAbaWa] = useState<'central' | 'regras'>('central');
+  const [subAbaWa, setSubAbaWa] = useState<'central' | 'assembleia' | 'regras'>('central');
   const [conhecimentosZoe, setConhecimentosZoe] = useState<ConhecimentoZoeItem[]>([]);
   const [ofertas, setOfertas] = useState<OfertaConsorcioItem[]>([]);
   const [ofertaFiltro, setOfertaFiltro] = useState<'todas' | 'carta' | 'promocao'>('todas');
@@ -471,6 +485,9 @@ export default function ConsorcioPainel() {
       setVendedores(Array.isArray(d.vendedores) ? d.vendedores : []);
       setAdministradoras(Array.isArray(d.administradoras) ? d.administradoras : []);
       setEquipeResumo(Array.isArray(d.equipeResumo) ? d.equipeResumo : []);
+      const listaDisp = Array.isArray(d.consultoresDisponiveis) ? d.consultoresDisponiveis : [];
+      setConsultoresDisponiveis(listaDisp);
+      setEquipeGestorSel(listaDisp.filter((u: any) => u.vinculadoAMim).map((u: any) => u.userId));
       const listaCli: ClienteConsorcioItem[] = Array.isArray(d.clientes) ? d.clientes : [];
       setClientes(listaCli);
       setCotas(Array.isArray(d.cotas) ? d.cotas : []);
@@ -1690,7 +1707,9 @@ export default function ConsorcioPainel() {
           acao: 'enviar_resultado_assembleia_imagem',
           imagemDataUrl: resAssImgUrl,
           filtroGrupo: resAssGrupo.trim(),
-          legenda: resAssLegenda.trim(),
+          cotaContemplada: resAssCotaContemplada.trim(),
+          legenda: resAssSemLegenda ? '' : resAssLegenda.trim(),
+          semLegenda: resAssSemLegenda,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -2053,6 +2072,17 @@ export default function ConsorcioPainel() {
               className="btn btn-secondary"
               style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
               onClick={() => {
+                setAba('assembleia');
+              }}
+              title="Enviar imagem do resultado da assembleia nos grupos"
+            >
+              <CalendarCheck2 size={13} /> Resultado da Assembleia
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              onClick={() => {
                 setAba('carteira');
                 setSubAbaCarteira('carteira');
                 setTimeout(() => planilhaInputRef.current?.click(), 60);
@@ -2125,6 +2155,7 @@ export default function ConsorcioPainel() {
             {[
               { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
               { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
+              { id: 'assembleia', label: 'Resultado Assembleia', icon: CalendarCheck2, badge: '' },
               { id: 'whatsapp', label: 'WhatsApp & Rotina', icon: WhatsAppIcon, badge: '' },
               { id: 'assistente', label: `${config.nomeAssistente || 'Zoe'} IA`, icon: Bot, badge: '' },
               { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
@@ -2244,39 +2275,51 @@ export default function ConsorcioPainel() {
       )}
 
       {/* Barra de Equipe (visível para Gestor de Consórcios) */}
-      {config.papelUsuario === 'gestor' && equipeResumo.length > 0 && (
+      {config.papelUsuario === 'gestor' && (
         <div className="cli-toolbar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, padding: '10px 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
               Visão do Gestor:
             </span>
+            {equipeResumo.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiltroGestorVendedorId('');
+                    carregar('');
+                    carregarGruposWa('');
+                  }}
+                  className={`cli-filter-pill${!filtroGestorVendedorId ? ' solid-active' : ''}`}
+                  style={{ height: 30, fontSize: 12 }}
+                >
+                  Toda a Equipe ({equipeResumo.length})
+                </button>
+                {equipeResumo.map((ev) => (
+                  <button
+                    key={ev.userId}
+                    type="button"
+                    onClick={() => {
+                      setFiltroGestorVendedorId(ev.userId);
+                      carregar(ev.userId);
+                      carregarGruposWa(ev.userId);
+                    }}
+                    className={`cli-filter-pill${filtroGestorVendedorId === ev.userId ? ' solid-active' : ''}`}
+                    style={{ height: 30, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {ev.nome} · {ev.totalClientes} cli. ({fmtBRL(ev.volumeCartas)})
+                  </button>
+                ))}
+              </>
+            )}
             <button
               type="button"
-              onClick={() => {
-                setFiltroGestorVendedorId('');
-                carregar('');
-                carregarGruposWa('');
-              }}
-              className={`cli-filter-pill${!filtroGestorVendedorId ? ' solid-active' : ''}`}
-              style={{ height: 30, fontSize: 12 }}
+              onClick={() => setMostrarModalEquipeGestor(true)}
+              className="btn btn-secondary"
+              style={{ height: 30, fontSize: 12, marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
-              Toda a Equipe ({equipeResumo.length})
+              <Users size={13} /> Marcar Consultores da Minha Gestão ({equipeGestorSel.length})
             </button>
-            {equipeResumo.map((ev) => (
-              <button
-                key={ev.userId}
-                type="button"
-                onClick={() => {
-                  setFiltroGestorVendedorId(ev.userId);
-                  carregar(ev.userId);
-                  carregarGruposWa(ev.userId);
-                }}
-                className={`cli-filter-pill${filtroGestorVendedorId === ev.userId ? ' solid-active' : ''}`}
-                style={{ height: 30, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
-              >
-                {ev.nome} · {ev.totalClientes} cli. ({fmtBRL(ev.volumeCartas)})
-              </button>
-            ))}
           </div>
           {filtroGestorVendedorId && (
             <div
@@ -5652,6 +5695,134 @@ export default function ConsorcioPainel() {
       )}
 
       {/* ABA 6: CENTRAL WHATSAPP & REGRAS DA ZOE */}
+      {!carregando && aba === 'assembleia' && (
+        <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Enviar Resultado da Assembleia por Imagem
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              Anexe a imagem da Loteria Federal / contemplação e dispare para todos os grupos de WhatsApp vinculados (ou filtre por número de grupo, nome do grupo ou cliente).
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <label className="btn btn-secondary" style={{ fontSize: 12.5, padding: '6px 12px', cursor: 'pointer', margin: 0 }}>
+              <Upload size={13} /> {resAssImgUrl ? 'Trocar imagem' : 'Anexar imagem do resultado'}
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  if (file.size > 4 * 1024 * 1024) {
+                    toast.error('A imagem deve ter no máximo 4 MB.');
+                    return;
+                  }
+                  const dataUrl = await lerArquivoDataUrl(file);
+                  setResAssImgUrl(dataUrl);
+                }}
+              />
+            </label>
+            <input
+              className="form-control"
+              list="grupos-assembleia-opcoes"
+              style={{ width: 280, height: 34, fontSize: 12.5 }}
+              value={resAssGrupo}
+              onChange={(e) => setResAssGrupo(e.target.value)}
+              placeholder="Nº do grupo ou nome do grupo/cliente (vazio = todos)"
+            />
+            <datalist id="grupos-assembleia-opcoes">
+              {Array.from(
+                new Set([
+                  ...cotas.map((c) => c.grupo).filter(Boolean),
+                  ...clientes.map((c) => c.whatsappGrupoNome).filter(Boolean),
+                ])
+              ).map((op) => (
+                <option key={op} value={op} />
+              ))}
+            </datalist>
+            <input
+              className="form-control"
+              style={{ width: 190, height: 34, fontSize: 12.5 }}
+              value={resAssCotaContemplada}
+              onChange={(e) => setResAssCotaContemplada(e.target.value)}
+              placeholder="Cota contemplada (ex.: 762)"
+            />
+            {resAssImgUrl && (
+              <img
+                src={resAssImgUrl}
+                alt="Resultado da assembleia"
+                style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-light)' }}
+              />
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={!resAssSemLegenda}
+                onChange={(e) => setResAssSemLegenda(!e.target.checked)}
+              />
+              <span>Incluir mensagem de texto junto com a imagem</span>
+            </label>
+            {!resAssSemLegenda && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 11.5, color: 'var(--text-muted)' }}>
+                <span>Variáveis:</span>
+                {['{nome}', '{cota_contemplada}', '{cota}', '{grupo}'].map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setResAssLegenda((prev) => (prev ? `${prev} ${tag}` : tag))}
+                    className="btn btn-secondary"
+                    style={{ fontSize: 11, padding: '2px 7px', height: 22 }}
+                  >
+                    + {tag}
+                  </button>
+                ))}
+                {resAssLegenda && (
+                  <button
+                    type="button"
+                    onClick={() => setResAssLegenda('')}
+                    className="btn btn-secondary"
+                    style={{ fontSize: 11, padding: '2px 7px', height: 22, color: 'var(--red)' }}
+                  >
+                    Limpar texto
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {!resAssSemLegenda && (
+            <textarea
+              className="form-control"
+              rows={5}
+              style={{ fontSize: 12.5 }}
+              value={resAssLegenda}
+              onChange={(e) => setResAssLegenda(e.target.value)}
+              placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
+            />
+          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              disabled={disparandoRotina !== null || !resAssImgUrl}
+              onClick={enviarResultadoAssembleiaImagem}
+              className="btn btn-primary"
+              style={{ fontSize: 12.5, fontWeight: 600 }}
+            >
+              {disparandoRotina === 'resultado_img' ? 'Enviando nos grupos...' : 'Enviar Resultado nos Grupos'}
+            </button>
+            {resAssImgUrl && (
+              <button type="button" onClick={() => setResAssImgUrl('')} className="btn btn-secondary" style={{ fontSize: 12.5 }}>
+                Limpar imagem
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {!carregando && aba === 'whatsapp' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px' }}>
@@ -5662,6 +5833,13 @@ export default function ConsorcioPainel() {
                 className={`cli-filter-pill${subAbaWa === 'central' ? ' solid-active' : ''}`}
               >
                 <WhatsAppIcon size={14} color="#ffffff" /> Central WhatsApp (Conversas, Conexão &amp; CRM)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubAbaWa('assembleia')}
+                className={`cli-filter-pill${subAbaWa === 'assembleia' ? ' solid-active' : ''}`}
+              >
+                <CalendarCheck2 size={14} /> Resultado da Assembleia
               </button>
               <button
                 type="button"
@@ -5692,6 +5870,117 @@ export default function ConsorcioPainel() {
           {subAbaWa === 'central' && (
             <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
               <WhatsAppPlataformaConsorcio />
+            </div>
+          )}
+
+          {subAbaWa === 'assembleia' && (
+            <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Enviar Resultado da Assembleia por Imagem
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                  Anexe a imagem com os números contemplados e dispare para todos os grupos de WhatsApp vinculados (ou filtre por um grupo específico).
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <label className="btn btn-secondary" style={{ fontSize: 12.5, padding: '6px 12px', cursor: 'pointer', margin: 0 }}>
+                  <Upload size={13} /> {resAssImgUrl ? 'Trocar imagem' : 'Anexar imagem do resultado'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      if (file.size > 4 * 1024 * 1024) {
+                        toast.error('A imagem deve ter no máximo 4 MB.');
+                        return;
+                      }
+                      const dataUrl = await lerArquivoDataUrl(file);
+                      setResAssImgUrl(dataUrl);
+                    }}
+                  />
+                </label>
+                <input
+                  className="form-control"
+                  list="grupos-assembleia-opcoes"
+                  style={{ width: 280, height: 34, fontSize: 12.5 }}
+                  value={resAssGrupo}
+                  onChange={(e) => setResAssGrupo(e.target.value)}
+                  placeholder="Nº do grupo ou nome do grupo/cliente (vazio = todos)"
+                />
+                <datalist id="grupos-assembleia-opcoes">
+                  {Array.from(
+                    new Set([
+                      ...cotas.map((c) => c.grupo).filter(Boolean),
+                      ...clientes.map((c) => c.whatsappGrupoNome).filter(Boolean),
+                    ])
+                  ).map((op) => (
+                    <option key={op} value={op} />
+                  ))}
+                </datalist>
+                <input
+                  className="form-control"
+                  style={{ width: 190, height: 34, fontSize: 12.5 }}
+                  value={resAssCotaContemplada}
+                  onChange={(e) => setResAssCotaContemplada(e.target.value)}
+                  placeholder="Cota contemplada (ex.: 762)"
+                />
+                {resAssImgUrl && (
+                  <img
+                    src={resAssImgUrl}
+                    alt="Resultado da assembleia"
+                    style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-light)' }}
+                  />
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 11.5, color: 'var(--text-muted)' }}>
+                <span>Variáveis automáticas por cliente:</span>
+                {['{nome}', '{cota_contemplada}', '{cota}', '{grupo}'].map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setResAssLegenda((prev) => (prev ? `${prev} ${tag}` : tag))}
+                    className="btn btn-secondary"
+                    style={{ fontSize: 11, padding: '2px 7px', height: 22 }}
+                  >
+                    + {tag}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="form-control"
+                rows={5}
+                style={{ fontSize: 12.5 }}
+                value={resAssLegenda}
+                onChange={(e) => setResAssLegenda(e.target.value)}
+                placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  disabled={disparandoRotina !== null || !resAssImgUrl}
+                  onClick={enviarResultadoAssembleiaImagem}
+                  className="btn btn-primary"
+                  style={{ fontSize: 12.5, fontWeight: 600 }}
+                >
+                  {disparandoRotina === 'resultado_img' ? 'Enviando nos grupos...' : 'Enviar Resultado nos Grupos'}
+                </button>
+                <input
+                  className="form-control"
+                  style={{ width: 190, height: 34, fontSize: 12.5 }}
+                  value={resAssCotaContemplada}
+                  onChange={(e) => setResAssCotaContemplada(e.target.value)}
+                  placeholder="Cota contemplada (ex.: 762)"
+                />
+                {resAssImgUrl && (
+                  <button type="button" onClick={() => setResAssImgUrl('')} className="btn btn-secondary" style={{ fontSize: 12.5 }}>
+                    Limpar imagem
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -6164,71 +6453,6 @@ export default function ConsorcioPainel() {
                   {disparandoRotina === 'assembleia' ? 'Disparando...' : 'Disparar Avisos de Assembleia Agora'}
                 </button>
               </div>
-
-              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Enviar Resultado da Assembleia por Imagem
-                </div>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="btn btn-secondary" style={{ fontSize: 12.5, padding: '6px 12px', cursor: 'pointer', margin: 0 }}>
-                    <Upload size={13} /> {resAssImgUrl ? 'Trocar imagem' : 'Anexar imagem do resultado'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      style={{ display: 'none' }}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        if (file.size > 4 * 1024 * 1024) {
-                          toast.error('A imagem deve ter no máximo 4 MB.');
-                          return;
-                        }
-                        const dataUrl = await lerArquivoDataUrl(file);
-                        setResAssImgUrl(dataUrl);
-                      }}
-                    />
-                  </label>
-                  <input
-                    className="form-control"
-                    style={{ width: 170, height: 34, fontSize: 12.5 }}
-                    value={resAssGrupo}
-                    onChange={(e) => setResAssGrupo(e.target.value)}
-                    placeholder="Grupo (vazio = todos)"
-                  />
-                  {resAssImgUrl && (
-                    <img
-                      src={resAssImgUrl}
-                      alt="Resultado da assembleia"
-                      style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border-light)' }}
-                    />
-                  )}
-                </div>
-                <textarea
-                  className="form-control"
-                  rows={2}
-                  style={{ fontSize: 12.5 }}
-                  value={resAssLegenda}
-                  onChange={(e) => setResAssLegenda(e.target.value)}
-                  placeholder="Legenda que acompanha a imagem no WhatsApp..."
-                />
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    disabled={disparandoRotina !== null || !resAssImgUrl}
-                    onClick={enviarResultadoAssembleiaImagem}
-                    className="btn btn-primary"
-                    style={{ fontSize: 12.5, fontWeight: 600 }}
-                  >
-                    {disparandoRotina === 'resultado_img' ? 'Enviando nos grupos...' : 'Enviar Resultado nos Grupos'}
-                  </button>
-                  {resAssImgUrl && (
-                    <button type="button" onClick={() => setResAssImgUrl('')} className="btn btn-secondary" style={{ fontSize: 12.5 }}>
-                      Limpar imagem
-                    </button>
-                  )}
-                </div>
-              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 12, borderTop: '1px solid var(--border-light)' }}>
@@ -6246,6 +6470,142 @@ export default function ConsorcioPainel() {
       {!carregando && aba === 'nfse' && (
         <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
           <NfsePainelConsorcio modoCliente />
+        </div>
+      )}
+
+      {mostrarModalEquipeGestor && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            zIndex: 60,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            className="cli-card"
+            style={{
+              width: '100%',
+              maxWidth: 520,
+              maxHeight: '85vh',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Consultores da Minha Gestão
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Marque os consultores que fazem parte da sua equipe para acompanhar clientes, cotas, boletos e comissões.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMostrarModalEquipeGestor(false)}
+                className="btn btn-secondary"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+              >
+                Fechar
+              </button>
+            </div>
+
+            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 360 }}>
+              {consultoresDisponiveis.length === 0 ? (
+                <div style={{ padding: 20, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                  Nenhum outro usuário consultor encontrado no sistema ainda.
+                </div>
+              ) : (
+                consultoresDisponiveis.map((u) => {
+                  const marcado = equipeGestorSel.includes(u.userId);
+                  return (
+                    <label
+                      key={u.userId}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: marcado ? '1px solid var(--accent)' : '1px solid var(--border)',
+                        background: marcado ? 'rgba(96, 0, 0, 0.04)' : 'var(--bg-card)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        onChange={(e) => {
+                          setEquipeGestorSel((prev) =>
+                            e.target.checked ? [...prev, u.userId] : prev.filter((id) => id !== u.userId)
+                          );
+                        }}
+                      />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {u.nome}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {u.email}
+                          {u.consorciadoraNome ? ` · ${u.consorciadoraNome}` : ''}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border-light)' }}>
+              <button
+                type="button"
+                onClick={() => setMostrarModalEquipeGestor(false)}
+                className="btn btn-secondary"
+                style={{ fontSize: 12.5 }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={salvandoEquipeGestor}
+                onClick={async () => {
+                  setSalvandoEquipeGestor(true);
+                  try {
+                    const res = await fetch('/api/consorcio', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        acao: 'salvar_equipe_gestor',
+                        vendedoresIds: equipeGestorSel,
+                      }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      toast.error(d.error || 'Erro ao salvar equipe.');
+                      return;
+                    }
+                    toast.success(`Equipe atualizada (${d.totalVinculados ?? equipeGestorSel.length} consultor(es))!`);
+                    setMostrarModalEquipeGestor(false);
+                    setFiltroGestorVendedorId('');
+                    await carregar('');
+                  } finally {
+                    setSalvandoEquipeGestor(false);
+                  }
+                }}
+                className="btn btn-primary"
+                style={{ fontSize: 12.5, fontWeight: 600 }}
+              >
+                {salvandoEquipeGestor ? 'Salvando...' : 'Salvar Equipe'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
       </div>

@@ -397,6 +397,13 @@ export async function carregarPainelConsorcio(
   };
   rascunhosCopiloto: RascunhoCopilotoItem[];
   memoriasContatos: MemoriaContatoListaItem[];
+  consultoresDisponiveis: Array<{
+    userId: string;
+    nome: string;
+    email: string;
+    consorciadoraNome: string;
+    vinculadoAMim: boolean;
+  }>;
   resumo: ResumoConsorcio;
 }> {
   await ensureConsorcioTables();
@@ -793,6 +800,54 @@ export async function carregarPainelConsorcio(
 
   const ofertas: OfertaConsorcioItem[] = (Array.isArray(ofertaRows) ? ofertaRows : []).map(mapearOfertaRow);
 
+  let consultoresDisponiveis: Array<{
+    userId: string;
+    nome: string;
+    email: string;
+    consorciadoraNome: string;
+    vinculadoAMim: boolean;
+  }> = [];
+  if (papelUsuario === 'gestor' && typeof db.user?.findMany === 'function') {
+    const [todasCfgs, todosUsers] = await Promise.all([
+      db
+        .$queryRawUnsafe<any[]>(
+          `SELECT dono_user_id, papel_usuario, gestor_user_id, consorciadora_nome FROM consorcio_config`
+        )
+        .catch(() => []),
+      Promise.resolve(
+        db.user.findMany({
+          where: { id: { not: donoUserId } },
+          select: { id: true, name: true, email: true, role: true, allowedRoutes: true },
+          orderBy: { name: 'asc' },
+        })
+      ).catch(() => []),
+    ]);
+    const cfgPorUser = new Map<string, any>(
+      (Array.isArray(todasCfgs) ? todasCfgs : []).map((r: any) => [String(r.dono_user_id || ''), r])
+    );
+    consultoresDisponiveis = (Array.isArray(todosUsers) ? todosUsers : [])
+      .filter((u: any) => {
+        const cfgU = cfgPorUser.get(String(u.id));
+        if (String(cfgU?.papel_usuario || '') === 'gestor') return false;
+        const rotas = Array.isArray(u.allowedRoutes) ? u.allowedRoutes.map(String) : [];
+        const usaConsorcio =
+          Boolean(cfgU) ||
+          String(u.role || '') === 'consultor' ||
+          rotas.some((r: string) => r.includes('consorcio'));
+        return usaConsorcio;
+      })
+      .map((u: any) => {
+        const cfgU = cfgPorUser.get(String(u.id));
+        return {
+          userId: String(u.id),
+          nome: String(u.name || u.email || u.id),
+          email: String(u.email || ''),
+          consorciadoraNome: String(cfgU?.consorciadora_nome || ''),
+          vinculadoAMim: String(cfgU?.gestor_user_id || '') === donoUserId,
+        };
+      });
+  }
+
   return {
     config,
     vendedores,
@@ -818,6 +873,7 @@ export async function carregarPainelConsorcio(
     },
     rascunhosCopiloto,
     memoriasContatos,
+    consultoresDisponiveis,
     resumo,
   };
 }
@@ -2753,11 +2809,40 @@ export async function executarFollowUpLeadsZoeConsorcio(
  * Envia uma imagem com o resultado da assembleia para os grupos de WhatsApp dos clientes
  * (todos os grupos vinculados ou filtrado por número do grupo do consórcio).
  */
+export function renderizarLegendaAssembleiaConsorcio(params: {
+  template: string;
+  clienteNome: string;
+  cota: string;
+  grupo: string;
+  cotaContemplada?: string;
+}): string {
+  const primeiroNome = String(params.clienteNome || '').trim().split(/\s+/)[0] || '';
+  const nomeCompleto = String(params.clienteNome || '').trim();
+  const cotaStr = String(params.cota || '').trim();
+  const grupoStr = String(params.grupo || '').trim();
+  const contempladaStr = String(params.cotaContemplada || '').trim();
+
+  let txt = String(params.template || '');
+  txt = primeiroNome
+    ? txt.replace(/\{nome\}/gi, primeiroNome)
+    : txt.replace(/\s*\{nome\}/gi, '');
+  txt = nomeCompleto
+    ? txt.replace(/\{nome_completo\}/gi, nomeCompleto)
+    : txt.replace(/\s*\{nome_completo\}/gi, '');
+  txt = txt
+    .replace(/\{cota_contemplada\}|\{contemplada\}/gi, contempladaStr)
+    .replace(/\{cota\}/gi, cotaStr)
+    .replace(/\{grupo\}/gi, grupoStr);
+  return txt.trim();
+}
+
 export async function enviarResultadoAssembleiaImagemConsorcio(params: {
   donoUserId: string;
   imagemDataUrl: string;
   legenda?: string;
   filtroGrupo?: string;
+  cotaContemplada?: string;
+  semLegenda?: boolean;
 }): Promise<{ enviados: number; erros: number; totalDestinos: number; motivo?: string }> {
   await ensureConsorcioTables();
   const imagem = String(params.imagemDataUrl || '').trim();
@@ -2770,30 +2855,59 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
   }
 
   const painel = await carregarPainelConsorcio(params.donoUserId);
-  const grupoFiltroNorm = normalizarCodigoCota(params.filtroGrupo || '');
-  const destinosMap = new Map<string, string>();
+  const filtroRaw = String(params.filtroGrupo || '').trim();
+  const filtroJid = filtroRaw.endsWith('@g.us') ? filtroRaw : '';
+  const grupoFiltroNorm = normalizarCodigoCota(filtroRaw);
+  const grupoFiltroTxt = normalizarTextoConsorcio(filtroRaw);
+  const destinosMap = new Map<
+    string,
+    { nomeCliente: string; cotas: Set<string>; grupos: Set<string> }
+  >();
 
   for (const cota of painel.cotas) {
     if (cota.status === 'cancelada' || cota.status === 'quitada') continue;
-    if (grupoFiltroNorm && normalizarCodigoCota(cota.grupo) !== grupoFiltroNorm) continue;
     const cli = painel.clientes.find((c) => c.id === cota.clienteId);
     const jid = String(cota.whatsappGrupoJid || cli?.whatsappGrupoJid || '').trim();
-    if (jid.endsWith('@g.us') && !destinosMap.has(jid)) {
-      destinosMap.set(jid, cota.whatsappGrupoNome || cli?.whatsappGrupoNome || cli?.nome || jid);
+    if (filtroRaw) {
+      const bateJid = Boolean(filtroJid && jid === filtroJid);
+      const bateNumero = Boolean(grupoFiltroNorm && normalizarCodigoCota(cota.grupo) === grupoFiltroNorm);
+      const nomeGrupo = normalizarTextoConsorcio(cota.whatsappGrupoNome || cli?.whatsappGrupoNome || '');
+      const nomeCli = normalizarTextoConsorcio(cli?.nome || '');
+      const bateNome = Boolean(grupoFiltroTxt && (nomeGrupo.includes(grupoFiltroTxt) || nomeCli.includes(grupoFiltroTxt)));
+      if (!bateJid && !bateNumero && !bateNome) continue;
+    }
+    if (jid.endsWith('@g.us')) {
+      const atual = destinosMap.get(jid) || {
+        nomeCliente: cli?.nome || cota.whatsappGrupoNome || cli?.whatsappGrupoNome || '',
+        cotas: new Set<string>(),
+        grupos: new Set<string>(),
+      };
+      if (!atual.nomeCliente && cli?.nome) atual.nomeCliente = cli.nome;
+      if (cota.cota) atual.cotas.add(cota.cota);
+      if (cota.grupo) atual.grupos.add(cota.grupo);
+      destinosMap.set(jid, atual);
     }
   }
 
-  if (!grupoFiltroNorm) {
-    for (const cli of painel.clientes) {
-      if (cli.status === 'inativo') continue;
-      const jid = String(cli.whatsappGrupoJid || '').trim();
-      if (jid.endsWith('@g.us') && !destinosMap.has(jid)) {
-        destinosMap.set(jid, cli.whatsappGrupoNome || cli.nome || jid);
-      }
+  for (const cli of painel.clientes) {
+    if (cli.status === 'inativo') continue;
+    const jid = String(cli.whatsappGrupoJid || '').trim();
+    if (!jid.endsWith('@g.us') || destinosMap.has(jid)) continue;
+    if (filtroRaw) {
+      const bateJid = Boolean(filtroJid && jid === filtroJid);
+      const nomeGrupo = normalizarTextoConsorcio(cli.whatsappGrupoNome || '');
+      const nomeCli = normalizarTextoConsorcio(cli.nome || '');
+      const bateNome = Boolean(grupoFiltroTxt && (nomeGrupo.includes(grupoFiltroTxt) || nomeCli.includes(grupoFiltroTxt)));
+      if (!bateJid && !bateNome) continue;
     }
+    destinosMap.set(jid, {
+      nomeCliente: cli.nome || cli.whatsappGrupoNome || '',
+      cotas: new Set<string>(),
+      grupos: new Set<string>(),
+    });
   }
 
-  const destinos = Array.from(destinosMap.keys());
+  const destinos = Array.from(destinosMap.entries());
   if (destinos.length === 0) {
     return {
       enviados: 0,
@@ -2805,17 +2919,27 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
     };
   }
 
-  const legenda =
-    String(params.legenda || '').trim() ||
-    `📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre estratégia de lance para a próxima assembleia, é só chamar por aqui.`;
+  const legendaTemplate = params.semLegenda
+    ? ''
+    : String(params.legenda || '').trim() ||
+      `📊 *Resultado da Assembleia*\nConfira os números contemplados! Qualquer dúvida sobre estratégia de lance para a próxima assembleia, é só chamar por aqui.`;
 
   let enviados = 0;
   let erros = 0;
   for (let i = 0; i < destinos.length; i++) {
-    const jid = destinos[i];
+    const [jid, info] = destinos[i];
+    const legendaPersonalizada = legendaTemplate
+      ? renderizarLegendaAssembleiaConsorcio({
+          template: legendaTemplate,
+          clienteNome: info.nomeCliente,
+          cota: Array.from(info.cotas).join(', '),
+          grupo: Array.from(info.grupos).join(', '),
+          cotaContemplada: params.cotaContemplada,
+        })
+      : '';
     const res = await sendBaileysLiveMessage(
       jid,
-      legenda,
+      legendaPersonalizada,
       { mediaType: 'image', mediaUrl: imagem, fileName: 'resultado-assembleia.jpg' },
       ownerId
     ).catch(() => null);

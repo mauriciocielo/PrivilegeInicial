@@ -346,6 +346,42 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (acao === 'salvar_equipe_gestor') {
+      const cfgRows = await db.$queryRawUnsafe<any[]>(
+        `SELECT papel_usuario, consorciadora_nome FROM consorcio_config WHERE dono_user_id = $1 LIMIT 1`,
+        donoId
+      );
+      const papelAtual = String(cfgRows?.[0]?.papel_usuario || 'vendedor');
+      if (papelAtual !== 'gestor' && auth.session.role !== 'administrador') {
+        return NextResponse.json({ error: 'Apenas usuários com perfil Gestor podem gerenciar a equipe.' }, { status: 403 });
+      }
+      const vendedoresIds = Array.isArray(body?.vendedoresIds)
+        ? body.vendedoresIds.map((v: any) => String(v || '').trim()).filter((v: string) => v && v !== donoId)
+        : [];
+      const consorciadoraGestor = String(cfgRows?.[0]?.consorciadora_nome || '').trim();
+
+      await db.$executeRawUnsafe(
+        `UPDATE consorcio_config SET gestor_user_id = '', updated_at = NOW() WHERE gestor_user_id = $1`,
+        donoId
+      );
+
+      for (const vid of vendedoresIds) {
+        await db.$executeRawUnsafe(
+          `INSERT INTO consorcio_config
+            (dono_user_id, nome_assessoria, consorciadora_nome, papel_usuario, gestor_user_id, administradoras, nome_assistente, mensagem_padrao_boleto, updated_at)
+           VALUES ($1, 'Minha Carteira de Consórcios', $2, 'vendedor', $3, $2, 'Zoe', $4, NOW())
+           ON CONFLICT (dono_user_id) DO UPDATE SET
+            gestor_user_id = EXCLUDED.gestor_user_id,
+            updated_at = NOW()`,
+          vid,
+          consorciadoraGestor,
+          donoId,
+          MENSAGEM_PADRAO_BOLETO_CONSORCIO
+        );
+      }
+      return NextResponse.json({ ok: true, totalVinculados: vendedoresIds.length });
+    }
+
     if (acao === 'salvar_vendedor') {
       const nome = String(body?.nome || '').trim();
       if (!nome) return NextResponse.json({ error: 'Informe o nome do vendedor.' }, { status: 400 });
@@ -930,11 +966,15 @@ export async function POST(request: Request) {
       const imagemDataUrl = String(body?.imagemDataUrl || '').trim();
       const legenda = String(body?.legenda || '').trim();
       const filtroGrupo = String(body?.filtroGrupo || '').trim();
+      const cotaContemplada = String(body?.cotaContemplada || '').trim();
+      const semLegenda = Boolean(body?.semLegenda);
       const r = await enviarResultadoAssembleiaImagemConsorcio({
         donoUserId: donoId,
         imagemDataUrl,
         legenda,
         filtroGrupo,
+        cotaContemplada,
+        semLegenda,
       });
       return NextResponse.json({ ok: true, ...r });
     }
