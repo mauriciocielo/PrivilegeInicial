@@ -33,7 +33,9 @@ import {
 import { extrairTextoPdfServidor } from '../../../lib/financas-pessoais-fatura';
 import { criarEventoGoogleMeetUsuario } from '../../../lib/financas-pessoais-assessor';
 import { sendBaileysLiveMessage } from '../../../lib/baileys-manager';
+import { rodarRodadaPersistida } from '../../../lib/consorcio-rodadas';
 import {
+  cancelarComunicadoConsorcio,
   enviarComunicadoConsorcio,
   listarComunicadosConsorcio,
   listarDestinosComunicado,
@@ -963,11 +965,10 @@ export async function POST(request: Request) {
     }
 
     if (acao === 'disparar_avisos_assembleia') {
-      // No ritmo anti-banimento pode levar horas: roda em segundo plano
-      executarAvisosAssembleiaConsorcio(donoId, true)
-        .then((r) => console.log('[consorcio] avisos de assembleia (manual):', JSON.stringify(r).slice(0, 200)))
-        .catch((err) => captureError(err));
-      return NextResponse.json({ ok: true, emSegundoPlano: true });
+      // No ritmo anti-banimento pode levar horas: roda em segundo plano, registrada no banco para
+      // recomeçar se o servidor reiniciar (na retomada, só para quem ainda não recebeu)
+      const r = rodarRodadaPersistida(`assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, true));
+      return NextResponse.json(r);
     }
 
     if (acao === 'listar_comunicados') {
@@ -976,6 +977,12 @@ export async function POST(request: Request) {
         body?.comDestinos ? listarDestinosComunicado(donoId) : Promise.resolve(null),
       ]);
       return NextResponse.json({ ok: true, comunicados, ...(destinos ? { destinos } : {}) });
+    }
+
+    if (acao === 'cancelar_comunicado') {
+      const ok = await cancelarComunicadoConsorcio(donoId, String(body?.id || ''));
+      if (!ok) return NextResponse.json({ ok: false, motivo: 'Este comunicado não está mais sendo enviado.' }, { status: 400 });
+      return NextResponse.json({ ok: true });
     }
 
     if (acao === 'enviar_comunicado') {

@@ -2334,25 +2334,23 @@ export async function executarAvisosAssembleiaConsorcio(
 
     // Ritmo anti-banimento do número; o aviso de hoje não fica para amanhã
     if (!(await aguardarVezRitmo(ownerIdWhatsAppConsorcio(donoUserId), { ate: fimDoHorarioDeHojeMs() }))) break;
+    // Registra antes de enviar: se o servidor reiniciar no meio, a rotina retomada não repete este grupo
+    await db
+      .$executeRawUnsafe(
+        `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino, detalhes)
+         VALUES ($1,$2,'aviso_assembleia',$3,$4,$5)
+         ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+        crypto.randomUUID(),
+        donoUserId,
+        chave,
+        destino,
+        `Cotas:${itens.length}`
+      )
+      .catch(() => {});
     const env = await sendBaileysLiveMessage(destino, msg, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
     registrarEnvioRitmo(ownerIdWhatsAppConsorcio(donoUserId), Boolean(env?.sent));
-    if (env?.sent || env?.queued) {
-      enviados++;
-      await db
-        .$executeRawUnsafe(
-          `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino, detalhes)
-           VALUES ($1,$2,'aviso_assembleia',$3,$4,$5)
-           ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
-          crypto.randomUUID(),
-          donoUserId,
-          chave,
-          destino,
-          `Cotas:${itens.length}`
-        )
-        .catch(() => {});
-    } else {
-      erros++;
-    }
+    if (env?.sent || env?.queued) enviados++;
+    else erros++;
   }
 
   return { enviados, pulados, erros };

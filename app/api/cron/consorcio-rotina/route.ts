@@ -13,6 +13,8 @@ import {
 } from '../../../../lib/consorcio-service';
 import { processarFilaBoletosConsorcio } from '../../../../lib/consorcio-disparo-lote';
 import type { EtapaAvisoVencimento } from '../../../../lib/consorcio-utils';
+import { retomarRodadasPendentes, rodarRodadaPersistida } from '../../../../lib/consorcio-rodadas';
+import { retomarEnviosGruposPendentes } from '../../../../lib/consorcio-comunicados';
 
 /** Lembrete do boleto: véspera e dia às 9h, último aviso no dia às 17h (agendado no server.js). */
 async function rodarAvisosVencimentoTodos(etapas: EtapaAvisoVencimento[]) {
@@ -49,22 +51,22 @@ export const dynamic = 'force-dynamic';
 /**
  * Com o ritmo anti-banimento, lembretes para centenas de grupos levam horas: rodam em segundo plano no
  * servidor contínuo e a resposta volta na hora. A trava impede a próxima chamada de repetir o que ainda
- * está saindo.
+ * está saindo, e o registro no banco faz a rodada recomeçar se o servidor reiniciar no meio
+ * (ver consorcio-rodadas.ts).
  */
-function rodarEmSegundoPlano(chave: string, tarefa: () => Promise<unknown>): { ok: true; emSegundoPlano: true; jaEmAndamento: boolean } {
-  const g = globalThis as any;
-  if (!g.__consorcioRotinasEmAndamento) g.__consorcioRotinasEmAndamento = new Set<string>();
-  const travas: Set<string> = g.__consorcioRotinasEmAndamento;
-  if (travas.has(chave)) return { ok: true, emSegundoPlano: true, jaEmAndamento: true };
-  travas.add(chave);
-  tarefa()
-    .then((r) => console.log(`[consorcio] ${chave} concluído:`, JSON.stringify(r).slice(0, 300)))
-    .catch((err) => {
-      console.error(`[consorcio] Falha em ${chave}:`, err);
-      captureError(err);
-    })
-    .finally(() => travas.delete(chave));
-  return { ok: true, emSegundoPlano: true, jaEmAndamento: false };
+const rodarEmSegundoPlano = (tarefa: string, executar: () => Promise<unknown>) => rodarRodadaPersistida(tarefa, executar);
+
+/** Função de cada rodada registrada, para retomar depois de um reinício. */
+function tarefaDaRodada(tarefa: string): (() => Promise<unknown>) | null {
+  if (tarefa === 'vencimento:manha') return () => rodarAvisosVencimentoTodos(['vespera', 'dia']);
+  if (tarefa === 'vencimento:dia_17h') return () => rodarAvisosVencimentoTodos(['dia_17h']);
+  if (tarefa === 'rotina') return () => rodarRotinasConsorcioTodos();
+  // Aviso de assembleia disparado pelo consultor: na retomada, só para quem ainda não recebeu este mês
+  if (tarefa.startsWith('assembleia_manual:')) {
+    const donoId = tarefa.slice('assembleia_manual:'.length);
+    return donoId ? () => executarAvisosAssembleiaConsorcio(donoId, false) : null;
+  }
+  return null;
 }
 
 async function rodarRotinasConsorcioTodos() {
@@ -143,6 +145,11 @@ export async function GET(request: Request) {
     }
 
     if (url.searchParams.get('modo') === 'fila') {
+      // Comunicados, resultado da assembleia e lembretes que estavam saindo quando o servidor reiniciou
+      await Promise.all([
+        retomarEnviosGruposPendentes().catch((err) => captureError(err)),
+        retomarRodadasPendentes(tarefaDaRodada).catch((err) => captureError(err)),
+      ]);
       return NextResponse.json({ ok: true, ...(await processarFilaBoletosConsorcio()) });
     }
 

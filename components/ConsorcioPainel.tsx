@@ -1863,6 +1863,19 @@ export default function ConsorcioPainel() {
     }
   };
 
+  const pararComunicado = async (id: string) => {
+    if (!window.confirm('Parar este envio? Os grupos que ainda não receberam ficam sem o comunicado.')) return;
+    const res = await fetch('/api/consorcio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'cancelar_comunicado', id }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok || !d.ok) toast.error(d.motivo || 'Não foi possível parar o envio.');
+    else toast.success('Envio parado.');
+    carregarComunicados(false);
+  };
+
   const enviarResultadoAssembleiaImagem = async () => {
     if (!resAssImgUrl) {
       toast.error('Anexe a imagem do resultado da assembleia.');
@@ -6307,16 +6320,20 @@ export default function ConsorcioPainel() {
                     <div key={c.id} style={{ padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
                         <span>{new Date(c.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{c.anexoNome ? ` · ${c.anexoTipo === 'image' ? '🖼️' : '📄'} ${c.anexoNome}` : ''}</span>
-                        <span style={{ fontWeight: 700, color: c.status === 'enviando' ? '#a16207' : c.status === 'interrompido' ? 'var(--red)' : '#15803d' }}>
+                        <span style={{ fontWeight: 700, color: c.status === 'enviando' ? '#a16207' : c.status === 'interrompido' || c.status === 'cancelado' ? 'var(--red)' : '#15803d' }}>
                           {c.status === 'enviando'
-                            ? c.espera === 'horario'
+                            ? c.espera === 'whatsapp'
+                              ? `Aguardando o WhatsApp conectar · ${c.enviados + c.erros} de ${c.total}`
+                              : c.espera === 'horario'
                               ? `Aguardando horário (seg a sáb, 8h–20h) · ${c.enviados + c.erros} de ${c.total}`
                               : c.espera === 'limite_dia'
                                 ? `Limite diário atingido, continua amanhã · ${c.enviados + c.erros} de ${c.total}`
                                 : `Enviando ${c.enviados + c.erros} de ${c.total}`
                             : c.status === 'interrompido'
                               ? 'Interrompido'
-                              : 'Concluído'}
+                              : c.status === 'cancelado'
+                                ? 'Parado'
+                                : 'Concluído'}
                         </span>
                       </div>
                       <div style={{ fontSize: 12.5, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -6328,8 +6345,17 @@ export default function ConsorcioPainel() {
                           <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent, #600000)', transition: 'width .4s' }} />
                         </div>
                       )}
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {c.enviados} enviado(s){c.erros > 0 ? ` · ${c.erros} com erro` : ''} · {c.total} grupo(s)
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        <span>{c.enviados} enviado(s){c.erros > 0 ? ` · ${c.erros} com erro` : ''} · {c.total} grupo(s)</span>
+                        {c.status === 'enviando' && (
+                          <button
+                            type="button"
+                            onClick={() => pararComunicado(c.id)}
+                            style={{ border: '1px solid var(--border)', background: 'transparent', color: 'var(--red)', borderRadius: 8, padding: '3px 10px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                          >
+                            Parar envio
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
