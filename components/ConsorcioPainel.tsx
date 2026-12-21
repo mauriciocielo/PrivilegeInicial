@@ -2027,247 +2027,221 @@ export default function ConsorcioPainel() {
       }}
     >
       <div className="cli-shell" style={{ maxWidth: 'none', gap: 16 }}>
-      {/* Cabeçalho no padrão da tela de NFS-e: barra clara, status e ações à direita, abas segmentadas */}
-      <div
-        className="nfse-ui nfse-workbench-frame"
+      {/* Cabeçalho: marca da Ademicon, quem está usando e as ações principais */}
+      <header
         style={{
-          borderRadius: 14,
-          border: '1px solid var(--border, #e6e4de)',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 14,
+          padding: '14px 20px',
           background: 'var(--bg-card, #ffffff)',
-          boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
-          overflow: 'visible',
+          border: '1px solid var(--border, #e6e4de)',
+          borderRadius: 16,
+          boxShadow: '0 6px 24px rgba(20, 20, 19, 0.05)',
         }}
       >
-        <div
-          style={{
-            background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
-            padding: '11px 18px',
-            borderRadius: '13px 13px 0 0',
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 12,
-            borderBottom: '1px solid var(--border, #e6e4de)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
-            {!config.consorciadoraNome || /ademicon/i.test(config.consorciadoraNome) ? (
-              <img
-                src="/ademicon.svg"
-                alt="Ademicon Consórcio e Investimento"
-                style={{ height: 44, width: 'auto', display: 'block', flexShrink: 0, marginRight: 6 }}
-              />
-            ) : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0, flexWrap: 'wrap' }}>
+          {!config.consorciadoraNome || /ademicon/i.test(config.consorciadoraNome) ? (
+            <img src="/ademicon.svg" alt="Ademicon Consórcio e Investimento" style={{ height: 46, width: 'auto', display: 'block', flexShrink: 0 }} />
+          ) : (
+            <span
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 10,
+                background: 'rgba(96, 0, 0, 0.08)',
+                color: 'var(--accent, #600000)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Landmark size={20} />
+            </span>
+          )}
+          <span aria-hidden style={{ width: 1, height: 38, background: 'var(--border, #e6e4de)' }} />
+          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary, #141413)', lineHeight: 1.2 }}>
+              {config.consultorNome || config.nomeAssessoria || 'Painel do Consultor'}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-muted)' }}>
               <span
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  background: 'rgba(96, 0, 0, 0.08)',
-                  border: '1px solid rgba(96, 0, 0, 0.18)',
+                  fontSize: 10.5,
+                  fontWeight: 700,
                   color: 'var(--accent, #600000)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
+                  background: 'rgba(96, 0, 0, 0.06)',
+                  border: '1px solid rgba(96, 0, 0, 0.16)',
+                  padding: '1px 8px',
+                  borderRadius: 99,
                 }}
               >
-                <Landmark size={16} />
+                {config.papelUsuario === 'gestor' ? `Gestor · ${equipeResumo.length} vendedor(es)` : 'Consultor'}
               </span>
-            )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setAba('whatsapp')}
+                title="Abrir WhatsApp & Rotina"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '1px 8px',
+                  borderRadius: 99,
+                  color: waStatus === 'conectado' ? '#15803d' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#a16207' : '#b91c1c',
+                  background: waStatus === 'conectado' ? '#f0fdf4' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fefce8' : '#fef2f2',
+                  border: `1px solid ${waStatus === 'conectado' ? '#bbf7d0' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fde68a' : '#fecaca'}`,
+                }}
+              >
+                {waStatus === 'conectado' ? <Wifi size={11} /> : <WifiOff size={11} />}
+                {waStatus === 'conectado'
+                  ? `WhatsApp conectado · ${gruposWa.length} grupo(s)`
+                  : waStatus === 'qrcode' || waStatus === 'conectando'
+                    ? 'WhatsApp aguardando QR Code'
+                    : 'WhatsApp desconectado · clique para conectar'}
+              </button>
+              {(config.razaoSocialConsultor || (config.papelUsuario !== 'gestor' && config.gestorNome)) && (
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 420 }}>
+                  {config.razaoSocialConsultor || ''}
+                  {config.papelUsuario !== 'gestor' && config.gestorNome ? `${config.razaoSocialConsultor ? ' · ' : ''}Gestor: ${config.gestorNome}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => {
+              carregar();
+              consultarWhatsApp();
+              carregarGruposWa();
+            }}
+            className="btn btn-secondary"
+            style={{ height: 36, width: 36, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+            title="Atualizar carteira e grupos"
+            aria-label="Atualizar carteira e grupos"
+          >
+            <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
+          </button>
+          {!usuarioSomenteConsorcio && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 36, padding: '0 12px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              onClick={alternarTelaDedicada}
+              title={telaDedicada ? 'Mostrar menu lateral do sistema' : 'Abrir Consórcios em tela cheia'}
+            >
+              {telaDedicada ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              {telaDedicada ? 'Menu' : 'Tela cheia'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ height: 36, padding: '0 16px', fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 7 }}
+            onClick={() => {
+              setAba('boletos');
+              setTimeout(() => fileInputRef.current?.click(), 60);
+            }}
+          >
+            <Upload size={15} /> Enviar boletos (PDF)
+          </button>
+          {(usuarioSomenteConsorcio || telaDedicada) && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 36, padding: '0 12px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--red)' }}
+              onClick={sairConta}
+              title="Sair da conta"
+            >
+              <LogOut size={14} /> Sair
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Abas: ficam presas no topo ao rolar a página */}
+      <nav
+        aria-label="Seções do consórcio"
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+          display: 'flex',
+          gap: 2,
+          overflowX: 'auto',
+          padding: '0 8px',
+          background: 'var(--bg-card, #ffffff)',
+          border: '1px solid var(--border, #e6e4de)',
+          borderRadius: 14,
+          boxShadow: '0 4px 14px rgba(20, 20, 19, 0.05)',
+        }}
+      >
+        {[
+          { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
+          { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
+          { id: 'assembleia', label: 'Resultado da Assembleia', icon: CalendarCheck2, badge: '' },
+          { id: 'whatsapp', label: 'WhatsApp & Grupos', icon: WhatsAppIcon, badge: '' },
+          { id: 'agenda', label: 'Agenda', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
+          { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
+          { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const ativo = aba === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setAba(tab.id as any)}
+              aria-current={ativo ? 'page' : undefined}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                height: 48,
+                padding: '0 14px',
+                whiteSpace: 'nowrap',
+                background: 'none',
+                border: 'none',
+                borderBottom: `2.5px solid ${ativo ? 'var(--accent, #600000)' : 'transparent'}`,
+                color: ativo ? 'var(--accent, #600000)' : 'var(--text-secondary, #57534e)',
+                fontSize: 13.5,
+                fontWeight: ativo ? 700 : 500,
+                cursor: 'pointer',
+              }}
+            >
+              <Icon size={15} />
+              <span>{tab.label}</span>
+              {tab.badge && (
                 <span
                   style={{
                     fontSize: 10.5,
                     fontWeight: 700,
-                    color: 'var(--accent, #600000)',
-                    background: 'rgba(96, 0, 0, 0.06)',
-                    border: '1px solid rgba(96, 0, 0, 0.16)',
                     padding: '1px 7px',
                     borderRadius: 99,
+                    background: ativo ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card2, #f4f3ef)',
+                    color: ativo ? 'var(--accent, #600000)' : 'var(--text-muted)',
+                    fontVariantNumeric: 'tabular-nums',
                   }}
                 >
-                  {config.papelUsuario === 'gestor' ? `Gestor · ${equipeResumo.length} vendedor(es)` : 'Consultor'}
+                  {tab.badge}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setAba('whatsapp')}
-                  title="Abrir WhatsApp & Rotina"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    padding: '1px 8px',
-                    borderRadius: 99,
-                    color: waStatus === 'conectado' ? '#15803d' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#a16207' : '#b91c1c',
-                    background: waStatus === 'conectado' ? '#f0fdf4' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fefce8' : '#fef2f2',
-                    border: `1px solid ${waStatus === 'conectado' ? '#bbf7d0' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fde68a' : '#fecaca'}`,
-                  }}
-                >
-                  {waStatus === 'conectado' ? <Wifi size={11} /> : <WifiOff size={11} />}
-                  {waStatus === 'conectado'
-                    ? `WhatsApp conectado · ${gruposWa.length} grupo(s)`
-                    : waStatus === 'qrcode' || waStatus === 'conectando'
-                      ? 'WhatsApp aguardando QR Code'
-                      : 'WhatsApp desconectado'}
-                </button>
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                {config.razaoSocialConsultor || config.nomeAssessoria || config.consultorNome || 'Ademicon · Consórcio e Investimento'}
-                {config.papelUsuario !== 'gestor' && config.gestorNome ? ` · Gestor: ${config.gestorNome}` : ''}
-              </div>
-            </div>
-          </div>
-
-          <div className="nfse-hero-actions" style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              onClick={() => (googleConnected ? setAba('agenda') : conectarGoogleAgenda())}
-              disabled={conectandoGoogle}
-            >
-              <CalendarCheck2 size={13} />
-              {conectandoGoogle ? 'Conectando...' : googleConnected ? 'Agenda' : 'Conectar Google'}
+              )}
+              {tab.id === 'whatsapp' && (
+                <span aria-hidden style={{ width: 7, height: 7, borderRadius: 99, background: waStatus === 'conectado' ? '#16a34a' : '#dc2626' }} />
+              )}
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              onClick={() => {
-                setAba('assembleia');
-              }}
-              title="Enviar imagem do resultado da assembleia nos grupos"
-            >
-              <CalendarCheck2 size={13} /> Resultado da Assembleia
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              onClick={() => {
-                setAba('carteira');
-                setSubAbaCarteira('carteira');
-                setTimeout(() => planilhaInputRef.current?.click(), 60);
-              }}
-              title="Cadastrar vários clientes de uma vez pela planilha (.xlsx, .xls ou .csv)"
-            >
-              <FileSpreadsheet size={13} /> Importar clientes (Excel)
-            </button>
-            {!usuarioSomenteConsorcio && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ height: 31, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                onClick={alternarTelaDedicada}
-                title={telaDedicada ? 'Mostrar menu lateral do sistema' : 'Abrir Consórcios em tela cheia dedicada'}
-              >
-                {telaDedicada ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                {telaDedicada ? 'Menu' : 'Tela dedicada'}
-              </button>
-            )}
-            {(usuarioSomenteConsorcio || telaDedicada) && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ height: 31, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--red)' }}
-                onClick={sairConta}
-                title="Sair da conta"
-              >
-                <LogOut size={13} /> Sair
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary nfse-hero-primary-btn"
-              style={{ height: 31, padding: '0 13px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              onClick={() => {
-                setAba('boletos');
-                setTimeout(() => fileInputRef.current?.click(), 60);
-              }}
-            >
-              <Upload size={14} /> Enviar boletos (PDF)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                carregar();
-                consultarWhatsApp();
-                carregarGruposWa();
-              }}
-              className="btn btn-secondary"
-              style={{ height: 31, width: 31, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-              title="Atualizar carteira e grupos"
-              aria-label="Atualizar carteira e grupos"
-            >
-              <RefreshCw size={13} className={carregando ? 'animate-spin' : ''} />
-            </button>
-          </div>
-        </div>
-
-        {/* Abas segmentadas */}
-        <div
-          style={{
-            padding: '8px 16px',
-            background: 'var(--bg-card2, #faf9f6)',
-            borderRadius: '0 0 13px 13px',
-            overflowX: 'auto',
-          }}
-        >
-          <div className="nfse-seg" style={{ flexWrap: 'nowrap' }}>
-            {[
-              { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
-              { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
-              { id: 'assembleia', label: 'Resultado Assembleia', icon: CalendarCheck2, badge: '' },
-              { id: 'whatsapp', label: 'WhatsApp & Rotina', icon: WhatsAppIcon, badge: '' },
-              { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
-              { id: 'agenda', label: 'Agenda Meet', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
-              { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const ativo = aba === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setAba(tab.id as any)}
-                  className={`nfse-seg-btn${ativo ? ' active' : ''}`}
-                  style={{ height: 30, padding: '0 12px', whiteSpace: 'nowrap' }}
-                >
-                  <Icon size={13} />
-                  <span>{tab.label}</span>
-                  {tab.badge && (
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        padding: '0 6px',
-                        borderRadius: 99,
-                        background: ativo ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card, #fff)',
-                        color: ativo ? 'var(--accent, #600000)' : 'var(--text-muted)',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                  {tab.id === 'whatsapp' && (
-                    <span
-                      aria-hidden
-                      style={{ width: 6, height: 6, borderRadius: 99, background: waStatus === 'conectado' ? '#16a34a' : '#dc2626' }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+          );
+        })}
+      </nav>
 
       {/* Primeiros passos: some quando tudo estiver pronto (ou quando o consultor fechar) */}
       {!carregando && config.papelUsuario !== 'gestor' && !ocultarPrimeirosPassos && passosPendentes > 0 && (
@@ -2486,24 +2460,22 @@ export default function ConsorcioPainel() {
 
       {/* Bento KPI Strip */}
       <div className="saas-bento-kpi-grid" style={{ marginBottom: 0 }}>
-        <div className="saas-obsidian-card">
+        <div className="saas-bento-kpi-card" style={{ borderTop: '3px solid var(--accent, #600000)' }}>
           <div className="saas-bento-kpi-top">
-            <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#dfd0ad' }}>
-              Volume em Cartas Ativas
-            </span>
-            <span className="saas-icon-box obsidian">
+            <span className="saas-bento-kpi-label">Volume em Cartas Ativas</span>
+            <span className="saas-icon-box burgundy">
               <Landmark size={15} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val" style={{ color: '#ffffff' }}>
+          <div className="saas-bento-kpi-val">
             {fmtBRL(resumo.carteiraTotalCartas)}
           </div>
-          <div style={{ fontSize: 12, color: '#cfcbc1', fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
             Parcelas mensais: {fmtBRL(resumo.carteiraParcelasMensal)} · {resumo.totalCotasAtivas} cota(s)
           </div>
         </div>
 
-        <div className="saas-bento-kpi-card" onClick={() => setAba('boletos')} style={{ cursor: 'pointer' }}>
+        <div className="saas-bento-kpi-card" onClick={() => setAba('boletos')} style={{ cursor: 'pointer', borderTop: '3px solid #16a34a' }}>
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Boletos Enviados (Mês)</span>
             <span className="saas-icon-box green">
@@ -2524,7 +2496,7 @@ export default function ConsorcioPainel() {
             setAba('carteira');
             setFiltroCarteira(resumo.clientesSemGrupo > 0 ? 'sem_grupo' : 'todos');
           }}
-          style={{ cursor: 'pointer' }}
+          style={{ cursor: 'pointer', borderTop: '3px solid #9f1239' }}
         >
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Carteira de Clientes</span>
@@ -2545,7 +2517,7 @@ export default function ConsorcioPainel() {
           </div>
         </div>
 
-        <div className="saas-bento-kpi-card" onClick={() => setAba('carteira')} style={{ cursor: 'pointer' }}>
+        <div className="saas-bento-kpi-card" onClick={() => setAba('carteira')} style={{ cursor: 'pointer', borderTop: '3px solid #b45309' }}>
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Assembleias (7 dias)</span>
             <span className="saas-icon-box gold">
