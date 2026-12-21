@@ -43,6 +43,7 @@ import {
   destinoPosLoginUsuario,
   ehSomenteConsorcio,
   ehUsuarioStandaloneSemEmpresa,
+  ehUsuarioTelaConsorcio,
 } from './rotas-modulos';
 
 const CLIENTES_MOCK: ClienteConsorcioItem[] = [
@@ -198,6 +199,14 @@ describe('Módulo Assessores de Consórcio — Parser de Boletos, Match Automát
     expect(res.valorParcela).toBe('1.980,00');
     expect(res.diaVencimento).toBe('12');
     expect(res.diaAssembleia).toBe('18');
+  });
+
+  it('consultor de consórcio com WhatsApp e NFS-e também abre a tela dedicada (sem barra lateral)', () => {
+    const rotas = [ROTA_SOMENTE_CONSORCIO, '/cliente/consorcio', '/cliente/whatsapp', '/cliente/nfse'];
+    expect(ehUsuarioTelaConsorcio(rotas)).toBe(true);
+    expect(destinoPosLoginUsuario({ role: 'cliente', allowedRoutes: rotas })).toBe('/cliente/consorcio');
+    // Quem só tem a tela de consórcio liberada entre outras não perde a barra lateral
+    expect(ehUsuarioTelaConsorcio(['/cliente/consorcio', '/cliente/dashboard', '/cliente/lancamentos'])).toBe(false);
   });
 
   it('isola rotas do módulo dedicado de Assessores de Consórcios corretamente', () => {

@@ -8,7 +8,7 @@ import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
 import PedirWhatsAppPf from '../../components/PedirWhatsAppPf';
 import { useAcessoNfse } from '../../lib/nfse/use-acesso-nfse';
-import { ehSomenteConsorcio } from '../../lib/rotas-modulos';
+import { ehUsuarioTelaConsorcio } from '../../lib/rotas-modulos';
 import { ehSomenteAgro, ehSomenteClinica, ehSomenteObras, ehSomenteObrasOuAgro } from '../../lib/rotas-modulos';
 
 const ROTA_NFSE = '/cliente/nfse';
@@ -141,7 +141,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       setIsSidebarCompact(localStorage.getItem('cf_sidebar_compact') === 'true');
       setConsorcioTelaDedicada(localStorage.getItem('cf_consorcio_tela_dedicada') === '1');
       const u = store.getCurrentUser();
-      setSomenteConsorcioUser(ehSomenteConsorcio(u?.allowedRoutes));
+      setSomenteConsorcioUser(ehUsuarioTelaConsorcio(u?.allowedRoutes));
     }
     const handleCompactChange = (e: Event) => {
       setIsSidebarCompact((e as CustomEvent).detail);

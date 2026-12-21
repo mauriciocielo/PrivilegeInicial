@@ -6,7 +6,7 @@ import Sidebar from '../../components/Sidebar';
 import TermoSistemaAceite from '../../components/TermoSistemaAceite';
 import FloatingCopilot from '../../components/FloatingCopilot';
 import WhatsAppGlobalNotifier from '../../components/WhatsAppGlobalNotifier';
-import { ehSomenteConsorcio } from '../../lib/rotas-modulos';
+import { ehUsuarioTelaConsorcio } from '../../lib/rotas-modulos';
 
 export default function ConsultorLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -175,7 +175,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
 
   const ocultarSidebarConsorcio =
     pathname === '/consultor/consorcio' &&
-    (ehSomenteConsorcio(currentUser.allowedRoutes) || consorcioTelaDedicada);
+    (ehUsuarioTelaConsorcio(currentUser.allowedRoutes) || consorcioTelaDedicada);
 
   return (
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>

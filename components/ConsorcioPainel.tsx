@@ -84,7 +84,7 @@ import {
 } from '../lib/consorcio-carteira-pro';
 import { parseValorBR } from '../lib/valor-br';
 import { store } from '../lib/store';
-import { ehSomenteConsorcio } from '../lib/rotas-modulos';
+import { ehUsuarioTelaConsorcio } from '../lib/rotas-modulos';
 
 const WhatsAppPlataformaConsorcio = dynamic(() => import('../app/consultor/whatsapp/page'), {
   ssr: false,
@@ -182,7 +182,7 @@ export default function ConsorcioPainel() {
 
   useEffect(() => {
     const u = store.getCurrentUser();
-    setUsuarioSomenteConsorcio(ehSomenteConsorcio(u?.allowedRoutes));
+    setUsuarioSomenteConsorcio(ehUsuarioTelaConsorcio(u?.allowedRoutes));
     if (typeof window !== 'undefined') {
       setTelaDedicada(localStorage.getItem('cf_consorcio_tela_dedicada') === '1');
     }
@@ -1946,7 +1946,7 @@ export default function ConsorcioPainel() {
     <div
       className="page-body"
       style={{
-        padding: '24px 32px',
+        padding: '14px 18px',
         background: 'var(--bg-base, #f6f5f2)',
         minHeight: '100%',
         overflowX: 'clip',
@@ -1963,7 +1963,7 @@ export default function ConsorcioPainel() {
           : {}),
       }}
     >
-      <div className="cli-shell">
+      <div className="cli-shell" style={{ maxWidth: 'none', gap: 16 }}>
       {/* Cabeçalho no padrão da tela de NFS-e: barra clara, status e ações à direita, abas segmentadas */}
       <div
         className="nfse-ui nfse-workbench-frame"
@@ -1991,9 +1991,9 @@ export default function ConsorcioPainel() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
             {!config.consorciadoraNome || /ademicon/i.test(config.consorciadoraNome) ? (
               <img
-                src="/images/ademicon-logo.png"
+                src="/ademicon.svg"
                 alt="Ademicon Consórcio e Investimento"
-                style={{ height: 22, width: 'auto', display: 'block', flexShrink: 0 }}
+                style={{ height: 44, width: 'auto', display: 'block', flexShrink: 0, marginRight: 6 }}
               />
             ) : (
               <span
@@ -2015,9 +2015,6 @@ export default function ConsorcioPainel() {
             )}
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
-                  Consórcios · Boletos &amp; Carteira
-                </span>
                 <span
                   style={{
                     fontSize: 10.5,

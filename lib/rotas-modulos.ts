@@ -74,6 +74,15 @@ export function ehSomenteConsorcio(allowedRoutes?: string[] | null): boolean {
   return routes.every((r) => ROTAS_MODULO_CONSORCIO.has(r));
 }
 
+/**
+ * Consultor de consórcio com tela dedicada (sem a barra lateral do sistema): quem só tem o módulo
+ * de consórcio, ou quem tem a marca "somente-consorcio" mesmo com WhatsApp/NFS-e liberados.
+ */
+export function ehUsuarioTelaConsorcio(allowedRoutes?: string[] | null): boolean {
+  const routes = limparWaScopeRoutes(allowedRoutes);
+  return ehSomenteConsorcio(routes) || routes.includes(ROTA_SOMENTE_CONSORCIO);
+}
+
 export function ehSomenteObrasOuAgro(allowedRoutes?: string[] | null): boolean {
   const routes = limparWaScopeRoutes(allowedRoutes);
   if (routes.length === 0) return false;
@@ -131,7 +140,7 @@ export function destinoPosLoginUsuario(
     if (ehSomenteObras(routes)) return '/consultor/obras';
     if (ehSomenteAgro(routes)) return '/consultor/agro';
     if (ehSomenteClinica(routes)) return '/consultor/clinica';
-    if (ehSomenteConsorcio(routes)) return '/consultor/consorcio';
+    if (ehUsuarioTelaConsorcio(routes)) return '/consultor/consorcio';
     if (ehSomenteObrasOuAgro(routes)) {
       if (routes.includes('/consultor/clinica') || routes.includes(ROTA_SOMENTE_CLINICA)) return '/consultor/clinica';
       if (routes.includes('/consultor/consorcio') || routes.includes(ROTA_SOMENTE_CONSORCIO)) return '/consultor/consorcio';
@@ -147,7 +156,7 @@ export function destinoPosLoginUsuario(
   if (ehSomenteObras(routes)) return '/cliente/obras';
   if (ehSomenteAgro(routes)) return '/cliente/agro';
   if (ehSomenteClinica(routes)) return '/cliente/clinica';
-  if (ehSomenteConsorcio(routes)) return '/cliente/consorcio';
+  if (ehUsuarioTelaConsorcio(routes)) return '/cliente/consorcio';
   if (ehSomenteObrasOuAgro(routes)) {
     if (routes.includes('/cliente/clinica') || routes.includes(ROTA_SOMENTE_CLINICA)) return '/cliente/clinica';
     if (routes.includes('/cliente/consorcio') || routes.includes(ROTA_SOMENTE_CONSORCIO)) return '/cliente/consorcio';
