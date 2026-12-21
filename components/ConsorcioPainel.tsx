@@ -4629,7 +4629,36 @@ export default function ConsorcioPainel() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  const proximo = config.responderPrivadoAuto === false;
+                  const novoCfg = { ...config, responderPrivadoAuto: proximo };
+                  setConfig(novoCfg);
+                  const res = await fetch('/api/consorcio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ acao: 'salvar_config', ...novoCfg }),
+                  }).catch(() => null);
+                  if (res?.ok) {
+                    toast.success(
+                      proximo
+                        ? `${config.nomeAssistente || 'Zoe'} ativada para responder no WhatsApp!`
+                        : `${config.nomeAssistente || 'Zoe'} desativada no WhatsApp (painel continua ativo).`
+                    );
+                  } else {
+                    toast.error('Erro ao atualizar status da assistente.');
+                  }
+                }}
+                className={`saas-delta-pill ${config.responderPrivadoAuto !== false ? 'up' : 'down'}`}
+                style={{ border: 'none', cursor: 'pointer', height: 30, padding: '0 12px', fontSize: 12, fontWeight: 700 }}
+                title="Clique para ligar ou desligar as respostas automáticas da IA no WhatsApp"
+              >
+                {config.responderPrivadoAuto !== false
+                  ? `${config.nomeAssistente || 'Zoe'} Ativa no WhatsApp (Desativar)`
+                  : `${config.nomeAssistente || 'Zoe'} Desativada no WhatsApp (Ativar)`}
+              </button>
               <button
                 type="button"
                 onClick={() => setSubAbaZoe('ensinar')}
