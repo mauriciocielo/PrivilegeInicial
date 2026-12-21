@@ -138,6 +138,31 @@ function fmtBRL(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 }
 
+/** Exemplo usado só na prévia da legenda (nada disso é enviado). */
+const EXEMPLO_VARIAVEIS_LEGENDA: Record<string, string> = {
+  '{nome}': 'Maria',
+  '{cota_contemplada}': '762',
+  '{cota}': '435',
+  '{grupo}': '1673',
+};
+
+/** Mostra a legenda como o WhatsApp exibe: *negrito*, _itálico_, ~riscado~ e ```monoespaçado```. */
+function previaFormatacaoWhatsApp(texto: string): React.ReactNode {
+  const comExemplo = Object.entries(EXEMPLO_VARIAVEIS_LEGENDA).reduce((t, [k, v]) => t.split(k).join(v), texto);
+  const padrao = /(```[^`]+```|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g;
+  return comExemplo.split('\n').map((linha, i) => (
+    <div key={i} style={{ minHeight: '1.35em' }}>
+      {linha.split(padrao).map((parte, j) => {
+        if (/^```[^`]+```$/.test(parte)) return <code key={j} style={{ fontFamily: 'monospace' }}>{parte.slice(3, -3)}</code>;
+        if (/^\*[^*\n]+\*$/.test(parte)) return <strong key={j}>{parte.slice(1, -1)}</strong>;
+        if (/^_[^_\n]+_$/.test(parte)) return <em key={j}>{parte.slice(1, -1)}</em>;
+        if (/^~[^~\n]+~$/.test(parte)) return <s key={j}>{parte.slice(1, -1)}</s>;
+        return <span key={j}>{parte}</span>;
+      })}
+    </div>
+  ));
+}
+
 function iniciaisNome(nome: string): string {
   const parts = String(nome || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'CS';
@@ -257,6 +282,44 @@ export default function ConsorcioPainel() {
       if (!el) return;
       el.focus();
       const pos = ini + tag.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+  // Negrito/itálico/riscado do WhatsApp em volta do trecho selecionado (ou do cursor)
+  const formatarLegenda = (marca: string, fim: string = marca) => {
+    const el = legendaAssembleiaRef.current;
+    const atual = el ? el.value : resAssLegenda;
+    const ini = el && typeof el.selectionStart === 'number' ? el.selectionStart : atual.length;
+    const fimSel = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : ini;
+    let sel = atual.slice(ini, fimSel);
+    // Espaço no fim da seleção fica fora da marca (o WhatsApp não formata "*texto *")
+    const espacoFinal = sel.match(/\s+$/)?.[0] || '';
+    sel = sel.slice(0, sel.length - espacoFinal.length);
+    const novo = atual.slice(0, ini) + marca + sel + fim + espacoFinal + atual.slice(fimSel);
+    setResAssLegenda(novo);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      if (sel) el.setSelectionRange(ini + marca.length, ini + marca.length + sel.length);
+      else el.setSelectionRange(ini + marca.length, ini + marca.length);
+    });
+  };
+  const listaLegenda = () => {
+    const el = legendaAssembleiaRef.current;
+    const atual = el ? el.value : resAssLegenda;
+    const ini = el && typeof el.selectionStart === 'number' ? el.selectionStart : atual.length;
+    const fimSel = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : ini;
+    const inicioLinha = atual.lastIndexOf('\n', ini - 1) + 1;
+    const bloco = atual.slice(inicioLinha, fimSel);
+    const comMarcador = bloco
+      .split('\n')
+      .map((l) => (l.trim() && !/^\s*•\s/.test(l) ? `• ${l}` : l || '• '))
+      .join('\n');
+    setResAssLegenda(atual.slice(0, inicioLinha) + comMarcador + atual.slice(fimSel));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = inicioLinha + comMarcador.length;
       el.setSelectionRange(pos, pos);
     });
   };
@@ -5798,16 +5861,65 @@ export default function ConsorcioPainel() {
             )}
           </div>
           {!resAssSemLegenda && (
-            <textarea
-              className="form-control"
-              rows={5}
-              style={{ fontSize: 12.5 }}
-              value={resAssLegenda}
-              ref={legendaAssembleiaRef}
-              onFocus={(e) => (legendaAssembleiaRef.current = e.currentTarget)}
-              onChange={(e) => setResAssLegenda(e.target.value)}
-              placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
-            />
+            <div>
+              <div className="legenda-toolbar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, #faf9f6)' }}>
+                {[
+                  { r: 'B', t: 'Negrito (*texto*)', a: () => formatarLegenda('*'), s: { fontWeight: 800 } },
+                  { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
+                  { r: 'S', t: 'Riscado (~texto~)', a: () => formatarLegenda('~'), s: { textDecoration: 'line-through' } },
+                  { r: '</>', t: 'Monoespaçado (```texto```)', a: () => formatarLegenda('```'), s: { fontFamily: 'monospace', fontSize: 11 } },
+                  { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: listaLegenda, s: { fontSize: 11 } },
+                ].map((b) => (
+                  <button
+                    key={b.r}
+                    type="button"
+                    title={b.t}
+                    aria-label={b.t}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={b.a}
+                    className="btn btn-secondary"
+                    style={{ height: 26, minWidth: 28, padding: '0 8px', fontSize: 12.5, ...(b.s as any) }}
+                  >
+                    {b.r}
+                  </button>
+                ))}
+                <span style={{ width: 1, height: 18, background: 'var(--border)', margin: '0 4px' }} />
+                {['📊', '🎉', '🏆', '✅', '📌', '💰', '👏', '🙏'].map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    title={`Inserir ${em}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => inserirVariavelLegenda(em)}
+                    className="btn btn-secondary"
+                    style={{ height: 26, width: 28, padding: 0, fontSize: 14 }}
+                  >
+                    {em}
+                  </button>
+                ))}
+                <span style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--text-muted)' }}>Selecione o texto e clique para formatar</span>
+              </div>
+              <textarea
+                className="form-control"
+                rows={7}
+                style={{ fontSize: 13.5, lineHeight: 1.45, borderRadius: '0 0 10px 10px', resize: 'vertical' }}
+                value={resAssLegenda}
+                ref={legendaAssembleiaRef}
+                onFocus={(e) => (legendaAssembleiaRef.current = e.currentTarget)}
+                onChange={(e) => setResAssLegenda(e.target.value)}
+                placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
+              />
+              {resAssLegenda.trim() && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>Prévia no WhatsApp (com dados de exemplo)</div>
+                  <div style={{ background: '#efeae2', borderRadius: 10, padding: 10 }}>
+                    <div style={{ background: '#d9fdd3', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 420, fontSize: 13, lineHeight: 1.35, color: '#111b21', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
+                      {previaFormatacaoWhatsApp(resAssLegenda)}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
           <div style={{ display: 'flex', gap: 8 }}>
             <button
@@ -5957,16 +6069,65 @@ export default function ConsorcioPainel() {
                   </button>
                 ))}
               </div>
-              <textarea
-                className="form-control"
-                rows={5}
-                style={{ fontSize: 12.5 }}
-                value={resAssLegenda}
-                ref={legendaAssembleiaRef}
-                onFocus={(e) => (legendaAssembleiaRef.current = e.currentTarget)}
-                onChange={(e) => setResAssLegenda(e.target.value)}
-                placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
-              />
+              <div>
+                <div className="legenda-toolbar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, #faf9f6)' }}>
+                  {[
+                    { r: 'B', t: 'Negrito (*texto*)', a: () => formatarLegenda('*'), s: { fontWeight: 800 } },
+                    { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
+                    { r: 'S', t: 'Riscado (~texto~)', a: () => formatarLegenda('~'), s: { textDecoration: 'line-through' } },
+                    { r: '</>', t: 'Monoespaçado (```texto```)', a: () => formatarLegenda('```'), s: { fontFamily: 'monospace', fontSize: 11 } },
+                    { r: '• Lista', t: 'Transforma as linhas selecionadas em lista', a: listaLegenda, s: { fontSize: 11 } },
+                  ].map((b) => (
+                    <button
+                      key={b.r}
+                      type="button"
+                      title={b.t}
+                      aria-label={b.t}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={b.a}
+                      className="btn btn-secondary"
+                      style={{ height: 26, minWidth: 28, padding: '0 8px', fontSize: 12.5, ...(b.s as any) }}
+                    >
+                      {b.r}
+                    </button>
+                  ))}
+                  <span style={{ width: 1, height: 18, background: 'var(--border)', margin: '0 4px' }} />
+                  {['📊', '🎉', '🏆', '✅', '📌', '💰', '👏', '🙏'].map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      title={`Inserir ${em}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => inserirVariavelLegenda(em)}
+                      className="btn btn-secondary"
+                      style={{ height: 26, width: 28, padding: 0, fontSize: 14 }}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                  <span style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--text-muted)' }}>Selecione o texto e clique para formatar</span>
+                </div>
+                <textarea
+                  className="form-control"
+                  rows={7}
+                  style={{ fontSize: 13.5, lineHeight: 1.45, borderRadius: '0 0 10px 10px', resize: 'vertical' }}
+                  value={resAssLegenda}
+                  ref={legendaAssembleiaRef}
+                  onFocus={(e) => (legendaAssembleiaRef.current = e.currentTarget)}
+                  onChange={(e) => setResAssLegenda(e.target.value)}
+                  placeholder="Ex: Bom dia {nome}! ... Neste mês, a cota contemplada foi a {cota_contemplada}, e a sua cota é: {cota} do grupo {grupo}."
+                />
+                {resAssLegenda.trim() && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>Prévia no WhatsApp (com dados de exemplo)</div>
+                    <div style={{ background: '#efeae2', borderRadius: 10, padding: 10 }}>
+                      <div style={{ background: '#d9fdd3', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 420, fontSize: 13, lineHeight: 1.35, color: '#111b21', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
+                        {previaFormatacaoWhatsApp(resAssLegenda)}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
