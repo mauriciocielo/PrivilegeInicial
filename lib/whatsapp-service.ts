@@ -2440,7 +2440,8 @@ export async function processIncomingMessage(params: {
   }
 
   // Mostra "gravando…"/"digitando…" imediatamente para o cliente do Léo enquanto processa a resposta
-  if (!ehGrupo && params.phone) {
+  // (não no WhatsApp do consórcio: lá quem fala é só a assistente de consórcio)
+  if (!ehGrupo && params.phone && !ownerId.startsWith('consorcio_')) {
     ehClientePrivilegeLeo(params.phone)
       .then((ehLeo) => {
         if (!ehLeo) return;
@@ -2529,6 +2530,14 @@ export async function processIncomingMessage(params: {
     } catch (err) {
       console.warn('[WhatsApp] Falha no atendimento de consórcios:', err);
     }
+  }
+
+  // WhatsApp do consultor de consórcio: só a assistente de consórcio responde. Se ela não respondeu
+  // (resposta automática desligada, grupo/contato que não é cliente, assunto fora do consórcio),
+  // a mensagem fica só no painel. Nunca cai no Léo nem no atendimento do escritório: eles mandavam,
+  // pelo número do consultor, resposta de contabilidade e até dados financeiros de quem escreveu.
+  if (ownerId.startsWith('consorcio_')) {
+    return { source: 'none' };
   }
 
   // Fallback seguro: paciente respondendo a lembrete de consulta enviado pelo WhatsApp padrão ('default')
