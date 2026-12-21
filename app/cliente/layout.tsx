@@ -171,7 +171,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
     somenteConsorcioUser || (pathname === '/cliente/consorcio' && consorcioTelaDedicada);
 
   return (
-    <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
+    <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}${ocultarSidebarConsorcio ? ' app-layout-sem-menu' : ''}`}>
       {!ocultarSidebarConsorcio && <Sidebar role="cliente" />}
       <main className="main-content" style={ocultarSidebarConsorcio ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : undefined}>
         {acessoNfse.carregando || (!authorized && acessoNfse.liberado) || (!authorized && !acessoNfse.liberado && pathname === ROTA_NFSE) ? (

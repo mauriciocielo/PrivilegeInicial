@@ -4272,3 +4272,22 @@ textarea:focus-visible {
 .cli-switch input:focus-visible + .cli-switch-track {
   box-shadow: 0 0 0 3px rgba(96, 0, 0, 0.16);
 }
+
+/* Tela dedicada (consultor de consórcio): sem menu lateral e sem topo, a página ocupa a tela inteira.
+   Sem isto a grade do desktop mantinha a coluna de 256px do menu vazia à esquerda. */
+@media (min-width: 1025px) {
+  .app-layout.app-layout-sem-menu {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-layout.app-layout-sem-menu > .main-content {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    min-height: 100vh;
+  }
+}
+.app-layout.app-layout-sem-menu > .main-content {
+  margin-left: 0;
+  width: 100%;
+  max-width: 100%;
+}

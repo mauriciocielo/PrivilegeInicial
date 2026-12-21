@@ -187,7 +187,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
     usuarioTelaConsorcio || (pathname === '/consultor/consorcio' && consorcioTelaDedicada);
 
   return (
-    <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}`}>
+    <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}${ocultarSidebarConsorcio ? ' app-layout-sem-menu' : ''}`}>
       {!ocultarSidebarConsorcio && <Sidebar role={currentUser.role as any} />}
       <main className="main-content" style={ocultarSidebarConsorcio ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : undefined}>
         {authorized ? (
