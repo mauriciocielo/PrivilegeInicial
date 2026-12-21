@@ -503,7 +503,9 @@ export async function POST(request: Request) {
       const painel = await carregarPainelConsorcio(donoId);
       const cliByCpf = new Map<string, string>();
       const cliByNome = new Map<string, string>();
-      for (const c of painel.clientes) {
+      // Só a carteira do próprio usuário: o gestor vê a equipe no painel, mas a planilha dele não mexe no cliente do vendedor
+      const clientesProprios = painel.clientes.filter((c) => !c.donoUserId || c.donoUserId === donoId);
+      for (const c of clientesProprios) {
         const cpfD = somenteDigitos(c.cpfCnpj);
         if (cpfD.length >= 11) cliByCpf.set(cpfD, c.id);
         const nm = normalizarTextoConsorcio(c.nome);
@@ -517,8 +519,12 @@ export async function POST(request: Request) {
       );
 
       let clientesCriados = 0;
+      let clientesAtualizados = 0;
+      let gruposVinculados = 0;
       let cotasCriadas = 0;
       let ignoradas = 0;
+      const clientePorId = new Map(clientesProprios.map((c) => [c.id, c]));
+      const atualizadosNestaImportacao = new Set<string>();
 
       for (const item of linhas) {
         const nome = String(item?.clienteNome || '').trim();
@@ -532,22 +538,63 @@ export async function POST(request: Request) {
         const email = String(item?.email || '').trim().toLowerCase();
         const nomeNorm = normalizarTextoConsorcio(nome);
 
+        const grupoJid = /@g\.us$/.test(String(item?.grupoWhatsappJid || '')) ? String(item.grupoWhatsappJid) : '';
+        const grupoNome = grupoJid ? String(item?.grupoWhatsappNome || '').trim().slice(0, 200) : '';
+
         let clienteId =
           (cpfDig.length >= 11 ? cliByCpf.get(cpfDig) : undefined) || cliByNome.get(nomeNorm);
+
+        // Cliente já existe: completa só o que está em branco (nunca sobrescreve o que o consultor já cadastrou)
+        if (clienteId && !atualizadosNestaImportacao.has(clienteId)) {
+          const atual = clientePorId.get(clienteId);
+          if (atual) {
+            const novoCpf = !somenteDigitos(atual.cpfCnpj) && cpfDig.length >= 11 ? cpf : '';
+            const novoTel = !somenteDigitos(atual.telefone || '') && tel ? tel : '';
+            const novoEmail = !(atual.email || '').trim() && email ? email : '';
+            const novoGrupo = !(atual.whatsappGrupoJid || '').trim() && grupoJid ? grupoJid : '';
+            if (novoCpf || novoTel || novoEmail || novoGrupo) {
+              await db.$executeRawUnsafe(
+                `UPDATE consorcio_clientes SET
+                   cpf_cnpj = CASE WHEN $3 <> '' THEN $3 ELSE cpf_cnpj END,
+                   telefone = CASE WHEN $4 <> '' THEN $4 ELSE telefone END,
+                   email = CASE WHEN $5 <> '' THEN $5 ELSE email END,
+                   whatsapp_grupo_jid = CASE WHEN $6 <> '' THEN $6 ELSE whatsapp_grupo_jid END,
+                   whatsapp_grupo_nome = CASE WHEN $6 <> '' THEN $7 ELSE whatsapp_grupo_nome END,
+                   updated_at = NOW()
+                 WHERE id = $1 AND dono_user_id = $2`,
+                clienteId,
+                donoId,
+                novoCpf,
+                novoTel,
+                novoEmail,
+                novoGrupo,
+                grupoNome
+              );
+              clientesAtualizados++;
+              if (novoGrupo) gruposVinculados++;
+              if (novoCpf) cliByCpf.set(cpfDig, clienteId);
+            }
+            atualizadosNestaImportacao.add(clienteId);
+          }
+        }
 
         if (!clienteId) {
           clienteId = crypto.randomUUID();
           await db.$executeRawUnsafe(
             `INSERT INTO consorcio_clientes
               (id, dono_user_id, nome, cpf_cnpj, telefone, email, vendedor_id, vendedor_nome, whatsapp_grupo_jid, whatsapp_grupo_nome, status, observacoes, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,'','','','','ativo','Importado via planilha',NOW(),NOW())`,
+             VALUES ($1,$2,$3,$4,$5,$6,'','',$7,$8,'ativo','Importado via planilha',NOW(),NOW())`,
             clienteId,
             donoId,
             nome,
             cpf,
             tel,
-            email
+            email,
+            grupoJid,
+            grupoNome
           );
+          if (grupoJid) gruposVinculados++;
+          atualizadosNestaImportacao.add(clienteId);
           if (cpfDig.length >= 11) cliByCpf.set(cpfDig, clienteId);
           if (nomeNorm) cliByNome.set(nomeNorm, clienteId);
           clientesCriados++;
@@ -589,7 +636,7 @@ export async function POST(request: Request) {
         cotasCriadas++;
       }
 
-      return NextResponse.json({ ok: true, clientesCriados, cotasCriadas, ignoradas });
+      return NextResponse.json({ ok: true, clientesCriados, clientesAtualizados, gruposVinculados, cotasCriadas, ignoradas });
     }
 
     if (acao === 'salvar_reuniao') {

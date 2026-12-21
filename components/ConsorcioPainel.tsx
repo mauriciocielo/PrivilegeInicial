@@ -74,6 +74,8 @@ import {
   calcularComissoesCarteiraConsorcio,
   gerarCsvModeloCarteiraConsorcio,
   parsearPlanilhaCarteiraConsorcio,
+  linhasDaMatrizPlanilha,
+  sugerirGrupoWhatsappCliente,
   type LinhaImportacaoCarteira,
 } from '../lib/consorcio-carteira-pro';
 import { parseValorBR } from '../lib/valor-br';
@@ -298,6 +300,13 @@ export default function ConsorcioPainel() {
   // Sub-aba da Carteira + Importador de Planilha Excel/CSV
   const [subAbaCarteira, setSubAbaCarteira] = useState<'carteira' | 'comissoes'>('carteira');
   const [planilhaPreview, setPlanilhaPreview] = useState<LinhaImportacaoCarteira[]>([]);
+  const [previewPlanilhaLimite, setPreviewPlanilhaLimite] = useState(25);
+  const [ocultarPrimeirosPassos, setOcultarPrimeirosPassos] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('consorcio_primeiros_passos_oculto') === '1') setOcultarPrimeirosPassos(true);
+    } catch {}
+  }, []);
   const [importandoPlanilha, setImportandoPlanilha] = useState(false);
   const planilhaInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -878,6 +887,63 @@ export default function ConsorcioPainel() {
     carregar();
   };
 
+  const [vinculandoGrupos, setVinculandoGrupos] = useState(false);
+  /** Casa pelo nome os clientes sem grupo com os grupos do WhatsApp. Só vincula quando há um candidato claro. */
+  const vincularGruposAutomatico = async () => {
+    if (gruposWa.length === 0) {
+      toast.error('Conecte o WhatsApp para carregar os grupos.');
+      setAba('whatsapp');
+      return;
+    }
+    const usados = new Set(clientes.map((c) => c.whatsappGrupoJid).filter(Boolean));
+    const pares: Array<{ cliente: ClienteConsorcioItem; grupo: GrupoWhatsAppItem }> = [];
+    for (const c of clientes) {
+      if (c.whatsappGrupoJid) continue;
+      const livres = gruposWa.filter((g) => !usados.has(g.jid));
+      const g = sugerirGrupoWhatsappCliente(c.nome, livres);
+      if (!g) continue;
+      const grupo = gruposWa.find((x) => x.jid === g.jid);
+      if (!grupo) continue;
+      usados.add(grupo.jid);
+      pares.push({ cliente: c, grupo });
+    }
+    if (pares.length === 0) {
+      toast.info('Nenhum grupo com o nome do cliente foi encontrado. Vincule manualmente na ficha do cliente.');
+      return;
+    }
+    const amostra = pares
+      .slice(0, 8)
+      .map((p) => `• ${p.cliente.nome} → ${p.grupo.nome}`)
+      .join('\n');
+    if (
+      !window.confirm(
+        `Encontrei ${pares.length} grupo(s) com o nome do cliente:\n\n${amostra}${pares.length > 8 ? `\n... e mais ${pares.length - 8}` : ''}\n\nVincular?`
+      )
+    )
+      return;
+    setVinculandoGrupos(true);
+    let ok = 0;
+    try {
+      for (const p of pares) {
+        const res = await fetch('/api/consorcio', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            entidade: 'cliente_grupo',
+            id: p.cliente.id,
+            whatsappGrupoJid: p.grupo.jid,
+            whatsappGrupoNome: p.grupo.nome,
+          }),
+        });
+        if (res.ok) ok++;
+      }
+    } finally {
+      setVinculandoGrupos(false);
+    }
+    toast.success(`${ok} grupo(s) vinculado(s).${ok < pares.length ? ` ${pares.length - ok} não deu certo.` : ''}`);
+    carregar();
+  };
+
   const limparFormCota = () => {
     setEditCotaId('');
     setCotaVendedorId('');
@@ -985,17 +1051,31 @@ export default function ConsorcioPainel() {
     }
   };
 
-  const baixarModeloPlanilha = () => {
-    const csv = '\uFEFF' + gerarCsvModeloCarteiraConsorcio();
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'modelo-carteira-consorcio.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+  const baixarModeloPlanilha = async () => {
+    // Modelo em Excel (.xlsx), com as mesmas colunas do CSV e a coluna do grupo do WhatsApp
+    try {
+      const XLSX = await import('xlsx');
+      const linhas = gerarCsvModeloCarteiraConsorcio()
+        .trim()
+        .split('\n')
+        .map((l) => l.split(';'));
+      const ws = XLSX.utils.aoa_to_sheet(linhas);
+      ws['!cols'] = linhas[0].map((h) => ({ wch: Math.max(12, h.length + 4) }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Carteira');
+      XLSX.writeFile(wb, 'modelo-carteira-consorcio.xlsx');
+    } catch {
+      const csv = '\uFEFF' + gerarCsvModeloCarteiraConsorcio();
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'modelo-carteira-consorcio.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
   };
 
   const lerArquivoPlanilha = async (file: File) => {
@@ -1008,15 +1088,37 @@ export default function ConsorcioPainel() {
         toast.error('Planilha vazia.');
         return;
       }
-      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[primeiraAba], { defval: '' });
+      // Procura a aba que tem a coluna do nome do cliente (relatório da administradora pode ter capa/filtros)
+      let rows: Array<Record<string, any>> = [];
+      for (const nomeAba of wb.SheetNames) {
+        const matriz = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[nomeAba], { header: 1, defval: '', raw: true });
+        rows = linhasDaMatrizPlanilha(matriz);
+        if (rows.length > 0) break;
+      }
       const parsed = parsearPlanilhaCarteiraConsorcio(rows, config.consorciadoraNome || '');
       if (parsed.length === 0) {
-        toast.error('Nenhuma linha válida encontrada. Confira se existe a coluna "Cliente" ou "Nome".');
+        toast.error('Nenhuma linha válida encontrada. A planilha precisa de uma coluna "Cliente" ou "Nome".');
         return;
       }
-      setPlanilhaPreview(parsed);
+      // Grupo do WhatsApp: pela coluna da planilha ou pelo nome do cliente (só quando há um candidato claro)
+      const gruposLivres = gruposWa.filter((g) => !clientes.some((c) => c.whatsappGrupoJid === g.jid));
+      let vinculados = 0;
+      const comGrupo = parsed.map((row) => {
+        const g = sugerirGrupoWhatsappCliente(row.clienteNome, gruposLivres, row.grupoWhatsappNome || '');
+        if (!g) return row;
+        vinculados++;
+        return { ...row, grupoWhatsappJid: g.jid, grupoWhatsappNome: g.nome };
+      });
+      setPlanilhaPreview(comGrupo);
+      setPreviewPlanilhaLimite(25);
       setSubAbaCarteira('carteira');
-      toast.success(`${parsed.length} registro(s) prontos para importação!`);
+      const comAviso = comGrupo.filter((r) => (r.avisos || []).length > 0).length;
+      toast.success(
+        `${comGrupo.length} linha(s) lida(s)` +
+          (vinculados > 0 ? `, ${vinculados} com grupo do WhatsApp encontrado` : '') +
+          (comAviso > 0 ? `. ${comAviso} com alerta para conferir` : '') +
+          '.'
+      );
     } catch {
       toast.error('Não foi possível ler o arquivo. Use formato .xlsx, .xls ou .csv.');
     }
@@ -1026,20 +1128,32 @@ export default function ConsorcioPainel() {
     if (planilhaPreview.length === 0) return;
     setImportandoPlanilha(true);
     try {
-      const res = await fetch('/api/consorcio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao: 'importar_carteira_lote', linhas: planilhaPreview }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(d.error || 'Erro ao importar planilha.');
-        return;
+      // Em blocos de 200 para planilhas grandes não estourarem o tempo da requisição
+      const tot = { clientesCriados: 0, clientesAtualizados: 0, gruposVinculados: 0, cotasCriadas: 0, ignoradas: 0 };
+      for (let i = 0; i < planilhaPreview.length; i += 200) {
+        const bloco = planilhaPreview.slice(i, i + 200);
+        const res = await fetch('/api/consorcio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ acao: 'importar_carteira_lote', linhas: bloco }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(
+            (d.error || 'Erro ao importar planilha.') +
+              (i > 0 ? ` As primeiras ${i} linhas já entraram; importe de novo que as repetidas são ignoradas.` : '')
+          );
+          carregar();
+          return;
+        }
+        for (const k of Object.keys(tot) as Array<keyof typeof tot>) tot[k] += Number(d[k] || 0);
       }
       toast.success(
-        `Importação concluída: ${d.clientesCriados} cliente(s) e ${d.cotasCriadas} cota(s) adicionada(s)` +
-          (d.ignoradas > 0 ? ` (${d.ignoradas} duplicada(s)/ignorada(s))` : '') +
-          '!'
+        `Importação concluída: ${tot.clientesCriados} cliente(s) novo(s), ${tot.cotasCriadas} cota(s)` +
+          (tot.clientesAtualizados > 0 ? `, ${tot.clientesAtualizados} cliente(s) completado(s)` : '') +
+          (tot.gruposVinculados > 0 ? `, ${tot.gruposVinculados} grupo(s) do WhatsApp vinculado(s)` : '') +
+          (tot.ignoradas > 0 ? `. ${tot.ignoradas} repetida(s) ignorada(s)` : '') +
+          '.'
       );
       setPlanilhaPreview([]);
       carregar();
@@ -1588,6 +1702,60 @@ export default function ConsorcioPainel() {
     [cotas]
   );
 
+  const reunioesAbertas = reunioes.filter((r) => r.status !== 'cancelada' && r.status !== 'realizada').length;
+  const primeirosPassos: Array<{ id: string; titulo: string; detalhe: string; feito: boolean; acao: () => void }> = [
+    {
+      id: 'whatsapp',
+      titulo: 'Conectar o WhatsApp',
+      detalhe: 'Leia o QR Code com o celular que fala com os clientes.',
+      feito: waStatus === 'conectado',
+      acao: () => setAba('whatsapp'),
+    },
+    {
+      id: 'telefone',
+      titulo: 'Cadastrar o seu WhatsApp',
+      detalhe: `Para a ${config.nomeAssistente || 'Zoe'} avisar você quando o cliente pedir ajuda.`,
+      feito: (config.telefoneAssessor || '').replace(/\D/g, '').length >= 10,
+      acao: () => setAba('whatsapp'),
+    },
+    {
+      id: 'clientes',
+      titulo: 'Importar os clientes',
+      detalhe: 'Planilha do Excel com nome, CPF, telefone, grupo e cota.',
+      feito: clientes.length > 0,
+      acao: () => {
+        setAba('carteira');
+        setSubAbaCarteira('carteira');
+        setTimeout(() => planilhaInputRef.current?.click(), 60);
+      },
+    },
+    {
+      id: 'grupos',
+      titulo: 'Vincular os grupos do WhatsApp',
+      detalhe:
+        resumo.clientesSemGrupo > 0
+          ? `${resumo.clientesSemGrupo} cliente(s) ainda sem grupo.`
+          : 'Cada cliente com o grupo onde recebe o boleto.',
+      feito: clientes.length > 0 && resumo.clientesSemGrupo === 0,
+      acao: () => {
+        setAba('carteira');
+        setSubAbaCarteira('carteira');
+        setFiltroCarteira('sem_grupo');
+      },
+    },
+    {
+      id: 'boletos',
+      titulo: 'Enviar os primeiros boletos',
+      detalhe: 'Comece com poucos e confira no histórico se chegaram.',
+      feito: resumo.boletosEnviadosMes > 0 || boletos.some((b) => b.statusEnvio === 'enviado'),
+      acao: () => {
+        setAba('boletos');
+        setTimeout(() => fileInputRef.current?.click(), 60);
+      },
+    },
+  ];
+  const passosPendentes = primeirosPassos.filter((p) => !p.feito).length;
+
   return (
     <div
       className="page-body"
@@ -1599,128 +1767,289 @@ export default function ConsorcioPainel() {
       }}
     >
       <div className="cli-shell">
-      {/* Cabeçalho Editorial Executivo */}
-      <div className="cli-hero">
-        <div style={{ minWidth: 240, flex: '1 1 320px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-            {(!config.consorciadoraNome || /ademicon/i.test(config.consorciadoraNome)) ? (
-              <div
+      {/* Cabeçalho no padrão da tela de NFS-e: barra clara, status e ações à direita, abas segmentadas */}
+      <div
+        className="nfse-ui nfse-workbench-frame"
+        style={{
+          borderRadius: 14,
+          border: '1px solid var(--border, #e6e4de)',
+          background: 'var(--bg-card, #ffffff)',
+          boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
+          overflow: 'visible',
+        }}
+      >
+        <div
+          style={{
+            background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+            padding: '11px 18px',
+            borderRadius: '13px 13px 0 0',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            borderBottom: '1px solid var(--border, #e6e4de)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
+            {!config.consorciadoraNome || /ademicon/i.test(config.consorciadoraNome) ? (
+              <img
+                src="/images/ademicon-logo.png"
+                alt="Ademicon Consórcio e Investimento"
+                style={{ height: 22, width: 'auto', display: 'block', flexShrink: 0 }}
+              />
+            ) : (
+              <span
                 style={{
-                  background: '#ffffff',
-                  padding: '7px 12px',
-                  borderRadius: 11,
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  background: 'rgba(96, 0, 0, 0.08)',
+                  border: '1px solid rgba(96, 0, 0, 0.18)',
+                  color: 'var(--accent, #600000)',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+                  justifyContent: 'center',
                   flexShrink: 0,
                 }}
               >
-                <img
-                  src="/images/ademicon-logo.png"
-                  alt="Ademicon Consórcio e Investimento"
-                  style={{ height: 24, width: 'auto', display: 'block' }}
-                />
-              </div>
-            ) : (
-              <span className="saas-icon-box obsidian" style={{ width: 44, height: 44, borderRadius: 12 }}>
-                <Landmark size={20} />
+                <Landmark size={16} />
               </span>
             )}
-            <div>
-              <h2 className="cli-hero-title">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                  Consórcios · Boletos &amp; Carteira
+                </span>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    color: 'var(--accent, #600000)',
+                    background: 'rgba(96, 0, 0, 0.06)',
+                    border: '1px solid rgba(96, 0, 0, 0.16)',
+                    padding: '1px 7px',
+                    borderRadius: 99,
+                  }}
+                >
+                  {config.papelUsuario === 'gestor' ? `Gestor · ${equipeResumo.length} vendedor(es)` : 'Consultor'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAba('whatsapp')}
+                  title="Abrir WhatsApp & Rotina"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '1px 8px',
+                    borderRadius: 99,
+                    color: waStatus === 'conectado' ? '#15803d' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#a16207' : '#b91c1c',
+                    background: waStatus === 'conectado' ? '#f0fdf4' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fefce8' : '#fef2f2',
+                    border: `1px solid ${waStatus === 'conectado' ? '#bbf7d0' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fde68a' : '#fecaca'}`,
+                  }}
+                >
+                  {waStatus === 'conectado' ? <Wifi size={11} /> : <WifiOff size={11} />}
+                  {waStatus === 'conectado'
+                    ? `WhatsApp conectado · ${gruposWa.length} grupo(s)`
+                    : waStatus === 'qrcode' || waStatus === 'conectando'
+                      ? 'WhatsApp aguardando QR Code'
+                      : 'WhatsApp desconectado'}
+                </button>
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                 {config.razaoSocialConsultor || config.nomeAssessoria || config.consultorNome || 'Ademicon · Consórcio e Investimento'}
-              </h2>
-              <div className="cli-hero-meta">
-                <span style={{ color: '#f5e6c4', fontWeight: 600 }}>
-                  {config.consorciadoraNome || 'Ademicon'}
-                </span>
-                <span>
-                  {config.papelUsuario === 'gestor'
-                    ? `Gestor · ${equipeResumo.length} vendedor(es)`
-                    : config.gestorNome
-                      ? `Consultor · Gestor: ${config.gestorNome}`
-                      : config.consultorNome
-                        ? `Consultor: ${config.consultorNome}`
-                        : 'Consultor'}
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#dfd0ad' }}>
-                  <Bot size={13} /> {config.nomeAssistente || 'Zoe'} · Assistente virtual{config.consultorNome ? ` de ${config.consultorNome}` : ''}
-                </span>
-                <span>{gruposWa.length} grupo(s) sincronizado(s)</span>
+                {config.papelUsuario !== 'gestor' && config.gestorNome ? ` · Gestor: ${config.gestorNome}` : ''}
+                {` · ${config.nomeAssistente || 'Zoe'} responde os clientes nos grupos`}
               </div>
             </div>
           </div>
+
+          <div className="nfse-hero-actions" style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              onClick={() => (googleConnected ? setAba('agenda') : conectarGoogleAgenda())}
+              disabled={conectandoGoogle}
+            >
+              <CalendarCheck2 size={13} />
+              {conectandoGoogle ? 'Conectando...' : googleConnected ? 'Agenda' : 'Conectar Google'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 31, padding: '0 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              onClick={() => {
+                setAba('carteira');
+                setSubAbaCarteira('carteira');
+                setTimeout(() => planilhaInputRef.current?.click(), 60);
+              }}
+              title="Cadastrar vários clientes de uma vez pela planilha (.xlsx, .xls ou .csv)"
+            >
+              <FileSpreadsheet size={13} /> Importar clientes (Excel)
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary nfse-hero-primary-btn"
+              style={{ height: 31, padding: '0 13px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              onClick={() => {
+                setAba('boletos');
+                setTimeout(() => fileInputRef.current?.click(), 60);
+              }}
+            >
+              <Upload size={14} /> Enviar boletos (PDF)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                carregar();
+                consultarWhatsApp();
+                carregarGruposWa();
+              }}
+              className="btn btn-secondary"
+              style={{ height: 31, width: 31, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              title="Atualizar carteira e grupos"
+              aria-label="Atualizar carteira e grupos"
+            >
+              <RefreshCw size={13} className={carregando ? 'animate-spin' : ''} />
+            </button>
+          </div>
         </div>
 
-        <div className="cli-hero-actions">
-          <button
-            type="button"
-            onClick={() => (googleConnected ? setAba('agenda') : conectarGoogleAgenda())}
-            disabled={conectandoGoogle}
-            className="cli-hero-btn"
-            style={{
-              background: googleConnected ? 'rgba(29, 78, 216, 0.22)' : undefined,
-              borderColor: googleConnected ? 'rgba(96, 165, 250, 0.42)' : undefined,
-            }}
-          >
-            <CalendarCheck2 size={14} />
-            {conectandoGoogle
-              ? 'Conectando...'
-              : googleConnected
-                ? 'Google Agenda'
-                : 'Conectar Google'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAba('whatsapp')}
-            className="cli-hero-btn"
-            style={{
-              background: waStatus === 'conectado' ? 'rgba(21, 128, 61, 0.22)' : undefined,
-              borderColor: waStatus === 'conectado' ? 'rgba(74, 222, 128, 0.4)' : undefined,
-            }}
-          >
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 99,
-                background:
-                  waStatus === 'conectado'
-                    ? '#4ade80'
-                    : waStatus === 'qrcode' || waStatus === 'conectando'
-                      ? '#fbbf24'
-                      : '#9ca3af',
-              }}
-            />
-            {waStatus === 'conectado' ? <Wifi size={14} /> : <WifiOff size={14} />}
-            <span>{waStatus === 'conectado' ? 'WhatsApp Online' : 'Conectar WhatsApp'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAba('boletos')}
-            className="cli-hero-btn gold"
-          >
-            <Upload size={14} /> Importar Boletos
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              carregar();
-              consultarWhatsApp();
-              carregarGruposWa();
-            }}
-            className="cli-hero-btn"
-            style={{ width: 34, padding: 0, justifyContent: 'center' }}
-            title="Atualizar carteira e grupos"
-            aria-label="Atualizar carteira e grupos"
-          >
-            <RefreshCw size={14} className={carregando ? 'animate-spin' : ''} />
-          </button>
+        {/* Abas segmentadas */}
+        <div
+          style={{
+            padding: '8px 16px',
+            background: 'var(--bg-card2, #faf9f6)',
+            borderRadius: '0 0 13px 13px',
+            overflowX: 'auto',
+          }}
+        >
+          <div className="nfse-seg" style={{ flexWrap: 'nowrap' }}>
+            {[
+              { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
+              { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
+              { id: 'whatsapp', label: 'WhatsApp & Rotina', icon: Smartphone, badge: '' },
+              { id: 'assistente', label: `${config.nomeAssistente || 'Zoe'} IA`, icon: Bot, badge: '' },
+              { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
+              { id: 'agenda', label: 'Agenda Meet', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
+              { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const ativo = aba === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAba(tab.id as any)}
+                  className={`nfse-seg-btn${ativo ? ' active' : ''}`}
+                  style={{ height: 30, padding: '0 12px', whiteSpace: 'nowrap' }}
+                >
+                  <Icon size={13} />
+                  <span>{tab.label}</span>
+                  {tab.badge && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        padding: '0 6px',
+                        borderRadius: 99,
+                        background: ativo ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card, #fff)',
+                        color: ativo ? 'var(--accent, #600000)' : 'var(--text-muted)',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                  {tab.id === 'whatsapp' && (
+                    <span
+                      aria-hidden
+                      style={{ width: 6, height: 6, borderRadius: 99, background: waStatus === 'conectado' ? '#16a34a' : '#dc2626' }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
+
+      {/* Primeiros passos: some quando tudo estiver pronto (ou quando o consultor fechar) */}
+      {!carregando && config.papelUsuario !== 'gestor' && !ocultarPrimeirosPassos && passosPendentes > 0 && (
+        <div className="cli-appt-group">
+          <div className="cli-appt-group-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Primeiros passos · {primeirosPassos.length - passosPendentes} de {primeirosPassos.length} prontos
+            </span>
+            <button
+              type="button"
+              className="cli-icon-action"
+              style={{ height: 28 }}
+              onClick={() => {
+                setOcultarPrimeirosPassos(true);
+                try {
+                  localStorage.setItem('consorcio_primeiros_passos_oculto', '1');
+                } catch {}
+              }}
+            >
+              Ocultar
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8, padding: '10px 16px 14px' }}>
+            {primeirosPassos.map((p, n) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={p.acao}
+                disabled={p.feito}
+                style={{
+                  textAlign: 'left',
+                  display: 'flex',
+                  gap: 9,
+                  alignItems: 'flex-start',
+                  padding: '9px 11px',
+                  borderRadius: 10,
+                  border: `1px solid ${p.feito ? '#bbf7d0' : 'var(--border, #e6e4de)'}`,
+                  background: p.feito ? '#f0fdf4' : 'var(--bg-card, #fff)',
+                  cursor: p.feito ? 'default' : 'pointer',
+                }}
+              >
+                {p.feito ? (
+                  <CheckCircle2 size={16} color="#16a34a" style={{ flexShrink: 0, marginTop: 1 }} />
+                ) : (
+                  <span
+                    style={{
+                      width: 16,
+                      height: 16,
+                      borderRadius: 99,
+                      border: '1.5px solid var(--accent, #600000)',
+                      color: 'var(--accent, #600000)',
+                      fontSize: 10,
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      marginTop: 1,
+                    }}
+                  >
+                    {n + 1}
+                  </span>
+                )}
+                <span>
+                  <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: p.feito ? '#15803d' : 'var(--text-primary)' }}>{p.titulo}</span>
+                  <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1, lineHeight: 1.35 }}>{p.detalhe}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Barra de Equipe (visível para Gestor de Consórcios) */}
       {config.papelUsuario === 'gestor' && equipeResumo.length > 0 && (
@@ -1883,41 +2212,6 @@ export default function ConsorcioPainel() {
             Consultar {config.nomeAssistente || 'Zoe'} para avisos e lances
           </div>
         </div>
-      </div>
-
-      {/* Abas */}
-      <div className="cli-tabs">
-        {[
-          { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
-          { id: 'carteira', label: 'Carteira & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
-          { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
-          { id: 'agenda', label: 'Agenda Meet', icon: Video, badge: reunioes.filter((r) => r.status !== 'cancelada' && r.status !== 'realizada').length > 0 ? String(reunioes.filter((r) => r.status !== 'cancelada' && r.status !== 'realizada').length) : '' },
-          { id: 'assistente', label: `${config.nomeAssistente || 'Zoe'} IA`, icon: Bot, badge: '' },
-          { id: 'whatsapp', label: 'WhatsApp & Rotina', icon: Smartphone, badge: waStatus === 'conectado' ? 'ON' : '' },
-          { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const ativo = aba === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setAba(tab.id as any)}
-              className={`cli-tab-btn${ativo ? ' active' : ''}`}
-            >
-              <Icon size={15} color={ativo ? 'var(--accent)' : undefined} />
-              <span>{tab.label}</span>
-              {tab.badge && (
-                <span
-                  className="cli-tab-count"
-                  style={tab.badge === 'ON' ? { background: 'var(--green-bg)', color: 'var(--green)' } : undefined}
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
       </div>
 
       {carregando ? (
@@ -2345,6 +2639,17 @@ export default function ConsorcioPainel() {
                       {f.label}
                     </button>
                   ))}
+                  {resumo.clientesSemGrupo > 0 && (
+                    <button
+                      type="button"
+                      onClick={vincularGruposAutomatico}
+                      disabled={vinculandoGrupos}
+                      className="cli-filter-pill"
+                      title="Procura nos grupos do WhatsApp um grupo com o nome do cliente"
+                    >
+                      <Wand2 size={12} /> {vinculandoGrupos ? 'Vinculando...' : 'Vincular grupos automaticamente'}
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -2366,9 +2671,9 @@ export default function ConsorcioPainel() {
                 onClick={baixarModeloPlanilha}
                 className="cli-icon-action"
                 style={{ height: 34, padding: '0 10px' }}
-                title="Baixar planilha modelo CSV"
+                title="Baixar a planilha modelo (Excel)"
               >
-                <FileSpreadsheet size={13} /> Modelo CSV
+                <FileSpreadsheet size={13} /> Planilha modelo
               </button>
               <button
                 type="button"
@@ -2409,7 +2714,7 @@ export default function ConsorcioPainel() {
                     Pré-visualização da Planilha ({planilhaPreview.length} cota(s) detectada(s))
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 10 }}>
-                    Clientes duplicados são agrupados automaticamente pelo CPF/Nome
+                    Mesmo CPF ou nome vira um cliente só com várias cotas. Cliente já cadastrado só ganha o que estiver em branco.
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -2436,35 +2741,106 @@ export default function ConsorcioPainel() {
                 <table className="data-table" style={{ width: '100%' }}>
                   <thead>
                     <tr>
+                      <th>Linha</th>
                       <th>Cliente</th>
+                      <th>Situação</th>
                       <th>CPF/CNPJ</th>
-                      <th>Consorciadora</th>
                       <th>Grupo / Cota</th>
-                      <th>Carta</th>
-                      <th>Parcela</th>
-                      <th>Status</th>
+                      <th>Carta · Parcela</th>
+                      <th>Grupo do WhatsApp</th>
+                      <th>Alertas</th>
+                      <th aria-label="Remover" />
                     </tr>
                   </thead>
                   <tbody>
-                    {planilhaPreview.slice(0, 12).map((row, idx) => (
-                      <tr key={idx}>
-                        <td style={{ fontWeight: 600 }}>{row.clienteNome}</td>
-                        <td>{row.cpfCnpj || '—'}</td>
-                        <td>{row.administradora || '—'}</td>
-                        <td>
-                          {row.grupo || '—'} / {row.cota || '—'}
-                          {row.apelido ? ` (${row.apelido})` : ''}
-                        </td>
-                        <td>{fmtBRL(row.valorCarta)}</td>
-                        <td>{fmtBRL(row.valorParcela)}</td>
-                        <td>{STATUS_COTA_META[row.status]?.label || row.status}</td>
-                      </tr>
-                    ))}
+                    {planilhaPreview.slice(0, previewPlanilhaLimite).map((row, idx) => {
+                      const cpfD = (row.cpfCnpj || '').replace(/\D/g, '');
+                      const existente = clientes.find(
+                        (c) =>
+                          (cpfD.length >= 11 && (c.cpfCnpj || '').replace(/\D/g, '') === cpfD) ||
+                          c.nome.trim().toLowerCase() === row.clienteNome.trim().toLowerCase()
+                      );
+                      const avisos = row.avisos || [];
+                      return (
+                        <tr key={idx}>
+                          <td style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>{row.linhaPlanilha || idx + 2}</td>
+                          <td style={{ fontWeight: 600 }}>{row.clienteNome}</td>
+                          <td>
+                            {existente ? (
+                              <span className="cli-filter-pill" style={{ height: 22, fontSize: 11, cursor: 'default' }}>Já cadastrado</span>
+                            ) : (
+                              <span className="cli-filter-pill active" style={{ height: 22, fontSize: 11, cursor: 'default' }}>Novo</span>
+                            )}
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{row.cpfCnpj || '—'}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {row.grupo || '—'} / {row.cota || '—'}
+                            {row.apelido ? ` (${row.apelido})` : ''}
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                            {fmtBRL(row.valorCarta)} · {fmtBRL(row.valorParcela)}
+                          </td>
+                          <td>
+                            {existente?.whatsappGrupoJid ? (
+                              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{existente.whatsappGrupoNome || 'Já vinculado'}</span>
+                            ) : gruposWa.length > 0 ? (
+                              <select
+                                className="form-control"
+                                style={{ height: 30, fontSize: 12, minWidth: 170, padding: '0 8px' }}
+                                value={row.grupoWhatsappJid || ''}
+                                onChange={(e) => {
+                                  const g = gruposWa.find((x) => x.jid === e.target.value);
+                                  setPlanilhaPreview((prev) =>
+                                    prev.map((r, k) =>
+                                      k === idx ? { ...r, grupoWhatsappJid: g?.jid || '', grupoWhatsappNome: g?.nome || '' } : r
+                                    )
+                                  );
+                                }}
+                              >
+                                <option value="">Sem grupo</option>
+                                {gruposWa.map((g) => (
+                                  <option key={g.jid} value={g.jid}>
+                                    {g.nome}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                {row.grupoWhatsappNome ? `${row.grupoWhatsappNome} (conecte o WhatsApp)` : '—'}
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ fontSize: 11.5, color: avisos.length ? 'var(--yellow)' : 'var(--text-muted)', minWidth: 160 }}>
+                            {avisos.length ? avisos.join(' · ') : 'OK'}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="cli-icon-action"
+                              style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }}
+                              title="Tirar esta linha da importação"
+                              aria-label="Tirar esta linha da importação"
+                              onClick={() => setPlanilhaPreview((prev) => prev.filter((_, k) => k !== idx))}
+                            >
+                              <X size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
-                {planilhaPreview.length > 12 && (
+                {planilhaPreview.length > previewPlanilhaLimite && (
                   <div style={{ padding: '8px 14px', fontSize: 12, color: 'var(--text-muted)', borderTop: '1px solid var(--border-light)' }}>
-                    ... e mais {planilhaPreview.length - 12} linha(s) pronta(s) para importar.
+                    Mostrando {previewPlanilhaLimite} de {planilhaPreview.length} linha(s). Todas entram na importação.{' '}
+                    <button
+                      type="button"
+                      className="cli-icon-action"
+                      style={{ height: 26, display: 'inline-flex' }}
+                      onClick={() => setPreviewPlanilhaLimite((n) => n + 50)}
+                    >
+                      Ver mais 50
+                    </button>
                   </div>
                 )}
               </div>

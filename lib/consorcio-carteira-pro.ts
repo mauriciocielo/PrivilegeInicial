@@ -27,6 +27,97 @@ export interface LinhaImportacaoCarteira {
   status: StatusCotaConsorcio;
   comissaoPct: number;
   comissaoParcelas: number;
+  /** Nome do grupo do WhatsApp do cliente, quando a planilha traz (vinculado pelo nome no painel). */
+  grupoWhatsappNome?: string;
+  /** JID do grupo já resolvido no painel (casado pelo nome com os grupos do WhatsApp conectado). */
+  grupoWhatsappJid?: string;
+  /** Linha da planilha (1 = cabeçalho), para o consultor achar o erro no Excel. */
+  linhaPlanilha?: number;
+  /** Alertas da linha: CPF inválido, telefone sem DDD etc. Não impedem a importação. */
+  avisos?: string[];
+}
+
+const ALIASES_NOME_CLIENTE = ['cliente', 'nome', 'consorciado', 'titular', 'razao social', 'pagador'];
+
+/** CPF (dígitos verificadores) ou CNPJ. */
+export function documentoCpfCnpjValido(valor: string): boolean {
+  const v = somenteDigitos(valor);
+  const calc = (base: string, pesos: number[], mod10: boolean) => {
+    let soma = 0;
+    for (let i = 0; i < base.length; i++) soma += Number(base[i]) * pesos[i];
+    if (mod10) {
+      const r = (soma * 10) % 11;
+      return r === 10 ? 0 : r;
+    }
+    const r = soma % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  if (v.length === 11) {
+    if (/^(\d)\1{10}$/.test(v)) return false;
+    const d1 = calc(v.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2], true);
+    const d2 = calc(v.slice(0, 10), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2], true);
+    return d1 === Number(v[9]) && d2 === Number(v[10]);
+  }
+  if (v.length === 14) {
+    if (/^(\d)\1{13}$/.test(v)) return false;
+    const d1 = calc(v.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], false);
+    const d2 = calc(v.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], false);
+    return d1 === Number(v[12]) && d2 === Number(v[13]);
+  }
+  return false;
+}
+
+/**
+ * O Excel guarda CPF como número e corta o zero da frente (060.749.539-10 vira 6074953910).
+ * Repõe os zeros: 9-10 dígitos → CPF; 12-13 dígitos → CNPJ.
+ */
+export function corrigirDocumentoPlanilha(raw: string): string {
+  let d = somenteDigitos(String(raw || '').replace(/[.,]0+$/, ''));
+  if (d.length >= 9 && d.length <= 10) d = d.padStart(11, '0');
+  else if (d.length >= 12 && d.length <= 13) d = d.padStart(14, '0');
+  return d;
+}
+
+/** Telefone para WhatsApp: tira o 0 de operadora/DDD e o 55 repetido. Devolve só dígitos. */
+export function normalizarTelefonePlanilha(raw: string): string {
+  let d = somenteDigitos(String(raw || '').replace(/[.,]0+$/, ''));
+  if (!d) return '';
+  if (d.startsWith('0055')) d = d.slice(2);
+  if (d.length >= 11 && d.length <= 12 && d.startsWith('0')) d = d.replace(/^0+/, '');
+  if (d.length >= 12 && d.startsWith('55')) return d;
+  return d;
+}
+
+/**
+ * Planilha exportada do sistema da administradora costuma ter título, filtros e linhas em branco
+ * antes do cabeçalho. Acha a linha de cabeçalho (a que tem a coluna do nome do cliente) e devolve
+ * as linhas seguintes como objetos { coluna: valor }, com o número da linha original.
+ */
+export function linhasDaMatrizPlanilha(matriz: any[][]): Array<Record<string, any>> {
+  const linhas = Array.isArray(matriz) ? matriz : [];
+  let idxCab = -1;
+  for (let i = 0; i < Math.min(linhas.length, 30); i++) {
+    const cels = (linhas[i] || []).map((c) => normalizarTextoConsorcio(String(c ?? '')));
+    const temNome = cels.some((c) => ALIASES_NOME_CLIENTE.some((a) => c === a || c.startsWith(`${a} `)));
+    const preenchidas = cels.filter(Boolean).length;
+    if (temNome && preenchidas >= 2) {
+      idxCab = i;
+      break;
+    }
+  }
+  if (idxCab < 0) return [];
+  const cab = (linhas[idxCab] || []).map((c, i) => String(c ?? '').trim() || `coluna_${i + 1}`);
+  const saida: Array<Record<string, any>> = [];
+  for (let i = idxCab + 1; i < linhas.length; i++) {
+    const row = linhas[i] || [];
+    if (!row.some((c) => String(c ?? '').trim() !== '')) continue;
+    const obj: Record<string, any> = { __linha: i + 1 };
+    cab.forEach((h, j) => {
+      obj[h] = row[j] ?? '';
+    });
+    saida.push(obj);
+  }
+  return saida;
 }
 
 function normalizarTipoBemPlanilha(raw: string): TipoBemConsorcio {
@@ -49,7 +140,38 @@ function normalizarStatusPlanilha(raw: string): StatusCotaConsorcio {
   return 'ativa';
 }
 
-function pegarColuna(rowNorm: Record<string, any>, aliases: string[]): string {
+/** Valor da célula sem passar por texto: número do Excel continua número (2450.5 não vira 24505). */
+function pegarColunaBruta(rowNorm: Record<string, any>, aliases: string[], excluir?: RegExp): unknown {
+  for (const a of aliases) {
+    const v = rowNorm[a];
+    if (v !== undefined && v !== null && String(v).trim() !== '') return v;
+  }
+  const keys = Object.keys(rowNorm);
+  for (const a of aliases) {
+    const hit = keys.find((k) => k.includes(a) && !(excluir && excluir.test(k)));
+    if (hit && rowNorm[hit] !== undefined && rowNorm[hit] !== null && String(rowNorm[hit]).trim() !== '') return rowNorm[hit];
+  }
+  return '';
+}
+
+/**
+ * Dia do mês vindo da planilha: "15", 15, "15/01/2027", data do Excel (número de série) ou Date.
+ */
+export function diaDoMesPlanilha(raw: unknown, padrao: number): number {
+  let dia = 0;
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) dia = raw.getDate();
+  else if (typeof raw === 'number' && Number.isFinite(raw)) {
+    if (raw >= 1 && raw <= 31) dia = Math.trunc(raw);
+    else if (raw > 59) dia = new Date(Math.round((raw - 25569) * 86400000)).getUTCDate();
+  } else {
+    const t = String(raw ?? '').trim();
+    const m = t.match(/^(\d{1,2})[/.-]\d{1,2}(?:[/.-]\d{2,4})?$/) || t.match(/(?:^|\D)(\d{1,2})(?:\D|$)/);
+    if (m) dia = Number(m[1]);
+  }
+  return dia >= 1 && dia <= 31 ? dia : padrao;
+}
+
+function pegarColuna(rowNorm: Record<string, any>, aliases: string[], excluir?: RegExp): string {
   for (const a of aliases) {
     if (rowNorm[a] !== undefined && rowNorm[a] !== null && String(rowNorm[a]).trim() !== '') {
       return String(rowNorm[a]).trim();
@@ -57,7 +179,7 @@ function pegarColuna(rowNorm: Record<string, any>, aliases: string[]): string {
   }
   const keys = Object.keys(rowNorm);
   for (const a of aliases) {
-    const hit = keys.find((k) => k.includes(a));
+    const hit = keys.find((k) => k.includes(a) && !(excluir && excluir.test(k)));
     if (hit && rowNorm[hit] !== undefined && rowNorm[hit] !== null && String(rowNorm[hit]).trim() !== '') {
       return String(rowNorm[hit]).trim();
     }
@@ -81,19 +203,32 @@ export function parsearPlanilhaCarteiraConsorcio(
       rowNorm[normalizarTextoConsorcio(k)] = v;
     }
 
-    const clienteNome = pegarColuna(rowNorm, [
-      'cliente',
-      'nome',
-      'consorciado',
-      'titular',
-      'razao social',
-      'pagador',
-    ]);
+    const clienteNome = pegarColuna(
+      rowNorm,
+      ALIASES_NOME_CLIENTE,
+      /grupo|vendedor|consultor|administradora|consorciadora|whats|banco|bem\b/
+    ).replace(/\s+/g, ' ');
     if (!clienteNome || clienteNome.length < 2) continue;
+    // Linha de total/rodapé do relatório da administradora
+    if (/^(total|subtotal|soma|quantidade)\b/i.test(normalizarTextoConsorcio(clienteNome))) continue;
 
+    const avisos: string[] = [];
     const cpfRaw = pegarColuna(rowNorm, ['cpf cnpj', 'cpf', 'cnpj', 'documento', 'doc']);
-    const cpfCnpj = cpfRaw ? formatarCpfCnpj(cpfRaw) : '';
-    const telefone = somenteDigitos(pegarColuna(rowNorm, ['whatsapp', 'telefone', 'celular', 'fone', 'tel']));
+    const cpfDig = cpfRaw ? corrigirDocumentoPlanilha(cpfRaw) : '';
+    const cpfCnpj = cpfDig ? formatarCpfCnpj(cpfDig) : '';
+    if (!cpfDig) avisos.push('Sem CPF/CNPJ: o boleto só vai ser reconhecido pelo nome');
+    else if (!documentoCpfCnpjValido(cpfDig)) avisos.push('CPF/CNPJ com dígito inválido, confira');
+    const telefone = normalizarTelefonePlanilha(
+      pegarColuna(rowNorm, ['whatsapp', 'telefone', 'celular', 'fone', 'tel'], /grupo/)
+    );
+    if (telefone && (telefone.length < 10 || telefone.length > 13)) avisos.push('Telefone sem DDD ou incompleto');
+    const grupoWhatsappNome = pegarColuna(rowNorm, [
+      'grupo whatsapp',
+      'grupo do whatsapp',
+      'grupo wa',
+      'grupo zap',
+      'nome do grupo',
+    ]);
     const email = pegarColuna(rowNorm, ['email', 'e mail']).toLowerCase();
     const administradora =
       pegarColuna(rowNorm, ['consorciadora', 'administradora', 'banco', 'operadora']) ||
@@ -101,25 +236,21 @@ export function parsearPlanilhaCarteiraConsorcio(
     const tipoBem = normalizarTipoBemPlanilha(
       pegarColuna(rowNorm, ['tipo', 'segmento', 'bem', 'modalidade', 'categoria'])
     );
-    const grupo = pegarColuna(rowNorm, ['grupo', 'grp']);
+    const grupo = pegarColuna(rowNorm, ['grupo', 'grp'], /whats|\bwa\b|zap|nome do grupo/);
     const cota = pegarColuna(rowNorm, ['cota', 'numero cota', 'num cota']);
     const apelido = pegarColuna(rowNorm, ['apelido', 'objetivo', 'projeto', 'descricao']);
     const valorCarta = Math.max(
       0,
-      parseValorBR(pegarColuna(rowNorm, ['valor carta', 'credito', 'carta', 'valor credito', 'valor bem'])) || 0
+      parseValorBR(pegarColunaBruta(rowNorm, ['valor carta', 'credito', 'carta', 'valor credito', 'valor bem'])) || 0
     );
     const valorParcela = Math.max(
       0,
-      parseValorBR(pegarColuna(rowNorm, ['parcela', 'valor parcela', 'mensalidade', 'prestacao'])) || 0
+      parseValorBR(
+        pegarColunaBruta(rowNorm, ['parcela', 'valor parcela', 'mensalidade', 'prestacao'], /pagas|prazo|comissao|qtd|quant|total/)
+      ) || 0
     );
-    const diaVenc = Math.min(
-      31,
-      Math.max(1, Math.trunc(Number(somenteDigitos(pegarColuna(rowNorm, ['dia vencimento', 'vencimento', 'venc']))) || 10))
-    );
-    const diaAss = Math.min(
-      31,
-      Math.max(1, Math.trunc(Number(somenteDigitos(pegarColuna(rowNorm, ['dia assembleia', 'assembleia', 'ass']))) || 15))
-    );
+    const diaVenc = diaDoMesPlanilha(pegarColunaBruta(rowNorm, ['dia vencimento', 'vencimento', 'venc']), 10);
+    const diaAss = diaDoMesPlanilha(pegarColunaBruta(rowNorm, ['dia assembleia', 'assembleia']), 15);
     const parcelasPagas = Math.max(
       0,
       Math.trunc(Number(somenteDigitos(pegarColuna(rowNorm, ['parcelas pagas', 'pagas', 'qtd pagas']))) || 0)
@@ -131,7 +262,7 @@ export function parsearPlanilhaCarteiraConsorcio(
     const status = normalizarStatusPlanilha(pegarColuna(rowNorm, ['status', 'situacao']));
     const comissaoPct = Math.max(
       0,
-      Math.min(20, parseValorBR(pegarColuna(rowNorm, ['comissao', 'comissao pct', 'pct comissao'])) || 0)
+      Math.min(20, parseValorBR(pegarColunaBruta(rowNorm, ['comissao', 'comissao pct', 'pct comissao'], /parcelas|recebimento/)) || 0)
     );
     const comissaoParcelas = Math.max(
       1,
@@ -157,6 +288,9 @@ export function parsearPlanilhaCarteiraConsorcio(
       status,
       comissaoPct,
       comissaoParcelas,
+      grupoWhatsappNome: grupoWhatsappNome || undefined,
+      linhaPlanilha: Number(row.__linha) || undefined,
+      avisos,
     });
   }
 
@@ -165,11 +299,11 @@ export function parsearPlanilhaCarteiraConsorcio(
 
 export function gerarCsvModeloCarteiraConsorcio(): string {
   const header =
-    'Cliente;CPF_CNPJ;WhatsApp;Email;Consorciadora;Segmento;Grupo;Cota;Apelido;Valor_Carta;Parcela;Dia_Vencimento;Dia_Assembleia;Parcelas_Pagas;Prazo_Total;Status;Comissao_Pct';
+    'Cliente;CPF_CNPJ;WhatsApp;Email;Consorciadora;Segmento;Grupo;Cota;Apelido;Valor_Carta;Parcela;Dia_Vencimento;Dia_Assembleia;Parcelas_Pagas;Prazo_Total;Status;Comissao_Pct;Grupo_WhatsApp';
   const exemplo1 =
-    'João Carlos Silva;123.456.789-00;46999887766;joao@email.com;Ademicon;Imovel;1045;088;Apto Praia;400000,00;2450,00;15;20;6;180;Ativa;1,5';
+    'João Carlos Silva;123.456.789-00;46999887766;joao@email.com;Ademicon;Imovel;1045;088;Apto Praia;400000,00;2450,00;15;20;6;180;Ativa;1,5;Consórcio João Silva';
   const exemplo2 =
-    'João Carlos Silva;123.456.789-00;46999887766;joao@email.com;Ademicon;Imovel;1045;089;Alavancagem #2;400000,00;2450,00;15;20;2;180;Ativa;1,5';
+    'João Carlos Silva;123.456.789-00;46999887766;joao@email.com;Ademicon;Imovel;1045;089;Alavancagem #2;400000,00;2450,00;15;20;2;180;Ativa;1,5;Consórcio João Silva';
   return `${header}\n${exemplo1}\n${exemplo2}\n`;
 }
 
@@ -344,4 +478,65 @@ export function detectarComprovantePagamentoConsorcio(
     grupoDetectado: mGrupoL ? mGrupoL[1] : '',
     cotaDetectada: mCotaL ? mCotaL[1] : '',
   };
+}
+
+const PALAVRAS_GENERICAS_GRUPO = new Set([
+  'consorcio', 'consorcios', 'grupo', 'cota', 'cotas', 'ademicon', 'cliente', 'clientes', 'imovel', 'veiculo',
+  'de', 'da', 'do', 'das', 'dos', 'e', 'com', 'para', 'familia', 'atendimento', 'carta', 'cartas',
+]);
+
+function tokensNomeGrupo(v: string): string[] {
+  return normalizarTextoConsorcio(v)
+    .split(' ')
+    .filter((t) => t.length >= 2 && !PALAVRAS_GENERICAS_GRUPO.has(t) && !/^\d+$/.test(t));
+}
+
+/**
+ * Acha o grupo do WhatsApp de um cliente pelo nome.
+ * - nomeGrupoPlanilha: nome do grupo escrito na planilha (casa exato ou quase exato);
+ * - senão, o grupo cujo nome contém o nome e o sobrenome do cliente (ex.: "Consórcio Maria Souza").
+ * Só devolve quando há UM candidato claro: na dúvida não vincula (boleto em grupo errado é pior que nenhum).
+ */
+export function sugerirGrupoWhatsappCliente(
+  clienteNome: string,
+  grupos: Array<{ jid: string; nome: string }>,
+  nomeGrupoPlanilha = ''
+): { jid: string; nome: string } | null {
+  const lista = (grupos || []).filter((g) => g?.jid && g?.nome);
+  if (lista.length === 0) return null;
+
+  const alvo = normalizarTextoConsorcio(nomeGrupoPlanilha);
+  if (alvo) {
+    const exatos = lista.filter((g) => normalizarTextoConsorcio(g.nome) === alvo);
+    if (exatos.length === 1) return exatos[0];
+    const contem = lista.filter((g) => {
+      const n = normalizarTextoConsorcio(g.nome);
+      return n.includes(alvo) || (n.length >= 6 && alvo.includes(n));
+    });
+    if (contem.length === 1) return contem[0];
+  }
+
+  const tokensCliente = tokensNomeGrupo(clienteNome);
+  if (tokensCliente.length === 0) return null;
+  const primeiro = tokensCliente[0];
+  const sobrenomes = tokensCliente.slice(1);
+  const candidatos = lista.filter((g) => {
+    const tg = new Set(tokensNomeGrupo(g.nome));
+    if (!tg.has(primeiro)) return false;
+    // Nome único no cliente ("Karen"): só aceita se o grupo também só tiver esse nome
+    if (sobrenomes.length === 0) return tg.size === 1;
+    return sobrenomes.some((s) => tg.has(s));
+  });
+  if (candidatos.length === 1) return candidatos[0];
+  if (candidatos.length > 1) {
+    // Desempata pelo grupo que tem mais partes do nome do cliente
+    const pont = candidatos
+      .map((g) => {
+        const tg = new Set(tokensNomeGrupo(g.nome));
+        return { g, n: tokensCliente.filter((t) => tg.has(t)).length };
+      })
+      .sort((a, b) => b.n - a.n);
+    if (pont[0].n > pont[1].n) return pont[0].g;
+  }
+  return null;
 }
