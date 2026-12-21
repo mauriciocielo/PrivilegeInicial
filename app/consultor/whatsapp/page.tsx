@@ -135,6 +135,8 @@ export type CrmStage =
 
 export interface WhatsAppChat {
   id: string;
+  /** Grupo do WhatsApp (remote_jid @g.us). No consórcio a lista mostra só grupos. */
+  is_group?: boolean;
   phone: string;
   name: string;
   profile_pic?: string | null;
@@ -2116,6 +2118,8 @@ export default function WhatsAppPage() {
         (c.followup_note || '').toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
+      // Consórcio: só os grupos dos clientes
+      if (modoConsorcio && c.is_group === false) return false;
 
       const status = c.ticket_status || 'aberto';
 
@@ -2143,7 +2147,7 @@ export default function WhatsAppPage() {
 
       return true;
     });
-  }, [chats, searchFilter, chatFilter]);
+  }, [chats, searchFilter, chatFilter, modoConsorcio]);
 
   const visibleChats = useMemo(
     () => filteredChats.slice(0, chatsVisibleLimit),
@@ -2318,7 +2322,7 @@ export default function WhatsAppPage() {
             className={`wa-tab-btn ${activeTab === 'inbox' ? 'active' : ''}`}
           >
             <MessageSquare size={16} />
-            <span>{modoClinica ? 'Conversas com Pacientes' : modoConsorcio ? 'Conversas & Grupos' : 'Conversas ao Vivo'}</span>
+            <span>{modoClinica ? 'Conversas com Pacientes' : modoConsorcio ? 'Grupos dos Clientes' : 'Conversas ao Vivo'}</span>
             {totalUnreadCount > 0 && <span className="wa-badge-count">{totalUnreadCount}</span>}
           </button>
 
@@ -2385,7 +2389,9 @@ export default function WhatsAppPage() {
               <div className="wa-chats-top">
                 <span className="wa-chats-title">
                   {chatFilter === 'abertos'
-                    ? `Chamados Abertos (${filteredChats.length})`
+                    ? modoConsorcio
+                      ? `Grupos (${filteredChats.length})`
+                      : `Chamados Abertos (${filteredChats.length})`
                     : chatFilter === 'encerrados'
                       ? `Encerrados (${filteredChats.length})`
                       : chatFilter === 'followup'
@@ -2429,7 +2435,7 @@ export default function WhatsAppPage() {
                 <Search size={14} className="wa-search-icon" />
                 <input
                   type="text"
-                  placeholder="Buscar conversa, telefone ou follow-up..."
+                  placeholder={modoConsorcio ? 'Buscar grupo pelo nome...' : 'Buscar conversa, telefone ou follow-up...'}
                   value={searchFilter}
                   onChange={e => setSearchFilter(e.target.value)}
                   className="wa-search-input"

@@ -133,6 +133,7 @@ export interface WhatsAppChat {
   triage_status?: string | null;
   triage_data?: any;
   created_at?: string;
+  is_group?: boolean;
 }
 
 export interface WhatsAppMessage {
@@ -774,6 +775,10 @@ export async function listChats(
     let query = `SELECT * FROM whatsapp_chats`;
     const params: any[] = [ownerId || 'default'];
     const whereClauses: string[] = [`COALESCE(owner_id, 'default') = $1`];
+    // WhatsApp do consórcio: a tela mostra só os grupos dos clientes (conversas privadas ficam fora)
+    if (String(ownerId || '').startsWith('consorcio_')) {
+      whereClauses.push(`COALESCE(remote_jid, '') LIKE '%@g.us'`);
+    }
 
     if (search && search.trim()) {
       params.push(`%${search.trim()}%`);
@@ -816,6 +821,7 @@ export async function listChats(
       triage_status: r.triage_status || 'em_andamento',
       triage_data: typeof r.triage_data === 'string' ? JSON.parse(r.triage_data) : (r.triage_data || {}),
       created_at: r.created_at,
+      is_group: String(r.remote_jid || '').endsWith('@g.us'),
     }));
   } catch (err) {
     console.error('[WhatsAppService] Erro ao listar conversas:', err);
