@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processIncomingMessage } from '@/lib/whatsapp-service';
+import { getWhatsAppConfig, processIncomingMessage } from '@/lib/whatsapp-service';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
     const payload = await req.json().catch(() => ({}));
+    // Este webhook externo atende exclusivamente a instancia do escritorio.
+    const escopos = [req.headers.get('x-whatsapp-owner'), req.nextUrl.searchParams.get('ownerId'),
+      payload.ownerId, payload.owner_id, payload.data?.ownerId, payload.data?.owner_id];
+    const instancia = payload.instance || payload.instanceName || payload.data?.instance;
+    if (escopos.some(valor => valor && valor !== 'default') ||
+        (instancia && instancia !== (await getWhatsAppConfig('default')).instance_name)) {
+      return NextResponse.json({ success: true, ignored: true, reason: 'other_instance' });
+    }
 
     // Formato 1: Evolution API (messages.upsert)
     if (payload.event === 'messages.upsert' || payload.data?.key) {

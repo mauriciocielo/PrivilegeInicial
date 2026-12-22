@@ -207,8 +207,8 @@ export async function executarExclusaoDadosLeo(p: {
   const mensagensApagadas = Number(
     await db
       .$executeRawUnsafe(
-        `DELETE FROM whatsapp_messages WHERE chat_id IN (
-           SELECT id FROM whatsapp_chats WHERE REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = ANY($1::text[])
+        `DELETE FROM whatsapp_messages WHERE COALESCE(owner_id, 'default') = 'default' AND chat_id IN (
+           SELECT id FROM whatsapp_chats WHERE COALESCE(owner_id, 'default') = 'default' AND REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = ANY($1::text[])
          )`,
         variantes
       )

@@ -12,6 +12,7 @@
 // pode ser marcado como resolvido depois de virar teste no banco de perguntas reais.
 
 import crypto from 'crypto';
+import { VERSAO_TERMO_LEO } from './leo-termo-versao';
 import db from './prisma';
 import { garantirColunaModulo, SO_ASSINATURA_LEO } from './assinatura-modulo';
 import { mensagemNaoEhLancamento, negaGasto, pareceCompromissoAgenda } from './leo-premium-dia';
@@ -154,27 +155,31 @@ export async function verificarConversasLeo(
 ): Promise<{ analisados: number; novas: number; avisou: boolean }> {
   await ensureSentinelaTable();
   await garantirColunaModulo();
-  const clientes = await db.$queryRawUnsafe<Array<{ nome: string; suf: string }>>(
-    `SELECT DISTINCT ON (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8)) nome, RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) AS suf
-     FROM financas_pessoais_assinaturas WHERE COALESCE(phone, '') <> '' AND dados_excluidos_em IS NULL AND ${SO_ASSINATURA_LEO}`
-  ).catch(async () =>
-    db.$queryRawUnsafe<Array<{ nome: string; suf: string }>>(
-      `SELECT DISTINCT ON (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8)) nome, RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) AS suf
-       FROM financas_pessoais_assinaturas WHERE COALESCE(phone, '') <> '' AND ${SO_ASSINATURA_LEO}`
-    )
+  const clientes = await db.$queryRawUnsafe<Array<{ nome: string; suf: string; phone: string }>>(
+    `SELECT DISTINCT ON (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8)) nome, phone,
+            RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 8) AS suf
+     FROM financas_pessoais_assinaturas
+     WHERE COALESCE(phone, '') <> '' AND dados_excluidos_em IS NULL
+       AND termo_versao_aceita = $1 AND ${SO_ASSINATURA_LEO}`,
+    VERSAO_TERMO_LEO
   );
+  const { telefoneConfereComAssinaturaPf } = await import('./financas-pessoais-aprendizado');
 
   const novas: Array<Anomalia & { nome: string; suf: string }> = [];
   let analisados = 0;
   for (const c of clientes) {
     if (!/^\d{8}$/.test(c.suf)) continue;
+    const numero = c.phone.replace(/\D/g, '');
+    if (numero.length < 10 || !(await telefoneConfereComAssinaturaPf(numero))) continue;
+    const nacional = numero.length > 11 ? numero.replace(/^55/, '') : numero;
     const msgs = await db
       .$queryRawUnsafe<Array<{ from_me: boolean; text: string | null; ts: Date }>>(
         `SELECT m.from_me, m.text, m."timestamp" AS ts FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id
-         WHERE RIGHT(REGEXP_REPLACE(COALESCE(ch.phone, ''), '[^0-9]', '', 'g'), 8) = $1
+         WHERE COALESCE(ch.owner_id, 'default') = 'default' AND COALESCE(m.owner_id, 'default') = 'default'
+           AND REGEXP_REPLACE(COALESCE(ch.phone, ''), '[^0-9]', '', 'g') = ANY($1::text[])
            AND m."timestamp" >= NOW() - ($2::int * INTERVAL '1 minute')
          ORDER BY m."timestamp" ASC LIMIT 200`,
-        c.suf,
+        [nacional, `55${nacional}`],
         minutos + 10
       )
       .catch(() => []);

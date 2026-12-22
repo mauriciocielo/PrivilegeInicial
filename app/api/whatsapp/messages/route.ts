@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
-import { getChatMessages, sendMessage, reactToMessage, editMessage, deleteMessage } from '@/lib/whatsapp-service';
+import { conversaDaConta, getChatMessages, sendMessage, reactToMessage, editMessage, deleteMessage } from '@/lib/whatsapp-service';
 import { resolveWhatsAppOwnerId } from '@/lib/whatsapp-owner';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'chatId obrigatório' }, { status: 400 });
     }
 
-    const messages = await getChatMessages(chatId);
+    const messages = await getChatMessages(chatId, 200, resolveWhatsAppOwnerId(req));
     return NextResponse.json({ success: true, messages });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -29,6 +29,8 @@ export async function POST(req: NextRequest) {
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
     const body = await req.json();
+    if (!(await conversaDaConta(body.chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
+    if (ownerId.startsWith('consorcio_') && body.sentBy === 'bot') return NextResponse.json({ success: false, error: 'Somente envio manual.' }, { status: 403 });
 
     if (body.action === 'react') {
       const { messageId, chatId, emoji } = body;
@@ -66,6 +68,7 @@ export async function POST(req: NextRequest) {
     const message = await sendMessage({
       chatId,
       text: (text || '').trim(),
+      manual: sentBy === 'consultor',
       sentBy: sentBy === 'bot' ? 'bot' : 'consultor',
       senderName: typeof senderName === 'string' && senderName.trim() ? senderName.trim() : undefined,
       mediaType: mediaType || 'text',

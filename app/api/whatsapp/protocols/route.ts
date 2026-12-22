@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import { resolveWhatsAppOwnerId } from '@/lib/whatsapp-owner';
-import { createOrSaveProtocol, listProtocols, sendMessage } from '@/lib/whatsapp-service';
+import { conversaDaConta, createOrSaveProtocol, listProtocols, sendMessage } from '@/lib/whatsapp-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
     const ownerId = resolveWhatsAppOwnerId(req);
     const { searchParams } = new URL(req.url);
     const chatId = searchParams.get('chatId') || undefined;
+    if (chatId && !(await conversaDaConta(chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
     const protocols = await listProtocols(ownerId, chatId);
     return NextResponse.json({ success: true, protocols });
   } catch (error: any) {
@@ -31,6 +32,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'chatId obrigatório' }, { status: 400 });
     }
 
+    if (!(await conversaDaConta(chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
     const protocol = await createOrSaveProtocol({
       chatId,
       ownerId,
@@ -45,6 +47,7 @@ export async function POST(req: NextRequest) {
         chatId,
         text: msg,
         sentBy: 'consultor',
+        manual: true,
         ownerId,
       }).catch(() => {});
     }

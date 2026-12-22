@@ -1,0 +1,158 @@
+﻿.shell.shell {
+  container-type: inline-size;
+  max-width: 1560px;
+  gap: 16px;
+}
+.header { overflow-wrap: anywhere; }
+.header img { max-width: 100%; object-fit: contain; }
+.tabs { scrollbar-width: thin; }
+.tabs button {
+  flex: 1 0 auto;
+  justify-content: center;
+  transition: background-color 150ms;
+}
+.tabs button:hover, .tabs button[aria-current] {
+  background-color: color-mix(in srgb, var(--accent) 7%, transparent) !important;
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1.3fr repeat(3, 1fr);
+  gap: 16px;
+}
+.metric {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.metric:first-child {
+  background: linear-gradient(115deg, var(--accent-glow), transparent), var(--bg-card);
+}
+.metric:not(:first-child):hover { border-color: var(--accent); }
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.value {
+  font-size: clamp(22px, 2cqi, 30px);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  color: var(--text-primary);
+}
+.upload.upload { border-color: var(--accent); padding: 24px; }
+.upload > div:first-child { max-width: 65ch; }
+@container (max-width: 1150px) {
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs.tabs {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .tabs button { padding: 0 4px !important; white-space: normal !important; }
+}
+@container (max-width: 760px) {
+  .tabs.tabs { display: flex !important; scroll-padding: 8px; }
+  .tabs button { padding: 0 12px !important; white-space: nowrap !important; }
+  .header.header, .upload.upload { padding: 16px !important; }
+  .header > div:last-child, .upload > div:last-child { width: 100%; }
+  .header > div:last-child button, .upload button { flex: 1 0 auto; justify-content: center; }
+  .header > div:first-child > span[aria-hidden] { display: none; }
+  .summary { gap: 8px; }
+  .metric { padding: 12px; }
+  .heading > span:last-child { display: none; }
+}
+@container (max-width: 480px) {
+  .metric:first-child, .metric:last-child { grid-column: 1 / -1; }
+  .metric:last-child { display: grid; grid-template-columns: 1fr auto; }
+  .metric:last-child > div:last-child { grid-column: 1 / -1; }
+  .header > div:last-child :global(.btn-primary) { order: -1; flex-basis: 100%; }
+}
+
+/* Área de trabalho de Consórcios */
+.shell {
+  --accent: #560000;
+  --accent-hover: #4a0000;
+  --accent-glow: #6000000f;
+}
+.shell .header { box-shadow: none !important; border-radius: 14px !important; }
+.shell .tabs { box-shadow: 0 1px 3px #3a00000a !important; }
+.shell .metric {
+  border: 1px solid var(--border) !important;
+  border-radius: 14px;
+  padding: clamp(14px, 1.5cqi, 24px);
+}
+.shell .metric:first-child {
+  background: #4a0000;
+  color: white;
+  border-color: transparent !important;
+}
+.metric:first-child .value { color: white; }
+.metric:first-child .label, .metric:first-child > div:last-child { color: #ecdcdc !important; }
+.shell .metric .heading > span:last-child {
+  background: #f8eeee;
+  color: #600000;
+  border: none;
+}
+.metric:not(:first-child):hover { box-shadow: 0 4px 16px #3a000012; }
+.shell .upload { border-color: #c9a3a3; }
+@media (prefers-reduced-motion: no-preference) {
+  .header, .tabs, .summary { animation: reveal .36s cubic-bezier(.2,.75,.3,1) backwards; }
+  .tabs { animation-delay: 50ms; }
+  .summary { animation-delay: 100ms; }
+  .metric, .upload { transition: transform .22s ease, box-shadow .22s ease, background-color .2s; }
+  .metric:not(:first-child):hover { transform: translateY(-2px); }
+  .tabs button[aria-current] svg { animation: reveal .24s ease; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .tabs button, .upload { transition: none; }
+}
+
+/* Barra de ferramentas do WhatsApp do consórcio (abas no estilo do WhatsApp) */
+.waToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #e9edef;
+  border-radius: 12px;
+}
+.waToolbar > div[role="group"] { display: flex; flex-wrap: wrap; gap: 6px; }
+.waToolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #f0f2f5;
+  color: #54656f;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .18s, color .18s;
+}
+.waToolbar button:hover { background: #e9edef; color: #111b21; }
+.waToolbar button[aria-pressed="true"] { background: #f6ebeb; color: #600000; }
+.waToolbar > button:last-child { background: #600000; color: #fff; }
+.waToolbar > button:last-child:hover { background: #4a0000; }
+.waToolbar button:disabled { opacity: .6; cursor: default; }
+.waToolbar button:focus-visible { outline: 2px solid #600000; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .waToolbar > div[role="group"] { width: 100%; }
+  .waToolbar > div[role="group"] button { flex: 1 1 auto; justify-content: center; }
+  .waToolbar > button:last-child { width: 100%; justify-content: center; }
+}

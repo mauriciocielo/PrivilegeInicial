@@ -1,3 +1,4 @@
+import { ehUsuarioTelaConsorcio, ehSomenteClinica } from './rotas-modulos';
 // ============================================================
 // SESSÃO — cookie httpOnly assinado (JWT), verificado no servidor
 // ============================================================
@@ -25,7 +26,7 @@ export interface SessionPayload {
    * Escopo de instância WhatsApp do usuário ('default' = número compartilhado da equipe,
    * 'individual' = número próprio user_<id>).
    */
-  whatsappScope?: 'default' | 'individual';
+  whatsappScope?: 'default' | 'individual' | 'consorcio' | 'clinica';
   /**
    * Presente quando a lista de empresas não coube no cookie: requireAuth a lê do
    * banco. Guarda a impressão digital da lista, para notar quando ela mudar.
@@ -36,8 +37,10 @@ export interface SessionPayload {
 export function extractWhatsAppScopeFromRoutes(
   allowedRoutes?: string[] | null,
   role?: string
-): 'default' | 'individual' | undefined {
+): 'default' | 'individual' | 'consorcio' | 'clinica' | undefined {
   const routes = allowedRoutes || [];
+  if (ehUsuarioTelaConsorcio(routes)) return 'consorcio';
+  if (ehSomenteClinica(routes)) return 'clinica';
   if (routes.includes('wa-scope:default')) return 'default';
   if (routes.includes('wa-scope:individual')) return 'individual';
   if (routes.includes('somente-whatsapp')) return 'default';
@@ -60,7 +63,9 @@ export function createSessionToken(payload: SessionPayload): string {
 export function verifySessionToken(token: string): SessionPayload | null {
   if (!SESSION_SECRET || !token) return null;
   try {
-    return jwt.verify(token, SESSION_SECRET) as SessionPayload;
+    const payload = jwt.verify(token, SESSION_SECRET);
+    if (typeof payload === 'string' || payload.purpose || !payload.userId || !payload.role) return null;
+    return payload as SessionPayload;
   } catch {
     return null;
   }

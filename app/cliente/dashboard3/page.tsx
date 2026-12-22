@@ -1,5 +1,7 @@
 'use client';
 
+import AnimatedCounter, { useReducedMotion } from '../../../components/AnimatedCounter';
+import { MetricPlaceholders } from '../../../components/PortalLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -43,6 +45,7 @@ const CORES_PIZZA = ['#600000', '#a88948', '#15803d', '#1d4ed8', '#b45309', '#0f
  * Exclusivo para acompanhamento consolidado da vida financeira pessoal (padrão editorial Privilege).
  */
 export default function ClienteDashboard3FinancasPfPage() {
+  const reduzirMovimento = useReducedMotion();
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
   const [carregando, setCarregando] = useState(true);
   const [resumo, setResumo] = useState({ entrou: 0, saiu: 0, saldo: 0, totalDedutivelAno: 0 });
@@ -169,14 +172,14 @@ export default function ClienteDashboard3FinancasPfPage() {
       </div>
 
       {/* 4 KPIs Executivos */}
-      <div className="saas-bento-kpi-grid">
+      {carregando ? <MetricPlaceholders /> : <div className="saas-bento-kpi-grid">
         <div className="saas-bento-kpi-card">
           <div className="saas-bento-kpi-top">
             <span className="saas-bento-kpi-label">Entrou ({mes})</span>
             <ArrowUpCircle size={16} style={{ color: 'var(--green)' }} />
           </div>
           <div className="saas-bento-kpi-val" style={{ color: 'var(--green)' }}>
-            {fmt.currency(resumo.entrou)}
+            <AnimatedCounter target={resumo.entrou} prefix="R$ " decimals={2} />
           </div>
         </div>
 
@@ -186,7 +189,7 @@ export default function ClienteDashboard3FinancasPfPage() {
             <ArrowDownCircle size={16} style={{ color: 'var(--red)' }} />
           </div>
           <div className="saas-bento-kpi-val" style={{ color: 'var(--red)' }}>
-            {fmt.currency(resumo.saiu)}
+            <AnimatedCounter target={resumo.saiu} prefix="R$ " decimals={2} />
           </div>
         </div>
 
@@ -196,7 +199,7 @@ export default function ClienteDashboard3FinancasPfPage() {
             <Wallet size={16} style={{ color: 'var(--accent)' }} />
           </div>
           <div className="saas-bento-kpi-val" style={{ color: resumo.saldo >= 0 ? 'var(--green)' : 'var(--red)' }}>
-            {fmt.currency(resumo.saldo)}
+            <AnimatedCounter target={resumo.saldo} prefix="R$ " decimals={2} />
           </div>
         </div>
 
@@ -206,13 +209,13 @@ export default function ClienteDashboard3FinancasPfPage() {
             <PiggyBank size={16} style={{ color: 'var(--gold)' }} />
           </div>
           <div className="saas-bento-kpi-val">
-            {fmt.currency(patrimonioLiquido)}
+            <AnimatedCounter target={patrimonioLiquido} prefix="R$ " decimals={2} />
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Pasta IRPF ({mes.slice(0, 4)}): <strong>{fmt.currency(resumo.totalDedutivelAno)}</strong>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Score de Saúde Financeira (0-100) + Previsão + IA Ativa em Tempo Real */}
       <ScoreESugestoesIaBar
@@ -260,8 +263,8 @@ export default function ClienteDashboard3FinancasPfPage() {
                   <XAxis dataKey="mes" tick={{ fontSize: 11.5 }} />
                   <YAxis tick={{ fontSize: 11 }} width={58} />
                   <Tooltip formatter={(v: any) => fmt.currency(Number(v || 0))} />
-                  <Bar dataKey="receitas" name="Entrou" fill="#15803d" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="despesas" name="Saiu" fill="#600000" radius={[4, 4, 0, 0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="receitas" name="Entrou" fill="#15803d" radius={[4, 4, 0, 0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="despesas" name="Saiu" fill="#600000" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -281,7 +284,7 @@ export default function ClienteDashboard3FinancasPfPage() {
               <div style={{ width: '100%', height: 170 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={porCategoria} dataKey="total" nameKey="categoria" innerRadius={46} outerRadius={74} paddingAngle={3}>
+                    <Pie isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} data={porCategoria} dataKey="total" nameKey="categoria" innerRadius={46} outerRadius={74} paddingAngle={3}>
                       {porCategoria.map((_, idx) => (
                         <Cell key={idx} fill={CORES_PIZZA[idx % CORES_PIZZA.length]} />
                       ))}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
-import { listChats, updateChatCrm, sendMessage } from '@/lib/whatsapp-service';
+import { variantesTelefoneWhatsApp, conversaDaConta, listChats, updateChatCrm, sendMessage } from '@/lib/whatsapp-service';
 import { syncContactProfilePic, syncMissingProfilePicsForOwner, buildChatIdForOwner, verificarNumeroNoWhatsApp, ensureBaileysConnected } from '@/lib/baileys-manager';
 import { getEmailDbPool } from '@/lib/email-db';
 import { resolveWhatsAppOwnerId } from '@/lib/whatsapp-owner';
@@ -35,6 +35,12 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { action, chatId } = body;
+    if (chatId && !(await conversaDaConta(chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
+    const manual = ownerId.startsWith('consorcio_');
+    if (manual && ['toggle_bot', 'pause_bot', 'resume_bot'].includes(action)) {
+      return NextResponse.json({ success: false, error: 'Atendimento exclusivamente manual.' }, { status: 403 });
+    }
+    if (manual) body.followup_auto_send = false;
 
     if (!chatId && action !== 'create_chat' && action !== 'close_all_tickets' && action !== 'sync_chats') {
       return NextResponse.json({ success: false, error: 'chatId obrigatório' }, { status: 400 });
@@ -58,9 +64,8 @@ export async function POST(req: NextRequest) {
         if (String(row.remote_jid || '').endsWith('@g.us') || String(row.id || '').includes('g_us')) continue;
         const digits = String(row.phone || row.id || '').replace(/[^0-9]/g, '');
         if (digits.length < 10) continue;
-        const last8 = digits.slice(-8);
-        const ddd = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2, 4) : digits.slice(0, 2);
-        const key = `${ddd}_${last8}`;
+        const key = variantesTelefoneWhatsApp(digits).sort()[0];
+        if (!key) continue;
         const list = grupos.get(key) || [];
         list.push(row);
         grupos.set(key, list);
@@ -78,7 +83,7 @@ export async function POST(req: NextRequest) {
         });
         const principal = sorted[0];
         for (const dup of sorted.slice(1)) {
-          await pool.query(`UPDATE whatsapp_messages SET chat_id = $1 WHERE chat_id = $2`, [principal.id, dup.id]);
+          await pool.query(`UPDATE whatsapp_messages SET chat_id = $1 WHERE chat_id = $2 AND COALESCE(owner_id, 'default') = $3`, [principal.id, dup.id, ownerId]);
           await pool.query(
             `UPDATE whatsapp_chats
              SET profile_pic = COALESCE(profile_pic, $1),
@@ -92,8 +97,8 @@ export async function POST(req: NextRequest) {
         }
         // Atualiza last_message do principal com a última mensagem real
         const lastMsgRes = await pool.query(
-          `SELECT text, timestamp FROM whatsapp_messages WHERE chat_id = $1 ORDER BY timestamp DESC LIMIT 1`,
-          [principal.id]
+          `SELECT text, timestamp FROM whatsapp_messages WHERE chat_id = $1 AND COALESCE(owner_id, 'default') = $2 ORDER BY timestamp DESC LIMIT 1`,
+          [principal.id, ownerId]
         );
         if (lastMsgRes.rows[0]) {
           await pool.query(
@@ -180,8 +185,8 @@ export async function POST(req: NextRequest) {
                closed_reason = 'Limpeza de fila em lote',
                unread_count = 0,
                bot_paused_until = NULL
-           WHERE id = ANY($1::text[])`,
-          [chatIds]
+           WHERE id = ANY($1::text[]) AND COALESCE(owner_id, 'default') = $2`,
+          [chatIds, ownerId]
         );
       } else {
         await pool.query(
@@ -203,6 +208,9 @@ export async function POST(req: NextRequest) {
     if (action === 'send_followup_now') {
       const chatRes = await pool.query(`SELECT name, followup_note, followup_message FROM whatsapp_chats WHERE id = $1`, [chatId]);
       const row = chatRes.rows[0] || {};
+      if (manual && !String(body.text || row.followup_message || '').trim()) {
+        return NextResponse.json({ success: false, error: 'Digite a mensagem.' }, { status: 400 });
+      }
       const textToSend =
         (body.text || row.followup_message || '').trim() ||
         `Olá, ${row.name || 'tudo bem'}! 😊 Passando para acompanhar nosso atendimento aqui na Privilege Contabilidade e Consultoria${row.followup_note ? ` (${row.followup_note})` : ''}. Como podemos te ajudar a avançar?`;
@@ -211,6 +219,7 @@ export async function POST(req: NextRequest) {
         chatId,
         text: textToSend,
         sentBy: 'consultor',
+        manual: true,
         senderName: 'Consultor Privilege (Follow-up)',
         ownerId,
       });
@@ -278,36 +287,24 @@ export async function POST(req: NextRequest) {
 
       // 2. Evita duplicar chat se já existir conversa com os mesmos DDD + 8 últimos dígitos
       let id = buildChatIdForOwner(canonicalDigits, ownerId);
-      const last8 = canonicalDigits.slice(-8);
-      const ddd = canonicalDigits.startsWith('55') && canonicalDigits.length >= 12 ? canonicalDigits.slice(2, 4) : '';
-      if (last8.length === 8) {
-        const existing = await pool.query(
-          `SELECT id, remote_jid FROM whatsapp_chats
-           WHERE COALESCE(owner_id, 'default') = $1
-             AND (
-               id = $2
-               OR remote_jid = $3
-               OR (
-                 RIGHT(regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $4
-                 AND ($5 = '' OR regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g') LIKE $6)
-               )
-             )
-           ORDER BY last_message_time DESC NULLS LAST
-           LIMIT 1`,
-          [ownerId, id, remoteJid, last8, ddd, `%${ddd}%${last8}`]
-        );
-        if (existing.rows[0]?.id) {
-          id = existing.rows[0].id;
-        }
-      }
+      const existing = await pool.query(
+        `SELECT id FROM whatsapp_chats
+         WHERE COALESCE(owner_id, 'default') = $1
+           AND COALESCE(remote_jid, '') NOT LIKE '%@g.us'
+           AND (id = $2 OR remote_jid = $3 OR regexp_replace(phone, '[^0-9]', '', 'g') = ANY($4::text[]))
+         ORDER BY (id = $2) DESC, (remote_jid = $3) DESC NULLS LAST, last_message_time DESC NULLS LAST
+         LIMIT 1`,
+        [ownerId, id, remoteJid, variantesTelefoneWhatsApp(canonicalDigits)]
+      );
+      if (existing.rows[0]?.id) id = existing.rows[0].id;
 
       await pool.query(
         `INSERT INTO whatsapp_chats (id, owner_id, phone, name, remote_jid, last_message, last_message_time, unread_count, bot_enabled, crm_stage, crm_value, assigned_to)
-         VALUES ($1, $2, $3, $4, $5, 'Conversa iniciada', NOW(), 0, TRUE, 'em_atendimento', 0, 'Maurício Cielo')
+         VALUES ($1, $2, $3, $4, $5, 'Conversa iniciada', NOW(), 0, $6, 'em_atendimento', 0, 'Maurício Cielo')
          ON CONFLICT (id) DO UPDATE SET
            name = COALESCE(NULLIF(whatsapp_chats.name, ''), EXCLUDED.name),
            remote_jid = COALESCE(EXCLUDED.remote_jid, whatsapp_chats.remote_jid)`,
-        [id, ownerId, canonicalDigits, name, remoteJid]
+        [id, ownerId, canonicalDigits, name, remoteJid, !manual]
       );
       const picUrl = await syncContactProfilePic(id, remoteJid, ownerId).catch(() => null);
       return NextResponse.json({

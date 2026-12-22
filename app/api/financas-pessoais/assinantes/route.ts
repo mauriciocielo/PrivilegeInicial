@@ -61,7 +61,8 @@ export async function GET(request: Request) {
         .$queryRawUnsafe<Array<{ suf: string }>>(
           `SELECT DISTINCT RIGHT(REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), 8) AS suf
            FROM whatsapp_messages m JOIN whatsapp_chats c ON c.id = m.chat_id
-           WHERE m.from_me = FALSE AND m."timestamp" >= NOW() - INTERVAL '7 days'`
+           WHERE COALESCE(m.owner_id, 'default') = 'default' AND COALESCE(c.owner_id, 'default') = 'default'
+             AND m.from_me = FALSE AND m."timestamp" >= NOW() - INTERVAL '7 days'`
         )
         .catch(() => [] as Array<{ suf: string }>),
     ]);

@@ -5,7 +5,8 @@ import { io } from 'socket.io-client';
 import { toast } from 'sonner';
 import { WHATSAPP_SHARE_STORAGE_KEY, WhatsAppSharePayload } from '@/lib/whatsapp-share';
 import { store } from '@/lib/store';
-import { ehSomenteClinica, ehSomenteConsorcio } from '@/lib/rotas-modulos';
+import { ehSomenteClinica, ehUsuarioTelaConsorcio } from '@/lib/rotas-modulos';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
 import './whatsapp.css';
 import {
   MessageSquare,
@@ -48,6 +49,8 @@ import {
   VolumeX,
   Pencil,
   X,
+  Users,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface AutoReplyRule {
@@ -199,12 +202,42 @@ function getContactAvatarUrl(chat: WhatsAppChat): string {
   return `https://ui-avatars.com/api/?name=${label}&background=600000&color=fff&bold=true&size=128&font-size=0.4`;
 }
 
+function groupName(name: string) {
+  return name.replace(/^👥\s*/, '') || 'Grupo';
+}
+
+function GroupAvatar({ chat }: { chat: WhatsAppChat }) {
+  const [failed, setFailed] = useState('');
+  const photo = chat.profile_pic?.trim();
+  return (
+    <div className="wa-avatar" aria-hidden="true">
+      {photo && photo !== failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="wa-avatar-img" src={photo} alt="" loading="lazy" onError={() => setFailed(photo)} />
+      ) : <Users size={23} strokeWidth={1.7} />}
+    </div>
+  );
+}
+
 export default function WhatsAppPage() {
+  const inboxRef = useRef<HTMLDivElement>(null);
+  function compactInbox() {
+    return modoConsorcioRef.current && !!inboxRef.current && inboxRef.current.clientWidth <= 780;
+  }
+  function backToGroups() {
+    cancelAudioRecording();
+    selectedChatIdRef.current = null;
+    setSelectedChat(null);
+    setMessages([]);
+    setPendingAttachment(null);
+    lastMessagesJsonRef.current = '';
+    requestAnimationFrame(() => inboxRef.current?.querySelector<HTMLElement>('.wa-chat-item[tabindex]')?.focus({ preventScroll: true }));
+  }
   const modoClinicaInicial =
     typeof window !== 'undefined' ? ehSomenteClinica(store.getCurrentUser()?.allowedRoutes) : false;
   const modoConsorcioInicial =
     typeof window !== 'undefined'
-      ? ehSomenteConsorcio(store.getCurrentUser()?.allowedRoutes) ||
+      ? ehUsuarioTelaConsorcio(store.getCurrentUser()?.allowedRoutes) ||
         window.location.pathname.includes('/consorcio')
       : false;
   const [modoClinica, setModoClinica] = useState(modoClinicaInicial);
@@ -216,7 +249,7 @@ export default function WhatsAppPage() {
     const routes = store.getCurrentUser()?.allowedRoutes;
     const cli = ehSomenteClinica(routes);
     const cons =
-      ehSomenteConsorcio(routes) ||
+      ehUsuarioTelaConsorcio(routes) ||
       (typeof window !== 'undefined' && window.location.pathname.includes('/consorcio'));
     modoClinicaRef.current = cli;
     setModoClinica(cli);
@@ -235,10 +268,10 @@ export default function WhatsAppPage() {
 
   function waFetch(input: RequestInfo | URL, init?: RequestInit) {
     const headers = new Headers(init?.headers || {});
-    if (modoClinicaRef.current) {
-      headers.set('x-whatsapp-owner', 'clinica');
-    } else if (modoConsorcioRef.current) {
+    if (modoConsorcioRef.current) {
       headers.set('x-whatsapp-owner', 'consorcio');
+    } else if (modoClinicaRef.current) {
+      headers.set('x-whatsapp-owner', 'clinica');
     } else if (selectedLineRef.current === '2') {
       headers.set('x-whatsapp-owner', 'linha2');
     }
@@ -277,6 +310,14 @@ export default function WhatsAppPage() {
     'abertos' | 'encerrados' | 'followup' | 'todos' | 'unreads' | 'humano' | 'bot' | 'triagem'
   >('abertos');
   const [messageInput, setMessageInput] = useState('');
+  const drafts = useRef(new Map<string, string>());
+  const sendingRef = useRef(false);
+  const messageRequest = useRef(0);
+  useEffect(() => {
+    if (!selectedChat?.id) return;
+    if (messageInput) drafts.current.set(selectedChat.id, messageInput);
+    else drafts.current.delete(selectedChat.id);
+  }, [messageInput, selectedChat?.id]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
@@ -500,7 +541,7 @@ export default function WhatsAppPage() {
     if (!modoClinicaRef.current && !modoConsorcioRef.current) {
       loadLessons();
     }
-    if (!modoClinicaRef.current) {
+    if (!modoClinicaRef.current && !modoConsorcioRef.current) {
       loadCampaigns();
     }
 
@@ -516,7 +557,7 @@ export default function WhatsAppPage() {
       }
     });
     socket.on('whatsapp_campaign_update', () => {
-      if (!modoClinicaRef.current) loadCampaigns();
+      if (!modoClinicaRef.current && !modoConsorcioRef.current) loadCampaigns();
     });
 
     return () => {
@@ -531,7 +572,7 @@ export default function WhatsAppPage() {
       if (selectedChat) {
         loadMessages(selectedChat.id, false);
       }
-      if (activeTab === 'campaigns' && !modoClinicaRef.current) {
+      if (activeTab === 'campaigns' && !modoClinicaRef.current && !modoConsorcioRef.current) {
         loadCampaigns();
       }
     }, 8000);
@@ -790,6 +831,7 @@ export default function WhatsAppPage() {
         const currentFilter = chatFilterRef.current;
 
         if (!activeId) {
+          if (compactInbox()) return;
           if (currentFilter === 'encerrados') {
             const firstClosed = incomingChats.find(
               (c: WhatsAppChat) => c.ticket_status === 'encerrado'
@@ -812,7 +854,7 @@ export default function WhatsAppPage() {
               const nextOpen = incomingChats.find(
                 (c: WhatsAppChat) => (c.ticket_status || 'aberto') === 'aberto'
               );
-              if (nextOpen) {
+              if (nextOpen && !compactInbox()) {
                 selectChat(nextOpen);
               } else {
                 setSelectedChat(null);
@@ -1018,10 +1060,15 @@ export default function WhatsAppPage() {
   }
 
   async function selectChat(chat: WhatsAppChat) {
+    if (selectedChatIdRef.current !== chat.id) {
+      cancelAudioRecording();
+      setMessages([]);
+      setMessageInput(drafts.current.get(chat.id) || '');
+      setPendingAttachment(null);
+    }
     setSelectedChat(chat);
     selectedChatIdRef.current = chat.id;
     lastMessagesJsonRef.current = '';
-    setPendingAttachment(null);
     loadMessages(chat.id, true);
     waFetch('/api/whatsapp/chats', {
       method: 'POST',
@@ -1031,12 +1078,15 @@ export default function WhatsAppPage() {
   }
 
   async function loadMessages(chatId: string, showLoading = true) {
+    if (selectedChatIdRef.current !== chatId) return;
+    const request = ++messageRequest.current;
     try {
-      const res = await fetch(
+      const res = await waFetch(
         `/api/whatsapp/messages?chatId=${encodeURIComponent(chatId)}&_t=${Date.now()}`,
         { cache: 'no-store' }
       );
       const data = await res.json();
+      if (selectedChatIdRef.current !== chatId || messageRequest.current !== request) return;
       if (data.success && Array.isArray(data.messages)) {
         const serialized = JSON.stringify(data.messages);
         if (showLoading || serialized !== lastMessagesJsonRef.current) {
@@ -1056,15 +1106,24 @@ export default function WhatsAppPage() {
 
   async function handleSendMessage(e?: React.FormEvent) {
     if (e) e.preventDefault();
-    if (!selectedChat || sending) return;
+    if (!selectedChat || sendingRef.current || selectedChatIdRef.current !== selectedChat.id) return;
     if (!messageInput.trim() && !pendingAttachment) return;
 
     const textInput = messageInput.trim();
     const attachment = pendingAttachment;
 
+    sendingRef.current = true;
+    drafts.current.delete(selectedChat.id);
     setMessageInput('');
     setPendingAttachment(null);
     setSending(true);
+
+    function restoreDraft(chatId: string) {
+      if (textInput && !drafts.current.has(chatId)) drafts.current.set(chatId, textInput);
+      if (selectedChatIdRef.current !== chatId) return;
+      if (textInput) setMessageInput(current => current || textInput);
+      if (attachment) setPendingAttachment(current => current || attachment);
+    }
 
     try {
       const finalText = attachment
@@ -1091,19 +1150,21 @@ export default function WhatsAppPage() {
       });
       const data = await res.json();
       if (data.success && data.message) {
-        setMessages(prev => [...prev, data.message]);
+        if (selectedChatIdRef.current === selectedChat.id) {
+          messageRequest.current++;
+          setMessages(prev => prev.some(m => m.id === data.message.id) ? prev : [...prev, data.message]);
+        }
         loadChats(false);
       } else {
         toast.error(data.error || 'Não foi possível enviar a mensagem.');
-        if (textInput) setMessageInput(textInput);
-        if (attachment) setPendingAttachment(attachment);
+        restoreDraft(selectedChat.id);
       }
     } catch (err) {
       console.error(err);
       toast.error('Erro de conexão ao enviar mensagem.');
-      if (textInput) setMessageInput(textInput);
-      if (attachment) setPendingAttachment(attachment);
+      restoreDraft(selectedChat.id);
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
@@ -1124,6 +1185,7 @@ export default function WhatsAppPage() {
       });
 
       // Mantém o anexo na tela para o usuário conferir antes de clicar em Enviar
+      if (selectedChatIdRef.current !== selectedChat.id) return;
       setPendingAttachment({
         mediaType,
         mediaUrl: dataUrl,
@@ -1142,11 +1204,15 @@ export default function WhatsAppPage() {
     if (!selectedChat) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (selectedChatIdRef.current !== selectedChat.id) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       audioChunksRef.current = [];
 
       recorder.ondataavailable = ev => {
-        if (ev.data.size > 0) {
+        if (mediaRecorderRef.current === recorder && ev.data.size > 0) {
           audioChunksRef.current.push(ev.data);
         }
       };
@@ -1185,6 +1251,7 @@ export default function WhatsAppPage() {
     const recorder = mediaRecorderRef.current;
 
     recorder.onstop = async () => {
+      if (mediaRecorderRef.current !== recorder) return;
       try {
         const mimeType = recorder.mimeType || 'audio/webm';
         const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
@@ -1198,6 +1265,7 @@ export default function WhatsAppPage() {
         });
 
         // Coloca o áudio gravado na área de conferência para ouvir antes de enviar
+        if (selectedChatIdRef.current !== selectedChat.id || mediaRecorderRef.current !== recorder) return;
         setPendingAttachment({
           mediaType: 'audio',
           mediaUrl: dataUrl,
@@ -1208,8 +1276,11 @@ export default function WhatsAppPage() {
       } catch (err) {
         console.error('Erro ao preparar áudio:', err);
       } finally {
-        setIsRecordingAudio(false);
-        setRecordingSeconds(0);
+        if (mediaRecorderRef.current === recorder) {
+          mediaRecorderRef.current = null;
+          setIsRecordingAudio(false);
+          setRecordingSeconds(0);
+        }
       }
     };
 
@@ -1503,7 +1574,7 @@ export default function WhatsAppPage() {
           followup_date: isoDate,
           followup_note: followupNote.trim(),
           followup_message: followupMessage.trim(),
-          followup_auto_send: followupAutoSend,
+          followup_auto_send: !modoConsorcio && followupAutoSend,
           followup_status: 'pendente',
         }),
       });
@@ -1519,7 +1590,7 @@ export default function WhatsAppPage() {
                 followup_date: isoDate,
                 followup_note: followupNote.trim(),
                 followup_message: followupMessage.trim(),
-                followup_auto_send: followupAutoSend,
+                followup_auto_send: !modoConsorcio && followupAutoSend,
                 followup_status: 'pendente',
                 ticket_status: closeTicketOnFollowup ? 'encerrado' : prev.ticket_status,
               }
@@ -1545,7 +1616,7 @@ export default function WhatsAppPage() {
       });
       const data = await res.json();
       if (data.success) {
-        if (selectedChat?.id === chatId && data.message) {
+        if (selectedChatIdRef.current === chatId && data.message) {
           setMessages(prev => [...prev, data.message]);
         }
         await loadChats(false);
@@ -1611,8 +1682,8 @@ export default function WhatsAppPage() {
             const nextOpen = updated.find(
               c => c.id !== chatId && (c.ticket_status || 'aberto') === 'aberto'
             );
-            if (nextOpen) {
-              selectChat(nextOpen);
+            if (nextOpen && !compactInbox()) {
+                selectChat(nextOpen);
             } else {
               setSelectedChat(null);
               selectedChatIdRef.current = null;
@@ -2181,18 +2252,18 @@ export default function WhatsAppPage() {
       : 'https://privilegecontabilidade.cnt.br/api/whatsapp/mcp';
 
   return (
-    <div className="wa-container">
+    <div className={modoConsorcio ? "wa-container wa-consorcio" : "wa-container"}>
       {/* HEADER PRINCIPAL */}
       <div className="wa-header">
         <div className="wa-title-group">
           <div className="wa-icon-badge">
-            <MessageSquare size={24} />
+            {modoConsorcio ? <WhatsAppIcon size={36} color="currentColor" /> : <MessageSquare size={24} />}
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <h1 className="wa-title">
                 {modoConsorcio
-                  ? 'Central WhatsApp · Consórcios & Zoe'
+                  ? 'WhatsApp'
                   : modoClinica
                     ? 'Central WhatsApp · Clínica & Théo'
                     : 'WhatsApp, Assistente com Aprendizado & CRM'}
@@ -2205,7 +2276,7 @@ export default function WhatsAppPage() {
               ) : (
                 <span className="wa-status-pill offline">
                   <span className="wa-pulse-dot" />
-                  Aguardando Conexão QR Code
+                  {modoConsorcio ? 'Aguardando QR Code' : 'Aguardando Conexão QR Code'}
                 </span>
               )}
               {modoClinica ? (
@@ -2225,24 +2296,7 @@ export default function WhatsAppPage() {
                 >
                   🩺 WhatsApp Próprio da Clínica (Théo)
                 </span>
-              ) : modoConsorcio ? (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '5px 12px',
-                    borderRadius: 99,
-                    fontSize: 13.5,
-                    fontWeight: 700,
-                    background: 'rgba(168, 137, 72, 0.14)',
-                    border: '1px solid rgba(168, 137, 72, 0.38)',
-                    color: '#600000',
-                  }}
-                >
-                  🏛️ WhatsApp da Carteira (Zoe)
-                </span>
-              ) : (
+              ) : modoConsorcio ? null : (
                 <div
                   style={{
                     display: 'inline-flex',
@@ -2307,7 +2361,7 @@ export default function WhatsAppPage() {
             </div>
             <p className="wa-subtitle">
               {modoConsorcio
-                ? 'Atendimento ao vivo de clientes e grupos, transmissão em massa, CRM e conexão QR Code exclusiva da sua carteira de consórcios'
+                ? 'Consórcios · Atendimento manual'
                 : modoClinica
                   ? 'Atendimento ao vivo de pacientes e conexão QR Code exclusiva da sua clínica'
                   : 'Privilege Contabilidade & Consultoria · Atendimento multicanal, base de conhecimento treinável, conexão MCP e follow-up CRM'}
@@ -2322,7 +2376,7 @@ export default function WhatsAppPage() {
             className={`wa-tab-btn ${activeTab === 'inbox' ? 'active' : ''}`}
           >
             <MessageSquare size={16} />
-            <span>{modoClinica ? 'Conversas com Pacientes' : modoConsorcio ? 'Grupos dos Clientes' : 'Conversas ao Vivo'}</span>
+            <span>{modoClinica ? 'Conversas com Pacientes' : modoConsorcio ? 'Conversas' : 'Conversas ao Vivo'}</span>
             {totalUnreadCount > 0 && <span className="wa-badge-count">{totalUnreadCount}</span>}
           </button>
 
@@ -2340,7 +2394,7 @@ export default function WhatsAppPage() {
             </button>
           )}
 
-          {!modoClinica && (
+          {!modoClinica && !modoConsorcio && (
             <button
               onClick={() => setActiveTab('campaigns')}
               className={`wa-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
@@ -2360,7 +2414,7 @@ export default function WhatsAppPage() {
             className={`wa-tab-btn ${activeTab === 'qrcode' ? 'active' : ''}`}
           >
             <QrCode size={16} />
-            <span>Conexão QR Code</span>
+            <span>{modoConsorcio ? 'Conectar' : 'Conexão QR Code'}</span>
           </button>
 
           {!modoClinica && !modoConsorcio && (
@@ -2382,7 +2436,7 @@ export default function WhatsAppPage() {
       {/* ABA 1: CENTRAL DE MENSAGENS AO VIVO (WHATSAPP WEB)                        */}
       {/* ========================================================================= */}
       {activeTab === 'inbox' && (
-        <div className="wa-inbox-grid">
+        <div ref={inboxRef} className="wa-inbox-grid" data-chat-open={!!selectedChat}>
           {/* COLUNA ESQUERDA: LISTA DE CONVERSAS */}
           <div className="wa-chats-col">
             <div className="wa-chats-header">
@@ -2407,7 +2461,7 @@ export default function WhatsAppPage() {
                       style={{ padding: '5px 9px', fontSize: 13 }}
                       title="Encerrar todos os chamados abertos para limpar a fila"
                     >
-                      <Check size={13} /> Limpar Fila
+                      <Check size={16} /> <span>Limpar fila</span>
                     </button>
                   )}
                   <button
@@ -2418,7 +2472,7 @@ export default function WhatsAppPage() {
                     style={{ padding: '5px 9px', fontSize: 13 }}
                     title="Sincronizar conversas e unificar contatos duplicados"
                   >
-                    <RefreshCw size={12} className={syncingChats ? 'animate-spin' : ''} /> {syncingChats ? 'Sinc...' : 'Sincronizar'}
+                    <RefreshCw size={15} className={syncingChats ? 'animate-spin' : ''} /> <span>{syncingChats ? 'Sinc...' : 'Sincronizar'}</span>
                   </button>
                   <button
                     type="button"
@@ -2435,7 +2489,8 @@ export default function WhatsAppPage() {
                 <Search size={14} className="wa-search-icon" />
                 <input
                   type="text"
-                  placeholder={modoConsorcio ? 'Buscar grupo pelo nome...' : 'Buscar conversa, telefone ou follow-up...'}
+                  aria-label={modoConsorcio ? 'Pesquisar grupos' : 'Pesquisar conversas'}
+                  placeholder={modoConsorcio ? 'Pesquisar grupos' : 'Buscar conversa, telefone ou follow-up...'}
                   value={searchFilter}
                   onChange={e => setSearchFilter(e.target.value)}
                   className="wa-search-input"
@@ -2459,7 +2514,7 @@ export default function WhatsAppPage() {
                   onClick={() => setChatFilter('followup')}
                   className={`wa-filter-chip ${chatFilter === 'followup' ? 'active' : ''}`}
                   style={
-                    chatFilter === 'followup'
+                    !modoConsorcio && chatFilter === 'followup'
                       ? { background: 'var(--yellow)', borderColor: 'var(--yellow)', color: '#fff' }
                       : {}
                   }
@@ -2478,7 +2533,7 @@ export default function WhatsAppPage() {
                   onClick={() => setChatFilter('unreads')}
                   className={`wa-filter-chip ${chatFilter === 'unreads' ? 'active' : ''}`}
                 >
-                  Não Lidas
+                  Não lidas
                 </button>
                 <button
                   onClick={() => setChatFilter('todos')}
@@ -2536,11 +2591,24 @@ export default function WhatsAppPage() {
                     return (
                       <div
                         key={chat.id}
-                        onClick={() => selectChat(chat)}
+                        tabIndex={modoConsorcio ? 0 : undefined}
+                        onKeyDown={event => {
+                          if (modoConsorcio && event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) {
+                            event.preventDefault();
+                            event.currentTarget.click();
+                          }
+                        }}
+                        onClick={() => {
+                          selectChat(chat);
+                          if (compactInbox()) requestAnimationFrame(() => {
+                            inboxRef.current?.scrollIntoView({ block: 'nearest' });
+                            inboxRef.current?.querySelector<HTMLButtonElement>('.wa-back-groups')?.focus({ preventScroll: true });
+                          });
+                        }}
                         className={`wa-chat-item ${isSelected ? 'selected' : ''}`}
                         style={isClosed ? { opacity: 0.78 } : undefined}
                       >
-                        <div className="wa-avatar">
+                        {modoConsorcio ? <GroupAvatar chat={chat} /> : <div className="wa-avatar">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={getContactAvatarUrl(chat)}
@@ -2554,11 +2622,11 @@ export default function WhatsAppPage() {
                               )}&background=600000&color=fff&bold=true&size=128`;
                             }}
                           />
-                        </div>
+                        </div>}
 
                         <div className="wa-chat-info">
                           <div className="wa-chat-row1">
-                            <span className="wa-chat-name">{chat.name}</span>
+                            <span className="wa-chat-name">{modoConsorcio ? groupName(chat.name) : chat.name}</span>
                             <span className="wa-chat-time">
                               {chat.last_message_time
                                 ? new Date(chat.last_message_time).toLocaleTimeString([], {
@@ -2569,6 +2637,9 @@ export default function WhatsAppPage() {
                             </span>
                           </div>
 
+                          {modoConsorcio && chat.unread_count > 0 && !isClosed && (
+                            <span className="wa-badge-count wa-unread" aria-label={chat.unread_count + ' não lidas'}>{chat.unread_count}</span>
+                          )}
                           <div className="wa-chat-snippet">
                             {chat.last_message || 'Nenhuma mensagem recente'}
                           </div>
@@ -2642,7 +2713,7 @@ export default function WhatsAppPage() {
                               }}
                               onClick={e => e.stopPropagation()}
                             >
-                              {chat.unread_count > 0 && !isClosed && (
+                              {!modoConsorcio && chat.unread_count > 0 && !isClosed && (
                                 <span className="wa-badge-count">{chat.unread_count}</span>
                               )}
                               <button
@@ -2710,7 +2781,13 @@ export default function WhatsAppPage() {
               <>
                 <div className="wa-chat-topbar">
                   <div className="wa-chat-partner">
-                    <div className="wa-avatar" style={{ width: 44, height: 44 }}>
+                    {modoConsorcio && (
+                      <button type="button" className="wa-back-groups" aria-label="Voltar aos grupos"
+                        onClick={backToGroups}>
+                        <ArrowLeft size={18} />
+                      </button>
+                    )}
+                    {modoConsorcio ? <GroupAvatar chat={selectedChat} /> : <div className="wa-avatar" style={{ width: 44, height: 44 }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={getContactAvatarUrl(selectedChat)}
@@ -2724,10 +2801,10 @@ export default function WhatsAppPage() {
                           )}&background=600000&color=fff&bold=true&size=128`;
                         }}
                       />
-                    </div>
+                    </div>}
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span className="wa-chat-partner-name">{selectedChat.name}</span>
+                        <span key={selectedChat.id} className="wa-chat-partner-name" title={selectedChat.name}>{modoConsorcio ? groupName(selectedChat.name) : selectedChat.name}</span>
                         {selectedChat.ticket_status === 'encerrado' && (
                           <span
                             className="wa-tag"
@@ -2742,8 +2819,9 @@ export default function WhatsAppPage() {
                         )}
                       </div>
                       <div className="wa-chat-partner-phone">
-                        {selectedChat.phone} · Estágio CRM:{' '}
+                        {modoConsorcio ? <span title={selectedChat.phone}>CRM</span> : selectedChat.phone + ' · Estágio CRM: '}
                         <select
+                          aria-label="Estágio CRM"
                           value={selectedChat.crm_stage || 'em_atendimento'}
                           onChange={e =>
                             handleUpdateCrmStage(selectedChat.id, e.target.value as CrmStage)
@@ -2801,11 +2879,11 @@ export default function WhatsAppPage() {
                         style={{ padding: '6px 12px', fontSize: 13.5 }}
                         title="Encerra este chamado e limpa da fila de abertos"
                       >
-                        <Check size={14} /> Encerrar Chamado
+                        <Check size={14} /> {modoConsorcio ? 'Encerrar' : 'Encerrar Chamado'}
                       </button>
                     )}
 
-                    {selectedChat.bot_paused_until &&
+                    {!modoConsorcio && (selectedChat.bot_paused_until &&
                       new Date(selectedChat.bot_paused_until) > new Date() ? (
                       <button
                         type="button"
@@ -2829,7 +2907,7 @@ export default function WhatsAppPage() {
                       >
                         <Pause size={13} /> Assumir (30m)
                       </button>
-                    )}
+                    ))}
 
                     {selectedChat.protocol_number && (
                       <button
@@ -3443,15 +3521,18 @@ export default function WhatsAppPage() {
                         placeholder={
                           pendingAttachment
                             ? `Adicione uma legenda opcional para "${pendingAttachment.fileName}" ou clique em Enviar...`
-                            : 'Digite uma mensagem, ou anexe áudio, foto ou documento...'
+                            : modoConsorcio ? 'Digite uma mensagem' : 'Digite uma mensagem, ou anexe áudio, foto ou documento...'
                         }
                         value={messageInput}
                         onChange={e => setMessageInput(e.target.value)}
+                        aria-label="Mensagem"
                         className="wa-input-text"
                       />
                       <button
                         type="submit"
                         disabled={sending || (!messageInput.trim() && !pendingAttachment)}
+                        aria-label={pendingAttachment ? "Confirmar e enviar" : "Enviar"}
+                        aria-busy={sending}
                         className="wa-send-btn"
                       >
                         <Send size={15} />
@@ -3463,7 +3544,7 @@ export default function WhatsAppPage() {
               </>
             ) : (
               <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--text-muted)' }}>
-                <MessageSquare size={48} style={{ margin: '0 auto 12px', opacity: 0.2 }} />
+                {modoConsorcio ? <WhatsAppIcon size={52} color="#600000" style={{ marginBottom: 16 }} /> : <MessageSquare size={48} style={{ margin: '0 auto 12px', opacity: 0.2 }} />}
                 <h3 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>Nenhuma conversa selecionada</h3>
                 <p style={{ margin: '4px 0 0', fontSize: 14.5 }}>Selecione um contato na lista à esquerda para conversar ao vivo.</p>
               </div>
@@ -5769,7 +5850,7 @@ export default function WhatsAppPage() {
       {/* ========================================================================= */}
       {/* ABA: CAMPANHAS DE TRANSMISSÃO EM MASSA & ESCUDO ANTI-BANIMENTO            */}
       {/* ========================================================================= */}
-      {activeTab === 'campaigns' && (
+      {!modoConsorcio && activeTab === 'campaigns' && (
         <div className="campaign-studio-grid">
           {/* COLUNA ESQUERDA: CRIADOR DE CAMPANHA + CONFIGURAÇÃO ANTI-BAN */}
           <form onSubmit={e => handleCreateCampaign(e, true)} className="wa-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -7063,6 +7144,7 @@ export default function WhatsAppPage() {
                   gap: 8,
                 }}
               >
+                {!modoConsorcio && (
                 <label style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
                   <input
                     type="checkbox"
@@ -7071,6 +7153,7 @@ export default function WhatsAppPage() {
                   />
                   <span>Disparar esta mensagem automaticamente no WhatsApp ao chegar na data/hora</span>
                 </label>
+                )}
 
                 <label style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                   <input

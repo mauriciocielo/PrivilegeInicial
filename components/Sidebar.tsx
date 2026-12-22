@@ -316,6 +316,31 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   const [recentEmpresas, setRecentEmpresas] = useState<string[]>([]);
 
   const sidebarNavRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+    const mover = () => {
+      const ativo = nav.querySelector<HTMLElement>('.saas-nav-link.active');
+      if (!ativo || !ativo.offsetHeight) {
+        nav.style.removeProperty('--nav-marker-height');
+        return;
+      }
+      const y = ativo.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+      nav.style.setProperty('--nav-marker-y', y + 6 + 'px');
+      nav.style.setProperty('--nav-marker-height', Math.max(0, ativo.offsetHeight - 12) + 'px');
+    };
+    const resize = new ResizeObserver(mover);
+    const observar = () => {
+      resize.disconnect();
+      resize.observe(nav);
+      Array.from(nav.children).forEach(child => resize.observe(child));
+      mover();
+    };
+    const changes = new MutationObserver(observar);
+    changes.observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    observar();
+    return () => { resize.disconnect(); changes.disconnect(); };
+  }, [pathname]);
   const companyDropdownRef = useRef<HTMLDivElement | null>(null);
   const profilePopoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -960,6 +985,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                       <a
                         key={item.href}
                         href={item.href}
+                        aria-current={isActive ? "page" : undefined}
                         title={`${section.section}: ${item.label}`}
                         className={`saas-nav-link ${isActive ? 'active' : ''}`}
                         onClick={e => {
@@ -1003,6 +1029,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                       <a
                         key={item.href}
                         href={item.href}
+                        aria-current={isActive ? "page" : undefined}
                         className={`saas-nav-link ${isActive ? 'active' : ''}`}
                         title={item.label}
                         onClick={e => {

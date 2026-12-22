@@ -248,7 +248,7 @@ describe('Respostas da assistente ao cliente', () => {
     expect(envios).toHaveLength(1);
   });
 
-  it('comprovante de lance: registra o lance, não soma parcela paga e avisa o consultor', async () => {
+  it('comprovante de lance: registra o lance, não soma parcela paga sem enviar mensagens', async () => {
     const r = await tratarComprovanteConsorcio({
       donoUserId: 'u1',
       painel: painel(),
@@ -262,7 +262,7 @@ describe('Respostas da assistente ao cliente', () => {
     expect(comandos.some((c) => /parcelas_pagas/.test(c.sql))).toBe(false);
     expect(comandos.some((c) => /pago_em/.test(c.sql))).toBe(false);
     expect(comandos.some((c) => /lance_ofertado/.test(c.sql))).toBe(true);
-    expect(envios.map((e) => e.destino)).toEqual(['5546991112222']);
+    expect(envios).toHaveLength(0);
   });
 
   it('comprovante de parcela: soma parcela e dá baixa no boleto (para os lembretes)', async () => {

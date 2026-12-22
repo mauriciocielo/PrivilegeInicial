@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { store, Empresa, Lancamento, Portador, PlanoConta } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 import GeminiTips from '../../../components/GeminiTips';
-import AnimatedCounter from '../../../components/AnimatedCounter';
+import AnimatedCounter, { useReducedMotion } from '../../../components/AnimatedCounter';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
 import OpenFinanceModal from '../../../components/OpenFinanceModal';
@@ -15,6 +15,7 @@ import {
 } from 'recharts';
 
 export default function ConsultorDashboard() {
+  const reduzirMovimento = useReducedMotion();
   const router = useRouter();
   const [showLogout, setShowLogout] = useState(false);
   const handleLogout = () => {
@@ -30,6 +31,8 @@ export default function ConsultorDashboard() {
   const [totaisAnterior, setTotaisAnterior] = useState({ receitas: 0, despesas: 0 });
   const [carregado, setCarregado] = useState(false);
   const [portadoresList, setPortadoresList] = useState<{ nome: string; saldo: number; tipo: string }[]>([]);
+  const [buscaRadar, setBuscaRadar] = useState('');
+  const [tipoRadar, setTipoRadar] = useState('');
   const [lancRecentes, setLancRecentes] = useState<ReturnType<typeof store.getLancamentos>>([]);
   const [categorias, setCategorias] = useState<{ name: string; value: number; color: string }[]>([]);
   const [endividamentos, setEndividamentos] = useState<ReturnType<typeof store.getEndividamentos>>([]);
@@ -268,6 +271,18 @@ export default function ConsultorDashboard() {
     mesesOptions.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
   }
 
+  const normalizar = (valor: string) => valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const termos = normalizar(buscaRadar.trim()).split(/\s+/);
+  const portadoresRadar = store.getPortadores(empresaId);
+  const resultadosRadar = lancRecentes.map(l => ({
+    l, port: portadoresRadar.find(p => p.id === l.portadorId),
+  })).filter(({ l, port }) => {
+    if (tipoRadar && l.tipo !== tipoRadar) return false;
+    const texto = normalizar([l.descricao, port?.nome, l.tipo, fmt.date(l.data), fmt.currency(l.valor),
+      l.status === 'realizado' ? 'Realizado' : 'Previsto'].join(' '));
+    return termos.every(t => texto.includes(t));
+  });
+
   return (
     <>
       <div className="page-header">
@@ -472,9 +487,9 @@ export default function ConsultorDashboard() {
                     formatter={(v: any) => fmt.currency(Number(v || 0))}
                   />
                   <Legend wrapperStyle={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
-                  <Bar dataKey="receitas" name="Receitas" fill="#15803d" radius={[4,4,0,0]} />
-                  <Bar dataKey="despesas" name="Despesas" fill="#dc2626" radius={[4,4,0,0]} />
-                  <Bar dataKey="saldo" name="Resultado" fill="#a88948" radius={[4,4,0,0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="receitas" name="Receitas" fill="#15803d" radius={[4,4,0,0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="despesas" name="Despesas" fill="#dc2626" radius={[4,4,0,0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="saldo" name="Resultado" fill="#a88948" radius={[4,4,0,0]} />
                 </BarChart>
               </ResponsiveContainer>
               
@@ -521,7 +536,7 @@ export default function ConsultorDashboard() {
             <div className="chart-container" style={{ position: 'relative' }}>
               <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
-                  <Pie data={categorias} cx="50%" cy="50%" innerRadius={68} outerRadius={100} paddingAngle={3} dataKey="value" stroke="none">
+                  <Pie isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} data={categorias} cx="50%" cy="50%" innerRadius={68} outerRadius={100} paddingAngle={3} dataKey="value" stroke="none">
                     {categorias.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                   </Pie>
                   <Tooltip 
@@ -730,6 +745,14 @@ export default function ConsultorDashboard() {
             </a>
           </div>
           
+          <div className="portal-filters">
+            <input type="search" aria-label="Buscar nos últimos lançamentos" placeholder="Descrição, portador ou status" value={buscaRadar} onChange={e => setBuscaRadar(e.target.value)} />
+            <select aria-label="Tipo de lançamento" value={tipoRadar} onChange={e => setTipoRadar(e.target.value)}>
+              <option value="">Todos os tipos</option><option value="receita">Receitas</option><option value="despesa">Despesas</option>
+            </select>
+            <span role="status">{resultadosRadar.length} de {lancRecentes.length}</span>
+            {(buscaRadar || tipoRadar) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setBuscaRadar(''); setTipoRadar(''); }}>Limpar</button>}
+          </div>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -743,8 +766,8 @@ export default function ConsultorDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {lancRecentes.map(l => {
-                  const port = store.getPortadores(empresaId).find(p => p.id === l.portadorId);
+                {!resultadosRadar.length && <tr><td colSpan={6}>Nenhum lançamento encontrado.</td></tr>}
+                {resultadosRadar.map(({ l, port }) => {
                   return (
                     <tr key={l.id}>
                       <td style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{fmt.date(l.data)}</td>

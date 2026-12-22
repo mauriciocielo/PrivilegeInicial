@@ -947,3 +947,12 @@ export function montarMensagemAvisoVencimento(params: {
     `Se já pagou, é só mandar o comprovante aqui que eu dou baixa e paro os lembretes.`
   );
 }
+
+export function textoLembreteManual(vencimento: string, valor: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return '';
+  const data = new Date(vencimento + 'T12:00:00Z');
+  if (!Number.isFinite(data.getTime()) || !data.toISOString().startsWith(vencimento)) return '';
+  const quantia = valor > 0 ? ' de ' + valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
+  return 'Olá! Passando para lembrar do boleto do consórcio' + quantia + ', com vencimento em *' +
+    vencimento.split('-').reverse().join('/') + '*.\n\nSe já realizou o pagamento, desconsidere esta mensagem. Qualquer dúvida, estou à disposição!';
+}

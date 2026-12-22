@@ -365,7 +365,7 @@ export async function createCampaign(params: {
 
     cleanRecipients.push({
       id: 'rec_' + digits,
-      chatId: item.chatId || buildChatIdForOwner(digits, ownerId),
+      chatId: buildChatIdForOwner(digits, ownerId),
       name: (item.name || digits).trim(),
       phone: digits,
       status: 'pendente',
@@ -424,7 +424,8 @@ export async function createCampaign(params: {
 
 export async function updateCampaignStatus(
   campaignId: string,
-  newStatus: 'em_andamento' | 'pausada' | 'cancelada'
+  newStatus: 'em_andamento' | 'pausada' | 'cancelada',
+  ownerId: string
 ): Promise<boolean> {
   await ensureCampaignsTable();
   const pool = getEmailDbPool();
@@ -437,12 +438,13 @@ export async function updateCampaignStatus(
       ? '⏹️ Campanha cancelada'
       : '▶️ Retomando envios com proteção Anti-Ban...';
 
-  await pool.query(
+  const updated = await pool.query(
     `UPDATE whatsapp_campaigns
      SET status = $1, current_action = $2, next_send_at = NULL, updated_at = NOW()
-     WHERE id = $3`,
-    [newStatus, actionText, campaignId]
+     WHERE id = $3 AND COALESCE(owner_id, 'default') = $4`,
+    [newStatus, actionText, campaignId, ownerId]
   );
+  if (!updated.rowCount) return false;
 
   emitCampaignUpdate();
 
@@ -453,12 +455,13 @@ export async function updateCampaignStatus(
   return true;
 }
 
-export async function deleteCampaign(campaignId: string): Promise<boolean> {
+export async function deleteCampaign(campaignId: string, ownerId: string): Promise<boolean> {
   await ensureCampaignsTable();
   const pool = getEmailDbPool();
   if (!pool) return false;
 
-  await pool.query(`DELETE FROM whatsapp_campaigns WHERE id = $1`, [campaignId]);
+  const deleted = await pool.query(`DELETE FROM whatsapp_campaigns WHERE id = $1 AND COALESCE(owner_id, 'default') = $2`, [campaignId, ownerId]);
+  if (!deleted.rowCount) return false;
   emitCampaignUpdate();
   return true;
 }
@@ -479,7 +482,7 @@ export async function startCampaignWorker(): Promise<void> {
   try {
     while (true) {
       const res = await pool.query(
-        `SELECT * FROM whatsapp_campaigns WHERE status = 'em_andamento' ORDER BY created_at ASC LIMIT 1`
+        `SELECT * FROM whatsapp_campaigns WHERE status = 'em_andamento' AND LEFT(COALESCE(owner_id, 'default'), 10) <> 'consorcio_' ORDER BY created_at ASC LIMIT 1`
       );
 
       if (res.rows.length === 0) {
@@ -506,9 +509,7 @@ export async function startCampaignWorker(): Promise<void> {
       const recipient = camp.recipients[nextIdx];
       const cfg = camp.anti_ban_config;
       const ownerId = camp.owner_id || 'default';
-      const targetChatId = recipient.chatId?.includes('chat_')
-        ? recipient.chatId
-        : buildChatIdForOwner(recipient.phone, ownerId);
+      const targetChatId = buildChatIdForOwner(recipient.phone, ownerId);
 
       // Garante sessão Baileys ativa para o usuário dono da campanha
       await ensureBaileysConnected(false, ownerId).catch(() => null);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { getEmailDbPool } from './email-db';
 import QRCode from 'qrcode';
 import { findTaughtAnswer, getTaughtLessonsContext, autoLearnFromConsultantReply, learnFromAllHistoricalMessages, teachAssistant } from './knowledge-service';
@@ -299,6 +300,9 @@ export async function getWhatsAppConfig(ownerId = 'default'): Promise<WhatsAppCo
   const pool = getEmailDbPool();
   const baseDefault: WhatsAppConfig = {
     ...DEFAULT_CONFIG,
+    api_key: ownerId === 'default' ? DEFAULT_CONFIG.api_key : '',
+    api_url: ownerId === 'default' ? DEFAULT_CONFIG.api_url : '',
+    bot_enabled: !ownerId.startsWith('consorcio_') && DEFAULT_CONFIG.bot_enabled,
     id: ownerId,
     status: ownerId === 'default' ? DEFAULT_CONFIG.status : 'desconectado',
     phone_number: ownerId === 'default' ? DEFAULT_CONFIG.phone_number : null,
@@ -317,8 +321,8 @@ export async function getWhatsAppConfig(ownerId = 'default'): Promise<WhatsAppCo
     return {
       id: r.id,
       provider: r.provider || 'evolution',
-      api_url: r.api_url || process.env.WHATSAPP_API_URL || '',
-      api_key: r.api_key || process.env.WHATSAPP_API_KEY || '',
+      api_url: r.api_url || baseDefault.api_url,
+      api_key: r.api_key || baseDefault.api_key,
       instance_name: r.instance_name || 'privilege',
       status: r.status || 'desconectado',
       phone_number: r.phone_number,
@@ -707,6 +711,7 @@ export async function checkAndDispatchDueFollowups(pool: any) {
       SELECT id, COALESCE(owner_id, 'default') AS owner_id, name, followup_note, followup_message
       FROM whatsapp_chats
       WHERE followup_auto_send = TRUE
+        AND LEFT(COALESCE(owner_id, 'default'), 10) <> 'consorcio_'
         AND followup_status = 'pendente'
         AND followup_date IS NOT NULL
         AND followup_date <= NOW()
@@ -715,8 +720,7 @@ export async function checkAndDispatchDueFollowups(pool: any) {
     `);
     for (const row of res.rows) {
       const textoAgendado = (row.followup_message || '').trim();
-      // No número do consórcio só sai o texto que o consultor escreveu: nunca o texto padrão do escritório
-      if (!textoAgendado && String(row.owner_id || '').startsWith('consorcio_')) continue;
+      if (String(row.owner_id || '').startsWith('consorcio_')) continue;
       const msgText =
         textoAgendado ||
         `Olá, ${row.name || 'tudo bem'}! Passando para dar retorno sobre nosso atendimento na Privilege Contabilidade e Consultoria. Como podemos prosseguir?`;
@@ -923,7 +927,38 @@ export async function updateChatCrm(
 /**
  * Obtém mensagens de uma conversa específica
  */
-export async function getChatMessages(chatId: string, limit = 200): Promise<WhatsAppMessage[]> {
+// Compara numeros completos, permitindo apenas o nono digito de celular no mesmo DDD.
+export function variantesTelefoneWhatsApp(phone: string): string[] {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return [];
+  if (!/^(?:55)?\d{10,11}$/.test(digits)) return [digits];
+  const local = digits.length >= 12 ? digits.slice(2) : digits;
+  const numeros = [local];
+  if (/^\d{2}9?[6-9]\d{7}$/.test(local)) {
+    numeros.push(local.slice(0, 2) + (local.length === 10 ? '9' : '') + local.slice(-8));
+  }
+  return numeros.flatMap(n => [n, '55' + n]);
+}
+
+function chatCompativelComConta(chatId: string, ownerId: string): boolean {
+  const match = /^(?:(.+)_)?chat_[0-9]+$/.exec(chatId);
+  if (match) return (match[1] || 'default') === ownerId;
+  // Destinos diretos de integracoes antigas podem ser telefones ou JIDs.
+  return !chatId.startsWith('consorcio_') && !ownerId.startsWith('consorcio_');
+}
+
+export async function conversaDaConta(chatId: string, ownerId: string): Promise<boolean> {
+  if (!chatId || !chatCompativelComConta(chatId, ownerId)) return false;
+  const pool = getEmailDbPool();
+  if (!pool) return false;
+  const result = await pool.query(
+    "SELECT 1 FROM whatsapp_chats WHERE id = $1 AND COALESCE(owner_id, 'default') = $2",
+    [chatId, ownerId]
+  );
+  return result.rows.length > 0;
+}
+
+export async function getChatMessages(chatId: string, limit = 200, ownerId = 'default'): Promise<WhatsAppMessage[]> {
   const pool = getEmailDbPool();
   if (!pool) return [];
 
@@ -931,15 +966,15 @@ export async function getChatMessages(chatId: string, limit = 200): Promise<What
     const res = await pool.query(
       `SELECT * FROM (
          SELECT * FROM whatsapp_messages
-         WHERE chat_id = $1
+         WHERE chat_id = $1 AND COALESCE(owner_id, 'default') = $3
          ORDER BY timestamp DESC
          LIMIT $2
        ) sub
        ORDER BY timestamp ASC`,
-      [chatId, limit]
+      [chatId, limit, ownerId]
     );
 
-    await pool.query(`UPDATE whatsapp_chats SET unread_count = 0 WHERE id = $1`, [chatId]);
+    await pool.query(`UPDATE whatsapp_chats SET unread_count = 0 WHERE id = $1 AND COALESCE(owner_id, 'default') = $2`, [chatId, ownerId]);
 
     return res.rows.map(r => ({
       id: r.id,
@@ -975,10 +1010,15 @@ export async function sendMessage(params: {
   fileName?: string;
   mimeType?: string;
   ownerId?: string;
+  manual?: boolean;
   validarNumeroWhatsapp?: boolean;
 }): Promise<WhatsAppMessage> {
   const pool = getEmailDbPool();
   const ownerId = params.ownerId || 'default';
+  if (!chatCompativelComConta(params.chatId, ownerId)) throw new Error('Conversa de outra conta.');
+  if (ownerId.startsWith('consorcio_') && (params.sentBy !== 'consultor' || params.manual !== true)) {
+    throw new Error('Esta linha aceita apenas envio manual.');
+  }
   const config = await getWhatsAppConfig(ownerId);
   const msgId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
   const mediaType = params.mediaType || 'text';
@@ -1020,8 +1060,8 @@ export async function sendMessage(params: {
         mediaUrl: params.mediaUrl,
         fileName: params.fileName,
         mimeType: params.mimeType,
-        // Número do consórcio: só sai o que o consultor digitou/agendou. Resposta de robô ('bot') é barrada.
-        liberadoConsorcio: params.sentBy === 'consultor',
+        // Número do consórcio: só sai o que o consultor enviou manualmente. Resposta de robô ('bot') é barrada.
+        liberadoConsorcio: params.sentBy === 'consultor' && params.manual === true,
       },
       ownerId
     );
@@ -1045,7 +1085,7 @@ export async function sendMessage(params: {
   // Antes ia sempre em paralelo: o cliente podia receber em dobro e cada resposta esperava até 8 s a mais.
   let externalSent = false;
   let externalErro = '';
-  if (hasExternalApi && !baileysSent) {
+  if (ownerId === 'default' && hasExternalApi && !baileysSent) {
     try {
       let cleanNumber = params.chatId.replace(/^.*_chat_/, '').replace(/^chat_/, '').replace(/[^0-9]/g, '');
       if (cleanNumber.length === 10 || cleanNumber.length === 11) {
@@ -1148,7 +1188,7 @@ export async function sendMessage(params: {
     );
 
     // Melhora a inteligência automaticamente aprendendo com respostas reais do consultor
-    if (params.sentBy === 'consultor' && mediaType === 'text') {
+    if (ownerId === 'default' && params.sentBy === 'consultor' && mediaType === 'text') {
       autoLearnFromConsultantReply({
         chatId: params.chatId,
         consultantReply: message.text,
@@ -1174,7 +1214,7 @@ export async function editMessage(params: {
   const cleanText = params.newText.trim();
   if (!cleanText) throw new Error('O texto da mensagem não pode ficar vazio.');
 
-  const res = await pool.query(`SELECT id, chat_id, from_me, wa_key FROM whatsapp_messages WHERE id = $1`, [params.messageId]);
+  const res = await pool.query(`SELECT id, chat_id, from_me, wa_key FROM whatsapp_messages WHERE id = $1 AND chat_id = $2 AND COALESCE(owner_id, 'default') = $3`, [params.messageId, params.chatId, ownerId]);
   const row = res.rows[0];
   if (!row) throw new Error('Mensagem não encontrada.');
   if (!row.from_me) throw new Error('Só é possível editar mensagens enviadas por você.');
@@ -1209,7 +1249,7 @@ export async function deleteMessage(params: {
   if (!pool) throw new Error('Banco de dados indisponível');
   const ownerId = params.ownerId || 'default';
 
-  const res = await pool.query(`SELECT id, chat_id, from_me, wa_key FROM whatsapp_messages WHERE id = $1`, [params.messageId]);
+  const res = await pool.query(`SELECT id, chat_id, from_me, wa_key FROM whatsapp_messages WHERE id = $1 AND chat_id = $2 AND COALESCE(owner_id, 'default') = $3`, [params.messageId, params.chatId, ownerId]);
   const row = res.rows[0];
   if (!row) throw new Error('Mensagem não encontrada.');
   if (!row.from_me) throw new Error('Só é possível excluir mensagens enviadas por você.');
@@ -1246,18 +1286,18 @@ export async function reactToMessage(params: {
   if (!pool) return [params.emoji];
 
   const res = await pool.query(
-    `SELECT reactions, wa_key, COALESCE(owner_id, 'default') AS owner_id FROM whatsapp_messages WHERE id = $1`,
-    [params.messageId]
+    `SELECT reactions, wa_key, COALESCE(owner_id, 'default') AS owner_id FROM whatsapp_messages WHERE id = $1 AND chat_id = $2 AND COALESCE(owner_id, 'default') = $3`,
+    [params.messageId, params.chatId, params.ownerId || 'default']
   );
 
   let current: string[] = [];
   let waKey: any = null;
-  let ownerId = params.ownerId || 'default';
+  const ownerId = params.ownerId || 'default';
+  if (!res.rows.length) throw new Error('Mensagem de outra conta ou inexistente.');
   if (res.rows.length > 0) {
     const r = res.rows[0];
     current = typeof r.reactions === 'string' ? JSON.parse(r.reactions) : (r.reactions || []);
     waKey = typeof r.wa_key === 'string' ? JSON.parse(r.wa_key) : r.wa_key;
-    if (r.owner_id) ownerId = r.owner_id;
   }
 
   if (current.includes(params.emoji)) {
@@ -1734,6 +1774,7 @@ async function generateLeoReply(
   phone?: string,
   extraContext?: string
 ): Promise<{ text: string; handover: boolean }> {
+  if (ownerId !== 'default' || (chatId && !chatCompativelComConta(chatId, ownerId))) return { text: '', handover: true };
   // Cliente do Privilege Léo (PF/MEI): vai direto para o assistente pessoal do Léo, que pesquisa
   // e resolve o pedido. O roteiro comercial da contabilidade abaixo não serve para ele e, somado
   // ao histórico, passa do limite de tokens da Groq (HTTP 413), deixando o cliente sem resposta.
@@ -2034,6 +2075,7 @@ async function dispatchBotReply(params: {
   // A IA às vezes devolve Markdown (tabelas, **negrito**, ###): o WhatsApp não renderiza isso
   const text = formatarTextoParaWhatsApp(params.text);
   const ownerId = params.ownerId || config.id || 'default';
+  if (ownerId.startsWith('consorcio_') || !chatCompativelComConta(params.chatId, ownerId)) return;
   const assistants =
     Array.isArray(config.assistants) && config.assistants.length > 0
       ? config.assistants
@@ -2146,16 +2188,18 @@ export async function processIncomingMessage(params: {
   remoteJid?: string;
   isGroup?: boolean;
   mentionedMe?: boolean;
-}): Promise<{ reply?: string; source: 'rule' | 'ai' | 'off_hours' | 'none'; ruleId?: string; paused?: boolean }> {
+}): Promise<{ reply?: string; source: 'rule' | 'ai' | 'off_hours' | 'none'; ruleId?: string; paused?: boolean; duplicate?: boolean }> {
   const pool = getEmailDbPool();
   const ownerId = params.ownerId || 'default';
   const config = await getWhatsAppConfig(ownerId);
+  const manual = ownerId !== 'default' && !ownerId.startsWith('clinica_') && !ownerId.startsWith('pessoal_');
+  if (!chatCompativelComConta(params.chatId, ownerId)) return { source: 'none' };
   const isIncomingAudio = params.mediaType === 'audio';
   let cleanText = (params.text || '').trim();
 
   // Se o cliente mandou áudio, tenta transcrever para entender exatamente o que ele pediu
   let audioTranscritoComSucesso = false;
-  if (isIncomingAudio && params.mediaUrl) {
+  if (!manual && isIncomingAudio && params.mediaUrl) {
     const defaultCfg = ownerId !== 'default' ? await getWhatsAppConfig('default').catch(() => null) : null;
     const groqKey =
       (config as any).groq_api_key ||
@@ -2222,7 +2266,7 @@ export async function processIncomingMessage(params: {
 
   // Visão Computacional Premium Plus: se o cliente mandou foto (boleto, comprovante, print de erro, documento),
   // lê o conteúdo da imagem para a IA responder com total precisão!
-  if (params.mediaType === 'image' && params.mediaUrl && params.mediaUrl.startsWith('data:image/')) {
+  if (!manual && params.mediaType === 'image' && params.mediaUrl && params.mediaUrl.startsWith('data:image/')) {
     const geminiKey =
       config.gemini_api_key ||
       (config.api_key && config.api_key.startsWith('AIza') ? config.api_key : '') ||
@@ -2248,27 +2292,6 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  // Consórcios: comprovante de pagamento ou de lance costuma chegar em PDF no grupo.
-  // Lê o texto do PDF para a assistente entender o que é (só na sessão do consórcio).
-  if (
-    ownerId.startsWith('consorcio_') &&
-    params.mediaType === 'document' &&
-    params.mediaUrl &&
-    /^data:application\/pdf/i.test(params.mediaUrl)
-  ) {
-    try {
-      const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
-      // Sem semVision: PDF escaneado (só imagem) também é lido
-      const textoPdf = (await extrairTextoPdfServidor(params.mediaUrl)).replace(/\s+/g, ' ').trim();
-      if (textoPdf.length >= 20) {
-        const legenda = cleanText && !/^📄/.test(cleanText) ? `${cleanText}\n` : '';
-        cleanText = `${legenda}[Conteúdo do PDF enviado pelo cliente: ${textoPdf.slice(0, 2500)}]`;
-      }
-    } catch (err) {
-      console.warn('[WhatsApp] Falha ao ler PDF do consórcio:', err);
-    }
-  }
-
   // Criação automática de tarefas na Agenda a partir de mensagens do WhatsApp desativada
   // para evitar poluição da Agenda; agendamentos devem ser feitos na tela Agenda ou via /agendar.
 
@@ -2277,36 +2300,18 @@ export async function processIncomingMessage(params: {
   if (pool) {
     await ensureChatColumns(pool);
 
-    // Deduplicação automática de 9º dígito (Brasil 12 vs 13 dígitos) e remote_jid:
-    // se já existir um chat para o mesmo contato (mesmo DDD + 8 últimos dígitos ou mesmo remote_jid),
-    // reaproveita o chatId existente para nunca duplicar a conversa na lista!
-    if (!params.isGroup) {
-      try {
-        const phoneDigits = (params.phone || params.chatId || '').replace(/[^0-9]/g, '');
-        const last8 = phoneDigits.slice(-8);
-        const ddd = phoneDigits.startsWith('55') && phoneDigits.length >= 12 ? phoneDigits.slice(2, 4) : '';
-        if (last8.length === 8 || params.remoteJid) {
-          const dupRes = await pool.query(
-            `SELECT id FROM whatsapp_chats
-             WHERE COALESCE(owner_id, 'default') = $1
-               AND (
-                 id = $2
-                 OR ($3::text IS NOT NULL AND remote_jid = $3)
-                 OR (
-                   $4 <> ''
-                   AND RIGHT(regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $4
-                   AND ($5 = '' OR regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g') LIKE $6)
-                 )
-               )
-             ORDER BY CASE WHEN id = $2 THEN 0 ELSE 1 END, last_message_time DESC NULLS LAST
-             LIMIT 1`,
-            [ownerId, params.chatId, params.remoteJid || null, last8, ddd, `%${ddd}%${last8}`]
-          );
-          if (dupRes.rows[0]?.id && dupRes.rows[0].id !== params.chatId) {
-            params.chatId = dupRes.rows[0].id;
-          }
-        }
-      } catch { }
+    if (!params.isGroup && !params.remoteJid?.endsWith('@g.us')) {
+      const existing = await pool.query(
+        `SELECT id FROM whatsapp_chats
+         WHERE COALESCE(owner_id, 'default') = $1
+           AND COALESCE(remote_jid, '') NOT LIKE '%@g.us'
+           AND (id = $2 OR remote_jid = $3
+             OR regexp_replace(phone, '[^0-9]', '', 'g') = ANY($4::text[]))
+         ORDER BY (id = $2) DESC, (remote_jid = $3) DESC NULLS LAST, last_message_time DESC NULLS LAST
+         LIMIT 1`,
+        [ownerId, params.chatId, params.remoteJid || null, variantesTelefoneWhatsApp(params.phone)]
+      );
+      if (existing.rows[0]?.id) params.chatId = existing.rows[0].id;
     }
 
     const snippetForChat = isIncomingAudio
@@ -2314,11 +2319,23 @@ export async function processIncomingMessage(params: {
         ? `🎤 ${cleanText}`
         : '🎤 Mensagem de áudio'
       : cleanText;
-    await pool.query(
-      `INSERT INTO whatsapp_chats (id, owner_id, phone, name, profile_pic, remote_jid, last_message, last_message_time, unread_count, bot_enabled, crm_stage, ticket_status, protocol_number)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), 1, $9, 'em_atendimento', 'aberto', $8)
+    // O ID do WhatsApp identifica uma entrega, mesmo se dois workers a recebem juntos.
+    const eventId = ownerId.startsWith('consorcio_') && params.waKey?.id;
+    const msgId = eventId
+      ? 'msg_in_' + createHash('sha256').update(JSON.stringify([ownerId, params.chatId, eventId])).digest('hex')
+      : 'msg_in_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+    // A mensagem e o contador mudam juntos. Uma repeticao nao reabre o atendimento.
+    const savedChat = await pool.query(
+      `WITH recebida AS (
+         INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, wa_key, reactions, status, timestamp, sent_by)
+         SELECT $11, $2, $1, FALSE, $4, $12, $13, $14, $15, $16, '[]'::jsonb, 'recebido', NOW(), 'cliente'
+         WHERE NOT EXISTS (SELECT 1 FROM whatsapp_chats WHERE id = $1 AND COALESCE(owner_id, 'default') <> $2)
+         ON CONFLICT (id) DO NOTHING RETURNING id
+       )
+       INSERT INTO whatsapp_chats (id, owner_id, phone, name, profile_pic, remote_jid, last_message, last_message_time, unread_count, bot_enabled, crm_stage, ticket_status, protocol_number)
+       SELECT $1, $2, $3, $4, $5, $6, $7, NOW(), 1, $9, 'em_atendimento', 'aberto', $8 FROM recebida
        ON CONFLICT (id) DO UPDATE SET
-         owner_id = EXCLUDED.owner_id,
+         bot_enabled = CASE WHEN $10 THEN FALSE ELSE whatsapp_chats.bot_enabled END,
          name = COALESCE(EXCLUDED.name, whatsapp_chats.name),
          profile_pic = COALESCE(EXCLUDED.profile_pic, whatsapp_chats.profile_pic),
          remote_jid = COALESCE(EXCLUDED.remote_jid, whatsapp_chats.remote_jid),
@@ -2329,7 +2346,8 @@ export async function processIncomingMessage(params: {
          closed_reason = NULL,
          crm_stage = CASE WHEN whatsapp_chats.crm_stage = 'fechado' THEN 'em_atendimento' ELSE whatsapp_chats.crm_stage END,
          protocol_number = COALESCE(whatsapp_chats.protocol_number, EXCLUDED.protocol_number),
-         unread_count = whatsapp_chats.unread_count + 1`,
+         unread_count = whatsapp_chats.unread_count + 1
+       WHERE COALESCE(whatsapp_chats.owner_id, 'default') = EXCLUDED.owner_id`,
       [
         params.chatId,
         ownerId,
@@ -2339,19 +2357,9 @@ export async function processIncomingMessage(params: {
         params.remoteJid || null,
         snippetForChat,
         generateProtocolNumber(),
-        !params.isGroup,
-      ]
-    );
-
-    const msgId = 'msg_in_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-    await pool.query(
-      `INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, wa_key, reactions, status, timestamp, sent_by)
-       VALUES ($1, $2, $3, FALSE, $4, $5, $6, $7, $8, $9, '[]'::jsonb, 'recebido', NOW(), 'cliente')`,
-      [
+        !manual && !params.isGroup,
+        manual,
         msgId,
-        ownerId,
-        params.chatId,
-        params.name || params.phone,
         cleanText,
         params.mediaType || 'text',
         params.mediaUrl || null,
@@ -2359,6 +2367,7 @@ export async function processIncomingMessage(params: {
         params.waKey ? JSON.stringify(params.waKey) : null,
       ]
     );
+    if (savedChat.rowCount === 0) return { source: 'none', duplicate: true };
   }
 
   const ehGrupo = Boolean(
@@ -2367,11 +2376,8 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
-  // WhatsApp do consórcio: NENHUMA resposta automática, em nenhuma hipótese (a Zoe foi removida em
-  // 21/12/2026). Nem assistente de consórcio, nem Léo, nem escritório: a mensagem fica só no painel.
-  // O comprovante enviado pelo cliente continua dando baixa no boleto, sem responder nada.
-  if (ownerId.startsWith('consorcio_')) {
-    if (cleanText) {
+  if (manual) {
+    if (ownerId.startsWith('consorcio_') && cleanText) {
       const { registrarComprovanteSemResponderConsorcio } = await import('./consorcio-service');
       const { extrairUserIdDeOwnerConsorcio } = await import('./consorcio-utils');
       await registrarComprovanteSemResponderConsorcio({
@@ -2470,7 +2476,7 @@ export async function processIncomingMessage(params: {
 
   // Mostra "gravando…"/"digitando…" imediatamente para o cliente do Léo enquanto processa a resposta
   // (não no WhatsApp do consórcio: lá quem fala é só a assistente de consórcio)
-  if (!ehGrupo && params.phone && !ownerId.startsWith('consorcio_')) {
+  if (!ehGrupo && params.phone && ownerId === 'default') {
     ehClientePrivilegeLeo(params.phone)
       .then((ehLeo) => {
         if (!ehLeo) return;
@@ -2530,13 +2536,8 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  // WhatsApp do consultor de consórcio: só a assistente de consórcio responde. Se ela não respondeu
-  // (resposta automática desligada, grupo/contato que não é cliente, assunto fora do consórcio),
-  // a mensagem fica só no painel. Nunca cai no Léo nem no atendimento do escritório: eles mandavam,
-  // pelo número do consultor, resposta de contabilidade e até dados financeiros de quem escreveu.
-  if (ownerId.startsWith('consorcio_')) {
-    return { source: 'none' };
-  }
+  // Clinica e linhas individuais nunca entram nos fluxos do escritorio ou do Leo.
+  if (ownerId !== 'default') return { source: 'none' };
 
   // Fallback seguro: paciente respondendo a lembrete de consulta enviado pelo WhatsApp padrão ('default')
   if (!ehGrupo && params.phone && cleanText && !ownerId.startsWith('clinica_')) {

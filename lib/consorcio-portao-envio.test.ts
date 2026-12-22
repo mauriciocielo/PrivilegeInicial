@@ -91,10 +91,11 @@ describe('Quem libera envio pelo número do consórcio (lista fechada)', () => {
     const bm = ler('lib/baileys-manager.ts');
     expect(bm).toContain('liberadoConsorcio: item.liberado_consorcio === true');
     expect(bm).toContain('params.options?.liberadoConsorcio === true');
+    expect(bm).toContain('manual_consorcio IS TRUE');
     expect(bm).not.toMatch(/: \{ liberadoConsorcio: true \},\s*ownerAlvo/);
   });
 
-  it('o robô (sentBy bot) nunca é liberado; só o que o consultor digitou ou agendou', () => {
-    expect(ler('lib/whatsapp-service.ts')).toContain("liberadoConsorcio: params.sentBy === 'consultor'");
+  it('o robô (sentBy bot) nunca é liberado; só o que o consultor enviou manualmente', () => {
+    expect(ler('lib/whatsapp-service.ts')).toContain("liberadoConsorcio: params.sentBy === 'consultor' && params.manual === true");
   });
 });

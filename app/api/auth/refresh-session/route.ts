@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     const scopeMudou =
       auth.session.whatsappScope !== undefined
         ? novoScope !== auth.session.whatsappScope
-        : hasExplicitWaRoute;
+        : hasExplicitWaRoute || novoScope === 'consorcio' || novoScope === 'clinica';
     const mudou = empresaIdsMudou || roleMudou || scopeMudou;
 
     const response = NextResponse.json({ user: userSemSenha, changed: mudou });

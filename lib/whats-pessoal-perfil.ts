@@ -308,18 +308,18 @@ export async function aprenderPerfilEstiloDoHistorico(
   perfil?: PerfilEstiloAprendido;
   motivo?: string;
 }> {
+  if (!ownerId.startsWith('pessoal_')) return { ok: false, mensagensAnalisadas: 0, motivo: 'Conta fora do WhatsApp pessoal.' };
   const pool = getEmailDbPool();
   if (!pool) return { ok: false, mensagensAnalisadas: 0, motivo: 'Banco indisponível.' };
   await ensurePerfilEstiloTable();
 
-  const chatPrefix = `${ownerId}_%`;
 
-  // 1. Busca até 150 mensagens reais enviadas pelo próprio usuário (por owner_id OU prefixo chat_id)
+  // 1. Busca até 150 mensagens reais enviadas pelo próprio usuário (somente da conta pessoal)
   const sentRes = await pool
     .query(
       `SELECT chat_id, text, timestamp
          FROM whatsapp_messages
-        WHERE (owner_id = $1 OR chat_id LIKE $2)
+        WHERE owner_id = $1
           AND from_me = TRUE
           AND COALESCE(sent_by, '') <> 'bot'
           AND text IS NOT NULL
@@ -330,11 +330,11 @@ export async function aprenderPerfilEstiloDoHistorico(
           AND text NOT LIKE '🎧%'
           AND chat_id NOT IN (
             SELECT DISTINCT chat_id FROM whatsapp_messages
-             WHERE (owner_id = $1 OR chat_id LIKE $2) AND from_me = TRUE AND text ~* $3
+             WHERE owner_id = $1 AND from_me = TRUE AND text ~* $2
           )
         ORDER BY timestamp DESC
         LIMIT 150`,
-      [ownerId, chatPrefix, REGEX_SQL_PALAVRAS_DE_CASAL]
+      [ownerId, REGEX_SQL_PALAVRAS_DE_CASAL]
     )
     .catch(() => null);
 
@@ -364,7 +364,7 @@ export async function aprenderPerfilEstiloDoHistorico(
                 LAG(text) OVER (PARTITION BY chat_id ORDER BY timestamp ASC) AS prev_text,
                 LAG(from_me) OVER (PARTITION BY chat_id ORDER BY timestamp ASC) AS prev_from_me
            FROM whatsapp_messages
-          WHERE (owner_id = $1 OR chat_id LIKE $2)
+          WHERE owner_id = $1
             AND text IS NOT NULL
             AND LENGTH(TRIM(text)) >= 3
        )
@@ -380,11 +380,11 @@ export async function aprenderPerfilEstiloDoHistorico(
           AND text NOT LIKE '🎤%'
           AND chat_id NOT IN (
             SELECT DISTINCT chat_id FROM whatsapp_messages
-             WHERE (owner_id = $1 OR chat_id LIKE $2) AND from_me = TRUE AND text ~* $3
+             WHERE owner_id = $1 AND from_me = TRUE AND text ~* $2
           )
         ORDER BY timestamp DESC
         LIMIT 25`,
-      [ownerId, chatPrefix, REGEX_SQL_PALAVRAS_DE_CASAL]
+      [ownerId, REGEX_SQL_PALAVRAS_DE_CASAL]
     )
     .catch(() => null);
 
@@ -511,7 +511,7 @@ export async function aprenderPerfilEstiloDoHistorico(
  * para garantir que o histórico do Baileys tenha terminado de gravar no banco antes de analisar.
  */
 export function agendarAprendizadoPerfilAposSync(ownerId: string, tentativa = 0): void {
-  if (!ownerId.startsWith('pessoal_') && !ownerId.startsWith('consorcio_')) return;
+  if (!ownerId.startsWith('pessoal_')) return;
   const existing = learningDebounceTimers.get(ownerId);
   if (existing) clearTimeout(existing);
 
@@ -538,7 +538,7 @@ export function agendarAprendizadoPerfilAposSync(ownerId: string, tentativa = 0)
  * aprende logo nas primeiras mensagens ou atualiza o DNA a cada 12 novas mensagens reais.
  */
 export function notificarMensagemManualParaAprendizado(ownerId: string): void {
-  if (!ownerId.startsWith('pessoal_') && !ownerId.startsWith('consorcio_')) return;
+  if (!ownerId.startsWith('pessoal_')) return;
   const count = (manualMsgsCounter.get(ownerId) || 0) + 1;
   manualMsgsCounter.set(ownerId, count);
   if (count === 3 || count % 12 === 0) {

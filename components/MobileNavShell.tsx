@@ -293,6 +293,7 @@ export default function MobileNavShell({
           return (
             <button
               key={tab.href}
+              aria-current={active ? "page" : undefined}
               type="button"
               onClick={() => onNavigate(tab.href)}
               className={`mobile-bottom-tab ${active ? 'active' : ''}`}

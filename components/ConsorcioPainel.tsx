@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import styles from './ConsorcioPainel.module.css';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
@@ -46,10 +47,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import WhatsAppIcon from './WhatsAppIcon';
+import { confirmAsync } from './ConfirmProvider';
 import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
   detectarCotasFaltantesNoLote,
   type AdministradoraConsorcioItem,
+  textoLembreteManual,
   type BoletoConsorcioItem,
   type ClienteConsorcioItem,
   type ConfigConsorcioItem,
@@ -367,6 +370,29 @@ export default function ConsorcioPainel() {
   const [filtroGestorVendedorId, setFiltroGestorVendedorId] = useState('');
   const [clientes, setClientes] = useState<ClienteConsorcioItem[]>([]);
   const [cotas, setCotas] = useState<CotaConsorcioItem[]>([]);
+  const [lembrando, setLembrando] = useState('');
+  const [lembrados, setLembrados] = useState<string[]>([]);
+  async function lembrarVencimento(b: BoletoConsorcioItem) {
+    const texto = textoLembreteManual(b.vencimento, b.valor);
+    if (!texto || lembrando || !(await confirmAsync('Grupo: ' + (b.destinoNome || b.destinoJid) + '\n\n' + texto, { title: 'Enviar lembrete pelo WhatsApp?', confirmText: 'Enviar lembrete' }))) return;
+    setLembrando(b.id);
+    try {
+      const res = await fetch('/api/consorcio/boletos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'lembrar_vencimento', id: b.id, jid: b.destinoJid, vencimento: b.vencimento, valor: b.valor }),
+      });
+      const d = await res.json();
+      if (!d.ok) return toast.error(d.erro || 'Não foi possível confirmar o envio.');
+      setLembrados(ids => [...ids, b.id]);
+      toast.success(d.fila ? 'Lembrete na fila do WhatsApp.' : 'Lembrete enviado pelo WhatsApp.');
+    } catch {
+      toast.error('Envio não confirmado. Confira a conversa antes de tentar novamente.');
+    } finally {
+      setLembrando('');
+    }
+  }
+
   const [boletos, setBoletos] = useState<BoletoConsorcioItem[]>([]);
   const [reunioes, setReunioes] = useState<ReuniaoLeadConsorcioItem[]>([]);
   const [googleConnected, setGoogleConnected] = useState(false);
@@ -2133,9 +2159,9 @@ export default function ConsorcioPainel() {
           : {}),
       }}
     >
-      <div className="cli-shell" style={{ maxWidth: 'none', gap: 16 }}>
+      <div className={`cli-shell ${styles.shell}`}>
       {/* Cabeçalho: marca da Ademicon, quem está usando e as ações principais */}
-      <header
+      <header className={styles.header}
         style={{
           display: 'flex',
           flexWrap: 'wrap',
@@ -2276,7 +2302,7 @@ export default function ConsorcioPainel() {
       </header>
 
       {/* Abas: ficam presas no topo ao rolar a página */}
-      <nav
+      <nav className={styles.tabs}
         aria-label="Seções do consórcio"
         style={{
           position: 'sticky',
@@ -2294,12 +2320,12 @@ export default function ConsorcioPainel() {
       >
         {[
           { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
-          { id: 'carteira', label: 'Clientes & Cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
-          { id: 'assembleia', label: 'Resultado da Assembleia', icon: CalendarCheck2, badge: '' },
+          { id: 'carteira', label: 'Clientes e cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
+          { id: 'assembleia', label: 'Assembleia', icon: CalendarCheck2, badge: '' },
           { id: 'comunicados', label: 'Comunicados', icon: Megaphone, badge: comHaEnvioEmAndamento ? '…' : '' },
-          { id: 'whatsapp', label: 'WhatsApp & Grupos', icon: WhatsAppIcon, badge: '' },
+          { id: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon, badge: '' },
           { id: 'agenda', label: 'Agenda', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
-          { id: 'simulador', label: 'Simulador & Radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
+          { id: 'simulador', label: 'Simulador e radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
           { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -2315,7 +2341,7 @@ export default function ConsorcioPainel() {
                 alignItems: 'center',
                 gap: 7,
                 height: 48,
-                padding: '0 14px',
+                padding: '0 8px',
                 whiteSpace: 'nowrap',
                 background: 'none',
                 border: 'none',
@@ -2372,7 +2398,7 @@ export default function ConsorcioPainel() {
               Ocultar
             </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8, padding: '10px 16px 14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 8, padding: '10px 16px 14px' }}>
             {primeirosPassos.map((p, n) => (
               <button
                 key={p.id}
@@ -2567,15 +2593,15 @@ export default function ConsorcioPainel() {
       )}
 
       {/* Bento KPI Strip */}
-      <div className="saas-bento-kpi-grid" style={{ marginBottom: 0 }}>
-        <div className="saas-bento-kpi-card" style={{ borderTop: '3px solid var(--accent, #600000)' }}>
-          <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Volume em Cartas Ativas</span>
+      <div className={styles.summary}>
+        <div className={styles.metric} style={{ borderTop: '3px solid var(--accent, #600000)' }}>
+          <div className={styles.heading}>
+            <span className={styles.label}>Crédito em cartas ativas</span>
             <span className="saas-icon-box burgundy">
               <Landmark size={15} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val">
+          <div className={styles.value}>
             {fmtBRL(resumo.carteiraTotalCartas)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
@@ -2583,14 +2609,14 @@ export default function ConsorcioPainel() {
           </div>
         </div>
 
-        <div className="saas-bento-kpi-card" onClick={() => setAba('boletos')} style={{ cursor: 'pointer', borderTop: '3px solid #16a34a' }}>
-          <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Boletos Enviados (Mês)</span>
+        <div className={styles.metric} onClick={() => setAba('boletos')} style={{ cursor: 'pointer', borderTop: '3px solid #16a34a' }}>
+          <div className={styles.heading}>
+            <span className={styles.label}>Boletos enviados no mês</span>
             <span className="saas-icon-box green">
               <Send size={15} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val">{resumo.boletosEnviadosMes}</div>
+          <div className={styles.value}>{resumo.boletosEnviadosMes}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {previewBoletos.length > 0
               ? `${previewBoletos.length} na fila de conferência`
@@ -2599,20 +2625,20 @@ export default function ConsorcioPainel() {
         </div>
 
         <div
-          className="saas-bento-kpi-card"
+          className={styles.metric}
           onClick={() => {
             setAba('carteira');
             setFiltroCarteira(resumo.clientesSemGrupo > 0 ? 'sem_grupo' : 'todos');
           }}
           style={{ cursor: 'pointer', borderTop: '3px solid #9f1239' }}
         >
-          <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Carteira de Clientes</span>
+          <div className={styles.heading}>
+            <span className={styles.label}>Carteira de clientes</span>
             <span className="saas-icon-box burgundy">
               <Users size={15} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val">
+          <div className={styles.value}>
             {resumo.totalClientes}
             <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 8 }}>
               · {resumo.totalContempladas} contempl.
@@ -2625,14 +2651,14 @@ export default function ConsorcioPainel() {
           </div>
         </div>
 
-        <div className="saas-bento-kpi-card" onClick={() => setAba('carteira')} style={{ cursor: 'pointer', borderTop: '3px solid #b45309' }}>
-          <div className="saas-bento-kpi-top">
-            <span className="saas-bento-kpi-label">Assembleias (7 dias)</span>
+        <div className={styles.metric} onClick={() => setAba('carteira')} style={{ cursor: 'pointer', borderTop: '3px solid #b45309' }}>
+          <div className={styles.heading}>
+            <span className={styles.label}>Assembleias (7 dias)</span>
             <span className="saas-icon-box gold">
               <Calendar size={15} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val">{resumo.proximasAssembleias}</div>
+          <div className={styles.value}>{resumo.proximasAssembleias}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Cotas com assembleia nos próximos 7 dias
           </div>
@@ -2650,7 +2676,7 @@ export default function ConsorcioPainel() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Dropzone de Boletos PDF */}
           <div
-            className={`cli-dropzone${dragAtivo ? ' active' : ''}`}
+            className={`${styles.upload} cli-dropzone${dragAtivo ? ' active' : ''}`}
             onDragOver={(e) => {
               e.preventDefault();
               setDragAtivo(true);
@@ -2662,16 +2688,16 @@ export default function ConsorcioPainel() {
               if (e.dataTransfer.files?.length) processarArquivosBoletos(e.dataTransfer.files);
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 340px', minWidth: 240 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 340px', minWidth: 0 }}>
               <span className="saas-icon-box gold" style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0 }}>
                 <Upload size={20} />
               </span>
               <div>
                 <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Importar Boletos em Lote (PDF)
+                  Importar boletos em lote
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.45 }}>
-                  Arraste vários PDFs de uma vez. O sistema lê CPF/CNPJ, Grupo, Cota, Valor e Vencimento e prepara o disparo nos grupos.
+                  Arraste ou selecione os PDFs. Confira os dados dos boletos antes de enviar aos grupos.
                 </div>
               </div>
             </div>
@@ -2986,7 +3012,15 @@ export default function ConsorcioPainel() {
                         <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 3 }}>{b.erroEnvio}</div>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {!b.pagoEm && b.statusEnvio === 'enviado' && b.destinoJid.endsWith('@g.us') && textoLembreteManual(b.vencimento, b.valor) && (
+                        <button type="button" className="cli-icon-action" style={{ color: '#600000' }}
+                          disabled={!!lembrando || lembrados.includes(b.id)}
+                          onClick={() => lembrarVencimento(b)}>
+                          <WhatsAppIcon size={15} color="currentColor" />
+                          {lembrando === b.id ? 'Enviando…' : lembrados.includes(b.id) ? 'Lembrete solicitado' : 'Lembrar vencimento'}
+                        </button>
+                      )}
                       {b.linhaDigitavel && (
                         <button
                           type="button"
@@ -6368,21 +6402,21 @@ export default function ConsorcioPainel() {
 
       {!carregando && aba === 'whatsapp' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px' }}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className={styles.waToolbar}>
+            <div role="group" aria-label="Ferramentas do WhatsApp">
               <button
                 type="button"
                 onClick={() => setSubAbaWa('central')}
-                className={`cli-filter-pill${subAbaWa === 'central' ? ' solid-active' : ''}`}
+                aria-pressed={subAbaWa === 'central'}
               >
-                <WhatsAppIcon size={14} color="#ffffff" /> Central WhatsApp (Conversas, Conexão &amp; CRM)
+                <WhatsAppIcon size={18} color="currentColor" /> WhatsApp
               </button>
               <button
                 type="button"
                 onClick={() => setSubAbaWa('assembleia')}
-                className={`cli-filter-pill${subAbaWa === 'assembleia' ? ' solid-active' : ''}`}
+                aria-pressed={subAbaWa === 'assembleia'}
               >
-                <CalendarCheck2 size={14} /> Resultado da Assembleia
+                <CalendarCheck2 size={16} /> Resultado da assembleia
               </button>
               <button
                 type="button"
@@ -6391,9 +6425,9 @@ export default function ConsorcioPainel() {
                   consultarWhatsApp();
                   carregarGruposWa();
                 }}
-                className={`cli-filter-pill${subAbaWa === 'regras' ? ' solid-active' : ''}`}
+                aria-pressed={subAbaWa === 'regras'}
               >
-                <Settings2 size={14} /> Grupos, Mensagens &amp; Rotina
+                <Settings2 size={16} /> Grupos e mensagens
               </button>
             </div>
             <button
@@ -6403,17 +6437,13 @@ export default function ConsorcioPainel() {
                 consultarWhatsApp();
                 carregarGruposWa();
               }}
-              className="cli-icon-action"
-              style={{ height: 32 }}
             >
-              <RefreshCw size={13} className={carregandoGrupos ? 'animate-spin' : ''} /> Sincronizar Grupos ({gruposWa.length})
+              <RefreshCw size={15} className={carregandoGrupos ? 'animate-spin' : ''} /> Sincronizar grupos ({gruposWa.length})
             </button>
           </div>
 
           {subAbaWa === 'central' && (
-            <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
-              <WhatsAppPlataformaConsorcio />
-            </div>
+            <WhatsAppPlataformaConsorcio />
           )}
 
           {subAbaWa === 'assembleia' && (
@@ -6804,73 +6834,12 @@ export default function ConsorcioPainel() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="cli-form-section-title" style={{ marginBottom: 0 }}>
-                Envios automáticos nos grupos dos clientes
+                Atendimento manual
               </div>
-
-              <div className="cli-toggle-list">
-
-
-
-
-                <label className="cli-toggle-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Lembrete de vencimento do boleto
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                      No grupo do cliente: na véspera e no dia às 9h, e último aviso às 17h. Para quando ele manda o comprovante.
-                    </div>
-                  </div>
-                  <span className="cli-switch">
-                    <input
-                      type="checkbox"
-                      checked={config.avisoVencimentoAuto !== false}
-                      onChange={(e) => setConfig((c) => ({ ...c, avisoVencimentoAuto: e.target.checked }))}
-                    />
-                    <span className="cli-switch-track" />
-                  </span>
-                </label>
-
-
-                <div className="cli-toggle-row" style={{ flexWrap: 'wrap' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flex: '1 1 260px', cursor: 'pointer' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                        Aviso automático pré-assembleia nos grupos
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-                        Lembra os clientes ativos antes da assembleia para alinhar lance livre, embutido ou FGTS.
-                      </div>
-                    </div>
-                    <span className="cli-switch">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(config.avisoAssembleiaAuto)}
-                        onChange={(e) => setConfig((c) => ({ ...c, avisoAssembleiaAuto: e.target.checked }))}
-                      />
-                      <span className="cli-switch-track" />
-                    </span>
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Antecedência:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      className="form-control"
-                      style={{ width: 62, height: 30, textAlign: 'center', padding: '0 6px' }}
-                      value={config.diasAntesAssembleia ?? 3}
-                      onChange={(e) =>
-                        setConfig((c) => ({
-                          ...c,
-                          diasAntesAssembleia: Math.min(10, Math.max(1, Number(e.target.value || 3))),
-                        }))
-                      }
-                    />
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>dias</span>
-                  </div>
-                </div>
-              </div>
+              <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: 14 }}>
+                Nenhuma IA responde nesta linha. Boletos, comunicados e avisos de assembleia
+                só saem quando você inicia o envio.
+              </p>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
                 <button

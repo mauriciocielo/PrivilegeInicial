@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 async function resolveOwnerParaQr(req: NextRequest, session: { userId: string; role: string; whatsappScope?: string }) {
   const scopeParam = req.nextUrl.searchParams.get('ownerId') || req.headers.get('x-whatsapp-owner') || '';
-  if (scopeParam.trim() === 'clinica') {
+  if (session.whatsappScope !== 'consorcio' && scopeParam.trim() === 'clinica') {
     const ctx = await resolverContextoClinicaWeb(session.userId).catch(() => null);
     if (ctx?.whatsappOwnerIdSugerido) return ctx.whatsappOwnerIdSugerido;
   }

@@ -373,8 +373,8 @@ export async function resolveWhatsAppJid(
         ? phoneOrChatId
         : buildChatIdForOwner(cleanDigits, ownerId);
       const res = await pool.query(
-        `SELECT remote_jid, phone FROM whatsapp_chats WHERE id = $1 OR (COALESCE(owner_id, 'default') = $2 AND phone ILIKE $3) LIMIT 1`,
-        [chatId, ownerId, `%${cleanDigits.slice(-8)}%`]
+        `SELECT remote_jid, phone FROM whatsapp_chats WHERE COALESCE(owner_id, 'default') = $2 AND (id = $1 OR phone = $3) ORDER BY (id = $1) DESC LIMIT 1`,
+        [chatId, ownerId, cleanDigits]
       );
       if (res.rows[0]?.remote_jid && res.rows[0].remote_jid.includes('@')) {
         return res.rows[0].remote_jid;
@@ -1092,10 +1092,6 @@ export async function startBaileysSocket(
                   await registrarPausaManualChat(ownerId, chatId, cleanPhone);
                   const { notificarMensagemManualParaAprendizado } = await import('./whats-pessoal-perfil');
                   notificarMensagemManualParaAprendizado(ownerId);
-                  if (ownerId.startsWith('consorcio_') && text) {
-                    const { registrarCorrecaoConsultorConsorcio } = await import('./consorcio-aprendizado');
-                    await registrarCorrecaoConsultorConsorcio(ownerId, chatId, cleanPhone, text).catch(() => {});
-                  }
                 })
                 .catch(() => {});
             }
@@ -1131,7 +1127,7 @@ export async function startBaileysSocket(
             (Boolean(quotedParticipant) && checkMatchesMe(quotedParticipant));
         }
 
-        await processIncomingMessage({
+        const incoming = await processIncomingMessage({
           ownerId,
           chatId,
           phone: cleanPhone,
@@ -1147,6 +1143,7 @@ export async function startBaileysSocket(
           mentionedMe,
         });
 
+        if (incoming.duplicate) continue;
         notifySocketIoClients(chatId, ownerId, {
           isNewMessage: true,
           fromMe: false,
@@ -1358,6 +1355,8 @@ async function ensureWhatsAppOutboxTable(pool: ReturnType<typeof getEmailDbPool>
   );
   // Marca de quem passou pelo portão do consórcio. Item de número consorcio_* sem a marca nunca sai.
   await pool.query(`ALTER TABLE whatsapp_outbox ADD COLUMN IF NOT EXISTS liberado_consorcio BOOLEAN NOT NULL DEFAULT FALSE`);
+  // Itens antigos podem ter sido gerados por lembretes automaticos. Nao retoma-los.
+  await pool.query(`ALTER TABLE whatsapp_outbox ADD COLUMN IF NOT EXISTS manual_consorcio BOOLEAN NOT NULL DEFAULT FALSE`);
   outboxTableEnsured = true;
 }
 
@@ -1395,8 +1394,8 @@ async function enfileirarOutboxWhatsApp(params: {
     await ensureWhatsAppOutboxTable(pool);
     const id = `out_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     await pool.query(
-      `INSERT INTO whatsapp_outbox (id, owner_id, telefone, texto, media_type, media_url, file_name, mime_type, status, tentativas, created_at, liberado_consorcio)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pendente', 0, NOW(), $9)`,
+      `INSERT INTO whatsapp_outbox (id, owner_id, telefone, texto, media_type, media_url, file_name, mime_type, status, tentativas, created_at, liberado_consorcio, manual_consorcio)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pendente', 0, NOW(), $9, $9)`,
       [
         id,
         params.ownerId || 'default',
@@ -1451,11 +1450,7 @@ export function ehSessaoConsorcio(ownerId?: string | null): boolean {
 
 /**
  * Portão único do número de consórcio (decisão de 21/12/2026: sem Zoe, sem Léo, sem nenhuma IA).
- * Pelo número do consultor de consórcio só sai o que o próprio consórcio libera de forma explícita:
- * boletos em lote, lembretes de vencimento, aviso e resultado de assembleia, avisos ao consultor e
- * mensagens digitadas por ele no painel. Qualquer outro envio (Léo, escritório, NFS-e, monitor,
- * campanhas, respostas automáticas de qualquer IA) é recusado aqui, mesmo que alguém crie um novo
- * recurso amanhã e esqueça da regra.
+ * Somente mensagens manuais e lotes iniciados pelo consultor podem usar essa linha.
  */
 export function envioBloqueadoNoNumeroConsorcio(ownerId: string, liberadoConsorcio?: boolean): boolean {
   if (!ehSessaoConsorcio(ownerId) || liberadoConsorcio === true) return false;
@@ -1511,6 +1506,7 @@ export function iniciarWorkerOutboxWhatsApp() {
          WHERE id IN (
            SELECT id FROM whatsapp_outbox
            WHERE status = 'pendente' AND tentativas < 3 AND owner_id = ANY($1::text[])
+             AND (LEFT(owner_id, 10) <> 'consorcio_' OR manual_consorcio IS TRUE)
            ORDER BY created_at ASC
            LIMIT 10
            FOR UPDATE SKIP LOCKED
@@ -1637,8 +1633,8 @@ async function registrarEnvioDiretoNoHistorico(params: {
       params.waKey ? JSON.stringify(params.waKey) : null,
       // WhatsApp pessoal não é o Léo: a IA de lá aparece como "Assistente IA"
       params.remetente?.nome ||
-        (params.ownerId.startsWith('pessoal_') ? 'Assistente IA' : 'Léo (Assistente Virtual)'),
-      params.remetente?.sentBy || 'bot',
+        (ehSessaoConsorcio(params.ownerId) ? 'Consultor' : params.ownerId.startsWith('pessoal_') ? 'Assistente IA' : 'Léo (Assistente Virtual)'),
+      params.remetente?.sentBy || (ehSessaoConsorcio(params.ownerId) ? 'consultor' : 'bot'),
     ]
   );
   return chatId;
@@ -1665,6 +1661,13 @@ export async function sendBaileysLiveMessage(
   ownerId = 'default',
   pularOutbox = false
 ): Promise<{ sent: boolean; queued?: boolean; waKey?: any; profilePic?: string | null; error?: string }> {
+  const chat = /^(?:(.+)_)?chat_[0-9]+$/.exec(phoneOrChatId);
+  if (chat && (chat[1] || 'default') !== ownerId) {
+    return { sent: false, error: 'Conversa de outra conta.' };
+  }
+  if (ehSessaoConsorcio(ownerId) && options?.remetente?.sentBy === 'bot') {
+    return { sent: false, error: 'Somente envio manual.' };
+  }
   if (envioBloqueadoNoNumeroConsorcio(ownerId, options?.liberadoConsorcio)) {
     return { sent: false, error: 'O número do consórcio só envia mensagens do consórcio.' };
   }

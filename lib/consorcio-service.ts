@@ -1,3 +1,4 @@
+import { textoLembreteManual } from './consorcio-utils';
 import crypto from 'crypto';
 import db from './prisma';
 import { generateText } from './ai-provider';
@@ -2083,7 +2084,7 @@ async function avisarConsultorConsorcio(
     )
     .catch(() => []);
   if (Array.isArray(ja) && ja.length > 0) return true;
-  const env = await sendBaileysLiveMessage(destino, `📌 ${texto}`, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+  const env = await sendBaileysLiveMessage(destino, texto, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
   if (!env?.sent || env.queued) return false;
   await db
     .$executeRawUnsafe(
@@ -2247,15 +2248,13 @@ export async function executarRotinaMatinalConsorcio(
  */
 export async function executarAvisosAssembleiaConsorcio(
   donoUserId: string,
-  forcarEnvio = false
+  origem: 'manual' | 'retomada'
 ): Promise<{ enviados: number; pulados: number; erros: number; motivo?: string }> {
+  if (origem !== 'manual' && origem !== 'retomada') return { enviados: 0, pulados: 0, erros: 0 };
+  const forcarEnvio = origem === 'manual';
   await ensureConsorcioTables();
   const painel = await carregarPainelConsorcio(donoUserId);
   const cfg = painel.config;
-
-  if (!forcarEnvio && !cfg.avisoAssembleiaAuto) {
-    return { enviados: 0, pulados: 0, erros: 0, motivo: 'Aviso automático de assembleia desativado.' };
-  }
 
   const { ano, mes, dia, anoMes } = agoraBrasiliaPartes();
   const janelaDias = Math.max(1, Math.min(10, Number(cfg.diasAntesAssembleia || 3)));
@@ -2422,19 +2421,6 @@ async function registrarComprovanteLanceConsorcio(params: {
         )
         .catch(() => {});
     }
-    // Avisa o consultor no WhatsApp dele (o lance precisa de acompanhamento na assembleia)
-    const telConsultor = somenteDigitos(cfg.telefoneAssessor || '');
-    if (telConsultor.length >= 10) {
-      const destinoConsultor = telConsultor.startsWith('55') ? telConsultor : `55${telConsultor}`;
-      const cotaTxt = cotaAlvo ? `Grupo ${cotaAlvo.grupo} · Cota ${cotaAlvo.cota}` : 'cota não identificada (confirmar com o cliente)';
-      await sendBaileysLiveMessage(
-        destinoConsultor,
-        `📌 *Comprovante de lance recebido*\nCliente: ${cliente.nome}\n${cotaTxt}\n${detalhesLance}` +
-          (cotaAlvo?.diaAssembleia ? `\nAssembleia: dia ${cotaAlvo.diaAssembleia}` : ''),
-        { liberadoConsorcio: true },
-        ownerIdWhatsAppConsorcio(params.donoUserId)
-      ).catch(() => null);
-    }
   }
 
   const primeiroNome = cliente.nome.split(/\s+/)[0] || cliente.nome;
@@ -2547,7 +2533,7 @@ export async function executarAvisosVencimentoBoletoConsorcio(
       boletos: g.boletos,
       assinatura: assinaturaAssistenteConsorcio(cfg),
     });
-    const env = await sendBaileysLiveMessage(g.destinoJid, msg, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
+    const env = await sendBaileysLiveMessage(g.destinoJid, msg, undefined, ownerIdWhatsAppConsorcio(donoUserId)).catch(() => null);
     registrarEnvioRitmo(ownerIdWhatsAppConsorcio(donoUserId), Boolean(env?.sent));
     if (env?.sent) enviados++;
     else erros++;
@@ -3036,4 +3022,39 @@ export async function deveResponderAudioConsorcio(donoUserId: string): Promise<b
     .catch(() => []);
   const r = Array.isArray(rows) ? rows[0] : null;
   return r ? r.responder_audio_com_audio !== false : true;
+}
+
+export async function lembrarBoletoManual(dono: string, id: string, jid: string, vencimento: string, valor: number) {
+  const texto = textoLembreteManual(vencimento, valor);
+  if (!texto || !id || !/^[0-9-]+@g\.us$/.test(jid) || !Number.isFinite(valor)) {
+    return { ok: false, erro: 'Confira o vencimento e o grupo do boleto.' };
+  }
+  const owner = ownerIdWhatsAppConsorcio(dono);
+  if (!(await whatsappConsorcioProntoParaEnviar(owner))) {
+    return { ok: false, erro: 'Conecte o WhatsApp de Consórcios antes de enviar.' };
+  }
+  const registro = crypto.randomUUID();
+  const chave = id + ':' + agoraBrasiliaPartes().hojeIso;
+  // A reserva e a validação do destino são atômicas, inclusive entre abas.
+  const reservado = await db.$executeRawUnsafe(
+    `INSERT INTO consorcio_notificacoes_log (id, dono_user_id, tipo, chave, destino, detalhes)
+     SELECT $1, b.dono_user_id, 'lembrete_manual', $2, b.destino_jid, b.id
+     FROM consorcio_boletos b
+     JOIN consorcio_clientes c ON c.id=b.cliente_id AND c.dono_user_id=b.dono_user_id
+     LEFT JOIN consorcio_cotas t ON t.id=b.cota_id AND t.cliente_id=c.id AND t.dono_user_id=b.dono_user_id
+     WHERE b.id=$3 AND b.dono_user_id=$4 AND b.pago_em IS NULL AND b.status_envio='enviado'
+       AND c.status <> 'inativo' AND (COALESCE(b.cota_id,'')='' OR t.id IS NOT NULL)
+       AND b.destino_jid=$5 AND b.destino_jid=COALESCE(NULLIF(t.whatsapp_grupo_jid,''),c.whatsapp_grupo_jid)
+       AND b.vencimento=$6 AND b.valor=$7
+     ON CONFLICT (dono_user_id, tipo, chave) DO NOTHING`,
+    registro, chave, id, dono, jid, vencimento, valor
+  );
+  if (!reservado) return { ok: false, erro: 'Já houve um lembrete hoje ou o boleto e o grupo precisam ser conferidos. Atualize o painel.' };
+  const envio = await sendBaileysLiveMessage(jid, texto, {
+    liberadoConsorcio: true,
+    remetente: { nome: 'Você', sentBy: 'consultor' },
+  }, owner);
+  if (envio.sent || envio.queued) return { ok: true, fila: Boolean(envio.queued) };
+  await db.$executeRawUnsafe('DELETE FROM consorcio_notificacoes_log WHERE id=$1 AND dono_user_id=$2', registro, dono);
+  return { ok: false, erro: 'Não foi possível enviar. Verifique a conexão do WhatsApp.' };
 }

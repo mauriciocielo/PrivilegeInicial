@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_')) return NextResponse.json({ success: false, error: 'Somente envio manual.' }, { status: 403 });
     const campaigns = await listCampaigns(ownerId);
     return NextResponse.json({ success: true, campaigns, ownerId });
   } catch (error: any) {
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_')) return NextResponse.json({ success: false, error: 'Somente envio manual.' }, { status: 403 });
     const body = await req.json();
     const { action } = body;
 
@@ -68,22 +70,22 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'start' || action === 'resume') {
-      await updateCampaignStatus(body.campaignId, 'em_andamento');
+      if (!await updateCampaignStatus(body.campaignId, 'em_andamento', ownerId)) return NextResponse.json({ success: false }, { status: 404 });
       return NextResponse.json({ success: true });
     }
 
     if (action === 'pause') {
-      await updateCampaignStatus(body.campaignId, 'pausada');
+      if (!await updateCampaignStatus(body.campaignId, 'pausada', ownerId)) return NextResponse.json({ success: false }, { status: 404 });
       return NextResponse.json({ success: true });
     }
 
     if (action === 'cancel') {
-      await updateCampaignStatus(body.campaignId, 'cancelada');
+      if (!await updateCampaignStatus(body.campaignId, 'cancelada', ownerId)) return NextResponse.json({ success: false }, { status: 404 });
       return NextResponse.json({ success: true });
     }
 
     if (action === 'delete') {
-      await deleteCampaign(body.campaignId);
+      if (!await deleteCampaign(body.campaignId, ownerId)) return NextResponse.json({ success: false }, { status: 404 });
       return NextResponse.json({ success: true });
     }
 

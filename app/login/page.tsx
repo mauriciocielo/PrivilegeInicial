@@ -3,11 +3,14 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { store } from '../../lib/store';
-import Image from 'next/image';
+import { ScanFace, ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import type { User } from '../../lib/store';
+import styles from './login.module.css';
 import BrandLogo from '../../components/BrandLogo';
 import { GoogleLogin } from '@react-oauth/google';
 import { toast } from 'sonner';
-import { inter as sans } from '../fonts';
+import { inter as sans, instrumentSerif as serif } from '../fonts';
 import { destinoPosLoginUsuario } from '../../lib/rotas-modulos';
 
 function destinoPosLogin(user: { role?: string; allowedRoutes?: string[] } | null | undefined): string {
@@ -37,15 +40,80 @@ export default function LoginPage() {
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [lockedUser, setLockedUser] = useState<any>(null);
 
+  const [manageKeys, setManageKeys] = useState(false);
+  const [code, setCode] = useState('');
+  const [supported, setSupported] = useState(false);
+  const [apple, setApple] = useState(false);
+  const [notice, setNotice] = useState('');
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const users = store.getUsers();
-      console.log('Store inicializada na tela de Login com', users.length, 'usuários');
-    }
+    setSupported(window.isSecureContext && !!window.PublicKeyCredential);
+    setApple(/iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
   }, []);
+
+  function toggleKeys() {
+    setError('');
+    setNotice('');
+    setCode('');
+    setShowPassword(false);
+    setPassword('');
+    setManageKeys(value => !value);
+  }
+
+  async function passkey(action: 'login' | 'register' | 'revoke') {
+    if (loading || (!supported && action !== 'revoke')) return;
+    if (action === 'revoke' && !window.confirm('Remover todas as chaves de acesso desta conta? Você ainda poderá entrar com a senha.')) return;
+    setLoading(true);
+    setError('');
+    setNotice('');
+    async function request(payload: object) {
+      const res = await fetch('/api/auth/passkey', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Não foi possível concluir. Tente novamente.');
+      return data;
+    }
+    try {
+      const { options } = await request(action === 'login' ? { action } : { action, email, password, code });
+      if (action === 'revoke') {
+        toggleKeys();
+        setNotice('Chaves removidas. Você também pode apagá-las no gerenciador do aparelho.');
+        return;
+      }
+      const credential = action === 'register'
+        ? await startRegistration({ optionsJSON: options })
+        : await startAuthentication({ optionsJSON: options });
+      const result = await request({ action: 'verify', credential });
+      if (result.registered) {
+        toggleKeys();
+        setNotice('Chave cadastrada. Entre com sua chave de acesso.');
+      } else if (result.requiresTwoFactor) {
+        setLockedUser(null);
+        setTwoFactorToken(result.twoFactorToken);
+      } else if (result.success && result.user) {
+        await finishLogin(result.user);
+      }
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'InvalidStateError') setError('Já existe uma chave neste dispositivo. Volte e entre com ela.');
+      else if (name === 'NotAllowedError' || name === 'AbortError') setError('A verificação foi cancelada ou expirou. Tente novamente ou entre com sua senha.');
+      else setError(err instanceof Error && name === 'Error' ? err.message : 'Chave indisponível. Tente outra vez ou entre com sua senha.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function finishLogin(user: User) {
+    store.setCurrentUser(user);
+    const first = user.empresaIds?.[0];
+    if (user.role === 'cliente') sessionStorage.setItem('cf_empresa_sel', first || '');
+    if (first) await store.pullFromServer(first);
+    router.replace(destinoPosLogin(user));
+  }
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (manageKeys) return passkey('register');
     setError('');
     setLoading(true);
 
@@ -70,23 +138,7 @@ export default function LoginPage() {
         return;
       }
 
-      store.setCurrentUser(result.user);
-
-      if (result.user.role === 'cliente') {
-        const allowed = result.user.empresaIds || [];
-        sessionStorage.setItem('cf_empresa_sel', allowed[0] || '');
-      }
-
-      // Nova funcionalidade: Hidratação de dados no login
-      const empIds = result.user.empresaIds;
-      if (empIds && empIds.length > 0) {
-        // Se houver várias empresas, a hidratação pode ser feita na seleção de empresa,
-        // mas aqui forçamos a primeira para garantir que o dashboard não carregue vazio.
-        console.log(`[LOGIN] Disparando pull de dados para empresa: ${empIds[0]}`);
-        await store.pullFromServer(empIds[0]);
-      }
-
-      router.replace(destinoPosLogin(result.user));
+      await finishLogin(result.user);
     } catch (err: any) {
       setError('Erro de conexão ao tentar entrar.');
       setLoading(false);
@@ -243,108 +295,42 @@ export default function LoginPage() {
   };
 
   return (
-    <div className={`login-page ${sans.className}`} style={{
-      minHeight: '100vh', display: 'flex', flexDirection: 'column',
-      background: '#fdfdfd', color: '#171717'
-    }}>
-      <style>{`
-        h3, h2, h1 { font-family: ${sans.style.fontFamily}; font-weight: 700; letter-spacing: -0.02em; }
-        .login-card {
-          background: #fff;
-          border: 1px solid #e5e5e5;
-          border-radius: 28px;
-          box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
-          transition: all 0.4s ease;
-        }
-        .login-card:hover {
-          box-shadow: 0 20px 25px -5px rgba(0,0,0,0.08);
-          border-color: #600000;
-        }
-        .form-control-custom {
-          width: 100%;
-          padding: 14px 16px;
-          border-radius: 12px;
-          border: 1.5px solid #e5e5e5;
-          font-size: 15px;
-          outline: none;
-          transition: all 0.2s ease;
-          background: #fff;
-          color: #171717;
-        }
-        .form-control-custom:focus {
-          border-color: #600000;
-          box-shadow: 0 0 0 3px rgba(96,0,0,0.08);
-        }
-        .btn-primary-custom {
-          background: #600000;
-          color: #fff;
-          padding: 16px;
-          border-radius: 12px;
-          font-weight: 600;
-          font-size: 15px;
-          border: none;
-          cursor: pointer;
-          transition: background 0.3s, transform 0.2s;
-          box-shadow: 0 4px 12px rgba(96,0,0,0.2);
-          width: 100%;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          gap: 8px;
-        }
-        .btn-primary-custom:hover {
-          background: #3b0000;
-          transform: translateY(-1px);
-        }
-        .nav-link {
-          text-decoration: none;
-          color: #171717;
-          font-weight: 500;
-          font-size: 15px;
-          transition: color 0.2s;
-        }
-        .nav-link:hover {
-          color: #600000;
-        }
-      `}</style>
-
-      {/* Top Header matching landing page */}
-      <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto', padding: '0 40px' }}>
-        <nav style={{ padding: '30px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e5e5e5' }}>
-          <Link href="/novo-layout" style={{ textDecoration: 'none' }}>
-            <BrandLogo size={55} subtitle="PORTAL DE INTELIGÊNCIA" />
-          </Link>
-          <div style={{ display: 'flex', gap: '32px', alignItems: 'center' }}>
-            <Link href="/novo-layout" className="nav-link">Início</Link>
-            <Link href="/novo-layout#servicos" className="nav-link">Serviços</Link>
-            <Link href="/novo-layout#quem-somos" className="nav-link">Quem Somos</Link>
-            <Link href="/novo-layout#contato" className="nav-link">Contato</Link>
-            <Link href="/novo-layout" style={{ background: '#600000', color: '#fff', padding: '10px 20px', borderRadius: '8px', textDecoration: 'none', fontWeight: 500, fontSize: 15.5, transition: 'background 0.2s' }}>
-              ← Voltar ao Site
-            </Link>
-          </div>
-        </nav>
-      </div>
-
-      {/* Main Login Content */}
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '60px 20px' }}>
-        <div className="login-card" style={{ width: '100%', maxWidth: '480px', padding: '48px' }}>
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            <h1 style={{ fontSize: 32, marginBottom: 8, color: '#000', letterSpacing: '-0.02em' }}>Área do Cliente</h1>
-            <p style={{ fontSize: 15, color: '#525252' }}>Acesse sua conta para gerenciar relatórios, documentos e BPO.</p>
-          </div>
-
-          {error && (
-            <div style={{ marginBottom: 20, color: '#dc2626', background: '#fef2f2', border: '1px solid #fecaca', padding: '12px 16px', borderRadius: '12px', fontSize: 15.5, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>⚠️</span> {error}
-            </div>
-          )}
+    <main className={`${styles.portal} ${sans.className}`}>
+      <aside className={styles.cover}>
+        <Link href="/" className={styles.brand} aria-label="Privilege, início"><BrandLogo size={45} showText={false} /></Link>
+        <div className={styles.caption}>
+          <span>Clientes e consultores</span>
+          <p className={serif.className}>Área<br /><em>exclusiva.</em></p>
+        </div>
+        <svg className={styles.engraving} aria-hidden="true" viewBox="0 0 640 780" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0.8">
+              <stop stopColor="#a86b6b" /><stop offset=".53" stopColor="#ead6d6" /><stop offset="1" stopColor="#7a4a4a" />
+            </linearGradient>
+          </defs>
+          <g fill="none" stroke="url(#brass)" strokeWidth="1.05">
+            {Array.from({ length: 53 }, (_, i) => (
+              <path key={i} d={`M ${-215 + i * 10} 820 V ${650 - i * 4} C ${-215 + i * 10} ${370 - i * 4} ${220 + i * 8} ${310 - i * 5} ${220 + i * 8} ${635 - i * 5} V 820`} />
+            ))}
+          </g>
+        </svg>
+      </aside>
+      <section className={styles.access}>
+        <Link className={styles.back} href="/"><ArrowLeft size={15} /> Voltar ao site</Link>
+        <div className={styles.form}>
+          {!twoFactorToken && !requiresCnpj && <header>
+            <h1 className={serif.className}>{manageKeys ? 'Chaves de acesso' : 'Acesse sua conta'}</h1>
+            <p>{manageKeys
+              ? 'Confirme sua senha para cadastrar uma chave neste aparelho ou remover as chaves da conta.'
+              : 'Entre com sua senha ou use uma chave de acesso.'}</p>
+          </header>}
+          {notice && <p role="status" className={styles.notice}>{notice}</p>}
+          {error && <p role="alert" className={styles.error}>{error}</p>}
 
           {/* FLUXO 0: CÓDIGO DE VERIFICAÇÃO EM DUAS ETAPAS */}
           {twoFactorToken ? (
             <form onSubmit={handleTwoFactorSubmit}>
               <div style={{ textAlign: 'center', marginBottom: 24 }}>
-                <div style={{ fontSize: 40, marginBottom: 8 }}>🔐</div>
                 <h3 style={{ fontSize: 21, marginBottom: 8, color: '#000' }}>Verificação em duas etapas</h3>
                 <p style={{ fontSize: 15.5, color: '#525252' }}>
                   Digite o código de 6 dígitos do seu aplicativo autenticador ou código de backup.
@@ -439,21 +425,21 @@ export default function LoginPage() {
             <>
               <form onSubmit={handleLogin}>
                 <div className="form-group" style={{ marginBottom: 20 }}>
-                  <label style={{ fontSize: 14.5, fontWeight: 600, color: '#171717', marginBottom: 8, display: 'block' }}>E-mail corporativo</label>
+                  <label style={{ fontSize: 14.5, fontWeight: 600, color: '#171717', marginBottom: 8, display: 'block' }} htmlFor="login-email">E-mail</label>
                   <input
-                    type="email"
+                    id="login-email" autoComplete="username" type="email"
                     className="form-control-custom"
                     placeholder="nome@empresa.com.br"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     required
-                    autoFocus
                   />
                 </div>
-                <div className="form-group" style={{ marginBottom: 28 }}>
-                  <label style={{ fontSize: 14.5, fontWeight: 600, color: '#171717', marginBottom: 8, display: 'block' }}>Senha</label>
+                <div className="form-group" style={{ marginBottom: 20 }}>
+                  <label style={{ fontSize: 14.5, fontWeight: 600, color: '#171717', marginBottom: 8, display: 'block' }} htmlFor="login-password">Senha</label>
                   <div style={{ position: 'relative' }}>
                     <input
+                      id="login-password" autoComplete="current-password"
                       type={showPassword ? 'text' : 'password'}
                       className="form-control-custom"
                       placeholder="••••••••"
@@ -464,6 +450,7 @@ export default function LoginPage() {
                     />
                     <button
                       type="button"
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                       onClick={() => setShowPassword(!showPassword)}
                       style={{
                         position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)',
@@ -471,21 +458,34 @@ export default function LoginPage() {
                         color: '#737373', display: 'flex', alignItems: 'center', justifyContent: 'center'
                       }}
                     >
-                      {showPassword ? '👁️' : '🙈'}
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
                 </div>
-                <button type="submit" className="btn-primary-custom" disabled={loading}>
-                  {loading ? 'Conectando...' : 'Entrar no Sistema →'}
+                {manageKeys && <label className={styles.code}>
+                  Código do autenticador, se ativado
+                  <input className="form-control-custom" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                    value={code} onChange={event => setCode(event.target.value)} placeholder="6 dígitos" />
+                </label>}
+                <button type="submit" className="btn-primary-custom" disabled={loading || (manageKeys && !supported)}>
+                  {loading ? 'Aguarde…' : manageKeys ? 'Cadastrar chave neste aparelho' : 'Entrar'} <ArrowRight size={18} />
                 </button>
               </form>
-
-              <div style={{ margin: '28px 0', display: 'flex', alignItems: 'center', color: '#a3a3a3' }}>
-                <div style={{ flex: 1, height: 1, background: '#e5e5e5' }}></div>
-                <div style={{ padding: '0 12px', fontSize: 14, fontWeight: 500, color: '#737373' }}>Ou continue com</div>
-                <div style={{ flex: 1, height: 1, background: '#e5e5e5' }}></div>
-              </div>
-
+              {manageKeys ? (
+                <div className={styles.manage}>
+                  {!supported && <p role="status">Para cadastrar uma chave, abra o portal em HTTPS em um navegador compatível.</p>}
+                  <p>O aparelho confirma sua identidade com Face ID, impressão digital ou PIN. A Privilege não recebe seus dados biométricos.</p>
+                  <button disabled={loading} type="button" onClick={() => passkey('revoke')}>Remover todas as chaves</button>
+                  <button disabled={loading} type="button" onClick={toggleKeys}>Voltar ao login</button>
+                </div>
+              ) : <>
+                {supported && <button type="button" className={styles.key} disabled={loading} onClick={() => passkey('login')}>
+                  <ScanFace size={21} /> {apple ? 'Entrar com Face ID ou chave de acesso' : 'Entrar com chave de acesso'}
+                </button>}
+                <button type="button" className={styles.settings} disabled={loading} onClick={toggleKeys}>
+                  <KeyRound size={14} /> {supported ? 'Configurar Face ID ou chave de acesso' : 'Gerenciar chaves de acesso'}
+                </button>
+                <div className={styles.divider}>ou</div>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
                  <GoogleLogin
                     onSuccess={handleGoogleSuccess}
@@ -520,11 +520,7 @@ export default function LoginPage() {
                           store.importBackup(JSON.stringify(result.backup));
                         }
 
-                        if (result.emailSent) {
-                          toast.success('🔑 Uma nova senha temporária foi gerada e enviada para o seu e-mail!');
-                        } else {
-                          toast.success(`🔑 Senha alterada com sucesso!\n\n(Aviso: Servidor de e-mail SMTP não configurado. Nova senha temporária gerada no banco: ${result.tempPassword})`);
-                        }
+                        toast.success('Verifique seu e-mail para recuperar o acesso.');
                       } else {
                         setError(result.error || 'Erro ao recuperar senha.');
                       }
@@ -534,18 +530,18 @@ export default function LoginPage() {
                       setLoading(false);
                     }
                   }}
-                  style={{ color: '#600000', fontSize: '14.5px', textDecoration: 'none', fontWeight: 600 }}
+                  style={{ color: '#600000', fontSize: '14px', textDecoration: 'none', fontWeight: 600 }}
                   onMouseOver={e => e.currentTarget.style.textDecoration = 'underline'}
                   onMouseOut={e => e.currentTarget.style.textDecoration = 'none'}
                 >
-                  Esqueceu sua senha? Recuperar acesso
+                  Esqueci minha senha
                 </a>
               </div>
+              </>}
             </>
           )}
-
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }

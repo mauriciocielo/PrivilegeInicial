@@ -10,7 +10,7 @@ export default function AnimatedCounter({
   target,
   prefix = '',
   suffix = '',
-  duration = 1800,
+  duration = 850,
   decimals = 0,
 }: {
   target?: number;
@@ -26,7 +26,15 @@ export default function AnimatedCounter({
   const jaAnimou = useRef(false);
   const quadro = useRef<number | null>(null);
 
+  const reduzir = useReducedMotion();
   useEffect(() => {
+    if (reduzir || duration <= 0) {
+      if (quadro.current !== null) cancelAnimationFrame(quadro.current);
+      valorAtual.current = alvo;
+      setValue(alvo);
+      jaAnimou.current = true;
+      return;
+    }
     const animar = (de: number, para: number, ms: number) => {
       if (quadro.current !== null) cancelAnimationFrame(quadro.current);
       const inicio = performance.now();
@@ -61,18 +69,29 @@ export default function AnimatedCounter({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [alvo, duration, decimals]);
+  }, [alvo, duration, decimals, reduzir]);
 
   useEffect(() => () => { if (quadro.current !== null) cancelAnimationFrame(quadro.current); }, []);
 
-  const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const exibido = prefersReducedMotion ? alvo : (value || 0);
+  const exibido = reduzir ? alvo : value;
 
   return (
-    <span ref={ref}>
+    <span ref={ref} aria-label={prefix + alvo.toLocaleString("pt-BR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + suffix}>
       {prefix}
       {exibido.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
       {suffix}
     </span>
   );
+}
+
+export function useReducedMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduce(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return reduce;
 }

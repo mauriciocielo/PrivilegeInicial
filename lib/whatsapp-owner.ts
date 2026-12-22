@@ -23,6 +23,10 @@ export function resolveWhatsAppOwnerId(
     }
 
     const cleanUserId = String(session.userId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    // Uma sessao dedicada continua na propria linha mesmo sem cabecalho.
+    if (session.whatsappScope === 'consorcio' || session.whatsappScope === 'clinica') {
+      return session.whatsappScope + '_' + cleanUserId;
+    }
     const baseOwner =
       session.role === 'administrador' ||
       session.whatsappScope === 'default' ||

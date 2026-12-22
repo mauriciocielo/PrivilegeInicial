@@ -178,8 +178,8 @@ export async function POST(request: Request) {
         const destinoWa = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
         const sessoes = listarSessoesBaileysAtivas();
         const ownerCons = ownerIdWhatsAppConsorcio(auth.session.userId);
-        const ownerWa = sessoes.some((s) => s.ownerId === ownerCons && s.connected) ? ownerCons : 'default';
-        const envWa = await sendBaileysLiveMessage(destinoWa, msgBoasVindas, { liberadoConsorcio: true }, ownerWa).catch(() => null);
+        const conectado = sessoes.some((s) => s.ownerId === ownerCons && s.connected);
+        const envWa = conectado ? await sendBaileysLiveMessage(destinoWa, msgBoasVindas, { liberadoConsorcio: true }, ownerCons).catch(() => null) : null;
         whatsappEnviado = Boolean(envWa?.sent || envWa?.queued);
       }
 

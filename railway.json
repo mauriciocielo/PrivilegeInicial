@@ -5,6 +5,7 @@
     "buildCommand": "npm run build"
   },
   "deploy": {
+    "preDeployCommand": "npx prisma migrate deploy",
     "startCommand": "NODE_ENV=production NFE_MONITOR_DESATIVADO=1 NFSE_RELATORIO_DESATIVADO=1 node server.js",
     "numReplicas": 1,
     "restartPolicyType": "ALWAYS"

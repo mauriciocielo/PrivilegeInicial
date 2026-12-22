@@ -4311,6 +4311,7 @@ export default function NfsePainel({
           >
             {/* 1. Barra Superior Compacta (idêntica ao Emissor e Resumo Contador) */}
             <div
+              className="nfse-emissao-topo"
               style={{
                 background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
                 padding: '11px 18px',
@@ -4426,7 +4427,7 @@ export default function NfsePainel({
 
             {/* 2. Grade Workbench em 2 Colunas (Formulário à Esquerda + Balancete Fiscal ao Vivo à Direita) */}
             <div className="nfse-emissao-grid">
-              <div style={{ padding: '16px 20px', background: 'var(--bg-base, #f6f5f2)', borderRight: '1px solid var(--border, #e6e4de)' }}>
+              <div className="nfse-emissao-form" style={{ padding: '16px 20px', background: 'var(--bg-base, #f6f5f2)', borderRight: '1px solid var(--border, #e6e4de)' }}>
 
             {substituicaoForm && (
               <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 12 }}>
@@ -5649,7 +5650,7 @@ export default function NfsePainel({
               </div>
 
               {/* Coluna Direita: Painel Lateral Fixo de Conferência Fiscal (Estilo Resumo Contador) */}
-              <div style={{ padding: '16px 18px', background: 'var(--bg-card, #ffffff)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="nfse-emissao-resumo" style={{ padding: '16px 18px', background: 'var(--bg-card, #ffffff)', display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--accent)', marginBottom: 4 }}>
@@ -5740,7 +5741,7 @@ export default function NfsePainel({
                           {totalRetidoFederal(retidosForm) > 0 ? `-${fmt.currency(totalRetidoFederal(retidosForm))}` : fmt.currency(0)}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 8, marginTop: 4, fontSize: 14, fontWeight: 800, color: '#15803d' }}>
+                      <div className="nfse-emissao-liquido" style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 8, marginTop: 4, fontSize: 14, fontWeight: 800, color: 'var(--accent, #600000)' }}>
                         <span>Líquido (vLiq)</span>
                         <span>{fmt.currency(estimativa.valorLiquido)}</span>
                       </div>
@@ -5806,24 +5807,34 @@ export default function NfsePainel({
                   )}
 
                   {/* Checklist de Prontidão */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5 }}>
-                    {[
+                  {(() => {
+                    const itensProntidao = [
                       { ok: !!form.semTomador || (!!form.tomadorRazaoSocial?.trim() && apenasDigitos(form.tomadorCnpjCpf || '').length >= 11), label: 'Tomador identificado' },
                       { ok: /^\d{6}$/.test(apenasDigitos(form.codigoServico)) && !!form.discriminacao?.trim(), label: 'Código e descrição do serviço' },
                       { ok: valorForm > 0, label: 'Valor do serviço informado' },
-                    ].map((ck) => (
+                    ];
+                    const prontos = itensProntidao.filter(i => i.ok).length;
+                    return (
+                  <div className="nfse-emissao-checklist" data-completo={prontos === itensProntidao.length} style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5 }}>
+                    <div className="nfse-emissao-progresso">
+                      <span>{prontos === itensProntidao.length ? 'Pronta para emitir' : `${prontos} de ${itensProntidao.length} prontos`}</span>
+                      <div aria-hidden="true"><i style={{ width: `${Math.round((prontos / itensProntidao.length) * 100)}%` }} /></div>
+                    </div>
+                    {itensProntidao.map((ck) => (
                       <div key={ck.label} style={{ display: 'flex', alignItems: 'center', gap: 6, color: ck.ok ? '#15803d' : '#b45309' }}>
                         {ck.ok ? <CheckCircle2 size={13} style={{ flexShrink: 0 }} /> : <AlertTriangle size={12} style={{ flexShrink: 0 }} />}
                         <span style={{ fontWeight: ck.ok ? 600 : 500 }}>{ck.label}</span>
                       </div>
                     ))}
                   </div>
+                    );
+                  })()}
 
                   {/* Ações Principais no Painel Lateral */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 4 }}>
                     <button
                       type="button"
-                      className="btn btn-primary"
+                      className="btn btn-primary nfse-emissao-emitir"
                       style={{ width: '100%', height: 36, fontSize: 13, fontWeight: 700, justifyContent: 'center' }}
                       onClick={() => handleSave(true)}
                       disabled={!!transmitindoId}
@@ -5856,6 +5867,7 @@ export default function NfsePainel({
 
             {/* 3. Barra de Status Inferior (idêntica ao Emissor e Resumo Contador) */}
             <div
+              className="nfse-emissao-rodape"
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',

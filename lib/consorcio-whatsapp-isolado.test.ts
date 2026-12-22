@@ -1,5 +1,5 @@
 /**
- * WhatsApp do consultor de consórcio (ownerId consorcio_<userId>): só a assistente de consórcio fala.
+ * WhatsApp do consultor de consórcio (ownerId consorcio_<userId>): somente o consultor envia mensagens.
  * Caso real (21/12/2026): com a resposta automática desligada, a assistente ficava quieta, mas a mensagem
  * seguia para o Léo e para o atendimento do escritório, que respondiam pelo número do consultor
  * ("fora do escopo da contabilidade", "qual o segmento da sua empresa?" e o caixa do mês de quem escreveu).

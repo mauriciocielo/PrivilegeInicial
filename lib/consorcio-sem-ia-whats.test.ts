@@ -5,6 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const envios: Array<{ destino: string; texto: string; ownerId?: string }> = [];
 
+vi.mock('./voice-assistant', async importOriginal => ({
+  ...await importOriginal<typeof import('./voice-assistant')>(),
+  transcribeWhatsAppAudio: vi.fn(async () => 'transcricao'),
+}));
+vi.mock('./whatsapp-premium-plus', () => ({ analisarImagemWhatsApp: vi.fn(async () => 'imagem') }));
+vi.mock('./financas-pessoais-fatura', () => ({ extrairTextoPdfServidor: vi.fn(async () => 'pdf') }));
+
 vi.mock('./prisma', () => ({
   default: {
     $executeRawUnsafe: vi.fn(async () => 1),
@@ -113,4 +120,102 @@ describe('Consórcios — nenhuma IA responde automaticamente no WhatsApp', () =
     expect(res).toEqual({ enviados: 0, pulados: 0 });
     expect(envios).toHaveLength(0);
   });
+});
+
+describe('Isolamento da linha do consultor', () => {
+  const chatId = 'consorcio_teste_chat_5546000000000';
+  const ownerId = 'consorcio_teste';
+
+  it.each(['bot', 'consultor'] as const)('recusa envio interno sem iniciativa manual (%s)', async sentBy => {
+    const { sendMessage } = await import('./whatsapp-service');
+    envios.length = 0;
+    await expect(sendMessage({ chatId, ownerId, sentBy, text: 'teste' })).rejects.toThrow(/manual/);
+    expect(envios).toHaveLength(0);
+  });
+
+  it('recusa outra conta mesmo com envio manual', async () => {
+    const { sendMessage } = await import('./whatsapp-service');
+    const mensagem = { chatId, ownerId: 'consorcio_outro', sentBy: 'consultor' as const, text: 'teste', manual: true };
+    envios.length = 0;
+    await expect(sendMessage(mensagem)).rejects.toThrow(/conta/);
+    expect(envios).toHaveLength(0);
+  });
+
+  it('mantem envio manual pelo proprio consultor', async () => {
+    const { sendMessage } = await import('./whatsapp-service');
+    const mensagem = { chatId, ownerId, sentBy: 'consultor' as const, text: 'teste', manual: true };
+    envios.length = 0;
+    await sendMessage(mensagem);
+    expect(envios).toEqual([{ destino: chatId, texto: 'teste', ownerId }]);
+  });
+});
+
+describe('Conta dedicada e anexos', () => {
+  it('mantem a linha da carteira mesmo com cabecalho ausente ou de outro modulo', async () => {
+    const { extractWhatsAppScopeFromRoutes } = await import('./session');
+    const { resolveWhatsAppOwnerId } = await import('./whatsapp-owner');
+    const whatsappScope = extractWhatsAppScopeFromRoutes(['somente-consorcio', '/consultor/whatsapp'], 'consultor');
+    for (const scope of ['', 'linha1', 'linha2', 'clinica', 'pessoal', 'consorcio_outro']) {
+      const req = new Request('http://localhost/api/whatsapp/chats?ownerId=' + scope);
+      expect(resolveWhatsAppOwnerId(req, { userId: 'teste', role: 'consultor', whatsappScope })).toBe('consorcio_teste');
+    }
+  });
+
+  it('nao interpreta audios, fotos ou PDFs da carteira', async () => {
+    const { transcribeWhatsAppAudio } = await import('./voice-assistant');
+    const { analisarImagemWhatsApp } = await import('./whatsapp-premium-plus');
+    const { extrairTextoPdfServidor } = await import('./financas-pessoais-fatura');
+    for (const mediaType of ['image', 'audio', 'document'] as const) {
+      const mime = mediaType === 'document' ? 'application/pdf' : mediaType + '/teste';
+      const res = await processIncomingMessage({
+        ownerId: 'consorcio_teste', chatId: 'consorcio_teste_chat_5546000000000',
+        phone: '5546000000000', name: 'Teste', text: '', mediaType, mediaUrl: 'data:' + mime + ';base64,AA==',
+      });
+      expect(res).toEqual({ source: 'none' });
+    }
+    expect(transcribeWhatsAppAudio).not.toHaveBeenCalled();
+    expect(analisarImagemWhatsApp).not.toHaveBeenCalled();
+    expect(extrairTextoPdfServidor).not.toHaveBeenCalled();
+  });
+
+  it('recusa o bot mesmo com a marca manual', async () => {
+    const { sendMessage } = await import('./whatsapp-service');
+    await expect(sendMessage({ ownerId: 'consorcio_teste', chatId: 'consorcio_teste_chat_5546000000000',
+      text: 'teste', sentBy: 'bot', manual: true })).rejects.toThrow(/manual/);
+  });
+});
+
+describe('Historico e follow-up', () => {
+  it('nao despacha nem marca como enviado um retorno antigo agendado', async () => {
+    const { checkAndDispatchDueFollowups } = await import('./whatsapp-service');
+    const query = vi.fn(async (sql: string) => ({
+      rows: sql.includes('SELECT id, COALESCE(owner_id') ? [{
+        id: 'consorcio_teste_chat_5546000000000', owner_id: 'consorcio_teste', followup_message: 'texto agendado',
+      }] : [],
+    }));
+    envios.length = 0;
+    await checkAndDispatchDueFollowups({ query });
+    expect(query.mock.calls.some(([sql]) => sql.includes('followup_auto_send = TRUE'))).toBe(true);
+    expect(query.mock.calls.some(([sql]) => sql.includes("followup_status = 'enviado'"))).toBe(false);
+    expect(envios).toHaveLength(0);
+  });
+
+  it('limita leitura e marcacao de lidas ao mesmo dono', async () => {
+    const { getChatMessages } = await import('./whatsapp-service');
+    const { getEmailDbPool } = await import('./email-db');
+    const query = vi.fn(async (_sql: string, _args: unknown[]) => ({ rows: [] }));
+    vi.mocked(getEmailDbPool).mockReturnValueOnce({ query } as unknown as ReturnType<typeof getEmailDbPool>);
+    await getChatMessages('consorcio_teste_chat_5546000000000', 40, 'consorcio_teste');
+    expect(query).toHaveBeenCalledTimes(2);
+    for (const [sql, args] of query.mock.calls) {
+      expect(sql).toContain("COALESCE(owner_id, 'default')");
+      expect(args.at(-1)).toBe('consorcio_teste');
+    }
+  });
+});
+
+it('nao permite que o WhatsApp pessoal aprenda o estilo da carteira', async () => {
+  const { aprenderPerfilEstiloDoHistorico } = await import('./whats-pessoal-perfil');
+  const res = await aprenderPerfilEstiloDoHistorico('consorcio_teste');
+  expect(res).toMatchObject({ ok: false, mensagensAnalisadas: 0, motivo: 'Conta fora do WhatsApp pessoal.' });
 });

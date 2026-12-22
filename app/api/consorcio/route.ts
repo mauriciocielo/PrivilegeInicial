@@ -21,10 +21,6 @@ import {
 } from '../../../lib/consorcio-utils';
 import { PLAYBOOK_INICIAL_ZOE } from '../../../lib/consorcio-inteligencia';
 import {
-  aprenderPerfilEstiloDoHistorico,
-  setPerfilEstiloAtivo,
-} from '../../../lib/whats-pessoal-perfil';
-import {
   ensureConsorcioAprendizadoTables,
   excluirMemoriaContatoConsorcio,
   registrarFeedbackManualConsorcio,
@@ -80,24 +76,24 @@ export async function POST(request: Request) {
       const telefonesEquipe = String(body?.telefonesEquipe || '').trim();
       const mensagemPadraoBoleto =
         String(body?.mensagemPadraoBoleto || '').trim() || MENSAGEM_PADRAO_BOLETO_CONSORCIO;
-      const responderGruposAuto = Boolean(body?.responderGruposAuto);
-      const zoeAgendarMeetAuto = body?.zoeAgendarMeetAuto !== false;
-      const resumoMatinalAtivo = Boolean(body?.resumoMatinalAtivo);
-      const avisoAssembleiaAuto = Boolean(body?.avisoAssembleiaAuto);
+      const responderGruposAuto = false;
+      const zoeAgendarMeetAuto = false;
+      const resumoMatinalAtivo = false;
+      const avisoAssembleiaAuto = false;
       const diasAntesAssembleia = Math.min(10, Math.max(1, Math.trunc(Number(body?.diasAntesAssembleia || 3))));
-      const avisoVencimentoAuto = body?.avisoVencimentoAuto !== false;
+      const avisoVencimentoAuto = false;
       const hexValido = (v: unknown) => {
         const s = String(v || '').trim();
         return /^#[0-9a-fA-F]{6}$/.test(s) ? s : '';
       };
       const corPrimaria = hexValido(body?.corPrimaria);
       const corSecundaria = hexValido(body?.corSecundaria);
-      const modoAusente = Boolean(body?.modoAusente);
+      const modoAusente = false;
       const mensagemAusencia = String(body?.mensagemAusencia || '').trim();
       const mensagemIaIndisponivel = String(body?.mensagemIaIndisponivel || '').trim();
-      const modoCopiloto = Boolean(body?.modoCopiloto);
-      const responderAudioComAudio = body?.responderAudioComAudio !== false;
-      const responderPrivadoAuto = body?.responderPrivadoAuto !== false;
+      const modoCopiloto = false;
+      const responderAudioComAudio = false;
+      const responderPrivadoAuto = false;
 
       await db.$executeRawUnsafe(
         `INSERT INTO consorcio_config
@@ -270,54 +266,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, adicionados });
     }
 
-    if (acao === 'aprender_estilo_consultor') {
-      const textoExtra = String(body?.textoExtra || '').trim();
-      const nomeDono = String(body?.nomeDono || '').trim();
-      const res = await aprenderPerfilEstiloDoHistorico(ownerIdWhatsAppConsorcio(donoId), {
-        textoExtra: textoExtra || undefined,
-        nomeDono: nomeDono || undefined,
-      });
-      return NextResponse.json(res);
-    }
-
-    if (acao === 'toggle_estilo_consultor') {
-      const ativo = Boolean(body?.ativo);
-      await setPerfilEstiloAtivo(ownerIdWhatsAppConsorcio(donoId), ativo);
-      return NextResponse.json({ ok: true, ativo });
-    }
-
-    if (acao === 'aprovar_rascunho_copiloto') {
-      await ensureConsorcioAprendizadoTables();
-      const id = String(body?.id || '').trim();
-      const textoEditado = String(body?.texto || '').trim();
-      if (!id) return NextResponse.json({ error: 'Rascunho não informado.' }, { status: 400 });
-      const rows = await db.$queryRawUnsafe<any[]>(
-        `SELECT id, remote_jid, rascunho_ia FROM consorcio_rascunhos_copiloto WHERE id = $1 AND dono_user_id = $2 LIMIT 1`,
-        id,
-        donoId
-      );
-      const r = Array.isArray(rows) ? rows[0] : null;
-      if (!r) return NextResponse.json({ error: 'Rascunho não encontrado.' }, { status: 404 });
-      const textoFinal = textoEditado || String(r.rascunho_ia || '');
-      const env = await sendBaileysLiveMessage(
-        String(r.remote_jid),
-        textoFinal,
-        { liberadoConsorcio: true },
-        ownerIdWhatsAppConsorcio(donoId)
-      );
-      if (!env?.sent) {
-        return NextResponse.json({ error: env?.error || 'WhatsApp não conectado para enviar.' }, { status: 400 });
-      }
-      await db.$executeRawUnsafe(
-        `UPDATE consorcio_rascunhos_copiloto SET status = 'aprovado', rascunho_ia = $1, updated_at = NOW() WHERE id = $2 AND dono_user_id = $3`,
-        textoFinal,
-        id,
-        donoId
-      );
-      if (textoEditado && textoEditado !== String(r.rascunho_ia || '').trim()) {
-        await registrarFeedbackManualConsorcio(donoId, String(r.remote_jid), String(r.rascunho_ia || ''), textoEditado);
-      }
-      return NextResponse.json({ ok: true });
+    if (['aprender_estilo_consultor', 'toggle_estilo_consultor', 'aprovar_rascunho_copiloto'].includes(acao)) {
+      return NextResponse.json({ error: 'Esta linha aceita apenas atendimento manual.' }, { status: 403 });
     }
 
     if (acao === 'descartar_rascunho_copiloto') {
@@ -874,7 +824,7 @@ export async function POST(request: Request) {
           (meetLink ? `• *Link Google Meet:* ${meetLink}\n` : '') +
           `\nNos vemos lá! Qualquer imprevisto, pode avisar por aqui.`;
         const destino = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
-        const env = await sendBaileysLiveMessage(destino, msgConvite, undefined, donoId).catch(() => null);
+        const env = await sendBaileysLiveMessage(destino, msgConvite, { liberadoConsorcio: true }, ownerIdWhatsAppConsorcio(donoId)).catch(() => null);
         whatsappEnviado = Boolean(env?.sent || env?.queued);
       }
 
@@ -967,7 +917,7 @@ export async function POST(request: Request) {
     if (acao === 'disparar_avisos_assembleia') {
       // No ritmo anti-banimento pode levar horas: roda em segundo plano, registrada no banco para
       // recomeçar se o servidor reiniciar (na retomada, só para quem ainda não recebeu)
-      const r = rodarRodadaPersistida(`assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, true));
+      const r = rodarRodadaPersistida(`assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, 'manual'));
       return NextResponse.json(r);
     }
 

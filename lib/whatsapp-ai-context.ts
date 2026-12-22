@@ -62,13 +62,13 @@ export async function buildWhatsAppAiContext(params: {
       const [chatRes, histRes] = await Promise.all([
         pool.query(
           `SELECT name, phone, crm_stage, tags, internal_notes, triage_summary, triage_data
-           FROM whatsapp_chats WHERE id = $1 LIMIT 1`,
+           FROM whatsapp_chats WHERE id = $1 AND COALESCE(owner_id, 'default') = 'default' LIMIT 1`,
           [params.chatId]
         ),
         pool.query(
           `SELECT from_me, text, media_type, file_name, timestamp
            FROM whatsapp_messages
-           WHERE chat_id = $1 AND text IS NOT NULL AND TRIM(text) <> ''
+           WHERE chat_id = $1 AND COALESCE(owner_id, 'default') = 'default' AND text IS NOT NULL AND TRIM(text) <> ''
            ORDER BY timestamp DESC
            LIMIT 20`,
           [params.chatId]

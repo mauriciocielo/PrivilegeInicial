@@ -5,7 +5,7 @@ import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { extrairTextoPdfServidor } from '../../../../lib/financas-pessoais-fatura';
 import { generateText, stripJsonFences } from '../../../../lib/ai-provider';
-import { carregarPainelConsorcio, ensureConsorcioTables } from '../../../../lib/consorcio-service';
+import { lembrarBoletoManual, carregarPainelConsorcio, ensureConsorcioTables } from '../../../../lib/consorcio-service';
 import {
   extrairDadosBoletoConsorcio,
   identificarClienteDoBoleto,
@@ -29,6 +29,11 @@ export async function POST(request: Request) {
     const donoId = auth.session.userId;
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
+
+    if (acao === 'lembrar_vencimento') {
+      const resultado = await lembrarBoletoManual(donoId, String(body.id || ''), String(body.jid || ''), String(body.vencimento || ''), body.valor);
+      return NextResponse.json(resultado, { status: resultado.ok ? 200 : 409 });
+    }
 
     if (acao === 'analisar_lote') {
       const arquivos = Array.isArray(body?.arquivos) ? body.arquivos.slice(0, 40) : [];

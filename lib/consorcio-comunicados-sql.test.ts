@@ -1,10 +1,4 @@
-/**
- * Roda o SQL de verdade da fila de comunicados (repositorioComunicadosSql) num Postgres.
- * Só com CONSORCIO_SQL_TESTE=1: CONSORCIO_SQL_TESTE=1 npx vitest run lib/consorcio-comunicados-sql.test.ts
- *
- * Segurança: o banco do .env é o de produção. Tudo acontece numa transação desfeita no fim (ROLLBACK),
- * com search_path só em pg_temp: as tabelas são temporárias desta conexão e as reais nunca são tocadas.
- */
+// PostgreSQL em memoria por padrao. CONSORCIO_SQL_TESTE=1 seleciona o teste externo com rollback.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./prisma', () => ({ default: {} }));
@@ -13,16 +7,28 @@ vi.mock('./consorcio-service', () => ({}));
 
 const ativo = process.env.CONSORCIO_SQL_TESTE === '1';
 
-describe.skipIf(!ativo)('Fila de comunicados: SQL no Postgres (tabelas temporárias)', { timeout: 60_000 }, () => {
+describe('Fila de comunicados: SQL no Postgres (tabelas temporárias)', { timeout: 60_000 }, () => {
   let client: any;
   let repo: import('./consorcio-comunicados').RepositorioComunicados;
 
   beforeAll(async () => {
-    const dotenv = await import('dotenv');
-    dotenv.config({ path: '.env', quiet: true } as any);
-    const { Client } = await import('pg');
-    client = new Client({ connectionString: process.env.DATABASE_URL, ssl: /railway|rlwy/.test(String(process.env.DATABASE_URL)) ? { rejectUnauthorized: false } : undefined });
-    await client.connect();
+    if (ativo) {
+      const dotenv = await import('dotenv');
+      dotenv.config({ path: '.env', quiet: true } as any);
+      const { Client } = await import('pg');
+      client = new Client({ connectionString: process.env.DATABASE_URL, ssl: /railway|rlwy/.test(String(process.env.DATABASE_URL)) ? { rejectUnauthorized: false } : undefined });
+      await client.connect();
+    } else {
+      const { PGlite } = await import('@electric-sql/pglite');
+      const db = new PGlite();
+      client = {
+        async query(sql: string, args?: unknown[]) {
+          const r = await db.query(sql, args);
+          return { ...r, rowCount: r.affectedRows ?? r.rows.length };
+        },
+        end: () => db.close(),
+      };
+    }
     await client.query('BEGIN');
     await client.query('SET LOCAL search_path = pg_temp');
     await client.query(`CREATE TEMP TABLE consorcio_comunicados (
@@ -40,7 +46,7 @@ describe.skipIf(!ativo)('Fila de comunicados: SQL no Postgres (tabelas temporár
       executar: async (sql, ...args) => (await client.query(sql, args)).rowCount ?? 0,
       consultar: async (sql, ...args) => (await client.query(sql, args)).rows,
     });
-  });
+  }, 30000);
 
   afterAll(async () => {
     if (!client) return;

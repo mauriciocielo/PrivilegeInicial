@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { store, Empresa } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 import GeminiTips from '../../../components/GeminiTips';
-import AnimatedCounter from '../../../components/AnimatedCounter';
+import AnimatedCounter, { useReducedMotion } from '../../../components/AnimatedCounter';
 import AIInsights from '../../../components/AIInsights';
 import HealthScore from '../../../components/HealthScore';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
@@ -17,6 +17,7 @@ import {
 } from 'recharts';
 
 export default function ClienteDashboard() {
+  const reduzirMovimento = useReducedMotion();
   const router = useRouter();
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   // Dynamically initialize from the user's assigned company
@@ -604,8 +605,8 @@ export default function ClienteDashboard() {
                     formatter={(v: any) => fmt.currency(Number(v || 0))} 
                   />
                   <Legend wrapperStyle={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }} />
-                  <Bar dataKey="receitas" name="Receitas" fill="#15803d" radius={[4,4,0,0]} />
-                  <Bar dataKey="despesas" name="Despesas" fill="#dc2626" radius={[4,4,0,0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="receitas" name="Receitas" fill="#15803d" radius={[4,4,0,0]} />
+                  <Bar isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} dataKey="despesas" name="Despesas" fill="#dc2626" radius={[4,4,0,0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -621,7 +622,7 @@ export default function ClienteDashboard() {
             <div className="chart-container" style={{ position: 'relative' }}>
               <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
-                  <Pie data={categorias} cx="50%" cy="50%" innerRadius={65} outerRadius={95} paddingAngle={3} dataKey="value" stroke="none">
+                  <Pie isAnimationActive={!reduzirMovimento} animationDuration={650} animationBegin={0} data={categorias} cx="50%" cy="50%" innerRadius={65} outerRadius={95} paddingAngle={3} dataKey="value" stroke="none">
                     {categorias.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                   </Pie>
                   <Tooltip 
