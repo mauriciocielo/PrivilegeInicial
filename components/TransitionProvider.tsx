@@ -544,7 +544,9 @@ export default function TransitionProvider({ children }: { children: React.React
     // Coleção principal ativada pela rota, se houver
     const pageCollection = getCollectionFromPath(pathname);
     
-    let lastSyncTimeLancs = '';
+    // Cursor da última alteração de lançamentos já trazida para esta aba. Retoma o
+    // da sessão (F5 não perde o que mudou entre o último polling e o recarregamento).
+    let lastSyncTimeLancs = sessionStorage.getItem('cf_last_sync_time') || '';
     let counter = 0;
     let lastVisibleCheckMs = 0;
 
@@ -563,19 +565,27 @@ export default function TransitionProvider({ children }: { children: React.React
         if (statusRes.ok) {
           const statusData = await statusRes.json();
           if (statusData.lastUpdate && statusData.lastUpdate !== lastSyncTimeLancs) {
-            lastSyncTimeLancs = statusData.lastUpdate;
-            sessionStorage.setItem('cf_last_sync_time', lastSyncTimeLancs);
-
-            const res = await fetch(`/api/lancamentos?since=${encodeURIComponent(lastSyncTimeLancs)}`, { cache: 'no-store' });
+            // Busca tudo o que mudou DESDE o cursor anterior (não só o lote mais novo):
+            // várias gravações seguidas entre dois pollings chegam todas. Sem cursor
+            // (primeiro polling da sessão) mantém o comportamento antigo.
+            const desde = lastSyncTimeLancs || statusData.lastUpdate;
+            const res = await fetch(`/api/lancamentos?since=${encodeURIComponent(desde)}`, { cache: 'no-store' });
             if (res.ok) {
               const lancamentos = await res.json();
               if (Array.isArray(lancamentos) && lancamentos.length > 0) {
                 sessionStorage.setItem('cf_sync_in_progress', 'true');
-                lancamentos.forEach((l: any) => {
-                  if (canAccessEmpresa(l?.empresaId)) store.importSingleLancamento(l);
-                });
-                sessionStorage.setItem('cf_sync_in_progress', 'false');
+                try {
+                  lancamentos.forEach((l: any) => {
+                    if (canAccessEmpresa(l?.empresaId)) store.importSingleLancamento(l);
+                  });
+                } finally {
+                  sessionStorage.setItem('cf_sync_in_progress', 'false');
+                }
               }
+              // Só avança o cursor depois de aplicar; se a busca falhar, o próximo
+              // polling tenta de novo a partir do mesmo ponto.
+              lastSyncTimeLancs = statusData.lastUpdate;
+              sessionStorage.setItem('cf_last_sync_time', lastSyncTimeLancs);
             }
           }
         }
