@@ -2325,17 +2325,19 @@ export async function processIncomingMessage(params: {
       ? 'msg_in_' + createHash('sha256').update(JSON.stringify([ownerId, params.chatId, eventId])).digest('hex')
       : 'msg_in_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
     // A mensagem e o contador mudam juntos. Uma repeticao nao reabre o atendimento.
+    // Tipos explicitos: no INSERT ... SELECT o Postgres nao deduz o tipo do
+    // parametro e o mesmo $1 usado como text e varchar derruba a query.
     const savedChat = await pool.query(
       `WITH recebida AS (
          INSERT INTO whatsapp_messages (id, owner_id, chat_id, from_me, sender_name, text, media_type, media_url, file_name, wa_key, reactions, status, timestamp, sent_by)
-         SELECT $11, $2, $1, FALSE, $4, $12, $13, $14, $15, $16, '[]'::jsonb, 'recebido', NOW(), 'cliente'
-         WHERE NOT EXISTS (SELECT 1 FROM whatsapp_chats WHERE id = $1 AND COALESCE(owner_id, 'default') <> $2)
+         SELECT $11::text, $2::text, $1::text, FALSE, $4::text, $12::text, $13::text, $14::text, $15::text, $16::jsonb, '[]'::jsonb, 'recebido', NOW(), 'cliente'
+         WHERE NOT EXISTS (SELECT 1 FROM whatsapp_chats WHERE id = $1::text AND COALESCE(owner_id, 'default') <> $2::text)
          ON CONFLICT (id) DO NOTHING RETURNING id
        )
        INSERT INTO whatsapp_chats (id, owner_id, phone, name, profile_pic, remote_jid, last_message, last_message_time, unread_count, bot_enabled, crm_stage, ticket_status, protocol_number)
-       SELECT $1, $2, $3, $4, $5, $6, $7, NOW(), 1, $9, 'em_atendimento', 'aberto', $8 FROM recebida
+       SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, NOW(), 1, $9::boolean, 'em_atendimento', 'aberto', $8::text FROM recebida
        ON CONFLICT (id) DO UPDATE SET
-         bot_enabled = CASE WHEN $10 THEN FALSE ELSE whatsapp_chats.bot_enabled END,
+         bot_enabled = CASE WHEN $10::boolean THEN FALSE ELSE whatsapp_chats.bot_enabled END,
          name = COALESCE(EXCLUDED.name, whatsapp_chats.name),
          profile_pic = COALESCE(EXCLUDED.profile_pic, whatsapp_chats.profile_pic),
          remote_jid = COALESCE(EXCLUDED.remote_jid, whatsapp_chats.remote_jid),
