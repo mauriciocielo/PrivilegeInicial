@@ -4817,3 +4817,26 @@ dialog.portal-confirm {
   [data-sonner-toast][data-type="success"] [data-icon] { animation: none; }
 }
 @keyframes troca-empresa-suave { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
+
+/* Assistente da empresa: gráfico com os números do sistema e rodapé com as fontes. */
+.assistente-resposta { display: grid; gap: 10px; }
+.assistente-grafico { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-base); }
+.assistente-grafico figcaption { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
+.assistente-grafico figcaption span { color: var(--text-muted); font-weight: 500; }
+.assistente-grafico ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.assistente-grafico li { display: grid; grid-template-columns: minmax(0, 38%) 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; }
+.assistente-grafico .rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary, var(--text-muted)); }
+.assistente-grafico .trilho { height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 8%, transparent); overflow: hidden; }
+.assistente-grafico .barra { display: block; height: 100%; border-radius: inherit; background: #15803d; transform-origin: left; animation: assistente-barra .6s var(--portal-ease, ease) both; }
+.assistente-grafico .barra.ruim { background: #b91c1c; }
+[data-theme="dark"] .assistente-grafico .barra { background: #4ade80; }
+[data-theme="dark"] .assistente-grafico .barra.ruim { background: #f87171; }
+.assistente-grafico .valor { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.assistente-grafico-vazio { font-size: 13px; color: var(--text-muted); margin: 0; }
+@keyframes assistente-barra { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .assistente-grafico .barra { animation: none; } }
+.assistente-rodape { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border-light, var(--border)); padding-top: 8px; font-size: 12.5px; }
+.assistente-rodape details { color: var(--text-muted); min-width: 0; }
+.assistente-rodape summary { cursor: pointer; }
+.assistente-rodape ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
+.assistente-rodape button { flex-shrink: 0; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); border-radius: 8px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }

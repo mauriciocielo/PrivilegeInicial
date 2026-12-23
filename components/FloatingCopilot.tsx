@@ -6,6 +6,24 @@ import { fmt } from '../lib/reports';
 import { askClaudeDetailed } from '../lib/claude-client';
 import { Brain, Send, X } from 'lucide-react';
 import MarkdownLeve from './ui/MarkdownLeve';
+import AssistenteGrafico from './AssistenteGrafico';
+import {
+  FONTES, fontesCitadas, instrucaoDoAssistente, montarPacoteFinanceiro, restaurarNomes, separarGraficos, textoDoPacote,
+  type PacoteFinanceiro,
+} from '../lib/assistente-empresa';
+
+// Só manda o texto da tela quando a pergunta é sobre a tela (ele pode ter nomes de clientes).
+const FALA_DA_TELA = /(^|[^\p{L}])(tela|p[aá]gina|aqui|isso|esse relat[oó]rio|este relat[oó]rio)([^\p{L}]|$)/iu;
+
+const PERGUNTAS_EMPRESA = [
+  { label: 'Faturamento do mês', prompt: 'Quanto minha empresa faturou neste mês até agora, comparado ao mês passado?' },
+  { label: 'Inadimplentes', prompt: 'Quais clientes estão inadimplentes e quanto cada um deve?' },
+  { label: 'Margem caiu?', prompt: 'Por que minha margem mudou em relação ao mês passado?' },
+  { label: 'Fechar positivo', prompt: 'Quanto preciso receber para fechar o mês positivo?' },
+  { label: 'Despesas que subiram', prompt: 'Quais despesas aumentaram em relação ao mês passado?' },
+  { label: 'Relatório aos sócios', prompt: 'Gere um relatório curto da situação financeira para apresentar aos sócios.' },
+  { label: 'Analisar esta tela', prompt: 'Analise os dados, KPIs e tabelas visíveis nesta tela atual e me dê os principais insights.' },
+];
 
 // Telas fiscais: aqui o copilot troca o contexto financeiro pelo fiscal (notas, CND, certificados).
 const EH_TELA_FISCAL = (p: string) => /\/dashboard2|\/nfe-destinadas|\/nfse|\/cnd-federal/.test(p);
@@ -28,6 +46,9 @@ interface Message {
   text: string;
   /** Aviso de falha: aparece na conversa, mas não volta para a IA como histórico. */
   erro?: boolean;
+  /** Dados usados na resposta (gráficos e nomes reais dos clientes, que ficam só na tela). */
+  pacote?: PacoteFinanceiro;
+  apelidos?: Record<string, string>;
   timestamp: string;
 }
 
@@ -38,7 +59,7 @@ export default function FloatingCopilot() {
   const [messages, setMessages] = useState<Message[]>([
     {
       sender: 'ai',
-      text: 'Olá! Sou seu Copiloto de Inteligência Financeira. Estou em todas as telas para te auxiliar. Como posso ajudar com os dados da empresa hoje?',
+      text: 'Olá! Pergunte sobre a empresa selecionada: faturamento, margem, despesas, inadimplência ou quanto falta para fechar o mês positivo. Eu calculo com os lançamentos do sistema e mostro de onde vem cada número.',
       timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     }
   ]);
@@ -77,6 +98,8 @@ export default function FloatingCopilot() {
 
     let contextStr = '';
     let systemInstruction = '';
+    let pacoteAtual: PacoteFinanceiro | undefined;
+    let apelidosAtuais: Record<string, string> | undefined;
 
     if (ehFiscal) {
       // Painel fiscal: o mesmo copilot, agora com o contexto da carteira fiscal (notas, CND, certificados, monitor).
@@ -112,79 +135,52 @@ Regras:
 3. Use só os números do contexto; pode fazer deduções simples, mas nunca invente valores, nomes de empresas ou situações que não estão no contexto.
 4. Quando pertinente, lembre que a CND só tem validade se emitida no portal oficial (Receita/SEFAZ) e que o relatório SITFIS não é certidão.`;
     } else {
-      // Puxa Contexto dinâmico ativo (financeiro)
-      const empresaId = sessionStorage.getItem('cf_empresa_sel') || store.getSafeEmpresaId() || store.getEmpresas()[0]?.id;
-      const empresa = store.getEmpresas().find(e => e.id === empresaId);
+      // Assistente da empresa: números calculados aqui, com os dados que o portal já carregou
+      // para este usuário (o store já limita às empresas dele). A IA só interpreta.
+      const empresaId = store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel'));
+      const ids = empresaId.startsWith('grupo:')
+        ? (() => {
+            const g = empresaId.slice(6).trim().toLowerCase();
+            return store.getEmpresas().filter(e => (e.grupoEconomico || '').trim().toLowerCase() === g).map(e => e.id);
+          })()
+        : empresaId ? [empresaId] : [];
 
-      contextStr = 'Nenhuma empresa selecionada.';
-      if (empresaId && empresa) {
-        const lancs = store.getLancamentos(empresaId).filter(l => l.status === 'realizado');
-        const ports = store.getPortadores(empresaId);
-        const caixa = ports.reduce((acc, p) => acc + store.getSaldoPortador(p.id, p.empresaId), 0);
-
-        const mesAtual = new Date().toISOString().slice(0, 7);
-        const lancsMes = lancs.filter(l => l.data.startsWith(mesAtual));
-        const rM = lancsMes.filter(l => l.tipo === 'receita').reduce((a,l) => a+l.valor, 0);
-        const dM = lancsMes.filter(l => l.tipo === 'despesa').reduce((a,l) => a+l.valor, 0);
-
-        // Inteligência Global Compartilhada
-        const docs = store.getInteligenciaDocs() || [];
-        const dContext = docs.filter(d => d.type.startsWith('text/') || d.name.endsWith('.txt')).map(d => `- ${d.name}: ${d.content.substring(0,250)}`).join('\n');
-
-        let comercialMktStr = '';
-        if (ehComercialMkt) {
-          try {
-            const comRes = await fetch(`/api/comercial?empresaId=${encodeURIComponent(empresaId)}`);
-            if (comRes.ok) {
-              const comJson = await comRes.json();
-              if (comJson?.data) {
-                comercialMktStr = `\nDADOS COMERCIAL & MARKETING DA EMPRESA:\n${JSON.stringify(comJson.data).slice(0, 2600)}`;
-              }
-            }
-          } catch {}
-        }
-
-        let saasStr = '';
-        if (ehSaas) {
-          try {
-            const saasRes = await fetch('/api/saas');
-            if (saasRes.ok) {
-              const saasJson = await saasRes.json();
-              saasStr = `\nDADOS BACKOFFICE SAAS:\nAssinantes: ${saasJson?.tenants?.length || 0}, Movimentações: ${saasJson?.movements?.length || 0}, Stats: ${JSON.stringify(saasJson?.platformStats || {})}`;
-            }
-          } catch {}
-        }
-
-        contextStr = `
-ROTA ATUAL: ${pathname}
-CONTEXTO DA EMPRESA SESSÃO ATIVA:
-Empresa: ${empresa.razaoSocial}
-Saldo de Caixa Atual: ${fmt.currency(caixa)}
-Mês Corrente (${mesAtual}): Receitas: ${fmt.currency(rM)} / Despesas: ${fmt.currency(dM)}
-Total de registros processados: ${lancs.length}
-Políticas globais da empresa:
-- Cobrança: ${empresa.politicaCobrancaTexto || 'N/A'}
-- Pagamento: ${empresa.politicaPagamentosTexto || 'N/A'}
-${comercialMktStr}
-${saasStr}
-
-CONTEÚDO VISÍVEL NA TELA / RELATÓRIO ATUAL:
-${visibleSnapshot || 'N/A'}
-
-Diretrizes Base de Conhecimento:
-${dContext}
-      `;
+      let pacoteTexto = 'Nenhuma empresa selecionada.';
+      if (ids.length) {
+        const montado = montarPacoteFinanceiro({
+          lancamentos: ids.flatMap(id => store.getLancamentos(id)),
+          planos: ids.flatMap(id => store.getPlanoContas(id)),
+          clientes: ids.flatMap(id => store.getClientes(id)),
+          caixa: ids.flatMap(id => store.getPortadores(id).filter(p => p.ativo)
+            .map(p => ({ nome: p.nome, saldo: store.getSaldoPortador(p.id, id) }))),
+        });
+        pacoteAtual = montado.pacote;
+        apelidosAtuais = montado.apelidos;
+        pacoteTexto = textoDoPacote(montado.pacote);
       }
 
-      systemInstruction = `Você é o "Privilege Copilot 360º", inteligência analítica acoplada globalmente no sistema ERP/SaaS da Privilege Contabilidade e Consultoria.
-Você analisa dashboards, relatórios financeiros, comerciais, de marketing, fiscais e SaaS em tempo real.
-Responda baseado no contexto injetado da tela e da empresa:
-${contextStr}
+      let extras = '';
+      if (ehComercialMkt && ids.length === 1) {
+        try {
+          const comRes = await fetch(`/api/comercial?empresaId=${encodeURIComponent(ids[0])}`);
+          if (comRes.ok) {
+            const comJson = await comRes.json();
+            if (comJson?.data) extras += `\nDADOS COMERCIAL & MARKETING DA EMPRESA:\n${JSON.stringify(comJson.data).slice(0, 2600)}`;
+          }
+        } catch {}
+      }
+      if (ehSaas) {
+        try {
+          const saasRes = await fetch('/api/saas');
+          if (saasRes.ok) {
+            const saasJson = await saasRes.json();
+            extras += `\nDADOS BACKOFFICE SAAS:\nAssinantes: ${saasJson?.tenants?.length || 0}, Movimentações: ${saasJson?.movements?.length || 0}, Stats: ${JSON.stringify(saasJson?.platformStats || {})}`;
+          }
+        } catch {}
+      }
 
-Regras:
-1. Responda sempre em Markdown com formatação profissional, limpa e espaçada, mas seja conciso e prático. O chat é um painel estreito: prefira títulos curtos e bullet points; evite tabelas (se usar, no máximo 2 colunas).
-2. Analise os números e tabelas visíveis na tela atual e dê recomendações acionáveis para gerar mais caixa, lucro, conversão ou segurança fiscal. Nunca invente números fora do contexto.
-3. Se perguntarem sobre qualquer área (Financeiro, Comercial, Marketing, Pessoas ou Administrativo), conecte os indicadores de forma estratégica.`;
+      const telaVisivel = FALA_DA_TELA.test(finalInput) ? visibleSnapshot : '';
+      systemInstruction = instrucaoDoAssistente(pacoteTexto + extras, telaVisivel);
     }
 
     const chatHist = [...messages, userMsg].filter(m => !m.erro).slice(-8).map(m => ({
@@ -204,7 +200,7 @@ Regras:
       });
 
       if (result.text) {
-        setMessages(prev => [...prev, { sender: 'ai', text: result.text!, timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) }]);
+        setMessages(prev => [...prev, { sender: 'ai', text: result.text!, pacote: pacoteAtual, apelidos: apelidosAtuais, timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) }]);
       } else {
         setMessages(prev => [
           ...prev,
@@ -267,7 +263,7 @@ Regras:
               </span>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 15.5, fontWeight: 700, lineHeight: 1.2 }}>{ehFiscal ? 'Copiloto Fiscal' : 'Copiloto Privilege'}</div>
-                <div style={{ fontSize: 13, opacity: 0.8 }}>{ehFiscal ? 'Notas, CNDs e certificados' : 'Analisa a tela que você está vendo'}</div>
+                <div style={{ fontSize: 13, opacity: 0.8 }}>{ehFiscal ? 'Notas, CNDs e certificados' : 'Responde com os números da empresa'}</div>
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -303,7 +299,9 @@ Regras:
                   lineHeight: 1.55,
                   overflowWrap: 'break-word',
                 }}>
-                  {m.sender === 'ai' && !m.erro
+                  {m.sender === 'ai' && !m.erro && m.pacote
+                    ? <RespostaAssistente m={m} />
+                    : m.sender === 'ai' && !m.erro
                     ? <MarkdownLeve texto={m.text} tabelaEmCartoes />
                     : <span style={{ whiteSpace: 'pre-line' }}>{m.text}</span>}
                 </div>
@@ -322,11 +320,11 @@ Regras:
 
           {/* Sugestões rápidas */}
           <div style={{ padding: '8px 12px', background: 'var(--bg-card)', borderTop: '1px solid var(--border-light)', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {[
+            {(ehFiscal ? [
               { label: 'Analisar esta tela', prompt: 'Analise os dados, KPIs e tabelas visíveis nesta tela atual e me dê os principais insights.' },
               { label: 'Riscos', prompt: 'Quais os principais gargalos ou riscos que você identifica nos números atuais?' },
               { label: 'Plano de ação', prompt: 'Com base nesta tela e nos indicadores da empresa, sugira 3 ações práticas imediatas.' },
-            ].map(chip => (
+            ] : PERGUNTAS_EMPRESA).map(chip => (
               <button
                 key={chip.label}
                 type="button"
@@ -356,7 +354,7 @@ Regras:
           >
             <input
               type="text"
-              placeholder={ehFiscal ? 'Pergunte sobre notas, CNDs, certificados...' : 'Pergunte sobre esta tela ou a empresa...'}
+              placeholder={ehFiscal ? 'Pergunte sobre notas, CNDs, certificados...' : 'Ex.: por que minha margem caiu?'}
               value={input}
               onChange={e => setInput(e.target.value)}
               aria-label="Sua pergunta"
@@ -422,6 +420,38 @@ Regras:
       >
         {open ? <X size={24} /> : <Brain size={26} />}
       </button>
+    </div>
+  );
+}
+
+// Resposta do assistente da empresa: nomes reais só na tela, gráfico com os números do sistema,
+// fontes citadas e botão para copiar (relatório aos sócios).
+function RespostaAssistente({ m }: { m: Message }) {
+  const [copiado, setCopiado] = useState(false);
+  const apelidos = m.apelidos || {};
+  const texto = restaurarNomes(m.text, apelidos);
+  const fontes = fontesCitadas(m.text);
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(texto.replace(/\[\[grafico:[a-z]+\]\]\n?/g, ''));
+      setCopiado(true);
+      window.setTimeout(() => setCopiado(false), 1800);
+    } catch { /* sem permissão de área de transferência */ }
+  };
+  return (
+    <div className="assistente-resposta">
+      {separarGraficos(texto).map((t, i) => t.tipo === 'grafico'
+        ? <AssistenteGrafico key={i} grafico={t.grafico} pacote={m.pacote!} nome={a => apelidos[a] || a} />
+        : <MarkdownLeve key={i} texto={t.texto} tabelaEmCartoes />)}
+      <div className="assistente-rodape">
+        {fontes.length > 0 && (
+          <details>
+            <summary>De onde vêm os números</summary>
+            <ul>{fontes.map(f => <li key={f}><strong>{f}</strong> {FONTES[f]}</li>)}</ul>
+          </details>
+        )}
+        <button type="button" onClick={copiar}>{copiado ? 'Copiado' : 'Copiar'}</button>
+      </div>
     </div>
   );
 }
