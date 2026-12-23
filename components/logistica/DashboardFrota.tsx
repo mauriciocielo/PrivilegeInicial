@@ -51,7 +51,7 @@ export default function DashboardFrota() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 20 }}>
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: 20 }}>
           <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>Resultado & Consumo por Veículo</h3>
           {r.porVeiculo.slice(0, 6).map((v) => (

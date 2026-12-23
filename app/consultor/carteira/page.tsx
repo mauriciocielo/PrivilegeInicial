@@ -495,7 +495,7 @@ export default function CarteiraEscritorioPage() {
       </div>
 
       {/* Abas */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20, borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingBottom: 10 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20, borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingBottom: 10 }}>
         <button
           type="button"
           onClick={() => setAba('saude')}

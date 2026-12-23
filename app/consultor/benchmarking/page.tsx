@@ -45,7 +45,7 @@ export default function BenchmarkingPage() {
          </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 24 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(400px, 100%), 1fr))', gap: 24 }}>
         {metricas.map((m, idx) => (
           <div key={idx} className="glass-card" style={{ padding: 24, position: 'relative', overflow: 'hidden' }}>
              <h3 style={{ fontSize: 15.5, fontWeight: 800, marginBottom: 24, paddingRight: 40, lineHeight: 1.4 }}>{m.label}</h3>

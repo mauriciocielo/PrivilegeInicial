@@ -399,7 +399,7 @@ export default function QuizGameHostPage() {
 
       {/* MODO 1: LISTA DE QUIZZES */}
       {viewMode === 'list' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
           {loading ? (
             <div style={{ gridColumn: '1 / -1', padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>
               Carregando quizzes...

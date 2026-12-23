@@ -558,7 +558,7 @@ INSTRUÇÕES DE COMPORTAMENTO:
         </div>
 
         {activeTab === 'geral' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 20 }}>
+          <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 20 }}>
             {/* Gráfico de Projeção */}
             <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -897,7 +897,7 @@ INSTRUÇÕES DE COMPORTAMENTO:
         )}
 
         {activeTab === 'chat' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)', gap: 20 }}>
+          <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)', gap: 20 }}>
             {/* Chat Container */}
             <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '620px', padding: 0, overflow: 'hidden', border: '1px solid var(--border-light)', background: 'var(--bg-card)' }}>
               

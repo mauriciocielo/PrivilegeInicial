@@ -53,7 +53,7 @@ export default function OrcamentoPage() {
       </div>
       <div className="page-body">
       
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 350px) 1fr', gap: 32 }}>
+      <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 350px) 1fr', gap: 32 }}>
         <div className="glass-card" style={{ padding: 28, background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.6))' }}>
           <h2 style={{ fontSize: 16, fontWeight: 800, marginBottom: 24, display: 'flex', gap: 8, alignItems: 'center' }}>
             <Target size={18} color="var(--accent)"/> Travar Orçamentos

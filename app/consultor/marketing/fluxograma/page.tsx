@@ -339,7 +339,7 @@ export default function MarketingFluxogramaPage() {
       </div>
 
       {/* Diagnóstico de Precisão + Posicionamento (ICP & Big Idea) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
         <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Target size={17} color="var(--accent)" /> Engenharia de Posicionamento

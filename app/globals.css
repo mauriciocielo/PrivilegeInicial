@@ -4881,3 +4881,27 @@ dialog.portal-confirm {
   border-color: var(--border);
 }
 .btn-outline:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); color: var(--accent); }
+
+/* ===== Revisão para celular ===== */
+/* Layouts de duas colunas fixas (marcados com .grade-responsiva) viram uma coluna. */
+@media (max-width: 900px) {
+  .grade-responsiva { grid-template-columns: minmax(0, 1fr) !important; }
+}
+/* Abas em pílula: rolam dentro da própria largura em vez de empurrar a página. */
+.tabs { max-width: 100%; }
+@media (max-width: 768px) {
+  /* Campos com letra menor que 16px fazem o iPhone dar zoom ao tocar. */
+  #portal-conteudo :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
+@media (pointer: coarse) {
+  /* Alvos de toque: botões pequenos e de ícone com pelo menos 36px. */
+  #portal-conteudo :is(.btn-sm, .btn-icon) { min-height: 36px; }
+  #portal-conteudo .btn-icon { min-width: 36px; }
+  #portal-conteudo :is(input[type="checkbox"], input[type="radio"]) { width: 20px; height: 20px; }
+}
+@media (pointer: coarse) {
+  #portal-conteudo :is(.tab, [class*="icon-btn"]) { min-height: 36px; }
+  #portal-conteudo [class*="icon-btn"] { min-width: 36px; }
+}

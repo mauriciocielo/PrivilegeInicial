@@ -295,7 +295,7 @@ export default function MonitorSaude24h() {
       )}
 
       {/* Integrações + Alerta WhatsApp */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 16 }}>
         <div className="card">
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Integrações &amp; Variáveis</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

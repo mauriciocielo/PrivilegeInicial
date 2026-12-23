@@ -788,7 +788,7 @@ export default function FinancasPessoaisAgroTab() {
           </div>
 
           {safraAtivaPlantio && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
               <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Registrar Passo no Diário de Campo</h3>
                 <form
@@ -946,7 +946,7 @@ export default function FinancasPessoaisAgroTab() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
             <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700 }}>Registrar Ordenha, Entrega ou Qualidade</h3>
@@ -1275,7 +1275,7 @@ export default function FinancasPessoaisAgroTab() {
           </div>
 
           {/* Formulários: Cadastro + Manejo (Pesagem / Prenhez / Baixa) */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
             {/* Form Cadastrar Animal / Lote */}
             <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
               <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Cadastrar Animal ou Lote</h3>
@@ -1576,7 +1576,7 @@ export default function FinancasPessoaisAgroTab() {
       )}
 
       {subAba === 'safras' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
           {/* Propriedades */}
           <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Fazendas / Propriedades Rurais</h3>
@@ -2100,7 +2100,7 @@ export default function FinancasPessoaisAgroTab() {
       )}
 
       {subAba === 'estoque_barter' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
           {/* Estoque */}
           <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2318,7 +2318,7 @@ export default function FinancasPessoaisAgroTab() {
       )}
 
       {subAba === 'simulador_whats' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
           <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Calculator size={16} /> Simulador de Margem por Hectare

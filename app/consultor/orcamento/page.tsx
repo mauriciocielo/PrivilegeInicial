@@ -146,7 +146,7 @@ export default function OrcamentoPage() {
         
         {/* Painel Burn Rate Macro */}
         <div className="glass-card animate-slide-up" style={{
-          marginBottom: 32, padding: '24px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          marginBottom: 32, padding: 'clamp(16px, 4vw, 24px) clamp(16px, 4vw, 32px)', display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'space-between', alignItems: 'center',
           background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: '0 10px 30px rgba(0,0,0,0.03)'
         }}>
           <div>
@@ -159,7 +159,7 @@ export default function OrcamentoPage() {
              </div>
           </div>
           
-          <div style={{ minWidth: 250 }}>
+          <div style={{ minWidth: 'min(250px, 100%)', flex: '1 1 250px' }}>
              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 8, fontWeight: 700 }}>
                  <span style={{ color: 'var(--text-secondary)' }}>Burn Rate (Mensal)</span>
                  <span style={{ color: resumoContas.burnRateGlobal > 100 ? 'var(--red)' : resumoContas.burnRateGlobal > 85 ? 'var(--yellow)' : 'var(--green)' }}>

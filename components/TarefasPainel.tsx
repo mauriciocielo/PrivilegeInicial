@@ -1258,7 +1258,7 @@ export default function TarefasPainel({ modo }: Props) {
                 flex: 1,
                 minHeight: 0,
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))',
                 gap: 20,
                 alignItems: 'start',
               }}

@@ -233,7 +233,7 @@ export default function EndividamentoPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 250px', gap: 20, marginBottom: 24 }}>
+        <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 250px', gap: 20, marginBottom: 24 }}>
             <div className="card" style={{ padding: 20 }}>
                 <h3 style={{ margin: '0 0 16px 0', fontSize: 16 }}>Evolução do Saldo Devedor (Últimos 6 meses)</h3>
                 <div style={{ height: 160, width: '100%', position: 'relative' }}>

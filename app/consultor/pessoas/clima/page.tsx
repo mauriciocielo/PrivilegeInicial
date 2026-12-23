@@ -423,7 +423,7 @@ export default function PessoasClimaPage() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))', gap: 18 }}>
               <div className="card" style={{ padding: 18 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--dk-tx-16a34a, #16a34a)', display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 12px' }}>
                   <Award size={18} /> TOP 10 Melhores Avaliações

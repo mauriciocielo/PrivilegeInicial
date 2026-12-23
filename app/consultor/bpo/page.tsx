@@ -105,7 +105,7 @@ export default function BpoDashboardPage() {
                 <h3>Nenhuma empresa no seu escopo</h3>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '24px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))', gap: '24px' }}>
                 {linhasSla.map((linha, index) => {
                   const cor = STATUS_SLA_COR[linha.status];
                   const salvandoEsta = salvandoSla === linha.empresaId;
@@ -264,7 +264,7 @@ export default function BpoDashboardPage() {
               O motor estrutural varre o módulo "Contas a Receber" diariamente às 08:00 BRT e envia alertas de liquidez via Zappfy (Whatsapp Oficial) conforme o mapa abaixo.
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', gap: '24px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))', gap: '24px' }}>
                <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '28px', background: 'linear-gradient(135deg, var(--dk-bg-f0f9ff, #f0f9ff) 0%, var(--dk-bg-e0f2fe, #e0f2fe) 100%)', borderRadius: '20px', border: '1px solid var(--dk-bd-bae6fd, #bae6fd)', boxShadow: '0 10px 30px rgba(0,0,0,0.04)', animationDelay: '100ms' }}>
                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                    <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: 'var(--dk-tx-0369a1, #0369a1)' }}>Aviso Prévio (Lembrete Saudável)</div>

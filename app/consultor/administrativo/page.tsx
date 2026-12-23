@@ -942,7 +942,7 @@ export default function AdministrativoPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(260px, 1fr)', gap: 20 }}>
+        <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(260px, 1fr)', gap: 20 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div className="card" style={{ display: activeTab === 'visao-geral' ? undefined : 'none', borderLeft: empresasAtencao.length > 0 ? '3px solid var(--yellow)' : undefined }}>
               <h3 style={{ fontSize: 15, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>

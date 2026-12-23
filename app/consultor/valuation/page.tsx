@@ -52,7 +52,7 @@ export default function ValuationPage() {
       </div>
       <div className="page-body">
       
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 350px', gap: 32 }}>
+      <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: '1fr 350px', gap: 32 }}>
         {/* Painel de Variáveis */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div className="glass-card" style={{ padding: 32 }}>

@@ -212,7 +212,7 @@ Documento gerado em caráter contingencial.`);
 
       <div className="page-body">
         {/* Layout de duas colunas (Esquerda: Abas e Editor | Direita: IA Generativa) */}
-        <div className="grid-21 no-print" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1.2fr)', gap: 20 }}>
+        <div className="grid-21 no-print grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1.2fr)', gap: 20 }}>
           
           {/* Coluna Esquerda: Abas e Editor */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

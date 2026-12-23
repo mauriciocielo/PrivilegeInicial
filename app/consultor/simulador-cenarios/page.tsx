@@ -54,7 +54,7 @@ export default function SimuladorPage() {
       </div>
       <div className="page-body">
       
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 32 }}>
+      <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 32 }}>
         
         {/* Painel do Piloto */}
         <div className="glass-card" style={{ padding: 32, display: 'flex', flexDirection: 'column', gap: 32 }}>
