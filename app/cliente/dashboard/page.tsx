@@ -8,6 +8,8 @@ import AnimatedCounter, { useReducedMotion } from '../../../components/AnimatedC
 import AIInsights from '../../../components/AIInsights';
 import HealthScore from '../../../components/HealthScore';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
+import PortalInsights from '../../../components/PortalInsights';
+import { weeklyPayments } from '../../../lib/portal-finance';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
 import OportunidadePrivilegeCard from '../../../components/OportunidadePrivilegeCard';
 import { TrendingUp, TrendingDown, Activity, Percent, Scale, CalendarDays, ShieldCheck, ReceiptText, UploadCloud, MessageSquare, Clock, ArrowRight, Landmark, Banknote, ShoppingBag } from 'lucide-react';
@@ -80,19 +82,10 @@ export default function ClienteDashboard() {
     setTendencia(r);
 
     const todosLancs = store.getLancamentos(safeId);
-    const hojeIso = new Date().toISOString().slice(0, 10);
-    const em7DiasIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const pendentes7d = todosLancs.filter(
-      l => l.status === 'previsto' && l.data >= hojeIso && l.data <= em7DiasIso
-    );
-    setContasSemana({
-      qtd: pendentes7d.length,
-      valor: pendentes7d.reduce((acc, l) => acc + (Number(l.valor) || 0), 0),
-    });
-
+    const plano = store.getPlanoContas(safeId);
+    setContasSemana(weeklyPayments(todosLancs, plano));
     const lancs = todosLancs.filter(l => l.status === 'realizado');
     const lancsMs = lancs.filter(l => l.data.startsWith(mesSel));
-    const plano = store.getPlanoContas(safeId);
     const rec = lancsMs.filter(l => {
       if (l.planoContaId === 'transf') return false;
       const pc = plano.find(p => p.id === l.planoContaId);
@@ -113,7 +106,7 @@ export default function ClienteDashboard() {
     const [ano, mes] = mesSel.split('-').map(Number);
     const dataFimPeriodo = new Date(ano, mes, 0).toISOString().split('T')[0];
     const ports = store.getPortadores(eId);
-    const totalPort = ports.reduce((a, p) => a + store.getSaldoPortador(p.id, eId, dataFimPeriodo), 0);
+    const totalPort = ports.reduce((a, p) => a + store.getSaldoPortador(p.id, safeId, dataFimPeriodo), 0);
     setTotais({ receitas: rec, despesas: desp, saldo: rec - desp, portadores: totalPort });
     setPortadoresList(ports.map(p => ({ nome: p.nome, saldo: store.getSaldoPortador(p.id, eId, dataFimPeriodo), tipo: p.tipo })));
 
@@ -174,7 +167,7 @@ export default function ClienteDashboard() {
     const dtFim = new Date(hj); dtFim.setDate(hj.getDate() + 14);
     const sFim = `${dtFim.getFullYear()}-${String(dtFim.getMonth() + 1).padStart(2, '0')}-${String(dtFim.getDate()).padStart(2, '0')}`;
     const tarefas = store.getAgendaTasks()
-      .filter(t => t.empresaId === eId && t.dateStr >= sIni && t.dateStr <= sFim && !t.completed)
+      .filter(t => t.empresaId === safeId && t.dateStr >= sIni && t.dateStr <= sFim && !t.completed)
       .sort((a,b) => a.dateStr.localeCompare(b.dateStr) || (a.horario || '').localeCompare(b.horario || ''));
     setAgendasSemana(tarefas);
 
@@ -299,7 +292,11 @@ export default function ClienteDashboard() {
       </div>
 
       <div className="page-body">
-        <DailyAiBriefing empresaId={empresaId} />
+        {carregado && empresa && <>
+          <DailyAiBriefing key={empresaId} empresaId={empresaId} />
+          <PortalInsights key={empresaId + mesSelecionado} month={mesSelecionado} current={totais} previous={totaisAnterior}
+            company={empresa.nomeFantasia || empresa.razaoSocial} payments={contasSemana} />
+        </>}
         {/* Modo Executivo — Ações Rápidas em 1 toque (Mobile & Desktop) */}
         <div
           style={{
@@ -327,7 +324,7 @@ export default function ClienteDashboard() {
               href: '/cliente/lancamentos',
             },
             {
-              titulo: 'Contas da Semana',
+              titulo: 'Despesas dos próximos 7 dias',
               sub: contasSemana.qtd > 0 ? `${contasSemana.qtd} prevista(s) • ${fmt.currency(contasSemana.valor)}` : 'Nenhuma pendência em 7 dias',
               icon: Clock,
               bg: contasSemana.qtd > 0 ? '#fffbeb' : '#f0fdf4',

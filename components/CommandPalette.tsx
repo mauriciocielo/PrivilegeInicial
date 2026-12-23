@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import {
-  Search, Building2, CornerDownLeft, X, type LucideIcon,
+  Star, Moon, Sun, Search, Building2, CornerDownLeft, X, type LucideIcon,
 } from 'lucide-react';
 import type { Empresa } from '../lib/store';
 import { formatarCpfCnpj } from '../lib/formatar-documento';
@@ -28,6 +28,7 @@ interface CommandItem {
 }
 
 interface CommandPaletteProps {
+  preferences: ReturnType<typeof import('./usePortalPreferences').usePortalPreferences>;
   open: boolean;
   onClose: () => void;
   navSections: CommandNavSection[];
@@ -57,6 +58,7 @@ function norm(str: string): string {
 }
 
 export default function CommandPalette({
+  preferences,
   open,
   onClose,
   navSections,
@@ -130,7 +132,15 @@ export default function CommandPalette({
       // Sem busca: empresas primeiro (até 5) e depois todas as telas, agrupadas por área
       const emps = allItems.filter(i => i.tipo === 'empresa').slice(0, 5);
       const telas = allItems.filter(i => i.tipo === 'tela');
-      return [...emps, ...telas];
+      const menu = new Map(telas.map(item => [item.id, item]));
+      const pinned: CommandItem[] = [];
+      for (const path of [...preferences.favorites, ...preferences.recent]) {
+        const item = menu.get('nav:' + path);
+        if (!item) continue;
+        pinned.push({ ...item, group: preferences.favorites.includes(path) ? 'Favoritos' : 'Recentes' });
+        menu.delete(item.id);
+      }
+      return [...pinned, ...emps, ...menu.values()];
     }
     const termos = q.split(/\s+/).filter(Boolean);
     return allItems
@@ -139,7 +149,7 @@ export default function CommandPalette({
         return termos.every(t => hay.includes(t));
       })
       .slice(0, 24);
-  }, [allItems, query]);
+  }, [allItems, query, preferences.favorites, preferences.recent]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -157,7 +167,7 @@ export default function CommandPalette({
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setActiveIndex(i => (filtered.length ? (i - 1 + filtered.length) % filtered.length : 0));
-      } else if (e.key === 'Enter' && filtered[activeIndex]) {
+      } else if (e.key === 'Enter' && e.target === inputRef.current && filtered[activeIndex]) {
         e.preventDefault();
         filtered[activeIndex].onSelect();
       }
@@ -172,6 +182,10 @@ export default function CommandPalette({
   }, [activeIndex]);
 
   if (!open) return null;
+
+  const allowed = navSections.flatMap(section => section.items);
+  const current = allowed.find(item => item.href === currentPath);
+  const starred = preferences.favorites.includes(currentPath);
 
   // Agrupa mantendo ordem
   const groups: { name: string; items: { item: CommandItem; flatIdx: number }[] }[] = [];
@@ -233,6 +247,7 @@ export default function CommandPalette({
             ref={inputRef}
             value={query}
             onChange={e => setQuery(e.target.value)}
+            aria-label="Buscar tela ou empresa"
             placeholder="Buscar tela ou empresa (nome ou CNPJ)"
             style={{
               flex: 1,
@@ -262,6 +277,17 @@ export default function CommandPalette({
           )}
         </div>
 
+        <div className="portal-tools">
+          {current && <button type="button" aria-pressed={starred}
+            title={current.label} onClick={() => { preferences.toggleFavorite(currentPath); setActiveIndex(0); }}>
+            <Star size={15} fill={starred ? 'currentColor' : 'none'} />
+            {starred ? 'Remover dos favoritos' : 'Favoritar tela atual'}
+          </button>}
+          <button type="button" aria-pressed={preferences.night} onClick={preferences.toggleNight}>
+            {preferences.night ? <Sun size={15}/> : <Moon size={15}/>}
+            {preferences.night ? 'Menu claro' : 'Menu escuro'}
+          </button>
+        </div>
         {/* Lista de resultados */}
         <div ref={listRef} style={{ overflowY: 'auto', padding: '6px 8px 10px', flex: 1 }}>
           {groups.length === 0 ? (

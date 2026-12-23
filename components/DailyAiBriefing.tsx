@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles, RefreshCw, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
-import { store } from '../lib/store';
 import type { BriefingDiaPayload, PrioridadeBriefing } from '../app/api/ai/briefing-dia/route';
 
 interface DailyAiBriefingProps {
@@ -23,60 +22,49 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
   const [loading, setLoading] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
 
-  const hojeKey = typeof window !== 'undefined' ? new Date().toISOString().slice(0, 10) : '';
-  const uid = typeof window !== 'undefined' ? store.getCurrentUser()?.id || 'u' : 'u';
-  const cacheKey = `cf_briefing_dia_${uid}_${empresaId || 'all'}_${hojeKey}`;
-  const collapseKey = `cf_briefing_collapsed_${uid}_${hojeKey}`;
-
-  const carregar = useCallback(async (forcar = false) => {
-    if (!forcar && typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          setData(JSON.parse(cached));
-          return;
-        }
-      } catch {
-        // ignora
-      }
-    }
-
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const carregar = useCallback(async () => {
+    if (!empresaId) return;
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
     setLoading(true);
+    setFailed(false);
     try {
-      const qs = empresaId ? `?empresaId=${encodeURIComponent(empresaId)}` : '';
-      const res = await fetch(`/api/ai/briefing-dia${qs}`);
-      if (!res.ok) return;
-      const json: BriefingDiaPayload = await res.json();
-      setData(json);
-      if (typeof window !== 'undefined') {
-        try { localStorage.setItem(cacheKey, JSON.stringify(json)); } catch {}
-      }
+      const res = await fetch('/api/ai/briefing-dia?empresaId=' + encodeURIComponent(empresaId), {
+        signal: request.signal, cache: 'no-store',
+      });
+      if (!res.ok) throw new Error();
+      const payload: BriefingDiaPayload = await res.json();
+      if (!request.signal.aborted) setData(payload);
     } catch {
-      // silencioso
+      if (!request.signal.aborted) { setData(null); setFailed(true); }
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  }, [cacheKey, empresaId]);
+  }, [empresaId]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const pref = localStorage.getItem(collapseKey);
-      setCollapsed(pref !== '0');
-    }
-    carregar(false);
-  }, [carregar, collapseKey]);
+    setData(null);
+    setFailed(false);
+    setCollapsed(true);
+    setLoading(false);
+    return () => pending.current?.abort();
+  }, [empresaId]);
 
-  const toggleCollapsed = () => {
-    const next = !collapsed;
-    setCollapsed(next);
-    if (typeof window !== 'undefined') {
-      try { localStorage.setItem(collapseKey, next ? '1' : '0'); } catch {}
-    }
-  };
-
-  if (!data && !loading) return null;
-
-  if (collapsed && data) {
+  function toggleCollapsed() {
+    if (collapsed && !data && !loading) void carregar();
+    setCollapsed(!collapsed);
+  }
+  if (!empresaId) return null;
+  if (failed) return (
+    <div role="status" className="portal-tools">
+      Resumo indisponível.
+      <button type="button" onClick={() => void carregar()}>Tentar novamente</button>
+    </div>
+  );
+  if (collapsed) {
     return (
       <div style={{ marginBottom: 16 }}>
         <button
@@ -98,7 +86,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
           }}
         >
           <Sparkles size={13} style={{ color: '#a88948' }} />
-          <span>Resumo Executivo do Dia ({data.prioridades.length} leitura{data.prioridades.length > 1 ? 's' : ''})</span>
+          <span>{data ? 'Resumo do dia (' + data.prioridades.length + ')' : 'Ver resumo do dia'}</span>
           <ChevronDown size={14} />
         </button>
       </div>
@@ -158,7 +146,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            onClick={() => carregar(true)}
+            onClick={() => carregar()}
             disabled={loading}
             title="Atualizar insights do dia"
             style={{

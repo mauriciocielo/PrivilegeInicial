@@ -136,9 +136,9 @@ export default function PlanejamentoTributarioPage() {
       <header style={{ borderBottom: '1px solid #e5e5e5', background: '#fff', position: 'sticky', top: 0, zIndex: 50 }}>
         <div
           style={{
-            maxWidth: '1120px',
+            maxWidth: 'var(--site-shell)',
             margin: '0 auto',
-            padding: '16px 24px',
+            padding: '16px var(--site-gutter)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -206,8 +206,8 @@ export default function PlanejamentoTributarioPage() {
       </header>
 
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" style={{ background: '#fff', borderBottom: '1px solid #ececec', padding: '10px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1120px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373', flexWrap: 'wrap' }}>
+      <nav aria-label="Breadcrumb" style={{ background: '#fff', borderBottom: '1px solid #ececec', padding: '10px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373', flexWrap: 'wrap' }}>
           <Link href="/" style={{ color: '#525252', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <ArrowLeft size={13} /> Página Inicial
           </Link>
@@ -219,12 +219,12 @@ export default function PlanejamentoTributarioPage() {
       </nav>
 
       {/* Layout de Blog / Artigo Editorial */}
-      <main
+      <main className="privilege-article"
         style={{
-          maxWidth: '1120px',
+          maxWidth: 'var(--site-shell)',
           width: '100%',
           margin: '0 auto',
-          padding: '44px 24px 80px',
+          padding: '44px var(--site-gutter) 80px',
           flex: 1,
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr)',
@@ -273,11 +273,11 @@ export default function PlanejamentoTributarioPage() {
             </h1>
 
             <p style={{ fontSize: '21px', fontWeight: 600, lineHeight: 1.4, color: '#600000', margin: '0 0 16px 0' }}>
-              Como pagar apenas o imposto justo e blindar sua empresa com segurança jurídica.
+              Quanto sua empresa pagaria em cada regime tributário?
             </p>
 
             <p style={{ fontSize: '18px', lineHeight: 1.65, color: '#4b5563', margin: '0 0 28px 0' }}>
-              Entenda como funciona o estudo entre Simples Nacional, Lucro Presumido e Lucro Real, como recuperar impostos pagos a maior em produtos monofásicos e ICMS-ST, e o que muda na prática com a Reforma Tributária (IBS e CBS).
+              Comparamos o Simples Nacional, o Lucro Presumido e o Lucro Real. Também revisamos os recolhimentos de tributos e avaliamos como as mudanças da reforma tributária afetam sua operação.
             </p>
 
             {/* Autores do Artigo */}
@@ -425,7 +425,7 @@ export default function PlanejamentoTributarioPage() {
               <h2 style={{ fontSize: '26px', fontWeight: 800, color: '#111', margin: '0 0 20px 0' }}>
                 3. Quatro oportunidades fiscais que empresas do Paraná costumam perder
               </h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '20px' }}>
                 {[
                   {
                     icon: <TrendingDown size={26} color="#600000" />,
@@ -595,7 +595,7 @@ export default function PlanejamentoTributarioPage() {
           <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#111', margin: '0 0 20px 0' }}>
             Continue lendo: outros guias da Privilege Contabilidade
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '20px' }}>
             {[
               {
                 title: 'BPO Financeiro em Francisco Beltrão: Como funciona a terceirização do financeiro',
@@ -647,8 +647,8 @@ export default function PlanejamentoTributarioPage() {
       </main>
 
       {/* Footer com NAP Text e Telefone Clicável */}
-      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1120px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <strong style={{ color: '#fff' }}>Privilege Contabilidade e Consultoria</strong> · Privilege Consultoria Ltda (CNPJ 58.033.979/0001-84)<br />
             Rua Pará, 127, Sala 03 – Centro, Francisco Beltrão – PR, CEP 85601-290 · Telefone:{' '}

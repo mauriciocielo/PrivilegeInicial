@@ -2,10 +2,10 @@
 
 import { useState, type ComponentType } from 'react';
 import {
-  X, ChevronDown, LayoutDashboard, NotebookPen, ReceiptText, Menu,
-  Building2, LogOut, Search, BarChart3, type LucideIcon,
+  X, ChevronDown, Menu,
+  Building2, LogOut, Search, type LucideIcon,
 } from 'lucide-react';
-import WhatsAppIcon from './WhatsAppIcon';
+import { shortcuts } from '../lib/portal-preferences';
 import type { Empresa } from '../lib/store';
 
 export type NavIconComp = LucideIcon | ComponentType<{ size?: number; color?: string; className?: string }>;
@@ -16,6 +16,8 @@ export interface MobileNavSection {
 }
 
 interface MobileNavShellProps {
+  favorites: string[];
+  night: boolean;
   drawerOpen: boolean;
   onOpenDrawer: () => void;
   onCloseDrawer: () => void;
@@ -34,7 +36,7 @@ interface MobileNavShellProps {
 }
 
 export default function MobileNavShell({
-  drawerOpen,
+  favorites, night, drawerOpen,
   onOpenDrawer,
   onCloseDrawer,
   onOpenSearch,
@@ -53,19 +55,11 @@ export default function MobileNavShell({
   const [expandedSection, setExpandedSection] = useState<string>(navSections[0]?.section || '');
   const prefixo = role === 'cliente' ? '/cliente' : '/consultor';
 
-  const bottomTabs = role === 'cliente'
-    ? [
-      { label: 'Início', href: `${prefixo}/dashboard`, icon: LayoutDashboard },
-      { label: 'Lançam.', href: `${prefixo}/lancamentos`, icon: NotebookPen },
-      { label: 'NFS-e', href: `${prefixo}/nfse`, icon: ReceiptText },
-      { label: 'Relatórios', href: `${prefixo}/relatorios`, icon: BarChart3 },
-    ]
-    : [
-      { label: 'Início', href: `${prefixo}/dashboard`, icon: LayoutDashboard },
-      { label: 'Lançam.', href: `${prefixo}/lancamentos`, icon: NotebookPen },
-      { label: 'NFS-e', href: `${prefixo}/nfse`, icon: ReceiptText },
-      { label: 'WhatsApp', href: `${prefixo}/whatsapp`, icon: WhatsAppIcon },
-    ];
+  const allowed = navSections.flatMap(section => section.items);
+  const defaults = ['dashboard', 'lancamentos', 'nfse', role === 'cliente' ? 'relatorios' : 'whatsapp'];
+  const bottomTabs = shortcuts(allowed, [
+    ...favorites, ...defaults.map(route => prefixo + '/' + route), ...allowed.map(item => item.href),
+  ]).slice(0, 4);
 
   return (
     <>
@@ -79,7 +73,7 @@ export default function MobileNavShell({
           aria-label="Menu de navegação"
         >
           <aside
-            className="mobile-drawer-panel"
+            className="mobile-drawer-panel" data-night={night}
             onClick={e => e.stopPropagation()}
           >
             {/* Topo do Drawer */}
@@ -147,14 +141,14 @@ export default function MobileNavShell({
                   textAlign: 'left',
                 }}
               >
-                <Search size={14} style={{ color: '#600000' }} />
-                <span>Buscar tela ou empresa...</span>
+                <Search size={14} style={{ color: 'var(--menu-highlight, #600000)' }} />
+                <span>Buscar, favoritar ou personalizar</span>
               </button>
 
               {selectableEmpresas.length > 0 && (
                 <div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted, #737373)', marginBottom: 4 }}>
-                    <Building2 size={11} style={{ color: '#600000' }} /> Empresa Ativa
+                    <Building2 size={11} style={{ color: 'var(--menu-highlight, #600000)' }} /> Empresa Ativa
                   </label>
                   <select
                     value={selectedEmpresaId}
@@ -201,7 +195,7 @@ export default function MobileNavShell({
                         borderRadius: 10,
                         border: 'none',
                         background: isOpen ? 'rgba(96, 0, 0, 0.06)' : 'transparent',
-                        color: isOpen ? '#600000' : 'var(--text-primary, #171717)',
+                        color: isOpen ? 'var(--menu-highlight, #600000)' : 'var(--text-primary, #171717)',
                         fontSize: 14.5,
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -286,7 +280,7 @@ export default function MobileNavShell({
       )}
 
       {/* BARRA INFERIOR FIXA (Bottom Tab Bar — apenas Celular <= 768px) */}
-      <nav className="mobile-bottom-bar no-print" aria-label="Navegação rápida mobile">
+      <nav className="mobile-bottom-bar no-print" data-night={night} style={{ gridTemplateColumns: 'repeat(' + (bottomTabs.length + 1) + ', minmax(0, 1fr))' }} aria-label="Navegação rápida mobile">
         {bottomTabs.map(tab => {
           const Icon = tab.icon;
           const active = pathname === tab.href || (tab.href.endsWith('/dashboard') && pathname?.endsWith('/dashboard2'));
@@ -296,9 +290,10 @@ export default function MobileNavShell({
               aria-current={active ? "page" : undefined}
               type="button"
               onClick={() => onNavigate(tab.href)}
+              title={tab.label}
               className={`mobile-bottom-tab ${active ? 'active' : ''}`}
             >
-              <Icon size={19} strokeWidth={active ? 2.3 : 1.9} />
+              <Icon size={19} />
               <span>{tab.label}</span>
             </button>
           );

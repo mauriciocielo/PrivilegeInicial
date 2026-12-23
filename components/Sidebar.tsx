@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import BrandLogo from './BrandLogo';
 import TwoFactorModal from './TwoFactorModal';
 import CommandPalette from './CommandPalette';
+import { usePortalPreferences } from './usePortalPreferences';
 import NotificationCenter from './NotificationCenter';
 import MobileNavShell from './MobileNavShell';
 import EscritorioBrandingModal, { aplicarTemaWhiteLabel, type BrandingState } from './EscritorioBrandingModal';
@@ -246,6 +247,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   const [user, setUser] = useState<User | null>(null);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [selectedEmpresa, setSelectedEmpresa] = useState('');
+  const preferences = usePortalPreferences(user?.id, role, selectedEmpresa, pathname);
   const [appMode, setAppMode] = useState<'empresarial' | 'condominio'>('empresarial');
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'error' | 'idle'>('idle');
   const [branding, setBranding] = useState<BrandingState | null>(null);
@@ -385,14 +387,15 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     setMobileDrawerOpen(false);
   }, [pathname]);
 
+  const recentsKey = user?.id ? 'privilege:companies:' + user.id : '';
   useEffect(() => {
-    const savedRecents = localStorage.getItem('cf_recent_empresas');
-    if (savedRecents) {
-      try {
-        setRecentEmpresas(JSON.parse(savedRecents));
-      } catch (e) {}
-    }
-  }, []);
+    setRecentEmpresas([]);
+    if (!recentsKey) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(recentsKey) || '[]');
+      if (Array.isArray(saved)) setRecentEmpresas(saved.filter(id => typeof id === 'string').slice(0, 3));
+    } catch { /* Preferência indisponível. */ }
+  }, [recentsKey]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -436,7 +439,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
           });
         }
         setPendenciasReconciliacao(totalPending);
-      }
+      } else setPendenciasReconciliacao(0);
     };
 
     updatePendencias();
@@ -542,19 +545,21 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   };
 
   const handleEmpresaChange = async (id: string) => {
+    if (!user || !id) return;
+    if (user.role === 'cliente' && !user.empresaIds.includes(id)) return;
     setSelectedEmpresa(id);
     sessionStorage.setItem('cf_empresa_sel', id);
     // Fecha antes de buscar os dados: o menu não pode ficar parado esperando o servidor.
     setShowCompanyDropdown(false);
     setSearchEmpresa('');
 
-    // Hidratação de dados ao trocar de empresa
-    console.log(`[SIDEBAR] Trocando para empresa ${id}, disparando pull remoto...`);
-    await store.pullFromServer(id);
+
 
     setRecentEmpresas(prev => {
       const newRecents = [id, ...prev.filter(x => x !== id)].slice(0, 3);
-      localStorage.setItem('cf_recent_empresas', JSON.stringify(newRecents));
+      try {
+        if (recentsKey) localStorage.setItem(recentsKey, JSON.stringify(newRecents));
+      } catch { /* Mantém os atalhos em memória. */ }
       return newRecents;
     });
 
@@ -572,6 +577,12 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     sessionStorage.setItem('cf_app_mode', nextMode);
 
     window.dispatchEvent(new CustomEvent('empresaChange', { detail: id }));
+    if (!isGroup) {
+      const updated = await store.pullFromServer(id);
+      if (updated && sessionStorage.getItem('cf_empresa_sel') === id) {
+        window.dispatchEvent(new Event('cfDataChange'));
+      }
+    }
   };
 
   // Outras telas (ex.: emissores da NFS-e) pedem a troca por aqui, para o seletor não ficar defasado.
@@ -934,7 +945,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   return (
     <>
     {/* SIDEBAR VERTICAL LATERAL (Desktop >= 1025px) */}
-    <aside className="saas-sidebar" aria-label="Menu principal">
+    <aside className="saas-sidebar" aria-label="Menu principal" data-night={preferences.night}>
       <div className="saas-sidebar-header">
         {!isSidebarCompact && (
           <div
@@ -1301,6 +1312,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
         )}
 
         <NotificationCenter
+          key={JSON.stringify([user?.id, role, selectedEmpresa])}
           empresaId={selectedEmpresa}
           role={role}
           pendenciasReconciliacao={pendenciasReconciliacao}
@@ -1431,6 +1443,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       </div>
 
       <CommandPalette
+        preferences={preferences}
         open={showCommandPalette}
         onClose={() => setShowCommandPalette(false)}
         navSections={nav}
@@ -1455,6 +1468,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     </header>
 
     <MobileNavShell
+      favorites={preferences.favorites}
+      night={preferences.night}
       drawerOpen={mobileDrawerOpen}
       onOpenDrawer={() => setMobileDrawerOpen(true)}
       onCloseDrawer={() => setMobileDrawerOpen(false)}

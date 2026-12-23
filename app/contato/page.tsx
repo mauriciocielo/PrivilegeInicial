@@ -75,7 +75,7 @@ export default function ContatoPage() {
 
       {/* Header Institucional */}
       <header style={{ borderBottom: '1px solid #e5e5e5', background: '#fff', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 'var(--site-shell)', margin: '0 auto', padding: '18px var(--site-gutter)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <Link href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
             <Image src="/privilege-logo-colorida.svg" alt="Privilege Contabilidade e Consultoria" width={170} height={42} priority />
           </Link>
@@ -121,8 +121,8 @@ export default function ContatoPage() {
       </header>
 
       {/* Breadcrumb */}
-      <nav style={{ background: '#f5f5f7', borderBottom: '1px solid #eaeaea', padding: '12px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373' }}>
+      <nav style={{ background: '#f5f5f7', borderBottom: '1px solid #eaeaea', padding: '12px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373', flexWrap: 'wrap' }}>
           <Link href="/" style={{ color: '#525252', textDecoration: 'none' }}>Início</Link>
           <ChevronRight size={14} />
           <span style={{ color: '#600000', fontWeight: 600 }}>Contato e Localização</span>
@@ -130,7 +130,7 @@ export default function ContatoPage() {
       </nav>
 
       {/* Conteúdo Principal */}
-      <main style={{ maxWidth: '1040px', width: '100%', margin: '0 auto', padding: '48px 24px 80px', flex: 1 }}>
+      <main className="privilege-article" style={{ maxWidth: 'var(--site-shell)', width: '100%', margin: '0 auto', padding: '48px var(--site-gutter) 80px', flex: 1 }}>
         <div style={{ textAlign: 'center', maxWidth: '760px', margin: '0 auto 48px' }}>
           <span style={{ color: '#600000', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '12px' }}>
             Atendimento em Francisco Beltrão e Todo o Brasil
@@ -139,17 +139,17 @@ export default function ContatoPage() {
             Fale com a Privilege Contabilidade e Consultoria
           </h1>
           <p style={{ fontSize: '18px', lineHeight: 1.6, color: '#525252', margin: 0 }}>
-            Estamos prontos para atender sua empresa presencialmente em nossa sede no Centro de Francisco Beltrão (PR) ou por videoconferência e canais digitais.
+            Recebemos você no centro de Francisco Beltrão (PR). Se preferir, fale com nossa equipe por telefone ou WhatsApp ou agende uma videoconferência.
           </p>
         </div>
 
         {/* Cards de Canais de Atendimento */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '20px', marginBottom: '48px' }}>
+        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: '20px', marginBottom: '48px' }}>
           <div style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: '20px', padding: '28px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <Phone size={28} color="#600000" />
             <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#111' }}>Telefone Fixo & Celular</h2>
             <p style={{ fontSize: '15.5px', color: '#525252', margin: 0, lineHeight: 1.5 }}>
-              Clique para ligar diretamente para o nosso escritório:
+              Ligue para o escritório.
             </p>
             <a
               href="tel:+554630351018"
@@ -163,7 +163,7 @@ export default function ContatoPage() {
             <MessageCircle size={28} color="#600000" />
             <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#111' }}>WhatsApp Direto</h2>
             <p style={{ fontSize: '15.5px', color: '#525252', margin: 0, lineHeight: 1.5 }}>
-              Atendimento rápido com nossos consultores e contadores:
+              Converse com um consultor ou contador.
             </p>
             <a
               href={whatsAppUrl}
@@ -179,7 +179,7 @@ export default function ContatoPage() {
             <Mail size={28} color="#600000" />
             <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#111' }}>E-mail Corporativo</h2>
             <p style={{ fontSize: '15.5px', color: '#525252', margin: 0, lineHeight: 1.5 }}>
-              Envie propostas, documentos fiscais ou solicitações:
+              Envie propostas, documentos fiscais ou dúvidas.
             </p>
             <a
               href="mailto:contato@privilegecontabilidade.cnt.br"
@@ -247,7 +247,7 @@ export default function ContatoPage() {
             ></iframe>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px', fontSize: '15px', lineHeight: 1.7, color: '#374151' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px', fontSize: '15px', lineHeight: 1.7, color: '#374151' }}>
             <div style={{ background: '#fafafa', border: '1px solid #ececec', borderRadius: '18px', padding: '24px' }}>
               <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#111', margin: '0 0 10px 0' }}>
                 Como chegar e onde estacionar
@@ -282,7 +282,7 @@ export default function ContatoPage() {
           <h2 style={{ fontSize: '26px', fontWeight: 700, margin: '0 0 24px 0', color: '#111', textAlign: 'center' }}>
             Sócios e Responsáveis Técnicos
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '24px' }}>
             <div style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: '24px', padding: '28px', display: 'flex', gap: '20px', alignItems: 'center' }}>
               <div style={{ width: '96px', height: '96px', borderRadius: '18px', overflow: 'hidden', position: 'relative', flexShrink: 0 }}>
                 <Image
@@ -341,8 +341,8 @@ export default function ContatoPage() {
       </main>
 
       {/* Footer com NAP Text e Links Clicáveis */}
-      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <strong style={{ color: '#fff' }}>Privilege Contabilidade e Consultoria</strong> · Privilege Consultoria Ltda (CNPJ 58.033.979/0001-84)<br />
             Rua Pará, 127, Sala 03 – Centro, Francisco Beltrão – PR, CEP 85601-290 · Telefone:{' '}

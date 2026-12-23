@@ -1,10 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import styles from './inicio.module.css';
+import Arcos from './Arcos';
+import SectionGuide from './SectionGuide';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { inter as sans } from './fonts';
 import {
+  Menu,
+  X,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
@@ -24,6 +29,23 @@ const GOOGLE_MAPS_URL =
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<'contabilidade' | 'consultoria'>('contabilidade');
+  const home = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!home.current || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add(styles.entered);
+        observer.unobserve(entry.target);
+      }
+    });
+    home.current.querySelectorAll(
+      '.hub-card, .impact-card, .stat-card, .partner-card, .mvv-card, .cnd-card, h2, .faq-item, .footer-grid > div, .grid > .card, #contato, #pessoal, #impostometro iframe'
+    ).forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [activeTab]);
+
+  const [menuOpen, setMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   const currentServices = activeTab === 'contabilidade' ? contabilidadeServices : consultoriaServices;
@@ -42,7 +64,8 @@ export default function HomePage() {
     'https://wa.me/554630351018?text=Ol%C3%A1!%20Gostaria%20de%20agendar%20um%20diagn%C3%B3stico%20com%20a%20Privilege%20Contabilidade.';
 
   return (
-    <div className={`page ${sans.className}`}>
+    <div ref={home} id="inicio" className={`page ${styles.home} ${sans.className}`}>
+      <SectionGuide />
       <style>{`
         .page {
           --bg: #f9f8f6;
@@ -54,7 +77,7 @@ export default function HomePage() {
           -webkit-font-smoothing: antialiased;
         }
 
-        .container { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 40px; box-sizing: border-box; }
+
 
         /* Typography */
         h1, h2, h3 { font-family: ${sans.style.fontFamily}; font-weight: 700; letter-spacing: -0.02em; color: #111113; }
@@ -70,7 +93,6 @@ export default function HomePage() {
         .client-btn:hover { background: #3b0000; }
 
         /* Hero */
-        .hero { padding: 92px 0 76px; text-align: center; }
         .hero-btn { background: var(--accent); color: #fff; padding: 15px 32px; border-radius: 10px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; transition: background 0.2s, border-color 0.2s; font-size: 15.5px; }
         .hero-btn:hover { background: #141416; }
 
@@ -117,7 +139,7 @@ export default function HomePage() {
         .cnd-card:hover { border-color: var(--accent); transform: translateY(-2px); }
 
         /* Footer */
-        .footer-grid { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 36px; margin-bottom: 50px; }
+        .footer-grid { display: grid; grid-template-columns: 1.4fr repeat(3,minmax(0,1fr)) 1.35fr; gap: 36px; margin-bottom: 50px; }
 
         /* Marquee */
         @keyframes marquee {
@@ -143,28 +165,43 @@ export default function HomePage() {
           animation-play-state: paused;
         }
 
+        @media (max-width: 1200px) {
+          .page .nav-links { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+          .page .nav-links a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 6px; }
+          .page button[aria-expanded="false"] + .nav-links { display: none; }
+        }
+        @media (min-width: 601px) and (max-width: 1150px) {
+          .cnd-grid, .solutions-hub, .footer-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+          .footer-grid > :first-child { grid-column: 1 / -1; }
+        }
+        @media (min-width: 961px) and (max-width: 1200px) {
+          .partner-card { flex-direction: column; }
+        }
         @media (max-width: 960px) {
-          .container { padding: 0 20px; }
+
           h1 { font-size: 42px; line-height: 1.08; margin-bottom: 20px; }
           h2 { font-size: 34px; margin-bottom: 24px; }
-          .hero { padding: 60px 0 40px; }
           .solutions-hub { grid-template-columns: 1fr 1fr; }
-          .impact-grid, .grid, .partners-grid, .footer-grid, .cnd-grid, .mvv-grid { grid-template-columns: 1fr !important; }
+          .impact-grid, .partners-grid, .mvv-grid { grid-template-columns: minmax(0,1fr); }
           .partner-card { flex-direction: column; align-items: center; text-align: center; }
-          .partner-card p { text-align: center !important; }
           .impact-card, .stat-card { padding: 36px 20px; }
           nav { flex-direction: column; gap: 18px; }
           .nav-links { flex-wrap: wrap; justify-content: center; gap: 14px; }
         }
 
         @media (max-width: 600px) {
-          .solutions-hub { grid-template-columns: 1fr; }
+          .solutions-hub, .grid, .cnd-grid, .footer-grid { grid-template-columns: minmax(0,1fr); }
         }
       `}</style>
 
-      <div className="container">
+      <div className={styles.shell}>
         {/* Navigation */}
-        <nav>
+        <nav className={styles.navigation} aria-label="Principal" onKeyDown={event => {
+          if (event.key === 'Escape' && menuOpen) {
+            setMenuOpen(false);
+            event.currentTarget.querySelector('button')?.focus();
+          }
+        }}>
           <Link href="/" aria-label="Privilege Contabilidade - Página Inicial">
             <Image
               src="/privilege-logo-colorida.svg"
@@ -174,7 +211,13 @@ export default function HomePage() {
               priority
             />
           </Link>
-          <div className="nav-links">
+          <button className={styles.menu} aria-controls="home-links" aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X size={20} /> : <Menu size={20} />} Menu
+          </button>
+          <div id="home-links" className="nav-links" onClick={event => {
+            if ((event.target as HTMLElement).closest('a')) setMenuOpen(false);
+          }}>
             <a href="#solucoes" className="nav-link">Serviços</a>
             <Link href="/financas-pessoais" className="nav-link" style={{ color: 'var(--accent)', fontWeight: 700 }}>Finanças Pessoais</Link>
             <a href="#quem-somos" className="nav-link">Quem Somos</a>
@@ -187,27 +230,14 @@ export default function HomePage() {
         </nav>
 
         {/* Hero Section */}
-        <section className="hero" style={{ position: 'relative', overflow: 'hidden' }}>
-          <Image
-            src="/hero_office.png"
-            alt="Ambiente profissional do escritório da Privilege Contabilidade em Francisco Beltrão"
-            fill
-            sizes="100vw"
-            style={{ objectFit: 'cover', zIndex: -1, opacity: 0.08 }}
-            priority
-          />
-          <span style={{ color: 'var(--accent)', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '14px' }}>
-            Escritório de Contabilidade & BPO em Francisco Beltrão / PR
-          </span>
-          <h1>
-            Contabilidade Consultiva e BPO Financeiro em Francisco Beltrão
-          </h1>
-          <p style={{ fontSize: '19px', color: 'var(--text-light)', maxWidth: '760px', margin: '0 auto 36px', lineHeight: 1.6 }}>
-            Números que sustentam decisões estratégicas. Assessoria contábil completa, abertura de empresas, escrituração fiscal, folha de pagamento e gestão financeira integrada para quem busca conformidade e crescimento real no Paraná.
-          </p>
-          <div style={{ display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <section className={styles.intro}>
+          <div>
+            <span className={styles.location}>Francisco Beltrão · PR</span>
+            <h1>Contabilidade consultiva e BPO financeiro</h1>
+            <p>Cuidamos dos impostos, da folha de pagamento e do fluxo de caixa. Você acompanha o que entrou, o que vence e quanto pode investir na empresa.</p>
+            <div className={styles.actions}>
             <Link href="/agendar" className="hero-btn">
-              Agendar Reunião Online
+              Agendar reunião <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <a
               href={whatsAppMainUrl}
@@ -219,26 +249,31 @@ export default function HomePage() {
             >
               <MessageCircle size={20} /> Falar no WhatsApp
             </a>
+            </div>
           </div>
+          <Arcos />
         </section>
 
         {/* Hub de Soluções Rápidas (4 Páginas Dedicadas de SEO) */}
-        <section style={{ margin: '10px 0 60px' }}>
+        <section id="especialidades" style={{ margin: '10px 0 60px' }}>
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
             <span style={{ color: 'var(--accent)', fontSize: '14px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-              Páginas de Atuação Especializada
+              Serviços
             </span>
-            <h3 style={{ fontSize: '24px', margin: '6px 0 0' }}>Conheça Nossos Principais Polos de Entrega</h3>
+            <h2 style={{ fontSize: '32px', margin: '6px 0 0' }}>Como podemos ajudar?</h2>
           </div>
           <div className="solutions-hub">
             <Link href="/bpo-financeiro-francisco-beltrao" className="hub-card">
               <div>
+                <svg className={styles.symbol} viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M4 26V6M4 26H28M10 21V16M17 21V12M24 21V7" />
+                </svg>
                 <span className="hub-tag">Gestão Financeira</span>
                 <h4 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 8px 0', color: '#111' }}>
                   BPO Financeiro
                 </h4>
                 <p style={{ fontSize: '15px', color: 'var(--text-light)', margin: 0, lineHeight: 1.5 }}>
-                  Terceirize contas a pagar, receber, conciliação e tenha um DFC diário sem custo com equipe interna.
+                  Acompanhe o que sua empresa tem a pagar e a receber. Nossa equipe confere os lançamentos bancários todos os dias.
                 </p>
               </div>
               <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--accent)', marginTop: '16px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -248,12 +283,15 @@ export default function HomePage() {
 
             <Link href="/planejamento-tributario" className="hub-card">
               <div>
+                <svg className={styles.symbol} viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M5 8l9 9 5-5 8 10M19 22h8v-8" />
+                </svg>
                 <span className="hub-tag">Redução de Custos</span>
                 <h4 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 8px 0', color: '#111' }}>
                   Planejamento Tributário
                 </h4>
                 <p style={{ fontSize: '15px', color: 'var(--text-light)', margin: 0, lineHeight: 1.5 }}>
-                  Simulação entre Simples, Presumido e Lucro Real, monofásicos e adequação à Reforma Tributária.
+                  Compare o Simples Nacional, o Lucro Presumido e o Lucro Real com base nas receitas e despesas da sua empresa.
                 </p>
               </div>
               <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--accent)', marginTop: '16px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -263,12 +301,15 @@ export default function HomePage() {
 
             <Link href="/abertura-de-empresa-francisco-beltrao" className="hub-card">
               <div>
+                <svg className={styles.symbol} viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M7 28V4h13l6 6v18zM19 4v8h7M12 17h9M12 22h6" />
+                </svg>
                 <span className="hub-tag">Societário & CNPJ</span>
                 <h4 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 8px 0', color: '#111' }}>
                   Abertura de Empresa
                 </h4>
                 <p style={{ fontSize: '15px', color: 'var(--text-light)', margin: 0, lineHeight: 1.5 }}>
-                  Do contrato social à liberação de alvarás em Francisco Beltrão com proteção patrimonial e agilidade.
+                  Da elaboração do contrato social ao pedido de alvarás, orientamos cada etapa da abertura da sua empresa em Francisco Beltrão.
                 </p>
               </div>
               <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--accent)', marginTop: '16px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -278,12 +319,15 @@ export default function HomePage() {
 
             <Link href="/contabilidade-agronegocio" className="hub-card">
               <div>
+                <svg className={styles.symbol} viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M16 28V16Q3 16 4 5Q16 5 16 16Q16 5 28 5Q28 16 16 16M4 26q12-9 24 0" />
+                </svg>
                 <span className="hub-tag">Produtor Rural</span>
                 <h4 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 8px 0', color: '#111' }}>
                   Contabilidade Agro & LCDPR
                 </h4>
                 <p style={{ fontSize: '15px', color: 'var(--text-light)', margin: 0, lineHeight: 1.5 }}>
-                  Livro Caixa Digital do Produtor Rural, planejamento sucessório, holding rural e declaração de ITR.
+                  Organize os registros da atividade rural, prepare a declaração do ITR e planeje a sucessão da propriedade com sua família.
                 </p>
               </div>
               <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--accent)', marginTop: '16px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -294,6 +338,7 @@ export default function HomePage() {
 
           {/* Destaque Controle de Finanças Pessoais (PF) */}
           <div
+            id="pessoal"
             style={{
               marginTop: 22,
               background: '#ffffff',
@@ -320,7 +365,7 @@ export default function HomePage() {
                 Controle de Finanças Pessoais pelo WhatsApp + IA
               </h3>
               <p style={{ fontSize: 15.5, color: 'var(--text-light)', margin: '0 0 14px', lineHeight: 1.55 }}>
-                Organize sua vida financeira pessoal separada da empresa: lance gastos por áudio, texto ou foto de cupom no WhatsApp, concilie seu extrato bancário com IA, acompanhe cartões, investimentos, rendimentos e guarde seus recibos em PDF prontos na <strong>Pasta do IRPF</strong>.
+                Separe as contas pessoais das despesas da empresa. Envie um áudio, uma mensagem ou a foto de um cupom pelo WhatsApp. Acompanhe gastos, cartões e investimentos e reúna os recibos na <strong>Pasta do IRPF</strong>.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 13.5, fontWeight: 600, color: '#3f3f46' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><CheckCircle2 size={15} color="var(--accent)" /> Áudio e Foto no WhatsApp</span>
@@ -330,7 +375,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start', flexShrink: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start', maxWidth: '100%', minWidth: 0 }}>
               <Link href="/financas-pessoais" className="hero-btn" style={{ padding: '14px 26px', fontSize: 15 }}>
                 Conhecer e Testar Grátis <ArrowRight size={17} />
               </Link>
@@ -342,15 +387,13 @@ export default function HomePage() {
         </section>
 
         {/* Impact Section */}
-        <div className="impact-grid" style={{ position: 'relative', overflow: 'hidden' }}>
-          <Image
-            src="/finance_abstract.png"
-            alt="Análise de dados contábeis e demonstrativos financeiros"
-            fill
-            sizes="100vw"
-            style={{ objectFit: 'cover', zIndex: -1, opacity: 0.05 }}
-          />
+        <div id="resultados" className="impact-grid">
           <div className="impact-card">
+            <div className={styles.bars} aria-hidden="true">
+              {[18,32,26,48,40,65,52,72,88,78,100].map((height,i) => (
+                <i key={i} style={{ height: height + '%', animationDelay: `${i * 80}ms, ${850 + i * 240}ms` }} />
+              ))}
+            </div>
             <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14.5, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
               Resultados Alcançados
             </span>
@@ -358,22 +401,22 @@ export default function HomePage() {
               R$ 10 Mi+
             </div>
             <p style={{ fontSize: '18px', lineHeight: 1.4, color: 'rgba(255,255,255,0.9)' }}>
-              Em crédito facilitado e novas linhas de fomento estruturadas para nossos clientes.
+              Em crédito facilitado e novas linhas de financiamento estruturadas para nossos clientes.
             </p>
           </div>
           <div className="stat-card">
-            <h3 style={{ fontSize: 26, marginBottom: 20 }}>Excelência Privilege</h3>
+            <h3 style={{ fontSize: 26, marginBottom: 20 }}>O que fazemos pela sua empresa</h3>
             <div style={{ display: 'grid', gap: 18 }}>
               {[
-                { title: 'Contabilidade & Fiscal Completa', desc: 'Escrituração, folha de pagamento, DCTFWeb, eSocial e apuração de tributos.' },
-                { title: 'BPO Financeiro Integrado', desc: 'Gestão 100% digital do contas a pagar, receber e conciliação bancária diária.' },
-                { title: 'Planejamento Tributário Legal', desc: 'Redução consistente da carga fiscal com respaldo no Código Tributário e CRC-PR.' },
+                { title: 'Contabilidade e impostos', desc: 'Registramos as operações da empresa, calculamos os tributos e preparamos a folha de pagamento.' },
+                { title: 'Gestão financeira terceirizada', desc: 'Acompanhamos pagamentos e recebimentos e conferimos os lançamentos com o extrato bancário.' },
+                { title: 'Planejamento tributário', desc: 'Comparamos os regimes tributários e explicamos como cada um afeta os custos da empresa.' },
               ].map(f => (
                 <div key={f.title} style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
                   <CheckCircle2 size={22} color="var(--accent)" style={{ marginTop: 2, flexShrink: 0 }} />
                   <div>
                     <div style={{ fontWeight: 600, fontSize: '16px' }}>{f.title}</div>
-                    <div style={{ fontSize: '15.5px', color: 'var(--text-light)' }}>{f.desc}</div>
+                    <p style={{ margin: 0, fontSize: '15.5px', color: 'var(--text-light)' }}>{f.desc}</p>
                   </div>
                 </div>
               ))}
@@ -389,7 +432,7 @@ export default function HomePage() {
             </span>
             <h2>Nossas Soluções</h2>
             <p style={{ fontSize: '18px', color: 'var(--text-light)', maxWidth: '680px', margin: '0 auto 36px' }}>
-              Atuamos desde a contabilidade tradicional obrigatória até a consultoria de alta gestão e BPO financeiro.
+              Escolha uma área para conhecer os serviços e ver quais tarefas nossa equipe pode assumir.
             </p>
           </div>
 
@@ -397,12 +440,14 @@ export default function HomePage() {
             <div className="tabs-container">
               <button
                 className={`tab-btn ${activeTab === 'contabilidade' ? 'active' : ''}`}
+                aria-pressed={activeTab === 'contabilidade'}
                 onClick={() => setActiveTab('contabilidade')}
               >
                 Contabilidade & Fiscal
               </button>
               <button
                 className={`tab-btn ${activeTab === 'consultoria' ? 'active' : ''}`}
+                aria-pressed={activeTab === 'consultoria'}
                 onClick={() => setActiveTab('consultoria')}
               >
                 Consultoria & Gestão
@@ -410,7 +455,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="grid">
+          <div key={activeTab} className={`grid ${styles.services}`}>
             {currentServices.map(s => (
               <div key={s.title} className="card">
                 <h3 style={{ fontSize: 22, marginBottom: 14 }}>{s.title}</h3>
@@ -436,26 +481,26 @@ export default function HomePage() {
             sizes="100vw"
             style={{ objectFit: 'cover', zIndex: -1, opacity: 0.05 }}
           />
-          <div style={{ maxWidth: '920px', marginBottom: '48px' }}>
+          <div className={styles.story} style={{ marginBottom: '48px' }}>
             <span style={{ color: 'var(--accent)', fontSize: 14.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'block', marginBottom: 10 }}>
               Quem Somos
             </span>
             <h2 style={{ fontSize: 36, marginBottom: 24, lineHeight: 1.15 }}>
-              Sua parceira estratégica em contabilidade e gestão.
+              Contabilidade e gestão para o dia a dia da sua empresa
             </h2>
-            <p style={{ fontSize: 17, color: 'var(--text-light)', marginBottom: 18, textAlign: 'justify', lineHeight: 1.75 }}>
-              Fundada em 2018 na cidade de Francisco Beltrão (PR), a <strong style={{ color: 'var(--text)' }}>PRIVILEGE CONTABILIDADE E CONSULTORIA</strong> nasceu com o propósito de transformar a contabilidade tradicional em um verdadeiro motor de crescimento estratégico. Hoje, oferecemos soluções inteligentes, seguras e personalizadas em contabilidade, assessoria tributária e consultoria de negócios para empresas da região e de todo o país.
+            <p style={{ fontSize: 17, color: 'var(--text-light)', marginBottom: 18, lineHeight: 1.75 }}>
+              A <strong>Privilege Contabilidade e Consultoria</strong> nasceu em 2018, em Francisco Beltrão (PR). Desde então, atendemos empresas da região e de todo o Brasil, da abertura do CNPJ à gestão das finanças.
             </p>
-            <p style={{ fontSize: 17, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.75 }}>
-              Acreditamos que a contabilidade vai muito além do cumprimento de obrigações: ela é uma ferramenta vital de gestão. Por isso, aliamos o profundo conhecimento técnico, a atualização constante e uma visão estratégica e consultiva para auxiliar nossos clientes no compliance legal, na otimização tributária inteligente e na tomada de decisões seguras — impulsionando o desenvolvimento sustentável.
+            <p style={{ fontSize: 17, color: 'var(--text-light)', lineHeight: 1.75 }}>
+              Nosso trabalho começa com perguntas que fazem parte da rotina de quem empreende. Quanto sobra depois de pagar as contas? Quais custos aumentaram? Usamos os dados da sua empresa para explicar os resultados e ajudar você a planejar os próximos passos.
             </p>
           </div>
 
-          {/* Nossos Pilares de Atuação */}
+          {/* Como trabalhamos */}
           <div style={{ marginBottom: '56px' }}>
             <h3 style={{ fontSize: 26, marginBottom: 10 }}>Nossos Pilares de Atuação</h3>
             <p style={{ fontSize: 16, color: 'var(--text-light)', marginBottom: 28 }}>
-              Nossa essência e o padrão de excelência que entregamos todos os dias aos nossos parceiros estão fundamentados em três valores centrais:
+              Três princípios orientam nosso trabalho, da conferência de um documento à análise dos resultados da sua empresa.
             </p>
             <div className="mvv-grid">
               <div className="mvv-card">
@@ -463,8 +508,8 @@ export default function HomePage() {
                   <CheckCircle2 size={20} color="var(--accent)" style={{ flexShrink: 0, marginTop: 4 }} />
                   <h4 style={{ fontSize: 19, margin: 0, color: '#000' }}>Segurança e Confiança</h4>
                 </div>
-                <p style={{ fontSize: 15, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.65, margin: 0 }}>
-                  Atuação altamente responsável, rigor técnico e compromisso inegociável com a conformidade legal, societária e tributária para garantir a total tranquilidade da sua empresa.
+                <p style={{ fontSize: 15, color: 'var(--text-light)', lineHeight: 1.65, margin: 0 }}>
+                  Conferimos os registros contábeis, acompanhamos os prazos e orientamos sua equipe sobre as obrigações fiscais e societárias.
                 </p>
               </div>
 
@@ -473,8 +518,8 @@ export default function HomePage() {
                   <CheckCircle2 size={20} color="var(--accent)" style={{ flexShrink: 0, marginTop: 4 }} />
                   <h4 style={{ fontSize: 19, margin: 0, color: '#000' }}>Inteligência Estratégica</h4>
                 </div>
-                <p style={{ fontSize: 15, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.65, margin: 0 }}>
-                  Diagnósticos precisos, soluções contábeis e consultorias customizadas que apoiam decisões eficientes, evitam desperdícios e geram resultados financeiros reais.
+                <p style={{ fontSize: 15, color: 'var(--text-light)', lineHeight: 1.65, margin: 0 }}>
+                  Analisamos receitas, custos e despesas para mostrar onde a empresa ganha dinheiro e quais gastos merecem atenção.
                 </p>
               </div>
 
@@ -483,21 +528,21 @@ export default function HomePage() {
                   <CheckCircle2 size={20} color="var(--accent)" style={{ flexShrink: 0, marginTop: 4 }} />
                   <h4 style={{ fontSize: 19, margin: 0, color: '#000' }}>Pessoas e Excelência</h4>
                 </div>
-                <p style={{ fontSize: 15, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.65, margin: 0 }}>
-                  Contamos com uma equipe de cerca de 30 profissionais altamente qualificados e em constante evolução, unidos por uma cultura de proximidade e dedicação total às necessidades de cada cliente.
+                <p style={{ fontSize: 15, color: 'var(--text-light)', lineHeight: 1.65, margin: 0 }}>
+                  Nossa equipe reúne cerca de 30 profissionais. Trabalhamos em contato com você para entender a rotina da empresa e esclarecer dúvidas ao longo do mês.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Liderança com Visão de Futuro */}
-          <div style={{ maxWidth: '920px', marginBottom: '44px' }}>
-            <h3 style={{ fontSize: 26, marginBottom: 14 }}>Liderança com Visão de Futuro</h3>
-            <p style={{ fontSize: 16.5, color: 'var(--text-light)', marginBottom: 14, textAlign: 'justify', lineHeight: 1.75 }}>
-              Sob a direção de <strong style={{ color: 'var(--text)' }}>Marcos Cancelier</strong> — contador, empresário, consultor, professor e palestrante, especialista em Gestão Empresarial e Direito Tributário — e <strong style={{ color: 'var(--text)' }}>Mauricio Cielo</strong> — contador e consultor especialista em inteligência financeira, auditoria e riscos —, a Privilege une a bagagem e a autoridade técnica de quem entende o mercado de ponta a ponta com o dinamismo de uma estrutura ágil e focada em resultados.
+          {/* Quem dirige a Privilege */}
+          <div className={styles.story} style={{ marginBottom: '44px' }}>
+            <h3 style={{ fontSize: 26, marginBottom: 14 }}>Quem dirige a Privilege</h3>
+            <p style={{ fontSize: 16.5, color: 'var(--text-light)', marginBottom: 14, lineHeight: 1.75 }}>
+              Na Privilege, <strong>Marcos Cancelier</strong> atua nas áreas de contabilidade e consultoria. <strong>Mauricio Cielo</strong> dedica-se exclusivamente à consultoria, com foco em análise financeira, gestão do fluxo de caixa e planejamento tributário.
             </p>
-            <p style={{ fontSize: 16.5, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.75 }}>
-              Mais do que prestadores de serviços, somos parceiros estratégicos de jornada. Oferecemos o conhecimento e a confiança que sua empresa precisa para ir mais longe.
+            <p style={{ fontSize: 16.5, color: 'var(--text-light)', lineHeight: 1.75 }}>
+              A integração entre contabilidade e consultoria ajuda a avaliar, por exemplo, como uma nova contratação afeta a folha de pagamento e o caixa dos próximos meses.
             </p>
           </div>
 
@@ -528,8 +573,8 @@ export default function HomePage() {
                 >
                   @marcos.cancelier ↗
                 </a>
-                <p style={{ fontSize: 15.5, color: 'var(--text-light)', lineHeight: 1.6, textAlign: 'justify', margin: 0 }}>
-                  Bacharel em Ciências Contábeis pela UTFPR (CRC-PR 062232/O-1) com pós-graduações em Direito Tributário e Gestão Empresarial. Palestrante do SESCAP-PR, atua na gestão executiva dos dois braços do grupo, conectando o rigor técnico contábil à estratégia empresarial e tomada de decisão.
+                <p style={{ fontSize: 15.5, color: 'var(--text-light)', lineHeight: 1.6, margin: 0 }}>
+                  Marcos dirige as áreas de contabilidade e consultoria. É bacharel em Ciências Contábeis pela UTFPR, pós-graduado em Direito Tributário e Gestão Empresarial e palestrante do SESCAP-PR.
                 </p>
               </div>
             </div>
@@ -559,8 +604,8 @@ export default function HomePage() {
                 >
                   @mauricio.cielo ↗
                 </a>
-                <p style={{ fontSize: 15.5, color: 'var(--text-light)', lineHeight: 1.6, textAlign: 'justify', margin: 0 }}>
-                  Bacharel em Ciências Contábeis (CRC-PR 082974/O-7) com extensões em Auditoria e Riscos. Com mais de 500 empresas atendidas, lidera as divisões de inteligência financeira, reestruturação de fluxo de caixa e planejamento tributário estratégico na Privilege Consultoria.
+                <p style={{ fontSize: 15.5, color: 'var(--text-light)', lineHeight: 1.6, margin: 0 }}>
+                  Mauricio já atendeu mais de 500 empresas. Lidera os projetos de análise financeira, reorganização do fluxo de caixa e planejamento tributário. É bacharel em Ciências Contábeis e tem formação complementar em Auditoria e Riscos.
                 </p>
               </div>
             </div>
@@ -574,24 +619,24 @@ export default function HomePage() {
                 <div className="mvv-card-head" style={{ minHeight: '52px' }}>
                   <h3 style={{ fontSize: 19, margin: 0 }}>Missão</h3>
                 </div>
-                <p style={{ fontSize: 15, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.65, margin: 0 }}>
-                  Impulsionar o crescimento sustentável de nossos clientes por meio de inteligência contábil, planejamento tributário ético e disciplina financeira.
+                <p style={{ fontSize: 15, color: 'var(--text-light)', lineHeight: 1.65, margin: 0 }}>
+                  Ajudar nossos clientes a crescer com as contas em ordem, os impostos planejados e informações claras para decidir.
                 </p>
               </div>
               <div className="mvv-card">
                 <div className="mvv-card-head" style={{ minHeight: '52px' }}>
                   <h3 style={{ fontSize: 19, margin: 0 }}>Visão</h3>
                 </div>
-                <p style={{ fontSize: 15, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.65, margin: 0 }}>
-                  Ser reconhecido, nos próximos 5 anos, em Francisco Beltrão, como o escritório de referência em contabilidade — um destino natural para quem busca excelência, confiança e resultados concretos.
+                <p style={{ fontSize: 15, color: 'var(--text-light)', lineHeight: 1.65, margin: 0 }}>
+                  Nos próximos cinco anos, queremos ser uma referência em contabilidade em Francisco Beltrão pela qualidade das orientações e pela confiança dos clientes.
                 </p>
               </div>
               <div className="mvv-card">
                 <div className="mvv-card-head" style={{ minHeight: '52px' }}>
                   <h3 style={{ fontSize: 19, margin: 0 }}>Valores</h3>
                 </div>
-                <p style={{ fontSize: 15, color: 'var(--text-light)', textAlign: 'justify', lineHeight: 1.65, margin: 0 }}>
-                  Ética & Comprometimento, Responsabilidade & Confiança, Excelência & Qualidade, Inovação & Evolução, Sustentabilidade & Organização.
+                <p style={{ fontSize: 15, color: 'var(--text-light)', lineHeight: 1.65, margin: 0 }}>
+                  Agimos com ética, assumimos responsabilidade pelo que entregamos e buscamos formas mais simples e sustentáveis de organizar o trabalho.
                 </p>
               </div>
             </div>
@@ -615,12 +660,12 @@ export default function HomePage() {
                   gap: '6px',
                 }}
               >
-                Abrir ficha no Google Maps e traçar rota <ExternalLink size={14} />
+                Ver rota no Google Maps <ExternalLink size={14} />
               </a>
             </div>
 
             {/* Bloco NAP Visível com links tel: e mailto: */}
-            <div style={{ background: '#f5f5f7', border: '1px solid var(--border)', borderRadius: '16px', padding: '24px', marginBottom: '24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', fontSize: '15.5px' }}>
+            <div style={{ background: '#f5f5f7', border: '1px solid var(--border)', borderRadius: '16px', padding: '24px', marginBottom: '24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '16px', fontSize: '15.5px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <MapPin size={22} color="var(--accent)" style={{ flexShrink: 0 }} />
                 <div>
@@ -645,7 +690,7 @@ export default function HomePage() {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <Mail size={22} color="var(--accent)" style={{ flexShrink: 0 }} />
-                <div>
+                <div style={{ overflowWrap: "anywhere" }}>
                   <strong>E-mail Corporativo</strong>
                   <div>
                     <a href="mailto:contato@privilegecontabilidade.cnt.br" style={{ color: 'var(--text-light)', textDecoration: 'none' }}>
@@ -710,7 +755,7 @@ export default function HomePage() {
           <div style={{ textAlign: 'center', maxWidth: '700px', margin: '0 auto 30px' }}>
             <h2 style={{ fontSize: 30, marginBottom: 12 }}>Emissão Rápida de Certidões (CNDs)</h2>
             <p style={{ fontSize: 16, color: 'var(--text-light)' }}>
-              Acesse os canais oficiais para emissão e consulta da regularidade fiscal da sua empresa.
+              Escolha a certidão para consultar a situação fiscal da sua empresa ou emitir o documento no site do órgão responsável.
             </p>
           </div>
           <div className="cnd-grid">
@@ -729,7 +774,7 @@ export default function HomePage() {
         <section id="impostometro" style={{ padding: '80px 0', textAlign: 'center', borderTop: '1px solid var(--border)' }}>
           <h2 style={{ fontSize: 30, marginBottom: 16 }}>Acompanhe o Impostômetro Brasileiro</h2>
           <p style={{ fontSize: 15, color: 'var(--text-light)', maxWidth: '600px', margin: '0 auto 28px' }}>
-            Estimativa em tempo real dos tributos federais, estaduais e municipais pagos pelos cidadãos brasileiros neste ano.
+            O Impostômetro estima, em tempo real, quanto os brasileiros já pagaram em tributos federais, estaduais e municipais neste ano.
           </p>
           <div style={{ display: 'inline-block', maxWidth: '100%', overflowX: 'auto', background: '#fff', padding: '10px', borderRadius: '16px', border: '1px solid var(--border)' }}>
             <iframe
@@ -750,27 +795,17 @@ export default function HomePage() {
           <div style={{ textAlign: 'center', maxWidth: '700px', margin: '0 auto 40px' }}>
             <h2 style={{ fontSize: 30, marginBottom: 12 }}>Dúvidas Frequentes</h2>
             <p style={{ fontSize: 16, color: 'var(--text-light)' }}>
-              Esclarecimentos sobre os modelos de atuação, troca de contador e terceirização financeira.
+              Veja como funciona o atendimento, o que está incluído no BPO financeiro e como trocar de contador.
             </p>
           </div>
           <div className="faq-grid">
-            {[
-              ...faqs,
-              {
-                q: 'Como funciona a troca de contador para a Privilege?',
-                a: 'A troca de contador é simples, rápida e 100% amparada pelo Código de Ética do CRC. Cuidamos de todo o contato com o escritório anterior e da conferência dos saldos contábeis e fiscais, sem interrupção nas suas rotinas.',
-              },
-              {
-                q: 'Atendem empresas fora de Francisco Beltrão?',
-                a: 'Sim! Embora nossa sede seja em Francisco Beltrão, atendemos clientes em todo o Sudoeste do Paraná, no estado e empresas digitais em todo o Brasil por meio de nossa plataforma 100% digital e segura.',
-              },
-            ].map((faq, idx) => (
+            {faqs.map((faq, idx) => (
               <div
                 key={faq.q}
                 className="faq-item"
-                onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button className={styles.question} aria-expanded={openFaq === idx}
+                  onClick={() => setOpenFaq(openFaq === idx ? null : idx)}>
                   <span style={{ fontWeight: 600, fontSize: 16 }}>{faq.q}</span>
                   <ChevronDown
                     size={20}
@@ -781,7 +816,7 @@ export default function HomePage() {
                       flexShrink: 0,
                     }}
                   />
-                </div>
+                </button>
                 {openFaq === idx && (
                   <p style={{ marginTop: 14, fontSize: 14.5, color: 'var(--text-light)', lineHeight: 1.65 }}>
                     {faq.a}
@@ -796,19 +831,25 @@ export default function HomePage() {
         <section
           id="contato"
           style={{
-            padding: '80px 40px',
-            background: 'linear-gradient(135deg, #1f1f1f, #0d0d0d)',
+            padding: 'clamp(40px, 6vw, 80px) clamp(16px, 3vw, 40px)',
+            background: 'linear-gradient(125deg, #390006, #700711, #400007)',
             color: '#fff',
             borderRadius: '32px',
             textAlign: 'center',
             margin: '60px 0',
           }}
         >
-          <h2 style={{ fontSize: 36, marginBottom: 16, color: '#fff' }}>
-            Pronto para estruturar o crescimento da sua empresa?
+          <svg className={styles.waves} aria-hidden="true" viewBox="0 0 1100 400" preserveAspectRatio="none">
+            {Array.from({ length: 14 }, (_,i) => (
+              <path key={i} pathLength="1" style={{ animationDelay: i * 65 + 'ms' }}
+                d={`M-30 ${48+i*13} Q110 ${-40+i*20} 210 380 T900 335 Q970 ${i*19} 1150 ${45+i*15}`} />
+            ))}
+          </svg>
+          <h2 style={{ fontSize: 'clamp(25px, 4vw, 36px)', marginBottom: 16, color: '#fff' }}>
+            Qual é o próximo passo da sua empresa?
           </h2>
           <p style={{ fontSize: 18, color: '#d4d4d4', marginBottom: 36, maxWidth: '580px', margin: '0 auto 36px', lineHeight: 1.6 }}>
-            Agende um diagnóstico consultivo gratuito com Marcos Cancelier e Mauricio Cielo. Descubra oportunidades imediatas de economia fiscal e eficiência financeira.
+            Agende uma conversa gratuita com Marcos Cancelier e Mauricio Cielo. Conte o que mais preocupa você hoje para avaliarmos juntos as finanças e os impostos da sua empresa.
           </p>
           <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
@@ -833,8 +874,8 @@ export default function HomePage() {
       </div>
 
       {/* Footer com NAP em Plain Text e Links Clicáveis */}
-      <footer style={{ padding: '70px 0 35px', background: '#111', color: '#fff' }}>
-        <div className="container">
+      <footer id="rodape" style={{ padding: '70px 0 35px', background: '#111', color: '#fff' }}>
+        <div className={styles.shell}>
           <div className="footer-grid">
             <div>
               <Image
@@ -845,7 +886,7 @@ export default function HomePage() {
                 style={{ marginBottom: '20px', filter: 'brightness(0) invert(1)' }}
               />
               <p style={{ fontSize: '15px', color: '#a3a3a3', maxWidth: '280px', marginBottom: 20, lineHeight: 1.6 }}>
-                Inteligência contábil, consultoria estratégica e BPO financeiro em Francisco Beltrão - PR.
+                Contabilidade, consultoria e gestão financeira em Francisco Beltrão (PR), com atendimento online em todo o Brasil.
               </p>
               <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
                 <a
@@ -962,7 +1003,7 @@ export default function HomePage() {
 
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '20px', display: 'flex', justifyContent: 'space-between', color: '#737373', fontSize: '14px', flexWrap: 'wrap', gap: 14 }}>
             <div>© {new Date().getFullYear()} Privilege Contabilidade e Consultoria. Todos os direitos reservados.</div>
-            <div style={{ display: 'flex', gap: '20px' }}>
+            <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
               <Link href="/contato" style={{ color: '#a3a3a3', textDecoration: 'none' }}>Contato</Link>
               <Link href="/termos" style={{ color: '#a3a3a3', textDecoration: 'none' }}>Termos de Uso</Link>
               <Link href="/privacidade" style={{ color: '#a3a3a3', textDecoration: 'none' }}>Privacidade (LGPD)</Link>

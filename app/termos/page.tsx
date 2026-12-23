@@ -52,7 +52,7 @@ export default function TermosPage() {
       />
       {/* Header Institucional */}
       <header style={{ borderBottom: '1px solid #e5e5e5', background: '#fff', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
+        <div style={{ maxWidth: 'var(--site-shell)', margin: '0 auto', padding: '18px var(--site-gutter)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
           <Link href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
             <Image src="/privilege-logo-colorida.svg" alt="Privilege Contabilidade e Consultoria" width={170} height={42} priority />
           </Link>
@@ -94,7 +94,7 @@ export default function TermosPage() {
       </header>
 
       {/* Conteúdo Principal */}
-      <main style={{ maxWidth: '860px', width: '100%', margin: '0 auto', padding: '48px 24px 80px', flex: 1 }}>
+      <main className="privilege-article" style={{ maxWidth: '860px', width: '100%', margin: '0 auto', padding: '48px var(--site-gutter) 80px', flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#600000', marginBottom: '12px' }}>
           <FileText size={24} />
           <span style={{ fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
@@ -199,8 +199,8 @@ export default function TermosPage() {
       </main>
 
       {/* Footer com NAP Text */}
-      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <strong style={{ color: '#fff' }}>Privilege Contabilidade e Consultoria</strong> · Privilege Consultoria Ltda (CNPJ 58.033.979/0001-84)<br />
             Rua Pará, 127, Sala 03 – Centro, Francisco Beltrão – PR, CEP 85601-290 · Telefone: <a href="tel:+554630351018" style={{ color: '#fff', textDecoration: 'underline' }}>(46) 3035-1018</a> · E-mail: <a href="mailto:contato@privilegecontabilidade.cnt.br" style={{ color: '#fff', textDecoration: 'underline' }}>contato@privilegecontabilidade.cnt.br</a>

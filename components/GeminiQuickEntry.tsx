@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { store, type PlanoConta, type Portador, type Lancamento, uid } from '../lib/store';
-import { fmt } from '../lib/reports';
+import { Camera, Mic, Paperclip, Sparkles, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { askClaude } from '../lib/claude-client';
 
@@ -91,8 +91,10 @@ export default function GeminiQuickEntry({ empresaId, onSuccess }: GeminiQuickEn
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setDetected(null);
     const reader = new FileReader();
-    reader.onloadend = () => {
+    reader.onerror = () => toast.error('Não foi possível ler o arquivo.');
+    reader.onload = () => {
       const base64String = (reader.result as string).split(',')[1];
       setFileData({
         base64: base64String,
@@ -108,7 +110,7 @@ export default function GeminiQuickEntry({ empresaId, onSuccess }: GeminiQuickEn
   };
 
   const handleParse = async () => {
-    if (!text.trim() && !fileData) return;
+    if (loading || (!text.trim() && !fileData)) return;
     await parseContent(text, fileData);
   };
 
@@ -197,23 +199,45 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
   };
 
   const handleConfirm = () => {
-    if (!detected) return;
+    if (!detected || loading) return;
+    if (!empresaId || empresaId !== store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel'))) {
+      toast.error('Confira a empresa selecionada antes de continuar.');
+      return;
+    }
+    const amount = Number(detected.valor);
+    const date = detected.data;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date || !Number.isFinite(amount) || amount <= 0 ||
+        typeof detected.descricao !== 'string' || !detected.descricao.trim()) {
+      toast.error('Confira a descrição, a data e o valor.');
+      return;
+    }
+    if (!selectedPc || !selectedPort || selectedPc.tipo !== detected.tipo ||
+        (detected.tipo !== 'receita' && detected.tipo !== 'despesa')) {
+      toast.error('Escolha a conta e o portador para este tipo de lançamento.');
+      return;
+    }
     const item: Lancamento = {
       id: uid(),
       empresaId,
-      data: detected.data || new Date().toISOString().split('T')[0],
+      data: date,
       descricao: detected.descricao || 'Lançamento via IA',
-      valor: Number(detected.valor || 0),
+      valor: amount,
       tipo: (detected.tipo as 'receita' | 'despesa') || 'despesa',
-      planoContaId: detected.planoContaId || planoContas[0]?.id || '',
-      portadorId: detected.portadorId || portadores[0]?.id || '',
+      planoContaId: selectedPc.id,
+      portadorId: selectedPort.id,
       status: 'realizado',
       origem: 'manual' as const,
       attachmentName: fileData?.name,
       attachmentData: fileData?.base64,
       createdAt: new Date().toISOString(),
     };
-    store.saveLancamento(item);
+    try {
+      store.saveLancamento(item);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível salvar o lançamento.');
+      return;
+    }
     setText('');
     setFileData(null);
     setDetected(null);
@@ -233,10 +257,10 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
   return (
     <div className="card" style={{ marginBottom: 24, border: '1px solid rgba(96,0,0,0.15)', background: 'linear-gradient(135deg, rgba(96,0,0,0.03) 0%, #ffffff 100%)', boxShadow: 'var(--shadow-sm)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ fontSize: 20 }}>🤖</span>
+        <Sparkles size={22} aria-hidden="true" />
         <div>
-          <h3 style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--accent)' }}>Privilege AI Lançador Multimodal</h3>
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Anexe um comprovante de pagamento/fatura (imagem/pdf) ou digite a transação em linguagem natural</p>
+          <h3 style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--accent)' }}>Lançamento assistido</h3>
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Digite, fale ou anexe um comprovante. Confira os dados sugeridos pela IA antes de salvar.</p>
         </div>
       </div>
 
@@ -248,7 +272,7 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
               className="form-control"
               placeholder={isListening ? "Ouvindo... Fale o lançamento e eu identificarei " : "Ex: Recebi R$ 350,00 via Pix ontem para o Caixa Geral..."}
               value={text}
-              onChange={e => setText(e.target.value)}
+              onChange={e => { setText(e.target.value); setDetected(null); }}
               disabled={loading}
               style={{ 
                 fontSize: 14.5, 
@@ -282,10 +306,14 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
               }}
               className={isListening ? 'animate-pulse' : ''}
             >
-              {isListening ? '🔴' : '🎙️'}
+              {isListening ? <Square size={18}/> : <Mic size={18}/>}
             </button>
           </div>
 
+          <input type="file" accept="image/*" capture="environment" hidden id="receipt-camera" onChange={handleFileChange} />
+          <button type="button" disabled={loading} className="btn btn-secondary receipt-camera"
+            aria-label="Fotografar comprovante" title="Fotografar comprovante"
+            onClick={() => document.getElementById('receipt-camera')?.click()}><Camera size={18}/></button>
           <input
             type="file"
             accept="image/*,application/pdf"
@@ -303,7 +331,7 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
             title="Anexar Comprovante ou Nota Fiscal (Imagem/PDF)"
             style={{ padding: '10px 14px', fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            📎 {fileData ? 'Alterar' : 'Anexar'}
+            <Paperclip size={16}/> {fileData ? 'Alterar' : 'Anexar'}
           </button>
 
           <button
@@ -334,41 +362,31 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
       {detected && (
         <div style={{ marginTop: 16, padding: 14, borderRadius: 10, background: 'var(--bg-base)', border: '1px solid var(--border)' }}>
           <div style={{ fontSize: 14, fontWeight: 600, textTransform: 'uppercase', color: 'var(--accent)', letterSpacing: 0.5, marginBottom: 8 }}>
-            Lançamento Identificado com Sucesso
+            Confira os dados antes de salvar
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Descrição</div>
-              <div style={{ fontSize: 14.5, fontWeight: 600 }}>{detected.descricao}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Valor</div>
-              <div style={{ fontSize: 14.5, fontWeight: 700, color: detected.tipo === 'receita' ? 'var(--green)' : 'var(--red)' }}>
-                {detected.tipo === 'receita' ? '+' : '-'}{fmt.currency(detected.valor || 0)}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Data</div>
-              <div style={{ fontSize: 14.5 }}>{detected.data ? fmt.date(detected.data) : '-'}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Tipo</div>
-              <div>
-                <span className={`badge ${detected.tipo === 'receita' ? 'badge-green' : 'badge-red'}`}>
-                  {detected.tipo === 'receita' ? '↑ Receita' : '↓ Despesa'}
-                </span>
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Plano de Contas</div>
-              <div style={{ fontSize: 14, fontWeight: 500 }}>{selectedPc ? `${selectedPc.codigo} - ${selectedPc.descricao}` : '-'}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Portador</div>
-              <div style={{ fontSize: 14, fontWeight: 500 }}>{selectedPort?.nome || '-'}</div>
-            </div>
+          <div className="receipt-review">
+            <label>Descrição<input className="form-control" value={detected.descricao ?? ''}
+              onChange={e => setDetected({ ...detected, descricao: e.target.value })} /></label>
+            <label>Valor (R$)<input className="form-control" type="number" step="0.01" min="0.01" inputMode="decimal"
+              value={detected.valor ?? ''} onChange={e => setDetected({ ...detected, valor: e.target.value ? Number(e.target.value) : undefined })}/></label>
+            <label>Data<input className="form-control" type="date" value={detected.data ?? ''}
+              onChange={e => setDetected({ ...detected, data: e.target.value })}/></label>
+            <label>Tipo<select className="form-control" value={detected.tipo ?? ''}
+              onChange={e => setDetected({ ...detected, tipo: e.target.value as Lancamento['tipo'], planoContaId: '' })}>
+              <option value="">Selecione</option><option value="receita">Receita</option><option value="despesa">Despesa</option>
+            </select></label>
+            <label>Plano de contas<select className="form-control" value={selectedPc?.tipo === detected.tipo ? selectedPc?.id || '' : ''}
+              onChange={e => setDetected({ ...detected, planoContaId: e.target.value })}>
+              <option value="">Selecione</option>
+              {planoContas.filter(p => p.tipo === detected.tipo).map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.descricao}</option>)}
+            </select></label>
+            <label>Portador<select className="form-control" value={selectedPort?.id || ''}
+              onChange={e => setDetected({ ...detected, portadorId: e.target.value })}>
+              <option value="">Selecione</option>
+              {portadores.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
+            </select></label>
           </div>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <button className="btn btn-secondary btn-sm" onClick={() => setDetected(null)}>✕ Cancelar</button>
             <button className="btn btn-primary btn-sm" onClick={handleConfirm}>✓ Confirmar Lançamento</button>
           </div>

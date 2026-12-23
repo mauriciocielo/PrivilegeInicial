@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { resolverEscopoPortal } from '../../../../lib/portal-scope';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { listCampaigns } from '../../../../lib/campaign-manager';
@@ -54,6 +55,11 @@ export async function GET(request: Request) {
     const isCliente = role === 'cliente';
     const prefixo = isCliente ? '/cliente' : '/consultor';
 
+    const scope = await resolverEscopoPortal(auth.session.userId, role, empresaId);
+    if (!scope?.filtroEmpresas || scope.ehContadorTerceiro) {
+      return NextResponse.json({ error: 'Resumo indisponível para este perfil.' }, { status: 403 });
+    }
+    const filtroEmp = scope.filtroEmpresas;
     const agora = new Date();
     const hojeIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
     const mesAtual = hojeIso.slice(0, 7);
@@ -69,7 +75,6 @@ export async function GET(request: Request) {
       : null;
 
     const empresaNome = empresa?.nomeFantasia || empresa?.razaoSocial || 'sua operação';
-    const filtroEmp = empresaId && !empresaId.startsWith('grupo:') ? { empresaId } : {};
 
     // Coleta paralela de métricas reais do dia
     const [
@@ -82,24 +87,21 @@ export async function GET(request: Request) {
       campanhasAtivas,
     ] = await Promise.all([
       db.agendaTask.findMany({
-        where: { dateStr: hojeIso, completed: false, ...(isCliente ? filtroEmp : {}) },
+        where: { dateStr: hojeIso, completed: false, ...filtroEmp,
+          ...(!isCliente && !scope.isAdmin ? { OR: [{ consultorId: auth.session.userId }, { consultoresIds: { has: auth.session.userId } }] } : {}) },
         select: { title: true, horario: true },
         orderBy: { horario: 'asc' },
         take: 5,
-      }).catch(() => []),
-      empresaId && !empresaId.startsWith('grupo:')
-        ? db.contaReceber.count({ where: { empresaId, status: 'aberto', dataVencimento: { lt: hojeIso } } }).catch(() => 0)
-        : Promise.resolve(0),
-      empresaId && !empresaId.startsWith('grupo:')
-        ? db.contaPagar.count({ where: { empresaId, status: 'aberto', dataVencimento: { lt: hojeIso } } }).catch(() => 0)
-        : Promise.resolve(0),
-      db.nfsE.count({ where: { ...filtroEmp, status: 'emitida', dataCompetencia: mesAtual } }).catch(() => 0),
-      db.nfsE.count({ where: { ...filtroEmp, status: 'rascunho', ultimoErro: { not: null } } }).catch(() => 0),
+      }),
+      db.contaReceber.count({ where: { ...filtroEmp, status: 'aberto', dataVencimento: { lt: hojeIso } } }),
+      db.contaPagar.count({ where: { ...filtroEmp, status: 'aberto', dataVencimento: { lt: hojeIso } } }),
+      db.nfsE.count({ where: { ...filtroEmp, status: 'emitida', dataCompetencia: mesAtual } }),
+      db.nfsE.count({ where: { ...filtroEmp, status: 'rascunho', ultimoErro: { not: null } } }),
       !isCliente
-        ? db.nfseConfig.count({ where: { usarProcuracao: false, certValidoAte: { lte: em30Dias } } }).catch(() => 0)
+        ? db.nfseConfig.count({ where: { ...filtroEmp, usarProcuracao: false, certValidoAte: { lte: em30Dias } } })
         : Promise.resolve(0),
-      !isCliente
-        ? listCampaigns().then(cs => cs.filter(c => c.status === 'em_andamento').length).catch(() => 0)
+      scope.isAdmin
+        ? listCampaigns().then(cs => cs.filter(c => c.status === 'em_andamento').length)
         : Promise.resolve(0),
     ]);
 
@@ -177,10 +179,10 @@ export async function GET(request: Request) {
     if (apiKey) {
       try {
         const prompt = `Você é o consultor executivo de IA da Privilege Contabilidade e Consultoria.
-Gere um briefing matinal MUITO curto, natural, direto e útil em Português do Brasil para ${isCliente ? 'o empresário cliente' : 'o consultor/gestor'} (${user?.name || 'Usuário'}) sobre "${empresaNome}" hoje (${hojeIso}).
+Gere um briefing matinal MUITO curto, natural, direto e útil em Português do Brasil para ${isCliente ? 'o empresário cliente' : 'o consultor/gestor'} sobre a empresa selecionada hoje (${hojeIso}).
 
 DADOS REAIS DE HOJE:
-- Compromissos hoje na agenda: ${compromissosHoje.length} (${compromissosHoje.map(c => `${c.horario} ${c.title}`).join('; ') || 'nenhum'})
+- Compromissos hoje na agenda: ${compromissosHoje.length}
 - Contas a receber vencidas: ${crVencidas}
 - Contas a pagar vencidas: ${cpVencidas}
 - NFS-e emitidas no mês: ${nfseMes}
@@ -239,7 +241,7 @@ Retorne APENAS um JSON válido sem markdown:
       metricas,
     };
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('Erro em GET /api/ai/briefing-dia:', error);
     return NextResponse.json({ error: 'Falha ao gerar briefing do dia.' }, { status: 500 });

@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { store, type Lancamento, type PlanoConta, type Portador, type Empresa, type CentroCusto, uid } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
+import { installmentDate } from '../../../lib/portal-finance';
 import GeminiQuickEntry from '../../../components/GeminiQuickEntry';
 import DateRangeFilter from '../../../components/DateRangeFilter';
 import LancamentosInsights from '../../../components/LancamentosInsights';
@@ -128,6 +129,41 @@ export default function LancamentosPage() {
   const [form, setForm] = useState<Partial<Lancamento> & { tipoTransacao?: 'receita' | 'despesa' | 'transferencia', portadorDestinoId?: string, _valorDisplay?: string, isRecorrente?: boolean, parcelas?: number }>({});
   const [contaSearch, setContaSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    company: string; user: string; versions: Map<string, string | undefined>;
+  } | null>(null);
+  const [draft, setDraft] = useState<typeof form | null>(null);
+  const [savedFilter, setSavedFilter] = useState<typeof filtros | null>(null);
+  const [filterKey, setFilterKey] = useState('');
+  useEffect(() => {
+    const uid = store.getCurrentUser()?.id;
+    const key = uid && empresaId ? 'privilege:filter:' + JSON.stringify([uid, empresaId]) : '';
+    setFilterKey(key);
+    setSavedFilter(null);
+    try {
+      const saved = key && sessionStorage.getItem(key);
+      if (saved) {
+        const value = JSON.parse(saved);
+        if (value && typeof value.search === 'string' && typeof value.dataIni === 'string' &&
+            typeof value.dataFim === 'string' && typeof value.semPlano === 'boolean') setSavedFilter(value);
+      }
+    } catch { /* A sessão pode bloquear armazenamento. */ }
+  }, [empresaId]);
+
+  useEffect(() => {
+    if (!showModal || editItem || form.empresaId !== empresaId) return;
+    if (form.descricao?.trim() || form.valor || form.observacao) setDraft(form);
+    else setDraft(null);
+  }, [showModal, editItem, form, empresaId]);
+
+  function saveFilter() {
+    setSavedFilter(filtros);
+    try {
+      if (!filterKey) throw new Error();
+      sessionStorage.setItem(filterKey, JSON.stringify(filtros));
+      toast.success('Filtro salvo nesta aba para a empresa atual.');
+    } catch { toast.info('Filtro disponível enquanto esta tela estiver aberta.'); }
+  }
 
   // Estados e funções de apoio para Edição Inline (Rápida)
   const [inlineEditRowId, setInlineEditRowId] = useState<string | null>(null);
@@ -282,7 +318,23 @@ export default function LancamentosPage() {
   useEffect(() => {
     const saved = sessionStorage.getItem('cf_empresa_sel');
     load(store.getSafeEmpresaId(saved));
-    const handler = (e: Event) => load(store.getSafeEmpresaId((e as CustomEvent).detail));
+    const handler = (e: Event) => {
+      setShowModal(false);
+      setEditItem(null);
+      setDraft(null);
+      setPendingDelete(null);
+      setForm({});
+      setSelectedIds([]);
+      setShowReclassModal(false);
+      setShowC6BoletoModal(false);
+      setShowCardImportModal(false);
+      setCardImportRows([]);
+      setCardPortadorId('');
+      setContaSearch('');
+      cancelInlineEdit();
+      setFiltros(f => ({ ...f, search: '', planoContaId: '', portadorId: '', centroCustoId: '' }));
+      load(store.getSafeEmpresaId((e as CustomEvent).detail));
+    };
     const dataChangeHandler = () => {
       const current = store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel'));
       setPlanoContas(store.getPlanoContas(current).filter(p => p.nivel === 3 && p.ativo));
@@ -314,6 +366,7 @@ export default function LancamentosPage() {
 
   const filtered = useMemo(() => {
     return lancamentos.filter(l => {
+      if (pendingDelete?.versions.has(l.id)) return false;
       if (filtros.tipo && l.tipo !== filtros.tipo) return false;
       if (filtros.status && l.status !== filtros.status) return false;
       if (filtros.portadorId && l.portadorId !== filtros.portadorId) return false;
@@ -342,7 +395,7 @@ export default function LancamentosPage() {
       }
       return true;
     }).sort((a, b) => b.data.localeCompare(a.data));
-  }, [lancamentos, filtros, planoContas]);
+  }, [lancamentos, filtros, planoContas, pendingDelete]);
 
   // Paginação — evita renderizar milhares de linhas de uma vez (lento e desnecessário).
   useEffect(() => { setPage(1); }, [filtros, pageSize]);
@@ -436,18 +489,41 @@ export default function LancamentosPage() {
     setShowModal(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
+    if (saving) return;
+    if (!empresaId || empresaId !== store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel')) ||
+        (form.empresaId && form.empresaId !== empresaId)) {
+      toast.error('A empresa mudou. Abra novamente o lançamento.');
+      return;
+    }
+    if (editItem && !store.getLancamentos(empresaId).some(item => item.id === editItem.id && item.updatedAt === editItem.updatedAt)) {
+      toast.error('O lançamento foi alterado ou removido. Reabra o registro antes de salvar.');
+      return;
+    }
+    const amount = parseMoney(form.valor);
+    if (!Number.isFinite(amount) || amount <= 0 || !form.descricao?.trim()) {
+      toast.error('Informe uma descrição e um valor maior que zero.');
+      return;
+    }
+    if (!form.data || store.isPeriodLocked(empresaId, form.data)) {
+      toast.error('Informe uma data em um período aberto.');
+      return;
+    }
+    if (!editItem && form.isRecorrente && (!Number.isInteger(form.parcelas) || !form.parcelas || form.parcelas < 2 || form.parcelas > 360)) {
+      toast.error('Informe de 2 a 360 parcelas.');
+      return;
+    }
     if (form.tipoTransacao === 'transferencia') {
       if (!form.descricao || !form.valor || !form.portadorId || !form.portadorDestinoId || !form.data) {
         toast.error('Preencha todos os campos da transferência.');
         return;
       }
       if (form.portadorId === form.portadorDestinoId) {
-        toast.success('Os portadores de origem e destino devem ser diferentes.');
+        toast.error('Os portadores de origem e destino devem ser diferentes.');
         return;
       }
       setSaving(true);
-      await new Promise(r => setTimeout(r, 300));
+
 
       try {
         if (editItem) {
@@ -483,7 +559,9 @@ export default function LancamentosPage() {
         });
 
         setLancamentos(store.getLancamentos(empresaId));
+        if (!editItem) setDraft(null);
         setShowModal(false);
+        toast.success('Lançamento salvo.');
       } catch (e) {
         toast.error((e as Error).message);
       } finally {
@@ -496,7 +574,7 @@ export default function LancamentosPage() {
         return;
       }
       setSaving(true);
-      await new Promise(r => setTimeout(r, 300));
+
 
       try {
         const isEditTransf = editItem && (editItem.planoContaId === 'transf' || (() => {
@@ -513,14 +591,11 @@ export default function LancamentosPage() {
           }
         }
 
-        const baseDate = new Date(form.data! + 'T12:00:00');
         const count = form.isRecorrente ? Math.max(2, form.parcelas || 2) : 1;
         const nowIso = editItem?.createdAt || new Date().toISOString();
 
         for (let i = 0; i < count; i++) {
-          const dt = new Date(baseDate);
-          dt.setMonth(dt.getMonth() + i);
-          const dataIso = dt.toISOString().split('T')[0];
+          const dataIso = installmentDate(form.data, i);
           
           let desc = form.descricao!;
           if (count > 1) desc = `${desc} (${i + 1}/${count})`;
@@ -550,7 +625,9 @@ export default function LancamentosPage() {
         }
 
         setLancamentos(store.getLancamentos(empresaId));
+        if (!editItem) setDraft(null);
         setShowModal(false);
+        toast.success('Lançamento salvo.');
       } catch (e) {
         toast.error((e as Error).message);
       } finally {
@@ -559,27 +636,54 @@ export default function LancamentosPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirmAsync('Deseja excluir este lançamento?'))) return;
-    try {
-      store.deleteLancamento(id);
-      setLancamentos(store.getLancamentos(empresaId));
-      setSelectedIds(prev => prev.filter(x => x !== id));
-    } catch (e) {
-      toast.error((e as Error).message);
+  const queueDelete = async (ids: string[]) => {
+    if (pendingDelete) {
+      toast.info('Conclua ou desfaça a exclusão anterior.');
+      return;
     }
+    const user = store.getCurrentUser()?.id;
+    if (!user || !empresaId || !ids.length) return;
+    const selected = new Set(ids);
+    const entries = filtered.filter(entry => selected.has(entry.id) && entry.empresaId === empresaId);
+    if (entries.length !== selected.size || entries.some(entry => store.isPeriodLocked(empresaId, entry.data))) {
+      toast.error('Revise a seleção. Há itens ocultos, indisponíveis ou de períodos fechados.');
+      return;
+    }
+    const versions = new Map(entries.map(entry => [entry.id, entry.updatedAt]));
+    const label = entries.length === 1 ? 'este lançamento' : entries.length + ' lançamentos';
+    if (!await confirmAsync('Excluir ' + label + '? Você terá 8 segundos para desfazer. Sair da tela nesse intervalo cancela a exclusão.')) return;
+    if (store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel')) !== empresaId) return;
+    setSelectedIds([]);
+    setPendingDelete({ company: empresaId, user, versions });
   };
 
-  const handleBulkDelete = async () => {
-    if (!(await confirmAsync(`Deseja excluir os ${selectedIds.length} lançamentos selecionados?`))) return;
-    try {
-      selectedIds.forEach(id => store.deleteLancamento(id));
-      setLancamentos(store.getLancamentos(empresaId));
-      setSelectedIds([]);
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
+  useEffect(() => {
+    if (!pendingDelete || pendingDelete.company !== empresaId) return;
+    const { user, versions } = pendingDelete;
+    const timer = window.setTimeout(() => {
+      setPendingDelete(null);
+      if (store.getCurrentUser()?.id !== user || store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel')) !== empresaId) return;
+      try {
+        const current = store.getLancamentos(empresaId).filter(entry => versions.has(entry.id));
+        if (current.length !== versions.size || current.some(entry =>
+          entry.empresaId !== empresaId || entry.updatedAt !== versions.get(entry.id) || store.isPeriodLocked(empresaId, entry.data)
+        )) {
+          toast.error('Os registros mudaram. A exclusão foi cancelada.');
+          return;
+        }
+        for (const entry of current) store.deleteLancamento(entry.id);
+        toast.success('Exclusão registrada localmente.');
+      } catch (e) {
+        toast.error((e as Error).message);
+      } finally {
+        setLancamentos(store.getLancamentos(empresaId));
+      }
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [pendingDelete, empresaId]);
+
+  const handleDelete = (id: string) => queueDelete([id]);
+  const handleBulkDelete = () => queueDelete(selectedIds);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -1095,7 +1199,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
       </div>
 
       <div className="page-body">
-        <GeminiQuickEntry empresaId={empresaId} onSuccess={() => load(empresaId)} />
+        <GeminiQuickEntry key={empresaId} empresaId={empresaId} onSuccess={() => load(empresaId)} />
 
         <LancamentosInsights lancamentos={filtered} planoContas={planoContas} onSelectMissing={selectMissing} />
 
@@ -1150,6 +1254,19 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
           </div>
         </div>
 
+        {pendingDelete && (
+          <div className="portal-tools portal-undo no-print" role="status">
+            Exclusão pendente ({pendingDelete.versions.size})
+            <button type="button" onClick={() => setPendingDelete(null)}>Desfazer</button>
+          </div>
+        )}
+        {draft && !showModal && draft.empresaId === empresaId && (
+          <div className="portal-tools no-print" role="status">
+            Rascunho nesta tela
+            <button type="button" onClick={() => { setForm(draft); setEditItem(null); setContaSearch(''); setShowModal(true); }}>Retomar</button>
+            <button type="button" onClick={() => setDraft(null)}>Descartar</button>
+          </div>
+        )}
         {/* Filters */}
         <div className="card card-sm" style={{ marginBottom: 20 }}>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -1224,6 +1341,14 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                 <AlertTriangle size={12} color="var(--yellow)" /> Ver Sem Plano ({filtered.filter(l => l.planoContaId !== 'transf' && (!l.planoContaId || !planoContas.some(pc => pc.id === l.planoContaId))).length})
               </label>
             </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={saveFilter}>Salvar filtro</button>
+            {savedFilter && <>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFiltros(savedFilter)}>Usar filtro salvo</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
+                setSavedFilter(null);
+                try { sessionStorage.removeItem(filterKey); } catch { /* Memória local */ }
+              }}>Excluir filtro salvo</button>
+            </>}
             {(filtros.tipo || filtros.status || filtros.portadorId || filtros.search || filtros.mes || filtros.semPlano || filtros.planoContaId || filtros.dataIni || filtros.dataFim) && (
               <button className="btn btn-ghost btn-sm" style={{ marginBottom: 4 }} onClick={() => setFiltros({ tipo: '', status: '', portadorId: '', search: '', mes: '', semPlano: false, centroCustoId: '', planoContaId: '', dataIni: '', dataFim: '' })}>
                 <X size={13} /> Limpar Restrições
@@ -1704,7 +1829,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
             </div>
 
             <div className="form-actions" style={{ marginTop: 24 }}>
-              <button className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
+              <button className="btn btn-secondary" onClick={() => { if (!editItem) setDraft(null); setShowModal(false); }}>Cancelar</button>
               <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Salvando...' : 'Salvar'}</button>
             </div>
           </div>

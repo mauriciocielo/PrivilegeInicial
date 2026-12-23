@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import ConnectionStatus from '../../components/ConnectionStatus';
 import { store, User } from '../../lib/store';
 import Sidebar from '../../components/Sidebar';
 import TermoSistemaAceite from '../../components/TermoSistemaAceite';
@@ -188,8 +189,10 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
 
   return (
     <div className={`app-layout ${isSidebarCompact ? 'sidebar-compact' : ''}${ocultarSidebarConsorcio ? ' app-layout-sem-menu' : ''}`}>
+      <a className="portal-skip" href="#portal-conteudo">Ir para o conteúdo</a>
       {!ocultarSidebarConsorcio && <Sidebar role={currentUser.role as any} />}
-      <main className="main-content" style={ocultarSidebarConsorcio ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : undefined}>
+      <main id="portal-conteudo" tabIndex={-1} className="main-content" style={ocultarSidebarConsorcio ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : undefined}>
+        <ConnectionStatus />
         {authorized ? (
           children
         ) : (

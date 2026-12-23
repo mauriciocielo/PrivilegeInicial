@@ -23,7 +23,7 @@ export default function TermoPrivilegeLeoPage() {
   return (
     <div style={{ background: '#fdfdfd', color: '#262626', minHeight: '100vh' }}>
       <header style={{ borderBottom: '1px solid #e5e5e5', background: '#fff' }}>
-        <div style={{ maxWidth: 860, margin: '0 auto', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 'var(--site-shell)', margin: '0 auto', padding: '16px var(--site-gutter)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <Link href="/financas-pessoais" style={{ color: '#600000', fontWeight: 800, fontSize: 18, textDecoration: 'none' }}>
             Privilege Léo
           </Link>
@@ -33,7 +33,7 @@ export default function TermoPrivilegeLeoPage() {
         </div>
       </header>
 
-      <main style={{ maxWidth: 860, margin: '0 auto', padding: '36px 20px 80px', fontSize: 15 }}>
+      <main className="public-copy" style={{ maxWidth: 860, margin: '0 auto', padding: '36px var(--site-gutter) 80px', fontSize: 15 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#600000', marginBottom: 8 }}>
           <ShieldCheck size={22} />
           <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>LGPD · Lei 13.709/2018</span>
