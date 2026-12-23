@@ -185,7 +185,7 @@ export default function NfeCertificadoModal({
 
   return (
     <div style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999,
+      position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', zIndex: 9999,
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
     }}>
       <div style={{

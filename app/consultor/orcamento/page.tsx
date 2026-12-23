@@ -120,7 +120,7 @@ export default function OrcamentoPage() {
   return (
     <>
       <div className="page-header glass-header" style={{
-        background: 'rgba(255, 255, 255, 0.4)',
+        background: 'var(--dk-bg-branco-translucido, rgba(255, 255, 255, 0.4))',
         backdropFilter: 'blur(24px)',
         borderBottom: '1px solid rgba(255,255,255,0.3)',
       }}>

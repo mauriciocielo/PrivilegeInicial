@@ -391,7 +391,7 @@ export default function SaasEscritoriosNfseTab() {
         <div
           onClick={() => setShowModal(false)}
           style={{
-            position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', backdropFilter: 'blur(4px)', zIndex: 9999,
+            position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', zIndex: 9999,
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
           }}
         >

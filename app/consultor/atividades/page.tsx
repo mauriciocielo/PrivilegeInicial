@@ -1123,7 +1123,7 @@ export default function AtividadesTempoPage() {
       {/* Modal de Lançamento Manual de Tempo de Atendimento */}
       {showManualModal && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setShowManualModal(false)}
         >
           <div className="card" style={{ width: 480, maxWidth: '96vw', padding: 24, position: 'relative' }}>

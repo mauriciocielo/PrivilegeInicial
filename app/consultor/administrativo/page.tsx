@@ -1274,7 +1274,7 @@ export default function AdministrativoPage() {
                     boxShadow: '0 10px 40px rgba(0,0,0,0.08)', background: 'var(--bg-card)',
                     position: 'relative'
                   }}>
-                    <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-light)', zIndex: 10, position: 'relative', background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(10px)' }}>
+                    <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-light)', zIndex: 10, position: 'relative', background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.9))', backdropFilter: 'blur(10px)' }}>
                        <h3 style={{ fontSize: 17, margin: 0, fontWeight: 800, color: 'var(--text-primary)' }}>
                           Radar Global de Operações
                        </h3>

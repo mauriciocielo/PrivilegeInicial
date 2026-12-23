@@ -1914,7 +1914,7 @@ export default function AgendaPage() {
       {isModalOpen && (
         <div
           className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1100, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1100, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setIsModalOpen(false)}
         >
           <div className="card modal-create" style={{ width: 500, maxWidth: '96vw', maxHeight: '90vh', overflowY: 'auto', padding: 24, position: 'relative' }}>
@@ -2127,7 +2127,7 @@ export default function AgendaPage() {
       {dossieModal && (
         <div
           className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setDossieModal(null)}
         >
           <div className="card modal-create" style={{ width: 580, maxWidth: '96vw', maxHeight: '88vh', overflowY: 'auto', padding: 24, position: 'relative' }}>
@@ -2186,7 +2186,7 @@ export default function AgendaPage() {
       {ataModalTask && (
         <div
           className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setAtaModalTask(null)}
         >
           <div className="card modal-create" style={{ width: 540, maxWidth: '96vw', padding: 24, position: 'relative' }}>
@@ -2232,7 +2232,7 @@ export default function AgendaPage() {
       {showLogsModal && (
         <div
           className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setShowLogsModal(false)}
         >
           <div className="card modal-create" style={{ width: 680, maxWidth: '96vw', maxHeight: '88vh', overflowY: 'auto', padding: 24, position: 'relative' }}>
@@ -2337,7 +2337,7 @@ export default function AgendaPage() {
       {showGruposModal && (
         <div
           className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setShowGruposModal(false)}
         >
           <div className="card" style={{ width: 620, maxWidth: '96vw', maxHeight: '88vh', overflowY: 'auto', padding: 24, position: 'relative' }}>

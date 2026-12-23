@@ -242,6 +242,29 @@ const condominioNav: { section: string; items: NavItem[] }[] = [
     ]
   }
 ];
+// Seção e nome no caminho do topo para telas que não aparecem no menu lateral.
+const TELAS_FORA_DO_MENU: Record<string, [string, string]> = {
+  '/consultor/balanco-patrimonial': ['Financeiro', 'Balanço Patrimonial'],
+  '/consultor/endividamento': ['Financeiro', 'Endividamento e Empréstimos'],
+  '/consultor/imobilizado': ['Financeiro', 'Ativo Imobilizado'],
+  '/consultor/indicadores': ['Financeiro', 'Indicadores Mensais'],
+  '/consultor/politicas': ['Financeiro', 'Políticas Financeiras'],
+  '/consultor/controle-orcamentario': ['Financeiro', 'Controle Orçamentário'],
+  '/consultor/contas-erp': ['Financeiro', 'Contas ERP'],
+  '/consultor/integracao-c6': ['Financeiro', 'Integração C6 Bank'],
+  '/consultor/open-finance': ['Financeiro', 'Open Finance'],
+  '/consultor/bpo': ['Financeiro', 'BPO Financeiro'],
+  '/consultor/valuation': ['Análises', 'Valuation'],
+  '/consultor/simulador-cenarios': ['Análises', 'Simulador de Cenários'],
+  '/consultor/benchmarking': ['Análises', 'Benchmarking'],
+  '/consultor/report-board': ['Análises', 'Relatório Gerencial'],
+  '/consultor/inteligencia': ['Análises', 'Inteligência'],
+  '/consultor/risco-fiscal': ['Fiscal', 'Risco Fiscal'],
+  '/consultor/inteligencia-tributaria': ['Fiscal', 'Inteligência Tributária'],
+  '/consultor/nfse/resumo-contador': ['Fiscal', 'Resumo do Contador'],
+  '/consultor/perfil-disc': ['Pessoas', 'Perfil DISC'],
+};
+
 export default function Sidebar({ role }: { role: 'administrador' | 'consultor' | 'cliente' }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -874,6 +897,9 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
       );
       if (prefix) return { section: sec.section, label: prefix.label };
     }
+    // Telas abertas por atalhos (painel, relatórios, Ctrl+K) e que não estão no menu lateral.
+    const foraDoMenu = pathname && Object.entries(TELAS_FORA_DO_MENU).find(([href]) => pathname.replace(/^\/cliente\//, '/consultor/').startsWith(href));
+    if (foraDoMenu) return { section: foraDoMenu[1][0], label: foraDoMenu[1][1] };
     return {
       section: nav[0]?.section || 'Privilege',
       label: isConsultorOrAdmin ? 'Painel Consultor' : 'Painel do Cliente',

@@ -334,7 +334,7 @@ export default function NfeGraficoMensalArquivos({
               />
               <Tooltip
                 contentStyle={{
-                  background: 'rgba(255, 255, 255, 0.98)',
+                  background: 'var(--dk-bg-branco-translucido, rgba(255, 255, 255, 0.98))',
                   backdropFilter: 'blur(8px)',
                   border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)',
                   borderRadius: 10,
@@ -422,7 +422,7 @@ export default function NfeGraficoMensalArquivos({
               />
               <Tooltip
                 contentStyle={{
-                  background: 'rgba(255, 255, 255, 0.98)',
+                  background: 'var(--dk-bg-branco-translucido, rgba(255, 255, 255, 0.98))',
                   border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)',
                   borderRadius: 10,
                   boxShadow: '0 4px 14px rgba(0,0,0,0.08)',
@@ -471,7 +471,7 @@ export default function NfeGraficoMensalArquivos({
               />
               <Tooltip
                 contentStyle={{
-                  background: 'rgba(255, 255, 255, 0.98)',
+                  background: 'var(--dk-bg-branco-translucido, rgba(255, 255, 255, 0.98))',
                   border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)',
                   borderRadius: 10,
                   boxShadow: '0 4px 14px rgba(0,0,0,0.08)',

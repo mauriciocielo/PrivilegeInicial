@@ -1612,7 +1612,7 @@ export default function FinancasPessoaisObrasTab({
 
       {/* Modal Lançar Gasto / Diária na Obra */}
       {modalGastoObraId && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalGastoObraId('')}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalGastoObraId('')}>
           <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 480, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800 }}>+ Gasto ou Diária na Obra</h3>
@@ -1677,7 +1677,7 @@ export default function FinancasPessoaisObrasTab({
 
       {/* Modal Aprovar & Comprar */}
       {modalAprovar && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalAprovar(null)}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalAprovar(null)}>
           <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 460, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800 }}>✅ Aprovar Compra — {modalAprovar.proposta.fornecedorNome}</h3>

@@ -270,7 +270,7 @@ export default function BpoDashboardPage() {
                    <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: 'var(--dk-tx-0369a1, #0369a1)' }}>Aviso Prévio (Lembrete Saudável)</div>
                    <div className="badge" style={{ background: '#0284c7', color: '#fff', fontWeight: 800, padding: '6px 12px' }}>- 3 DIAS DO VENCIMENTO</div>
                  </div>
-                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'rgba(255,255,255,0.7)', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #0369a1', marginTop: 16, color: 'var(--dk-tx-0c4a6e, #0c4a6e)', fontWeight: 500, lineHeight: 1.5 }}>
+                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.7))', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #0369a1', marginTop: 16, color: 'var(--dk-tx-0c4a6e, #0c4a6e)', fontWeight: 500, lineHeight: 1.5 }}>
                    "Olá <strong>{'{nome_sacado}'}</strong>, passando para lembrar com carinho sobre o vencimento da fatura no valor de <strong>R$ {'{valor}'}</strong> dia <strong>{'{data}'}</strong>. Documentos bancários seguem no anexo abaixo."
                  </div>
                </div>
@@ -280,7 +280,7 @@ export default function BpoDashboardPage() {
                    <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>Cobrança Extrajudicial</div>
                    <div className="badge" style={{ background: '#dc2626', color: '#fff', fontWeight: 800, padding: '6px 12px' }}>+ 5 DIAS DE ATRASO</div>
                  </div>
-                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'rgba(255,255,255,0.7)', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #b91c1c', marginTop: 16, color: 'var(--dk-tx-7f1d1d, #7f1d1d)', fontWeight: 500, lineHeight: 1.5 }}>
+                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.7))', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #b91c1c', marginTop: 16, color: 'var(--dk-tx-7f1d1d, #7f1d1d)', fontWeight: 500, lineHeight: 1.5 }}>
                    "Olá <strong>{'{nome_sacado}'}</strong>, identificamos um atraso sistêmico no título de <strong>R$ {'{valor}'}</strong>, expirado em <strong>{'{data}'}</strong>. Deseja que eu emita urgentemente uma 2ª via com os juros calculados?"
                  </div>
                </div>

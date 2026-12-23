@@ -249,7 +249,7 @@ export default function MarketingPlanoAcaoPage() {
       </div>
 
       {editingAction && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999, padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999, padding: 16 }}>
           <div className="card" style={{ width: '100%', maxWidth: 580, padding: 22, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>Editar Ação 5W2H</h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>

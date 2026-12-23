@@ -1765,7 +1765,7 @@ tbody td {
 .stat-card .stat-value {
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
-  color: #000000;
+  color: var(--dk-tx-000000, #000000);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
@@ -3407,15 +3407,15 @@ textarea:focus-visible {
 
 /* Refinamento global das superfícies internas (.app-layout) no padrão Private Banking SaaS */
 .app-layout .saas-sidebar {
-  background: linear-gradient(180deg, #ffffff 0%, #fcfbf9 100%);
-  border-right: 1px solid #e3dfd7;
+  background: linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-fcfbf9, #fcfbf9) 100%);
+  border-right: 1px solid var(--dk-bd-e3dfd7, #e3dfd7);
 }
 
 .app-layout .saas-topbar {
   background: rgba(255, 255, 255, 0.88) !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
-  border-bottom: 1px solid #e3dfd7 !important;
+  border-bottom: 1px solid var(--dk-bd-e3dfd7, #e3dfd7) !important;
 }
 
 .app-layout .saas-nav-link.active {
@@ -3427,7 +3427,7 @@ textarea:focus-visible {
 
 .app-layout .page-header {
   background: transparent !important;
-  border-bottom: 1px solid #e6e2d9 !important;
+  border-bottom: 1px solid var(--dk-bd-e6e2d9, #e6e2d9) !important;
   padding: 24px 32px !important;
 }
 
@@ -3453,60 +3453,60 @@ textarea:focus-visible {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 99px;
-  border: 1px solid #e2dfd7;
-  background: #faf9f6;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
+  background: var(--dk-bg-faf9f6, #faf9f6);
   color: var(--text-secondary);
   letter-spacing: 0.01em;
 }
 
 .app-layout .badge-green {
-  background: #f5fbf7;
-  border-color: #cbe3d3;
-  color: #166534;
+  background: var(--dk-bg-f5fbf7, #f5fbf7);
+  border-color: var(--dk-bd-cbe3d3, #cbe3d3);
+  color: var(--dk-tx-166534, #166534);
 }
 
 .app-layout .badge-red {
-  background: #fdf6f6;
-  border-color: #ecc9c9;
-  color: #991b1b;
+  background: var(--dk-bg-fdf6f6, #fdf6f6);
+  border-color: var(--dk-bd-ecc9c9, #ecc9c9);
+  color: var(--dk-tx-991b1b, #991b1b);
 }
 
 .app-layout .badge-yellow,
 .app-layout .badge-amber,
 .app-layout .badge-gold {
-  background: #fbf8f1;
-  border-color: #e4d7b7;
-  color: #846522;
+  background: var(--dk-bg-fbf8f1, #fbf8f1);
+  border-color: var(--dk-bd-e4d7b7, #e4d7b7);
+  color: var(--dk-tx-846522, #846522);
 }
 
 .app-layout .badge-blue,
 .app-layout .badge-purple,
 .app-layout .badge-teal,
 .app-layout .badge-gray {
-  background: #f6f5f2;
-  border-color: #dedad1;
-  color: #4a4945;
+  background: var(--dk-bg-f6f5f2, #f6f5f2);
+  border-color: var(--dk-bd-dedad1, #dedad1);
+  color: var(--dk-tx-4a4945, #4a4945);
 }
 
 /* Formulários mais arejados */
 .app-layout .form-control,
 .app-layout .form-input {
-  background: #fcfbf9;
-  border-color: #dfdcd4;
+  background: var(--dk-bg-fcfbf9, #fcfbf9);
+  border-color: var(--dk-bd-dfdcd4, #dfdcd4);
   min-height: 38px;
 }
 
 .app-layout .form-control:hover:not(:focus),
 .app-layout .form-input:hover:not(:focus) {
-  border-color: #c5bfb2;
-  background: #ffffff;
+  border-color: var(--dk-bd-c5bfb2, #c5bfb2);
+  background: var(--dk-bg-ffffff, #ffffff);
 }
 
 /* Cartões e KPIs com profundidade sutil e toque dourado/vinho no hover */
 .app-layout .card,
 .app-layout .glass-card {
   background: var(--bg-card) !important;
-  border: 1px solid #e2dfd7 !important;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7) !important;
   border-radius: 14px !important;
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.035), 0 8px 20px -6px rgba(20, 20, 19, 0.04) !important;
   backdrop-filter: none !important;
@@ -3522,7 +3522,7 @@ textarea:focus-visible {
 .app-layout .stat-card,
 .app-layout .kpi-card {
   background: var(--bg-card) !important;
-  border: 1px solid #e2dfd7 !important;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7) !important;
   border-radius: 14px !important;
   padding: 18px 20px !important;
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03), 0 6px 16px -6px rgba(20, 20, 19, 0.035) !important;
@@ -3564,22 +3564,22 @@ textarea:focus-visible {
 }
 
 .app-layout .btn-secondary {
-  background: linear-gradient(180deg, #ffffff 0%, #faf9f6 100%) !important;
-  border: 1px solid #dcd8ce !important;
+  background: linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%) !important;
+  border: 1px solid var(--dk-bd-dcd8ce, #dcd8ce) !important;
   color: var(--text-primary) !important;
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.035) !important;
 }
 
 .app-layout .btn-secondary:hover:not(:disabled) {
-  background: #ffffff !important;
-  border-color: #c5bfb2 !important;
+  background: var(--dk-bg-ffffff, #ffffff) !important;
+  border-color: var(--dk-bd-c5bfb2, #c5bfb2) !important;
   box-shadow: 0 2px 6px rgba(20, 20, 19, 0.06) !important;
 }
 
 /* Todas as tabelas internas (NFS-e, NF-e, Léo, BPO) com acabamento Private Banking */
 .app-layout .table-wrap {
   border-radius: 14px;
-  border: 1px solid #e2dfd7;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
   background: var(--bg-card);
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
 }
@@ -3591,20 +3591,20 @@ textarea:focus-visible {
 }
 
 .app-layout .table-wrap thead th {
-  background: #faf9f6 !important;
+  background: var(--dk-bg-faf9f6, #faf9f6) !important;
   color: var(--text-muted) !important;
   font-size: 11.5px !important;
   font-weight: 700 !important;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 12px 16px !important;
-  border-bottom: 1px solid #e6e2d9 !important;
+  border-bottom: 1px solid var(--dk-bd-e6e2d9, #e6e2d9) !important;
   white-space: nowrap;
 }
 
 .app-layout .table-wrap tbody td {
   padding: 13px 16px !important;
-  border-bottom: 1px solid #f0ede6;
+  border-bottom: 1px solid var(--dk-bd-f0ede6, #f0ede6);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
@@ -3614,7 +3614,7 @@ textarea:focus-visible {
 }
 
 .app-layout .table-wrap tbody tr:hover {
-  background-color: #faf9f5;
+  background-color: var(--dk-bg-faf9f5, #faf9f5);
 }
 
 /* Modais com foco elegante */
@@ -3626,14 +3626,14 @@ textarea:focus-visible {
 
 .app-layout .modal {
   border-radius: 16px;
-  border: 1px solid #e2dfd7;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
   box-shadow: 0 24px 60px -12px rgba(20, 20, 19, 0.24);
 }
 
 /* Segmented Tabs clean nas telas internas */
 .app-layout .quick-tabs {
   background: var(--bg-secondary);
-  border: 1px solid #e2dfd7;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
   border-radius: 12px;
   padding: 4px;
   gap: 4px;
@@ -4840,3 +4840,44 @@ dialog.portal-confirm {
 .assistente-rodape summary { cursor: pointer; }
 .assistente-rodape ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
 .assistente-rodape button { flex-shrink: 0; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); border-radius: 8px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
+
+/* Tema escuro: transparências brancas da camada visual do portal. */
+[data-theme="dark"] .app-layout .saas-topbar { background: color-mix(in srgb, var(--bg-card) 90%, transparent) !important; }
+[data-theme="dark"] .app-layout .quick-tabs .btn-secondary:hover { background: rgba(255, 255, 255, 0.06) !important; }
+
+/* Padronização das tabelas sem classe própria: mesmo acabamento das tabelas em .table-wrap.
+   :where() mantém a prioridade mínima — estilos escritos na tela e classes próprias continuam valendo. */
+@media screen {
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) thead th {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 12px 16px;
+    color: var(--text-muted);
+    background: var(--dk-bg-faf9f6, #faf9f6);
+    border-bottom: 1px solid var(--dk-bd-e6e2d9, #e6e2d9);
+  }
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) tbody td {
+    padding: 12px 16px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) tbody tr { border-bottom-color: var(--dk-bd-f0ede6, #f0ede6); }
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) tbody tr:hover { background: var(--dk-bg-faf9f5, #faf9f5); }
+}
+
+/* Variantes de botão usadas nas telas e que não tinham estilo (apareciam com o cinza do navegador). */
+.btn-warning {
+  background: var(--bg-card);
+  color: var(--yellow);
+  border-color: color-mix(in srgb, var(--yellow) 40%, transparent);
+}
+.btn-warning:hover:not(:disabled) { background: var(--yellow); color: #fff; border-color: var(--yellow); }
+[data-theme="dark"] .btn-warning { color: #f5c46b; border-color: #f5c46b66; }
+[data-theme="dark"] .btn-warning:hover:not(:disabled) { background: #b45309; color: #fff; }
+.btn-outline {
+  background: transparent;
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+.btn-outline:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); color: var(--accent); }

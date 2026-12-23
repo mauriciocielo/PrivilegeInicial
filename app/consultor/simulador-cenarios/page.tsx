@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Sliders, FlaskConical, Target } from 'lucide-react';
+import { Sliders } from 'lucide-react';
 import { store, Empresa } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 
@@ -45,18 +45,14 @@ export default function SimuladorPage() {
   if (!empresa) return <div style={{ padding: 40 }}>Aguardando conexão...</div>;
 
   return (
-    <div style={{ padding: 32 }}>
-      <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(139, 92, 246, 0.1)', color: '#8b5cf6', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <FlaskConical size={24} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0, color: 'var(--text-primary)' }}>Simulador de Cenários Máximos</h1>
-            <p style={{ fontSize: 15.5, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>Teste de Hipóteses Críticas em Tempo Real: {empresa.nomeFantasia}</p>
-          </div>
+    <div>
+      <div className="page-header">
+        <div>
+          <div className="page-title">Simulador de Cenários Máximos</div>
+          <div className="page-subtitle">Teste de Hipóteses Críticas em Tempo Real: {empresa.nomeFantasia}</div>
         </div>
       </div>
+      <div className="page-body">
       
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 32 }}>
         
@@ -136,6 +132,7 @@ export default function SimuladorPage() {
              </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -2500,7 +2500,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Pagamento Pix Sicoob */}
       {modalPix && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setModalPix(false)}
         >
           <div
@@ -2719,7 +2719,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Conciliação Inteligente de Extrato com IA */}
       {previewExtrato && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => !confirmandoExtrato && setPreviewExtrato(null)}
         >
           <div
@@ -3008,7 +3008,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Novo Lançamento */}
       {modalNovo && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setModalNovo(false)}
         >
           <div className="fp-modal-card" style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
@@ -3333,7 +3333,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Meta */}
       {modalMeta && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setModalMeta(false)}
         >
           <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 400, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>

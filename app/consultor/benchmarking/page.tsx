@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Activity, BarChart2 } from 'lucide-react';
+import { BarChart2 } from 'lucide-react';
 import { store, Empresa } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 
@@ -27,18 +27,14 @@ export default function BenchmarkingPage() {
   ];
 
   return (
-    <div style={{ padding: 32 }}>
-      <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(245, 158, 11, 0.1)', color: 'var(--dk-tx-f59e0b, #f59e0b)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Activity size={24} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0, color: 'var(--text-primary)' }}>Benchmarking Cloud & Big Data</h1>
-            <p style={{ fontSize: 15.5, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>Análise Competitiva de Setor vs. Padrões Fechados de Mercado.</p>
-          </div>
+    <div>
+      <div className="page-header">
+        <div>
+          <div className="page-title">Benchmarking Cloud & Big Data</div>
+          <div className="page-subtitle">Análise Competitiva de Setor vs. Padrões Fechados de Mercado.</div>
         </div>
       </div>
+      <div className="page-body">
       
       <div className="glass-card" style={{ padding: 32, marginBottom: 32, border: '1px solid var(--accent)' }}>
          <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -89,6 +85,7 @@ export default function BenchmarkingPage() {
              </div>
           </div>
         ))}
+      </div>
       </div>
     </div>
   );
