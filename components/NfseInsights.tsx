@@ -285,7 +285,7 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
           flexWrap: 'wrap',
           gap: 12,
           paddingBottom: expandido ? 14 : 0,
-          borderBottom: expandido ? '1px solid var(--border-light, #efede8)' : 'none',
+          borderBottom: expandido ? '1px solid var(--border-light, var(--dk-bd-efede8, #efede8))' : 'none',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -294,7 +294,7 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
           </span>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+              <strong style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                 Auditoria & Leitura das Notas de Serviço
               </strong>
               <span className="badge badge-gray">
@@ -363,8 +363,8 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
                 <div
                   key={item.id}
                   style={{
-                    background: '#ffffff',
-                    border: '1px solid #e2dfd7',
+                    background: 'var(--dk-bg-ffffff, #ffffff)',
+                    border: '1px solid var(--dk-bd-e2dfd7, #e2dfd7)',
                     borderRadius: 12,
                     padding: '15px 16px',
                     display: 'flex',
@@ -389,7 +389,7 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
                         >
                           <Icone size={15} />
                         </div>
-                        <span style={{ fontSize: 14.5, fontWeight: 700, color: '#111827' }}>
+                        <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>
                           {item.titulo}
                         </span>
                       </div>
@@ -409,13 +409,13 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
                         </span>
                       )}
                     </div>
-                    <p style={{ margin: 0, fontSize: 14, color: '#4b5563', lineHeight: 1.5 }}>
+                    <p style={{ margin: 0, fontSize: 14, color: 'var(--dk-tx-4b5563, #4b5563)', lineHeight: 1.5 }}>
                       {item.descricao}
                     </p>
                   </div>
 
                   {item.acaoRotulo && item.aoClicarAcao && (
-                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f3f4f6' }}>
+                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dk-bd-f3f4f6, #f3f4f6)' }}>
                       <button
                         type="button"
                         onClick={item.aoClicarAcao}
@@ -423,7 +423,7 @@ Responda em linguagem direta, profissional, em Português do Brasil, formatado c
                           background: 'transparent',
                           border: 'none',
                           padding: 0,
-                          color: '#600000',
+                          color: 'var(--dk-tx-600000, #600000)',
                           fontSize: 14,
                           fontWeight: 600,
                           cursor: 'pointer',

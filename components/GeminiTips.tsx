@@ -207,11 +207,11 @@ Responda em Português do Brasil com postura de Conselheiro Financeiro de BPO de
               <Sparkles size={15} />
             </span>
             <div>
-              <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+              <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                 Análise Gerencial do Período
               </span>
               {!expandido && (
-                <span style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', marginLeft: 8 }}>
+                <span style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginLeft: 8 }}>
                   {loading ? 'Atualizando leitura...' : `${tips.length} ponto(s) de atenção disponíveis`}
                 </span>
               )}
@@ -245,8 +245,8 @@ Responda em Português do Brasil com postura de Conselheiro Financeiro de BPO de
                   <div
                     key={index}
                     style={{
-                      background: 'var(--bg-base, #f6f5f2)',
-                      border: '1px solid var(--border, #e2dfd7)',
+                      background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
+                      border: '1px solid var(--border, var(--dk-bd-e2dfd7, #e2dfd7))',
                       borderRadius: 12,
                       padding: 16,
                       display: 'flex',
@@ -258,7 +258,7 @@ Responda em Português do Brasil com postura de Conselheiro Financeiro de BPO de
                       {(() => { const Icone = iconeDe(item.icon); return <Icone size={16} color="var(--accent)" aria-hidden />; })()}
                       <h4 style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)', margin: 0 }}>{item.title}</h4>
                     </div>
-                    <p style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.5, margin: 0 }}>{item.text}</p>
+                    <p style={{ fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', lineHeight: 1.5, margin: 0 }}>{item.text}</p>
                   </div>
                 ))}
               </div>

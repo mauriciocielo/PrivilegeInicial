@@ -135,7 +135,7 @@ export default function RelatorioMensalPage() {
       <div className="stat-card" style={{ borderLeft: `3px solid ${cor}` }}>
         <div className="stat-label">{rotulo}</div>
         <div className="stat-value" style={{ fontSize: 20, color: cor }}>{fmt.currency(valor)}</div>
-        <div style={{ fontSize: 13, marginTop: 4, color: bom === null ? 'var(--text-muted)' : bom ? 'var(--green, #15803d)' : 'var(--red)' }}>
+        <div style={{ fontSize: 13, marginTop: 4, color: bom === null ? 'var(--text-muted)' : bom ? 'var(--green, var(--dk-tx-15803d, #15803d))' : 'var(--red)' }}>
           {v === null ? 'sem mês anterior para comparar' : `${v >= 0 ? '+' : ''}${v}% vs. mês anterior`}
         </div>
       </div>

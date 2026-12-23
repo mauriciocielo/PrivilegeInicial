@@ -259,19 +259,19 @@ export default function FinancasPessoaisAssessorTab() {
   const docsFiltrados = documentos.filter((d) => filtroPasta === 'Todos' || d.pasta === filtroPasta);
 
   if (carregando) {
-    return <div style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>Carregando Assessor Pessoal...</div>;
+    return <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)' }}>Carregando Assessor Pessoal...</div>;
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* 1. Agenda & Lembretes + Google Agenda */}
-      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Calendar size={18} color="var(--accent, #600000)" /> Agenda & Lembretes Pessoais (WhatsApp + Google Agenda)
             </h3>
-            <p style={{ margin: '3px 0 0', fontSize: 13, color: '#6e6c66' }}>
+            <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Diga no WhatsApp: <em>&ldquo;Me lembra amanhã às 9h de pagar a escola&rdquo;</em> ou agende aqui abaixo.
             </p>
           </div>
@@ -280,12 +280,12 @@ export default function FinancasPessoaisAssessorTab() {
               type="button"
               onClick={() => setModalShareAberto(true)}
               className="btn btn-secondary"
-              style={{ borderColor: '#600000', color: '#600000', background: '#fff', borderRadius: 10, fontWeight: 700, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              style={{ borderColor: '#600000', color: 'var(--dk-tx-600000, #600000)', background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 10, fontWeight: 700, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Share2 size={14} /> Compartilhar Agenda (Cônjuge / Cliente)
             </button>
             {googleConnected ? (
-              <span style={{ padding: '6px 12px', borderRadius: 99, background: '#dcfce7', color: '#166534', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ padding: '6px 12px', borderRadius: 99, background: 'var(--dk-bg-dcfce7, #dcfce7)', color: 'var(--dk-tx-166534, #166534)', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <CheckCircle2 size={14} /> Google Agenda Conectado
               </span>
             ) : (
@@ -303,11 +303,11 @@ export default function FinancasPessoaisAssessorTab() {
         </div>
 
         {compartilhamentosAgenda.length > 0 && (
-          <div style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 12, background: '#f6f5f2', border: '1px solid #e6e4de', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
+          <div style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 12, background: 'var(--dk-bg-f6f5f2, #f6f5f2)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
             <Users size={14} color="#600000" />
-            <strong style={{ color: '#141413' }}>Compartilhamento ativo:</strong>
+            <strong style={{ color: 'var(--dk-tx-141413, #141413)' }}>Compartilhamento ativo:</strong>
             {compartilhamentosAgenda.map((c) => (
-              <span key={c.id} style={{ padding: '2px 9px', borderRadius: 99, background: '#fff', border: '1px solid #e6e4de', color: '#3e3d38', fontWeight: 600 }}>
+              <span key={c.id} style={{ padding: '2px 9px', borderRadius: 99, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', color: 'var(--dk-tx-3e3d38, #3e3d38)', fontWeight: 600 }}>
                 {c.souDono ? (c.membroNome || c.membroPhone) : c.donoNome} ({c.escopo === 'agenda_cliente' ? 'Cliente' : 'Cônjuge'} · {c.status})
               </span>
             ))}
@@ -345,13 +345,13 @@ export default function FinancasPessoaisAssessorTab() {
           </div>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             {googleConnected && (
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#1d4ed8', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={lembSyncGoogle} onChange={(e) => setLembSyncGoogle(e.target.checked)} />
                 Criar evento no Google Agenda
               </label>
             )}
             {lembCompartilharCom !== 'privado' && (
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={lembNotificarWhats} onChange={(e) => setLembNotificarWhats(e.target.checked)} />
                 Avisar cônjuge/cliente agora no WhatsApp
               </label>
@@ -373,8 +373,8 @@ export default function FinancasPessoaisAssessorTab() {
                   gap: 10,
                   padding: '10px 14px',
                   borderRadius: 10,
-                  background: l.concluido ? '#f8fafc' : '#fff',
-                  border: '1px solid #e6e4de',
+                  background: l.concluido ? 'var(--dk-bg-f8fafc, #f8fafc)' : 'var(--dk-bg-ffffff, #fff)',
+                  border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
                   opacity: l.concluido ? 0.65 : 1,
                 }}
               >
@@ -393,35 +393,35 @@ export default function FinancasPessoaisAssessorTab() {
                   />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, textDecoration: l.concluido ? 'line-through' : 'none' }}>{l.titulo}</div>
-                    <div style={{ fontSize: 12, color: '#6e6c66', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span>{l.dataHoraIso.replace('T', ' às ')}</span>
                       {l.local && <span>· {l.local}</span>}
                       {l.recorrencia !== 'nenhuma' && <span>· Repete: {l.recorrencia}</span>}
-                      {l.googleEventId && <span style={{ color: '#1d4ed8', fontWeight: 700 }}>· ✓ No Google Agenda</span>}
+                      {l.googleEventId && <span style={{ color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 700 }}>· ✓ No Google Agenda</span>}
                       {l.compartilharCom === 'cliente' && (
-                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#eff6ff', color: '#1d4ed8', fontWeight: 700 }}>
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 700 }}>
                           Cliente{l.clienteNome ? `: ${l.clienteNome}` : ''}
                         </span>
                       )}
                       {l.compartilharCom === 'todos' && (
-                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#f0fdf4', color: '#15803d', fontWeight: 700 }}>
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700 }}>
                           Cônjuge + Cliente{l.clienteNome ? ` (${l.clienteNome})` : ''}
                         </span>
                       )}
                       {l.compartilharCom === 'privado' && (
-                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#f3f2ee', color: '#6e6c66', fontWeight: 700 }}>
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: 'var(--dk-bg-f3f2ee, #f3f2ee)', color: 'var(--dk-tx-6e6c66, #6e6c66)', fontWeight: 700 }}>
                           Privado
                         </span>
                       )}
                       {l.ehCompartilhadoDeOutro && (
-                        <span style={{ padding: '1px 7px', borderRadius: 99, background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>
+                        <span style={{ padding: '1px 7px', borderRadius: 99, background: 'var(--dk-bg-fef3c7, #fef3c7)', color: 'var(--dk-tx-92400e, #92400e)', fontWeight: 700 }}>
                           Compartilhado com você
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
-                <button type="button" className="btn btn-secondary" style={{ color: '#b91c1c', padding: '4px 8px' }} onClick={() => handleExcluir('lembrete', l.id, l.titulo)}>
+                <button type="button" className="btn btn-secondary" style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)', padding: '4px 8px' }} onClick={() => handleExcluir('lembrete', l.id, l.titulo)}>
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -431,12 +431,12 @@ export default function FinancasPessoaisAssessorTab() {
       </div>
 
       {/* 2. Cofre de Documentos Pessoais */}
-      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20 }}>
         <div style={{ marginBottom: 14 }}>
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <FolderLock size={18} color="#a88948" /> Cofre de Documentos Pessoais (PDFs, Garantias, Contratos & Exames)
           </h3>
-          <p style={{ margin: '3px 0 0', fontSize: 13, color: '#6e6c66' }}>
+          <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
             Envie no WhatsApp: <em>&ldquo;Guarda a garantia da TV&rdquo;</em> e depois peça <em>&ldquo;Me manda a garantia da TV&rdquo;</em> para receber o arquivo na hora!
           </p>
         </div>
@@ -490,8 +490,8 @@ export default function FinancasPessoaisAssessorTab() {
                 cursor: 'pointer',
                 fontSize: 12,
                 fontWeight: 700,
-                background: filtroPasta === p ? 'var(--accent, #600000)' : '#f3f2ee',
-                color: filtroPasta === p ? '#fff' : '#4a4945',
+                background: filtroPasta === p ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f2ee, #f3f2ee)',
+                color: filtroPasta === p ? '#fff' : 'var(--dk-tx-4a4945, #4a4945)',
               }}
             >
               {p}
@@ -515,9 +515,9 @@ export default function FinancasPessoaisAssessorTab() {
               <tbody>
                 {docsFiltrados.map((d) => (
                   <tr key={d.id}>
-                    <td><span style={{ padding: '2px 8px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: '#f3f2ee', color: '#4a4945' }}>{d.pasta}</span></td>
+                    <td><span style={{ padding: '2px 8px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: 'var(--dk-bg-f3f2ee, #f3f2ee)', color: 'var(--dk-tx-4a4945, #4a4945)' }}>{d.pasta}</span></td>
                     <td style={{ fontWeight: 700 }}>{d.titulo}</td>
-                    <td style={{ fontSize: 12.5, color: '#6e6c66' }}>{d.arquivoNome}</td>
+                    <td style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>{d.arquivoNome}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
                         {d.temArquivo && (
@@ -529,7 +529,7 @@ export default function FinancasPessoaisAssessorTab() {
                             <Download size={12} /> Baixar
                           </a>
                         )}
-                        <button type="button" className="btn btn-secondary" style={{ color: '#b91c1c', padding: '4px 8px' }} onClick={() => handleExcluir('documento', d.id, d.titulo)}>
+                        <button type="button" className="btn btn-secondary" style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)', padding: '4px 8px' }} onClick={() => handleExcluir('documento', d.id, d.titulo)}>
                           <Trash2 size={13} />
                         </button>
                       </div>
@@ -543,13 +543,13 @@ export default function FinancasPessoaisAssessorTab() {
       </div>
 
       {/* 3. Lista de Compras / Mercado */}
-      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <ShoppingCart size={18} color="#15803d" /> Lista de Compras / Mercado (Sincronizada com WhatsApp)
             </h3>
-            <p style={{ margin: '3px 0 0', fontSize: 13, color: '#6e6c66' }}>
+            <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Diga no WhatsApp: <em>&ldquo;Adiciona arroz, café e leite na lista de mercado&rdquo;</em> ou <em>&ldquo;Minha lista de mercado&rdquo;</em>.
             </p>
           </div>
@@ -598,11 +598,11 @@ export default function FinancasPessoaisAssessorTab() {
                   justifyContent: 'space-between',
                   padding: '9px 12px',
                   borderRadius: 10,
-                  border: '1px solid #e6e4de',
-                  background: c.concluido ? '#f8fafc' : '#fff',
+                  border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
+                  background: c.concluido ? 'var(--dk-bg-f8fafc, #f8fafc)' : 'var(--dk-bg-ffffff, #fff)',
                 }}
               >
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', flex: 1, fontSize: 13.5, fontWeight: 600, textDecoration: c.concluido ? 'line-through' : 'none', color: c.concluido ? '#94a3b8' : '#141413' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', flex: 1, fontSize: 13.5, fontWeight: 600, textDecoration: c.concluido ? 'line-through' : 'none', color: c.concluido ? '#94a3b8' : 'var(--dk-tx-141413, #141413)' }}>
                   <input
                     type="checkbox"
                     checked={c.concluido}
@@ -617,7 +617,7 @@ export default function FinancasPessoaisAssessorTab() {
                   />
                   {c.item}
                 </label>
-                <button type="button" onClick={() => handleExcluir('compra', c.id, c.item)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                <button type="button" onClick={() => handleExcluir('compra', c.id, c.item)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                   <Trash2 size={13} />
                 </button>
               </div>

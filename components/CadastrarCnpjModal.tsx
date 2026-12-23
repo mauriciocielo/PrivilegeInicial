@@ -149,12 +149,12 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
 
   return (
     <div className="modal-overlay nfse-ui" style={{ background: 'rgba(0,0,0,0.6)', zIndex: 9999 }}>
-      <div className="modal" style={{ maxWidth: 600, width: '95%', background: '#ffffff', borderRadius: 12, padding: 0, overflow: 'hidden' }}>
+      <div className="modal" style={{ maxWidth: 600, width: '95%', background: 'var(--dk-bg-ffffff, #ffffff)', borderRadius: 12, padding: 0, overflow: 'hidden' }}>
         {/* Topo */}
-        <div style={{ padding: '18px 24px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#f8fafc' }}>
+        <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--dk-bg-f8fafc, #f8fafc)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Building2 size={20} color="#2563eb" />
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0 }}>
+            <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-0f172a, #0f172a)', margin: 0 }}>
               Cadastrar CNPJs para Monitoramento & Emissão
             </h2>
           </div>
@@ -163,14 +163,14 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
             className="modal-close"
             onClick={onFechar}
             disabled={salvando}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 16, color: '#64748b' }}
+            style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 16, color: 'var(--dk-tx-64748b, #64748b)' }}
           >
             ✕
           </button>
         </div>
 
         {/* Abas Modo */}
-        <div style={{ display: 'flex', borderBottom: '1px solid #e5e7eb', background: '#fafafa', padding: '0 24px' }}>
+        <div style={{ display: 'flex', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', background: 'var(--dk-bg-fafafa, #fafafa)', padding: '0 24px' }}>
           <button
             type="button"
             onClick={() => setModo('individual')}
@@ -178,7 +178,7 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
               padding: '10px 18px',
               fontSize: 14.5,
               fontWeight: modo === 'individual' ? 700 : 500,
-              color: modo === 'individual' ? '#2563eb' : '#64748b',
+              color: modo === 'individual' ? 'var(--dk-tx-2563eb, #2563eb)' : 'var(--dk-tx-64748b, #64748b)',
               borderBottom: modo === 'individual' ? '2px solid #2563eb' : '2px solid transparent',
               background: 'transparent',
               border: 'none',
@@ -197,7 +197,7 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
               padding: '10px 18px',
               fontSize: 14.5,
               fontWeight: modo === 'lote' ? 700 : 500,
-              color: modo === 'lote' ? '#2563eb' : '#64748b',
+              color: modo === 'lote' ? 'var(--dk-tx-2563eb, #2563eb)' : 'var(--dk-tx-64748b, #64748b)',
               borderBottom: modo === 'lote' ? '2px solid #2563eb' : '2px solid transparent',
               background: 'transparent',
               border: 'none',
@@ -216,7 +216,7 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
           {modo === 'individual' ? (
             <form onSubmit={handleSalvarIndividual} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <label style={{ fontSize: 14, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 14, fontWeight: 600, color: 'var(--dk-tx-334155, #334155)', display: 'block', marginBottom: 6 }}>
                   CNPJ da Empresa *
                 </label>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -227,7 +227,7 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
                     placeholder="00.000.000/0000-00"
                     maxLength={18}
                     required
-                    style={{ flex: 1, padding: '9px 12px', fontSize: 15.5, border: '1px solid #cbd5e1', borderRadius: 6, outline: 'none' }}
+                    style={{ flex: 1, padding: '9px 12px', fontSize: 15.5, border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, outline: 'none' }}
                   />
                   <button
                     type="button"
@@ -242,7 +242,7 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
               </div>
 
               <div>
-                <label style={{ fontSize: 14, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 14, fontWeight: 600, color: 'var(--dk-tx-334155, #334155)', display: 'block', marginBottom: 6 }}>
                   Razão Social (preenchida automaticamente ou manual) *
                 </label>
                 <input
@@ -250,12 +250,12 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
                   value={razaoSocial}
                   onChange={(e) => setRazaoSocial(e.target.value)}
                   placeholder="RAZÃO SOCIAL DA EMPRESA"
-                  style={{ width: '100%', padding: '9px 12px', fontSize: 14.5, border: '1px solid #cbd5e1', borderRadius: 6, outline: 'none' }}
+                  style={{ width: '100%', padding: '9px 12px', fontSize: 14.5, border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, outline: 'none' }}
                 />
               </div>
 
               <div>
-                <label style={{ fontSize: 14, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 14, fontWeight: 600, color: 'var(--dk-tx-334155, #334155)', display: 'block', marginBottom: 6 }}>
                   Nome Fantasia (opcional)
                 </label>
                 <input
@@ -263,11 +263,11 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
                   value={nomeFantasia}
                   onChange={(e) => setNomeFantasia(e.target.value)}
                   placeholder="NOME FANTASIA"
-                  style={{ width: '100%', padding: '9px 12px', fontSize: 14.5, border: '1px solid #cbd5e1', borderRadius: 6, outline: 'none' }}
+                  style={{ width: '100%', padding: '9px 12px', fontSize: 14.5, border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, outline: 'none' }}
                 />
               </div>
 
-              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '12px 14px', fontSize: 14, color: '#166534', lineHeight: 1.45 }}>
+              <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 8, padding: '12px 14px', fontSize: 14, color: 'var(--dk-tx-166534, #166534)', lineHeight: 1.45 }}>
                 ✓ O CNPJ será gravado permanentemente no banco PostgreSQL.<br />
                 ✓ Já habilita o monitoramento SEFAZ e a emissão de NFS-e Nacional com a Procuração do Escritório.
               </div>
@@ -289,7 +289,7 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <label style={{ fontSize: 14, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 14, fontWeight: 600, color: 'var(--dk-tx-334155, #334155)', display: 'block', marginBottom: 6 }}>
                   Cole a lista de CNPJs (um por linha ou separados por vírgula):
                 </label>
                 <textarea
@@ -297,31 +297,31 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
                   onChange={(e) => setTextoLote(e.target.value)}
                   placeholder="03.098.741/0001-45&#10;40.769.006/0001-42&#10;50.168.148/0001-08"
                   rows={6}
-                  style={{ width: '100%', padding: '10px 12px', fontSize: 14.5, border: '1px solid #cbd5e1', borderRadius: 6, outline: 'none', fontFamily: 'inherit', lineHeight: 1.6, fontVariantNumeric: 'tabular-nums' }}
+                  style={{ width: '100%', padding: '10px 12px', fontSize: 14.5, border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, outline: 'none', fontFamily: 'inherit', lineHeight: 1.6, fontVariantNumeric: 'tabular-nums' }}
                 />
               </div>
 
-              <div style={{ fontSize: 14, color: '#64748b' }}>
+              <div style={{ fontSize: 14, color: 'var(--dk-tx-64748b, #64748b)' }}>
                 O sistema fará a validação dos 14 dígitos e cadastrará cada empresa no banco de dados automaticamente.
               </div>
 
               {progressoLote && (
-                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: 12, fontSize: 14.5, color: '#166534' }}>
+                <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 8, padding: 12, fontSize: 14.5, color: 'var(--dk-tx-166534, #166534)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                     <strong>Processando Lote de CNPJs...</strong>
                     <span>{progressoLote.processados} de {progressoLote.total} ({Math.round((progressoLote.processados / progressoLote.total) * 100)}%)</span>
                   </div>
-                  <div style={{ height: 6, background: '#dcfce7', borderRadius: 3, overflow: 'hidden' }}>
+                  <div style={{ height: 6, background: 'var(--dk-bg-dcfce7, #dcfce7)', borderRadius: 3, overflow: 'hidden' }}>
                     <div style={{ height: '100%', background: '#16a34a', width: `${Math.round((progressoLote.processados / progressoLote.total) * 100)}%`, transition: 'width 0.3s' }} />
                   </div>
                 </div>
               )}
 
               {resultadoLote && (
-                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, fontSize: 14 }}>
-                  <strong style={{ color: '#0f172a' }}>Resultado:</strong> {resultadoLote.totalProcessadas} CNPJ(s) processados com sucesso.
+                <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 8, padding: 12, fontSize: 14 }}>
+                  <strong style={{ color: 'var(--dk-tx-0f172a, #0f172a)' }}>Resultado:</strong> {resultadoLote.totalProcessadas} CNPJ(s) processados com sucesso.
                   {resultadoLote.totalErros! > 0 && (
-                    <div style={{ color: '#b91c1c', marginTop: 4 }}>
+                    <div style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 4 }}>
                       {resultadoLote.totalErros} CNPJ(s) inválidos ignorados.
                     </div>
                   )}
@@ -347,12 +347,12 @@ export default function CadastrarCnpjModal({ onFechar, onEmpresaCadastrada }: Pr
         </div>
 
         {/* Rodapé com Download de Backup */}
-        <div style={{ background: '#f8fafc', borderTop: '1px solid #e5e7eb', padding: '12px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 14, color: '#64748b' }}>
+        <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', padding: '12px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 14, color: 'var(--dk-tx-64748b, #64748b)' }}>
           <span>Proteção contra perda de dados</span>
           <button
             type="button"
             onClick={handleBaixarBackup}
-            style={{ background: 'transparent', border: '1px solid #cbd5e1', borderRadius: 6, padding: '4px 10px', fontSize: 14, color: '#334155', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            style={{ background: 'transparent', border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, padding: '4px 10px', fontSize: 14, color: 'var(--dk-tx-334155, #334155)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
           >
             <Download size={13} /> Baixar Backup da Carteira (JSON)
           </button>

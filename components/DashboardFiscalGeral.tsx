@@ -63,7 +63,7 @@ function CartaoKpi({ onClick, children }: { onClick: () => void; children: React
       tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
       style={{
-        background: 'var(--bg-card, #ffffff)',
+        background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
         border: `1px solid ${hover ? 'rgba(96, 0, 0, 0.35)' : 'var(--border, #e6e4de)'}`,
         borderRadius: 14,
         padding: '18px 20px',
@@ -85,10 +85,10 @@ function CartaoKpi({ onClick, children }: { onClick: () => void; children: React
 function ValorKpi({ valor, complemento, carregando }: { valor: string | null; complemento?: string; carregando: boolean }) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 14, minHeight: 40 }}>
-      <span style={{ fontSize: 34, fontWeight: 700, color: valor === null ? '#9ca3af' : '#111827', letterSpacing: '-0.02em', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ fontSize: 34, fontWeight: 700, color: valor === null ? '#9ca3af' : 'var(--dk-tx-111827, #111827)', letterSpacing: '-0.02em', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
         {valor ?? (carregando ? '…' : '—')}
       </span>
-      {complemento && <span style={{ fontSize: 15, color: '#6b7280' }}>{complemento}</span>}
+      {complemento && <span style={{ fontSize: 15, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{complemento}</span>}
     </div>
   );
 }
@@ -104,7 +104,7 @@ const TONS_SELO = {
 function CabecalhoKpi({ titulo, selo, tom = 'neutro' }: { titulo: string; selo?: string; tom?: keyof typeof TONS_SELO }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-      <span style={{ fontSize: 15, fontWeight: 600, color: '#374151' }}>{titulo}</span>
+      <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>{titulo}</span>
       {selo && (
         <span style={{ ...TONS_SELO[tom], fontSize: 14, fontWeight: 600, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap' }}>
           {selo}
@@ -121,11 +121,11 @@ function LegendaKpi({ cor = '#6b7280', children }: { cor?: string; children: Rea
 /** Rodapé do cartão: três mini-indicadores (valor em cima, rótulo embaixo), sem ícones. */
 function RodapeKpi({ itens }: { itens: { valor: ReactNode; rotulo: string; cor?: string }[] }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${itens.length}, 1fr)`, gap: 8, marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #f0f0f0' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${itens.length}, 1fr)`, gap: 8, marginTop: 'auto', paddingTop: 14, borderTop: '1px solid var(--dk-bd-f0f0f0, #f0f0f0)' }}>
       {itens.map(item => (
         <div key={item.rotulo} style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 700, color: item.cor || '#111827', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{item.valor}</span>
-          <span style={{ fontSize: 14, color: '#6b7280' }}>{item.rotulo}</span>
+          <span style={{ fontSize: 15, fontWeight: 700, color: item.cor || 'var(--dk-tx-111827, #111827)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{item.valor}</span>
+          <span style={{ fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{item.rotulo}</span>
         </div>
       ))}
     </div>
@@ -464,19 +464,19 @@ export default function DashboardFiscalGeral() {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          borderBottom: '1px solid #e5e7eb',
+          borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
           paddingBottom: 4,
           flexWrap: 'wrap',
           gap: 12,
         }}
       >
-        <div style={{ display: 'inline-flex', background: '#f3f4f6', padding: 4, borderRadius: 12, gap: 4 }}>
+        <div style={{ display: 'inline-flex', background: 'var(--dk-bg-f3f4f6, #f3f4f6)', padding: 4, borderRadius: 12, gap: 4 }}>
           <button
             type="button"
             onClick={() => setAbaAtiva('notas')}
             style={{
               background: abaAtiva === 'notas' ? '#600000' : 'transparent',
-              color: abaAtiva === 'notas' ? '#ffffff' : '#374151',
+              color: abaAtiva === 'notas' ? '#ffffff' : 'var(--dk-tx-374151, #374151)',
               border: 'none',
               padding: '8px 18px',
               borderRadius: 9,
@@ -497,7 +497,7 @@ export default function DashboardFiscalGeral() {
             onClick={() => setAbaAtiva('cnd')}
             style={{
               background: abaAtiva === 'cnd' ? '#600000' : 'transparent',
-              color: abaAtiva === 'cnd' ? '#ffffff' : '#374151',
+              color: abaAtiva === 'cnd' ? '#ffffff' : 'var(--dk-tx-374151, #374151)',
               border: 'none',
               padding: '8px 18px',
               borderRadius: 9,
@@ -518,7 +518,7 @@ export default function DashboardFiscalGeral() {
             onClick={() => setAbaAtiva('logs')}
             style={{
               background: abaAtiva === 'logs' ? '#600000' : 'transparent',
-              color: abaAtiva === 'logs' ? '#ffffff' : '#374151',
+              color: abaAtiva === 'logs' ? '#ffffff' : 'var(--dk-tx-374151, #374151)',
               border: 'none',
               padding: '8px 18px',
               borderRadius: 9,
@@ -535,8 +535,8 @@ export default function DashboardFiscalGeral() {
             {(resumo?.monitor.erros24h || 0) > 0 && (
               <span
                 style={{
-                  background: '#fee2e2',
-                  color: '#991b1b',
+                  background: 'var(--dk-bg-fee2e2, #fee2e2)',
+                  color: 'var(--dk-tx-991b1b, #991b1b)',
                   fontSize: 12.5,
                   fontWeight: 700,
                   padding: '1px 6px',
@@ -554,7 +554,7 @@ export default function DashboardFiscalGeral() {
             onClick={() => setAbaAtiva('execucao')}
             style={{
               background: abaAtiva === 'execucao' ? '#600000' : 'transparent',
-              color: abaAtiva === 'execucao' ? '#ffffff' : '#374151',
+              color: abaAtiva === 'execucao' ? '#ffffff' : 'var(--dk-tx-374151, #374151)',
               border: 'none',
               padding: '8px 18px',
               borderRadius: 9,
@@ -594,8 +594,8 @@ export default function DashboardFiscalGeral() {
       {abaAtiva === 'execucao' && (
         <div
           style={{
-            background: '#ffffff',
-            border: '1px solid #e5e7eb',
+            background: 'var(--dk-bg-ffffff, #ffffff)',
+            border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
             borderRadius: 20,
             padding: 32,
             boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)',
@@ -605,10 +605,10 @@ export default function DashboardFiscalGeral() {
           }}
         >
           <div>
-            <h3 style={{ fontSize: 20, fontWeight: 700, color: '#111827', margin: '0 0 6px 0' }}>
+            <h3 style={{ fontSize: 20, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', margin: '0 0 6px 0' }}>
               Central de Disparo & Sincronização em Segundo Plano
             </h3>
-            <p style={{ margin: 0, fontSize: 14.5, color: '#6b7280' }}>
+            <p style={{ margin: 0, fontSize: 14.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
               Execute rotinas sob demanda para toda a carteira de empresas e acompanhe os retornos imediatamente.
             </p>
           </div>
@@ -622,10 +622,10 @@ export default function DashboardFiscalGeral() {
           >
             <div
               style={{
-                border: '1px solid #e5e7eb',
+                border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                 borderRadius: 16,
                 padding: 24,
-                background: '#f9fafb',
+                background: 'var(--dk-bg-f9fafb, #f9fafb)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -634,11 +634,11 @@ export default function DashboardFiscalGeral() {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                   <Inbox size={20} color="#600000" />
-                  <span style={{ fontSize: 16, fontWeight: 700, color: '#111827' }}>
+                  <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>
                     {isCliente ? 'Sincronização de Documentos' : 'Sincronização Completa (Todas)'}
                   </span>
                 </div>
-                <p style={{ fontSize: 14.5, color: '#4b5563', margin: '0 0 16px 0', lineHeight: 1.5 }}>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-4b5563, #4b5563)', margin: '0 0 16px 0', lineHeight: 1.5 }}>
                   {isCliente
                     ? 'Consulta em tempo real a SEFAZ (NF-e Mercadorias e CT-e Fretes) e o ADN Nacional (NFS-e emitidas e tomadas).'
                     : 'Consulta em paralelo a SEFAZ (NF-e Mercadorias e CT-e Fretes) e o ADN Nacional (NFS-e de Serviços emitidas e tomadas).'}
@@ -670,10 +670,10 @@ export default function DashboardFiscalGeral() {
 
             <div
               style={{
-                border: '1px solid #e5e7eb',
+                border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                 borderRadius: 16,
                 padding: 24,
-                background: '#f9fafb',
+                background: 'var(--dk-bg-f9fafb, #f9fafb)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -682,11 +682,11 @@ export default function DashboardFiscalGeral() {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                   <ShieldCheck size={19} color="#600000" />
-                  <span style={{ fontSize: 16, fontWeight: 700, color: '#141413' }}>
+                  <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-141413, #141413)' }}>
                     {isCliente ? 'Situação Fiscal & CNDs' : 'Varredura de CNDs'}
                   </span>
                 </div>
-                <p style={{ fontSize: 14.5, color: '#4a4945', margin: '0 0 16px 0', lineHeight: 1.5 }}>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-4a4945, #4a4945)', margin: '0 0 16px 0', lineHeight: 1.5 }}>
                   {isCliente
                     ? 'Acompanhe e emita certidões negativas de débitos e situação cadastral federal e estadual na Receita Federal.'
                     : 'Atualiza certidões negativas de débitos e situação cadastral federal e estadual na Receita Federal.'}
@@ -713,10 +713,10 @@ export default function DashboardFiscalGeral() {
             {!isCliente && (
               <div
                 style={{
-                  border: '1px solid #e5e7eb',
+                  border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                   borderRadius: 16,
                   padding: 24,
-                  background: '#f9fafb',
+                  background: 'var(--dk-bg-f9fafb, #f9fafb)',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
@@ -725,11 +725,11 @@ export default function DashboardFiscalGeral() {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                     <Building2 size={20} color="#16a34a" />
-                    <span style={{ fontSize: 16, fontWeight: 700, color: '#111827' }}>
+                    <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>
                       Cadastro de Todos os Clientes
                     </span>
                   </div>
-                  <p style={{ fontSize: 14.5, color: '#4b5563', margin: '0 0 16px 0', lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 14.5, color: 'var(--dk-tx-4b5563, #4b5563)', margin: '0 0 16px 0', lineHeight: 1.5 }}>
                     Cadastre novos CNPJs, importe planilhas de clientes ou gerencie certificados digitais A1 da carteira.
                   </p>
                 </div>

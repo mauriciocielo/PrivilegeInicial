@@ -472,7 +472,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
                     type="button"
                     onClick={buscarIbpt}
                     disabled={buscandoIbpt}
-                    style={{ background: 'transparent', border: 'none', color: '#2563eb', fontSize: 12.5, cursor: 'pointer', fontWeight: 600, padding: 0 }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-2563eb, #2563eb)', fontSize: 12.5, cursor: 'pointer', fontWeight: 600, padding: 0 }}
                     title="Puxa automaticamente os percentuais aproximados de tributos do IBPT (Lei da Transparência)"
                   >
                     {buscandoIbpt ? 'Buscando...' : 'Buscar no IBPT'}
@@ -538,7 +538,7 @@ export default function NfseConfigModal({ empresaId, cnpj, cnaes, config, onFech
                   type="button"
                   onClick={sincronizarOficial}
                   disabled={sincronizandoOficial}
-                  style={{ background: 'transparent', border: 'none', color: '#16a34a', fontSize: 13, cursor: 'pointer', fontWeight: 600, padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-16a34a, #16a34a)', fontSize: 13, cursor: 'pointer', fontWeight: 600, padding: 0 }}
                   title="Busca o último número emitido no portal da Receita Federal e ajusta a sequência"
                 >
                   {sincronizandoOficial ? 'Consultando...' : 'Puxar da base oficial'}

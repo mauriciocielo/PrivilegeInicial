@@ -83,15 +83,15 @@ export default function MobileNavShell({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '14px 16px',
-                borderBottom: '1px solid var(--border, #ececec)',
+                borderBottom: '1px solid var(--border, var(--dk-bd-ececec, #ececec))',
               }}
             >
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary, #171717)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-171717, #171717))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {userName || 'Privilege Gestão'}
                 </div>
                 {userEmail && (
-                  <div style={{ fontSize: 13.5, color: 'var(--text-muted, #737373)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-muted, var(--dk-tx-737373, #737373))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {userEmail}
                   </div>
                 )}
@@ -104,9 +104,9 @@ export default function MobileNavShell({
                   width: 34,
                   height: 34,
                   borderRadius: 10,
-                  border: '1px solid var(--border, #e5e5e5)',
-                  background: 'var(--bg-base, #f8f8f8)',
-                  color: 'var(--text-primary, #171717)',
+                  border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+                  background: 'var(--bg-base, var(--dk-bg-f8f8f8, #f8f8f8))',
+                  color: 'var(--text-primary, var(--dk-tx-171717, #171717))',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -119,7 +119,7 @@ export default function MobileNavShell({
             </div>
 
             {/* Busca rápida + Seletor de Empresa */}
-            <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border, #ececec)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border, var(--dk-bd-ececec, #ececec))', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button
                 type="button"
                 onClick={() => {
@@ -133,22 +133,22 @@ export default function MobileNavShell({
                   gap: 8,
                   padding: '9px 12px',
                   borderRadius: 10,
-                  border: '1px solid var(--border, #e5e5e5)',
-                  background: 'var(--bg-base, #fafafa)',
-                  color: 'var(--text-muted, #525252)',
+                  border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+                  background: 'var(--bg-base, var(--dk-bg-fafafa, #fafafa))',
+                  color: 'var(--text-muted, var(--dk-tx-525252, #525252))',
                   fontSize: 14.5,
                   cursor: 'pointer',
                   textAlign: 'left',
                 }}
               >
-                <Search size={14} style={{ color: 'var(--menu-highlight, #600000)' }} />
+                <Search size={14} style={{ color: 'var(--menu-highlight, var(--dk-tx-600000, #600000))' }} />
                 <span>Buscar, favoritar ou personalizar</span>
               </button>
 
               {selectableEmpresas.length > 0 && (
                 <div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted, #737373)', marginBottom: 4 }}>
-                    <Building2 size={11} style={{ color: 'var(--menu-highlight, #600000)' }} /> Empresa Ativa
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted, var(--dk-tx-737373, #737373))', marginBottom: 4 }}>
+                    <Building2 size={11} style={{ color: 'var(--menu-highlight, var(--dk-tx-600000, #600000))' }} /> Empresa Ativa
                   </label>
                   <select
                     value={selectedEmpresaId}
@@ -160,9 +160,9 @@ export default function MobileNavShell({
                       width: '100%',
                       padding: '8px 10px',
                       borderRadius: 10,
-                      border: '1px solid var(--border, #e5e5e5)',
-                      background: 'var(--bg-card, #ffffff)',
-                      color: 'var(--text-primary, #171717)',
+                      border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+                      background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+                      color: 'var(--text-primary, var(--dk-tx-171717, #171717))',
                       fontSize: 14.5,
                       fontWeight: 600,
                     }}
@@ -195,7 +195,7 @@ export default function MobileNavShell({
                         borderRadius: 10,
                         border: 'none',
                         background: isOpen ? 'rgba(96, 0, 0, 0.06)' : 'transparent',
-                        color: isOpen ? 'var(--menu-highlight, #600000)' : 'var(--text-primary, #171717)',
+                        color: isOpen ? 'var(--menu-highlight, var(--dk-tx-600000, #600000))' : 'var(--text-primary, var(--dk-tx-171717, #171717))',
                         fontSize: 14.5,
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -233,7 +233,7 @@ export default function MobileNavShell({
                                 borderRadius: 10,
                                 border: 'none',
                                 background: active ? '#600000' : 'transparent',
-                                color: active ? '#ffffff' : 'var(--text-primary, #262626)',
+                                color: active ? '#ffffff' : 'var(--text-primary, var(--dk-tx-262626, #262626))',
                                 fontSize: 15,
                                 fontWeight: active ? 600 : 500,
                                 cursor: 'pointer',
@@ -258,7 +258,7 @@ export default function MobileNavShell({
             <div
               style={{
                 padding: '12px 14px',
-                borderTop: '1px solid var(--border, #ececec)',
+                borderTop: '1px solid var(--border, var(--dk-bd-ececec, #ececec))',
                 display: 'flex',
                 gap: 8,
               }}
@@ -270,7 +270,7 @@ export default function MobileNavShell({
                   onLogout();
                 }}
                 className="btn btn-secondary btn-sm"
-                style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: '#dc2626' }}
+                style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--dk-tx-dc2626, #dc2626)' }}
               >
                 <LogOut size={14} /> Sair
               </button>

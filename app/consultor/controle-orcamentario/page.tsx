@@ -48,7 +48,7 @@ export default function OrcamentoPage() {
     <div style={{ padding: 32 }}>
       <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 48, height: 48, background: 'rgba(16, 185, 129, 0.1)', color: 'var(--dk-tx-10b981, #10b981)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Presentation size={24} />
           </div>
           <div>
@@ -75,7 +75,7 @@ export default function OrcamentoPage() {
                      className="form-control" 
                      value={orcamentos[cat]} 
                      onChange={e => setOrcamentos({...orcamentos, [cat]: Number(e.target.value)})}
-                     style={{ background: '#fff' }}
+                     style={{ background: 'var(--dk-bg-ffffff, #fff)' }}
                    />
                 </div>
               </div>
@@ -125,7 +125,7 @@ export default function OrcamentoPage() {
                   </div>
 
                   {pct > 100 && (
-                    <div style={{ marginTop: 12, background: 'rgba(239, 68, 68, 0.1)', color: '#dc2626', padding: '8px 12px', borderRadius: 8, fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ marginTop: 12, background: 'rgba(239, 68, 68, 0.1)', color: 'var(--dk-tx-dc2626, #dc2626)', padding: '8px 12px', borderRadius: 8, fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                        <ShieldAlert size={14} /> Teto estourado em {fmt.currency(Math.max(0, gasto - limite))}! Avalie paralisação de compras.
                     </div>
                   )}

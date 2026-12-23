@@ -196,14 +196,14 @@ export function SuporteChamadosTab({
   return (
     <div style={{ display: 'grid', gridTemplateColumns: selecionado ? '1fr 1.2fr' : '1fr', gap: 16 }}>
       {/* Lista de chamados */}
-      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Headphones size={18} color="var(--accent, #600000)" />
               {ehAdminGeral ? 'Central de Chamados (Todos os Escritórios)' : 'Suporte Prioritário ao Contador'}
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6b7280' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
               Abra chamados técnicos com protocolo e acompanhamento em tempo real + alerta automático no suporte.
             </p>
           </div>
@@ -223,9 +223,9 @@ export function SuporteChamadosTab({
         </div>
 
         {carregando ? (
-          <div style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>Carregando chamados...</div>
+          <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Carregando chamados...</div>
         ) : chamados.length === 0 ? (
-          <div style={{ padding: 36, textAlign: 'center', color: '#6b7280' }}>
+          <div style={{ padding: 36, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
             Nenhum chamado aberto ainda. Clique em <strong>Abrir Chamado</strong> se precisar de ajuda da nossa equipe.
           </div>
         ) : (
@@ -243,21 +243,21 @@ export function SuporteChamadosTab({
                     width: '100%',
                     padding: '14px 16px',
                     borderRadius: 12,
-                    border: ativo ? '2px solid var(--accent, #600000)' : '1px solid #e5e7eb',
-                    background: ativo ? '#fafafa' : '#fff',
+                    border: ativo ? '2px solid var(--accent, #600000)' : '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: ativo ? 'var(--dk-bg-fafafa, #fafafa)' : 'var(--dk-bg-ffffff, #fff)',
                     cursor: 'pointer',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 12.5, color: '#111827' }}>#{c.protocolo}</span>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 12.5, color: 'var(--dk-tx-111827, #111827)' }}>#{c.protocolo}</span>
                       {c.prioridade === 'urgente' && (
-                        <span style={{ background: '#fef2f2', color: '#b91c1c', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99 }}>
+                        <span style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-b91c1c, #b91c1c)', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99 }}>
                           URGENTE
                         </span>
                       )}
                       {ehAdminGeral && (
-                        <span style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 700 }}>{c.escritorioNome}</span>
+                        <span style={{ fontSize: 12, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 700 }}>{c.escritorioNome}</span>
                       )}
                       {c.status !== 'resolvido' && c.prazoTexto && (
                         <span
@@ -267,8 +267,8 @@ export function SuporteChamadosTab({
                             fontWeight: 700,
                             padding: '2px 8px',
                             borderRadius: 99,
-                            background: c.atrasado ? '#fee2e2' : '#f1f5f9',
-                            color: c.atrasado ? '#b91c1c' : '#475569',
+                            background: c.atrasado ? 'var(--dk-bg-fee2e2, #fee2e2)' : 'var(--dk-bg-f1f5f9, #f1f5f9)',
+                            color: c.atrasado ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-475569, #475569)',
                           }}
                         >
                           {c.atrasado ? 'Fora do prazo' : `Prazo: ${c.prazoTexto}`}
@@ -279,8 +279,8 @@ export function SuporteChamadosTab({
                       {st.label}
                     </span>
                   </div>
-                  <div style={{ fontWeight: 700, color: '#111827', fontSize: 14.5 }}>{c.assunto}</div>
-                  <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+                  <div style={{ fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', fontSize: 14.5 }}>{c.assunto}</div>
+                  <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 4 }}>
                     {c.userNome} {c.empresaNome ? `· ${c.empresaNome}` : ''} · {new Date(c.updatedAt).toLocaleString('pt-BR')} · {c.mensagens.length} resposta(s)
                   </div>
                 </button>
@@ -292,24 +292,24 @@ export function SuporteChamadosTab({
 
       {/* Detalhe / Conversa do chamado */}
       {selecionado && (
-        <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, borderBottom: '1px solid #e5e7eb', paddingBottom: 12 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingBottom: 12 }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#6b7280' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 #{selecionado.protocolo} · {selecionado.escritorioNome}
               </div>
-              <h3 style={{ margin: '3px 0 0', fontSize: 17, fontWeight: 800, color: '#111827' }}>{selecionado.assunto}</h3>
+              <h3 style={{ margin: '3px 0 0', fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-111827, #111827)' }}>{selecionado.assunto}</h3>
               {selecionado.empresaNome && (
-                <div style={{ fontSize: 12.5, color: '#4b5563', marginTop: 2 }}>Empresa: <strong>{selecionado.empresaNome}</strong></div>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-4b5563, #4b5563)', marginTop: 2 }}>Empresa: <strong>{selecionado.empresaNome}</strong></div>
               )}
             </div>
-            <button type="button" onClick={() => setSelecionado(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
+            <button type="button" onClick={() => setSelecionado(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
               <X size={18} />
             </button>
           </div>
 
-          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, fontSize: 13.5, color: '#1f2937', whiteSpace: 'pre-wrap' }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+          <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 12, padding: 14, fontSize: 13.5, color: 'var(--dk-tx-1f2937, #1f2937)', whiteSpace: 'pre-wrap' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-64748b, #64748b)', marginBottom: 4 }}>
               {selecionado.userNome} · {new Date(selecionado.createdAt).toLocaleString('pt-BR')}
             </div>
             {selecionado.descricao}
@@ -322,20 +322,20 @@ export function SuporteChamadosTab({
                 style={{
                   padding: '10px 14px',
                   borderRadius: 12,
-                  background: m.ehSuporte ? '#f0fdf4' : '#f3f4f6',
+                  background: m.ehSuporte ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
                   border: `1px solid ${m.ehSuporte ? '#bbf7d0' : '#e5e7eb'}`,
                   fontSize: 13.5,
                 }}
               >
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: m.ehSuporte ? '#15803d' : '#374151', marginBottom: 3 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: m.ehSuporte ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-374151, #374151)', marginBottom: 3 }}>
                   {m.autorNome} {m.ehSuporte ? '(Suporte)' : ''} · {new Date(m.criadoEm).toLocaleString('pt-BR')}
                 </div>
-                <div style={{ whiteSpace: 'pre-wrap', color: '#111827' }}>{m.texto}</div>
+                <div style={{ whiteSpace: 'pre-wrap', color: 'var(--dk-tx-111827, #111827)' }}>{m.texto}</div>
               </div>
             ))}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto', borderTop: '1px solid #e5e7eb', paddingTop: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto', borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingTop: 12 }}>
             <textarea
               className="form-control"
               rows={3}
@@ -349,7 +349,7 @@ export function SuporteChamadosTab({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ fontSize: 12.5, color: '#15803d', borderColor: '#bbf7d0', background: '#f0fdf4' }}
+                    style={{ fontSize: 12.5, color: 'var(--dk-tx-15803d, #15803d)', borderColor: 'var(--dk-bd-bbf7d0, #bbf7d0)', background: 'var(--dk-bg-f0fdf4, #f0fdf4)' }}
                     disabled={enviandoResposta}
                     onClick={() => handleResponder('resolvido')}
                   >
@@ -389,12 +389,12 @@ export function SuporteChamadosTab({
           onClick={() => setModalNovo(false)}
         >
           <div
-            style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 540, overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.25)' }}
+            style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 540, overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.25)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Abrir Chamado de Suporte</h3>
-              <button type="button" onClick={() => setModalNovo(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
+              <button type="button" onClick={() => setModalNovo(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 <X size={20} />
               </button>
             </div>
@@ -496,14 +496,14 @@ export function AuditoriaEquipeTab() {
   }, [carregar]);
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
+    <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <History size={18} color="var(--accent, #600000)" />
             Trilha de Auditoria da Equipe
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6b7280' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
             Histórico completo de quem emitiu/cancelou notas, baixou fechamentos fiscais, criou auxiliares ou recebeu certificados A1.
           </p>
         </div>
@@ -532,9 +532,9 @@ export function AuditoriaEquipeTab() {
       </div>
 
       {carregando ? (
-        <div style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>Carregando trilha de auditoria...</div>
+        <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Carregando trilha de auditoria...</div>
       ) : eventos.length === 0 ? (
-        <div style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>Nenhuma atividade registrada ainda para este filtro.</div>
+        <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Nenhuma atividade registrada ainda para este filtro.</div>
       ) : (
         <div className="table-wrap">
           <table>
@@ -552,12 +552,12 @@ export function AuditoriaEquipeTab() {
                 const info = LABELS_ACAO[ev.acao] || { label: ev.acao, cor: '#374151' };
                 return (
                   <tr key={ev.id}>
-                    <td style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: '#6b7280' }}>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                       {new Date(ev.createdAt).toLocaleString('pt-BR')}
                     </td>
                     <td>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#111827' }}>{ev.userNome}</div>
-                      {ev.userEmail && <div style={{ fontSize: 11.5, color: '#6b7280' }}>{ev.userEmail}</div>}
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--dk-tx-111827, #111827)' }}>{ev.userNome}</div>
+                      {ev.userEmail && <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{ev.userEmail}</div>}
                     </td>
                     <td>
                       <span
@@ -574,8 +574,8 @@ export function AuditoriaEquipeTab() {
                         {info.label}
                       </span>
                     </td>
-                    <td style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>{ev.empresaNome || '—'}</td>
-                    <td style={{ fontSize: 13, color: '#4b5563' }}>{ev.detalhes}</td>
+                    <td style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>{ev.empresaNome || '—'}</td>
+                    <td style={{ fontSize: 13, color: 'var(--dk-tx-4b5563, #4b5563)' }}>{ev.detalhes}</td>
                   </tr>
                 );
               })}

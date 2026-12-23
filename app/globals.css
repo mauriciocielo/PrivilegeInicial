@@ -4792,3 +4792,28 @@ dialog.portal-confirm {
 .gemini-entrada > div:first-child { min-width: min(240px,100%); }
 @media (hover:hover) and (pointer:fine) { .gemini-entrada .receipt-camera { display: none; } }
 @media (max-width:480px) { .gemini-entrada > button { flex: 1 1 auto; min-height: 44px; } }
+
+/* Troca de empresa: faixa que desce do topo com o nome da empresa selecionada. */
+.portal-troca-empresa {
+  position: fixed; top: 14px; left: 50%; z-index: 10050; translate: -50% 0;
+  display: flex; align-items: center; gap: 8px; max-width: min(92vw, 460px);
+  padding: 10px 16px; border-radius: 999px; pointer-events: none;
+  background: #600000; color: #fff; font-size: 14px;
+  box-shadow: 0 10px 30px #3000002e;
+  animation: troca-empresa 1.8s var(--portal-ease, ease) both;
+}
+.portal-troca-empresa span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-troca-empresa strong { color: #f3d9a4; font-weight: 600; }
+@keyframes troca-empresa {
+  0% { opacity: 0; translate: -50% -16px; scale: .96; }
+  14%, 80% { opacity: 1; translate: -50% 0; scale: 1; }
+  100% { opacity: 0; translate: -50% -8px; }
+}
+/* Confirmação de salvar: o ícone do aviso de sucesso entra com um pequeno "check" elástico. */
+[data-sonner-toast][data-type="success"] [data-icon] { animation: confirmar-check .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes confirmar-check { from { scale: 0; rotate: -25deg; } to { scale: 1; rotate: 0deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .portal-troca-empresa { animation-duration: 1.8s; animation-name: troca-empresa-suave; }
+  [data-sonner-toast][data-type="success"] [data-icon] { animation: none; }
+}
+@keyframes troca-empresa-suave { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }

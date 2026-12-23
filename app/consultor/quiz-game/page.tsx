@@ -475,7 +475,7 @@ export default function QuizGameHostPage() {
                     type="button"
                     onClick={() => handleDeleteQuiz(q.id)}
                     className="btn btn-secondary"
-                    style={{ padding: '8px 10px', color: '#dc2626' }}
+                    style={{ padding: '8px 10px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                     title="Excluir quiz"
                   >
                     <Trash2 size={15} />
@@ -639,7 +639,7 @@ export default function QuizGameHostPage() {
                       type="button"
                       onClick={() => setQuestions(prev => prev.filter((_, i) => i !== qIdx))}
                       className="btn btn-secondary"
-                      style={{ color: '#dc2626', padding: '6px 10px' }}
+                      style={{ color: 'var(--dk-tx-dc2626, #dc2626)', padding: '6px 10px' }}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -845,7 +845,7 @@ export default function QuizGameHostPage() {
                 style={{
                   background: showLiveDash ? '#22c55e' : 'rgba(255,255,255,0.16)',
                   border: 'none',
-                  color: showLiveDash ? '#052e16' : '#fff',
+                  color: showLiveDash ? 'var(--dk-tx-052e16, #052e16)' : '#fff',
                   borderRadius: 999,
                   padding: '0 12px',
                   height: 36,
@@ -885,9 +885,9 @@ export default function QuizGameHostPage() {
           {/* ESTADO: LOBBY */}
           {session.status === 'lobby' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, alignItems: 'center', margin: '24px 0' }}>
-              <div style={{ background: '#fff', color: '#111827', borderRadius: 18, padding: 22, textAlign: 'center' }}>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: '#6b7280' }}>ENTRE PELO CELULAR EM:</div>
-                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#600000', wordBreak: 'break-all', margin: '4px 0 12px' }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-111827, #111827)', borderRadius: 18, padding: 22, textAlign: 'center' }}>
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--dk-tx-6b7280, #6b7280)' }}>ENTRE PELO CELULAR EM:</div>
+                <div style={{ fontSize: 14.5, fontWeight: 800, color: 'var(--dk-tx-600000, #600000)', wordBreak: 'break-all', margin: '4px 0 12px' }}>
                   {joinUrl}
                 </div>
                 {qrDataUrl && (
@@ -897,8 +897,8 @@ export default function QuizGameHostPage() {
                     style={{ width: 190, height: 190, margin: '0 auto 12px', display: 'block', borderRadius: 12 }}
                   />
                 )}
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#6b7280' }}>PIN DO JOGO</div>
-                <div style={{ fontSize: 42, fontWeight: 900, letterSpacing: 6, color: '#3b0000', lineHeight: 1.1 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--dk-tx-6b7280, #6b7280)' }}>PIN DO JOGO</div>
+                <div style={{ fontSize: 42, fontWeight: 900, letterSpacing: 6, color: 'var(--dk-tx-3b0000, #3b0000)', lineHeight: 1.1 }}>
                   {session.pin}
                 </div>
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 14 }}>
@@ -912,8 +912,8 @@ export default function QuizGameHostPage() {
                     style={{
                       padding: '8px 12px',
                       borderRadius: 8,
-                      border: '1px solid #d1d5db',
-                      background: '#f9fafb',
+                      border: '1px solid var(--dk-bd-d1d5db, #d1d5db)',
+                      background: 'var(--dk-bg-f9fafb, #f9fafb)',
                       fontSize: 14,
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -933,7 +933,7 @@ export default function QuizGameHostPage() {
                       padding: '8px 12px',
                       borderRadius: 8,
                       background: 'rgba(96, 0, 0, 0.08)',
-                      color: '#600000',
+                      color: 'var(--dk-tx-600000, #600000)',
                       fontSize: 14,
                       fontWeight: 700,
                       textDecoration: 'none',
@@ -1030,7 +1030,7 @@ export default function QuizGameHostPage() {
                       borderRadius: 12,
                       border: 'none',
                       background: '#22c55e',
-                      color: '#052e16',
+                      color: 'var(--dk-tx-052e16, #052e16)',
                       fontSize: 17,
                       fontWeight: 900,
                       cursor: 'pointer',
@@ -1106,8 +1106,8 @@ export default function QuizGameHostPage() {
 
               <div
                 style={{
-                  background: '#fff',
-                  color: '#111827',
+                  background: 'var(--dk-bg-ffffff, #fff)',
+                  color: 'var(--dk-tx-111827, #111827)',
                   padding: '28px 24px',
                   borderRadius: 18,
                   fontSize: 24,
@@ -1152,8 +1152,8 @@ export default function QuizGameHostPage() {
                     padding: '10px 20px',
                     borderRadius: 10,
                     border: 'none',
-                    background: '#fff',
-                    color: '#312e81',
+                    background: 'var(--dk-bg-ffffff, #fff)',
+                    color: 'var(--dk-tx-312e81, #312e81)',
                     fontWeight: 800,
                     fontSize: 15.5,
                     cursor: 'pointer',
@@ -1170,8 +1170,8 @@ export default function QuizGameHostPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18, margin: '20px 0' }}>
               <div
                 style={{
-                  background: '#fff',
-                  color: '#111827',
+                  background: 'var(--dk-bg-ffffff, #fff)',
+                  color: 'var(--dk-tx-111827, #111827)',
                   padding: '20px 22px',
                   borderRadius: 16,
                   fontSize: 20,
@@ -1226,7 +1226,7 @@ export default function QuizGameHostPage() {
                     borderRadius: 10,
                     border: 'none',
                     background: '#facc15',
-                    color: '#422006',
+                    color: 'var(--dk-tx-422006, #422006)',
                     fontWeight: 900,
                     fontSize: 15,
                     cursor: 'pointer',
@@ -1286,7 +1286,7 @@ export default function QuizGameHostPage() {
                     borderRadius: 12,
                     border: 'none',
                     background: '#22c55e',
-                    color: '#052e16',
+                    color: 'var(--dk-tx-052e16, #052e16)',
                     fontWeight: 900,
                     fontSize: 16,
                     cursor: 'pointer',
@@ -1322,7 +1322,7 @@ export default function QuizGameHostPage() {
                   <div
                     style={{
                       background: 'linear-gradient(135deg, #facc15, #eab308)',
-                      color: '#422006',
+                      color: 'var(--dk-tx-422006, #422006)',
                       padding: '26px 28px',
                       borderRadius: 18,
                       minWidth: 190,
@@ -1352,8 +1352,8 @@ export default function QuizGameHostPage() {
                   padding: '12px 24px',
                   borderRadius: 12,
                   border: 'none',
-                  background: '#fff',
-                  color: '#312e81',
+                  background: 'var(--dk-bg-ffffff, #fff)',
+                  color: 'var(--dk-tx-312e81, #312e81)',
                   fontWeight: 900,
                   fontSize: 15.5,
                   cursor: 'pointer',
@@ -1398,7 +1398,7 @@ export default function QuizGameHostPage() {
                 <BarChart3 size={18} color="var(--accent)" />
                 Dashboard de Respostas em Tempo Real
               </h3>
-              <span style={{ fontSize: 13.5, fontWeight: 700, color: '#16a34a', background: 'rgba(22,163,74,0.1)', padding: '4px 10px', borderRadius: 999 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--dk-tx-16a34a, #16a34a)', background: 'rgba(22,163,74,0.1)', padding: '4px 10px', borderRadius: 999 }}>
                 ● Atualização ao vivo (PIN {session.pin})
               </span>
             </div>
@@ -1418,7 +1418,7 @@ export default function QuizGameHostPage() {
               </div>
               <div style={{ padding: 14, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 13.5, color: 'var(--text-muted)', fontWeight: 600 }}>Taxa Geral de Acerto</div>
-                <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4, color: '#16a34a' }}>{accuracyPct}%</div>
+                <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4, color: 'var(--dk-tx-16a34a, #16a34a)' }}>{accuracyPct}%</div>
               </div>
               <div style={{ padding: 14, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 13.5, color: 'var(--text-muted)', fontWeight: 600 }}>Tempo Médio</div>
@@ -1519,17 +1519,17 @@ export default function QuizGameHostPage() {
                             {!currentQ ? (
                               <span style={{ color: 'var(--text-muted)' }}>Na sala</span>
                             ) : !ans ? (
-                              <span style={{ color: '#d97706', fontWeight: 600 }}>Aguardando...</span>
+                              <span style={{ color: 'var(--dk-tx-d97706, #d97706)', fontWeight: 600 }}>Aguardando...</span>
                             ) : session.status === 'question' ? (
                               <span style={{ color: 'var(--accent)', fontWeight: 700 }}>
                                 {optStyle?.shape} Respondeu
                               </span>
                             ) : ans.correct ? (
-                              <span style={{ color: '#16a34a', fontWeight: 700 }}>
+                              <span style={{ color: 'var(--dk-tx-16a34a, #16a34a)', fontWeight: 700 }}>
                                 Acertou (+{ans.points} pts)
                               </span>
                             ) : (
-                              <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                              <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontWeight: 700 }}>
                                 Errou ({optStyle?.shape})
                               </span>
                             )}

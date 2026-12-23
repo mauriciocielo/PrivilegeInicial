@@ -457,7 +457,7 @@ export default function ConsultorDashboard() {
           <div className="stat-card">
             <div className="stat-icon yellow"><Scale size={18} /></div>
             <div className="stat-label">Total Endividamento Ativo</div>
-            <div className="stat-value" style={{ color: '#b45309' }}><AnimatedCounter target={totalDivida} prefix="R$ " decimals={2} /></div>
+            <div className="stat-value" style={{ color: 'var(--dk-tx-b45309, #b45309)' }}><AnimatedCounter target={totalDivida} prefix="R$ " decimals={2} /></div>
           </div>
           )}
           {(titulosErp.receberAberto > 0 || titulosErp.pagarAberto > 0) && (
@@ -494,7 +494,7 @@ export default function ConsultorDashboard() {
                   <XAxis dataKey="mes" tick={{ fill: 'var(--text-muted)', fontSize: 12.5, fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 12.5 }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
                   <Tooltip
-                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }}
+                    contentStyle={{ background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }}
                     labelStyle={{ color: 'var(--text-primary)', fontWeight: 700 }}
                     formatter={(v: any) => fmt.currency(Number(v || 0))}
                   />
@@ -553,7 +553,7 @@ export default function ConsultorDashboard() {
                   </Pie>
                   <Tooltip 
                     formatter={(v: any) => fmt.currency(Number(v || 0))} 
-                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
+                    contentStyle={{ background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
                   />
                   <Legend wrapperStyle={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
                 </PieChart>

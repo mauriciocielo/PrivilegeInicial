@@ -42,7 +42,7 @@ export default function NfseFinanceiroCampos({ valor, portadores, planoContas, o
               cursor: 'pointer',
               fontSize: 14.5,
               fontWeight: 700,
-              color: '#008a49',
+              color: 'var(--dk-tx-008a49, #008a49)',
               background: 'rgba(0, 168, 89, 0.08)',
               border: '1px solid rgba(0, 168, 89, 0.28)',
               padding: '8px 12px',

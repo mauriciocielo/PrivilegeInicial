@@ -57,14 +57,14 @@ export default function TermoSistemaAceite() {
         style={{
           width: '100%',
           maxWidth: 540,
-          background: 'var(--bg-card, #fff)',
-          color: 'var(--text-primary, #141413)',
+          background: 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
+          color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
           borderRadius: 16,
           padding: 24,
           boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--accent, #600000)', marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--accent, var(--dk-tx-600000, #600000))', marginBottom: 8 }}>
           <ShieldCheck size={20} />
           <strong id="titulo-termo-sistema" style={{ fontSize: 17 }}>
             Privacidade e proteção de dados (LGPD)
@@ -84,11 +84,11 @@ export default function TermoSistemaAceite() {
           />
           <span>
             Li e aceito os{' '}
-            <a href="/termos" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent, #600000)', fontWeight: 700 }}>
+            <a href="/termos" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent, var(--dk-tx-600000, #600000))', fontWeight: 700 }}>
               Termos de Uso
             </a>{' '}
             e a{' '}
-            <a href="/privacidade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent, #600000)', fontWeight: 700 }}>
+            <a href="/privacidade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent, var(--dk-tx-600000, #600000))', fontWeight: 700 }}>
               Política de Privacidade
             </a>
             .

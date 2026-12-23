@@ -5,6 +5,7 @@ import {
   Star, Moon, Sun, Search, Building2, CornerDownLeft, X, type LucideIcon,
 } from 'lucide-react';
 import type { Empresa } from '../lib/store';
+import { useTemaEscuro } from './useTemaEscuro';
 import { formatarCpfCnpj } from '../lib/formatar-documento';
 
 type PaletteIcon = LucideIcon | ComponentType<{ size?: number; color?: string; className?: string; style?: CSSProperties }>;
@@ -44,9 +45,9 @@ const teclaEstilo: CSSProperties = {
   fontSize: 12,
   padding: '1px 6px',
   borderRadius: 5,
-  border: '1px solid var(--border, #e5e5e5)',
-  background: 'var(--bg-base, #f8f8f8)',
-  color: 'var(--text-secondary, #525252)',
+  border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+  background: 'var(--bg-base, var(--dk-bg-f8f8f8, #f8f8f8))',
+  color: 'var(--text-secondary, var(--dk-tx-525252, #525252))',
 };
 
 function norm(str: string): string {
@@ -68,6 +69,7 @@ export default function CommandPalette({
   onNavigate,
   onSelectEmpresa,
 }: CommandPaletteProps) {
+  const tema = useTemaEscuro();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -221,10 +223,10 @@ export default function CommandPalette({
         style={{
           width: '100%',
           maxWidth: 620,
-          background: 'var(--bg-card, #ffffff)',
-          color: 'var(--text-primary, #171717)',
+          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+          color: 'var(--text-primary, var(--dk-tx-171717, #171717))',
           borderRadius: 16,
-          border: '1px solid var(--border, #e5e5e5)',
+          border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
           boxShadow: '0 24px 60px rgba(0, 0, 0, 0.22)',
           overflow: 'hidden',
           display: 'flex',
@@ -239,10 +241,10 @@ export default function CommandPalette({
             alignItems: 'center',
             gap: 10,
             padding: '14px 16px',
-            borderBottom: '1px solid var(--border, #ececec)',
+            borderBottom: '1px solid var(--border, var(--dk-bd-ececec, #ececec))',
           }}
         >
-          <Search size={18} style={{ color: '#600000', flexShrink: 0 }} />
+          <Search size={18} style={{ color: 'var(--dk-tx-600000, #600000)', flexShrink: 0 }} />
           <input
             ref={inputRef}
             value={query}
@@ -266,7 +268,7 @@ export default function CommandPalette({
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'var(--text-muted, #737373)',
+                color: 'var(--text-muted, var(--dk-tx-737373, #737373))',
                 cursor: 'pointer',
                 padding: 4,
                 display: 'flex',
@@ -283,15 +285,19 @@ export default function CommandPalette({
             <Star size={15} fill={starred ? 'currentColor' : 'none'} />
             {starred ? 'Remover dos favoritos' : 'Favoritar tela atual'}
           </button>}
-          <button type="button" aria-pressed={preferences.night} onClick={preferences.toggleNight}>
-            {preferences.night ? <Sun size={15}/> : <Moon size={15}/>}
-            {preferences.night ? 'Menu claro' : 'Menu escuro'}
+          <button type="button" aria-pressed={tema.escuro} onClick={tema.alternar}>
+            {tema.escuro ? <Sun size={15}/> : <Moon size={15}/>}
+            {tema.escuro ? 'Tema claro' : 'Tema escuro'}
           </button>
+          {!tema.escuro && <button type="button" aria-pressed={preferences.night} onClick={preferences.toggleNight}>
+            {preferences.night ? <Sun size={15}/> : <Moon size={15}/>}
+            {preferences.night ? 'Menu claro' : 'Só o menu escuro'}
+          </button>}
         </div>
         {/* Lista de resultados */}
         <div ref={listRef} style={{ overflowY: 'auto', padding: '6px 8px 10px', flex: 1 }}>
           {groups.length === 0 ? (
-            <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--text-muted, #737373)' }}>
+            <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-737373, #737373))' }}>
               <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>Nada encontrado</div>
               <div style={{ fontSize: 14, marginTop: 4 }}>Tente pelo nome da tela (NFS-e, Lançamentos...) ou pelo nome ou CNPJ da empresa.</div>
             </div>
@@ -302,7 +308,7 @@ export default function CommandPalette({
                   style={{
                     fontSize: 12.5,
                     fontWeight: 600,
-                    color: 'var(--text-muted, #737373)',
+                    color: 'var(--text-muted, var(--dk-tx-737373, #737373))',
                     padding: '8px 10px 4px',
                   }}
                 >
@@ -336,7 +342,7 @@ export default function CommandPalette({
                         transition: 'background 0.12s',
                       }}
                     >
-                      <Icon size={17} style={{ flexShrink: 0, color: isSelected ? '#600000' : 'var(--text-muted, #737373)' }} />
+                      <Icon size={17} style={{ flexShrink: 0, color: isSelected ? 'var(--dk-tx-600000, #600000)' : 'var(--text-muted, var(--dk-tx-737373, #737373))' }} />
                       <span
                         style={{
                           flex: 1,
@@ -350,16 +356,16 @@ export default function CommandPalette({
                         {item.label}
                       </span>
                       {item.active && (
-                        <span style={{ fontSize: 12, fontWeight: 600, padding: '1px 8px', borderRadius: 99, background: '#dcfce7', color: '#15803d', flexShrink: 0 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, padding: '1px 8px', borderRadius: 99, background: 'var(--dk-bg-dcfce7, #dcfce7)', color: 'var(--dk-tx-15803d, #15803d)', flexShrink: 0 }}>
                           {item.tipo === 'empresa' ? 'Atual' : 'Você está aqui'}
                         </span>
                       )}
                       {detalhe && (
-                        <span style={{ fontSize: 13, color: 'var(--text-muted, #737373)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+                        <span style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-737373, #737373))', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
                           {detalhe}
                         </span>
                       )}
-                      {isSelected && <CornerDownLeft size={14} style={{ color: '#600000', flexShrink: 0 }} />}
+                      {isSelected && <CornerDownLeft size={14} style={{ color: 'var(--dk-tx-600000, #600000)', flexShrink: 0 }} />}
                     </button>
                   );
                 })}
@@ -375,9 +381,9 @@ export default function CommandPalette({
             alignItems: 'center',
             gap: 16,
             padding: '9px 16px',
-            borderTop: '1px solid var(--border, #ececec)',
+            borderTop: '1px solid var(--border, var(--dk-bd-ececec, #ececec))',
             fontSize: 13,
-            color: 'var(--text-muted, #737373)',
+            color: 'var(--text-muted, var(--dk-tx-737373, #737373))',
           }}
         >
           <span><kbd style={teclaEstilo}>↑</kbd> <kbd style={teclaEstilo}>↓</kbd> navegar</span>

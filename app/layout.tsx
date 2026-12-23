@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { inter as fontMain } from './fonts';
 import Script from 'next/script';
 import './globals.css';
+import './tema-escuro-cores.css';
 import { Toaster } from 'sonner';
 import TransitionProvider from '../components/TransitionProvider';
 import ConfirmProvider from '../components/ConfirmProvider';

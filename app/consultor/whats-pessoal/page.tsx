@@ -1212,7 +1212,7 @@ export default function WhatsPessoalPage() {
                   padding: '2px 9px',
                   borderRadius: 999,
                   background: waStatus === 'conectado' ? 'rgba(22, 163, 74, 0.12)' : 'rgba(217, 119, 6, 0.12)',
-                  color: waStatus === 'conectado' ? '#15803d' : '#b45309',
+                  color: waStatus === 'conectado' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)',
                   border: `1px solid ${waStatus === 'conectado' ? 'rgba(22, 163, 74, 0.28)' : 'rgba(217, 119, 6, 0.28)'}`,
                 }}
               >
@@ -1233,7 +1233,7 @@ export default function WhatsPessoalPage() {
                     padding: '2px 9px',
                     borderRadius: 999,
                     background: 'rgba(37, 99, 235, 0.1)',
-                    color: '#1d4ed8',
+                    color: 'var(--dk-tx-1d4ed8, #1d4ed8)',
                     border: '1px solid rgba(37, 99, 235, 0.25)',
                   }}
                 >
@@ -1283,7 +1283,7 @@ export default function WhatsPessoalPage() {
                 toast.success('IA reativada em todas as conversas pausadas!');
               }}
               title="Algumas conversas estão em pausa de 24h porque houve resposta manual. Clique para reativar a IA nelas agora."
-              style={{ fontSize: 12.5, color: '#b45309', borderColor: 'rgba(217, 119, 6, 0.4)' }}
+              style={{ fontSize: 12.5, color: 'var(--dk-tx-b45309, #b45309)', borderColor: 'rgba(217, 119, 6, 0.4)' }}
             >
               Reativar IA ({pausasAtivas} pausado{pausasAtivas > 1 ? 's' : ''})
             </button>
@@ -1358,7 +1358,7 @@ export default function WhatsPessoalPage() {
             background: 'rgba(22, 163, 74, 0.08)',
             borderColor: 'rgba(22, 163, 74, 0.28)',
             fontSize: 13,
-            color: '#15803d',
+            color: 'var(--dk-tx-15803d, #15803d)',
             fontWeight: 600,
           }}
         >
@@ -1388,7 +1388,7 @@ export default function WhatsPessoalPage() {
               height: 210,
               borderRadius: 12,
               border: '1px solid var(--border)',
-              background: '#fff',
+              background: 'var(--dk-bg-ffffff, #fff)',
               padding: 8,
             }}
           />
@@ -1419,18 +1419,18 @@ export default function WhatsPessoalPage() {
           </div>
         </div>
         <div className="nfse-workbench-frame" style={{ padding: '14px 16px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#b91c1c' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>
             Urgentes / Alta Prioridade
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#b91c1c', marginTop: 4 }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 4 }}>
             {stats.urgentes}
           </div>
         </div>
         <div className="nfse-workbench-frame" style={{ padding: '14px 16px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#15803d' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-15803d, #15803d)' }}>
             Respondidas Auto Hoje
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>
             {stats.respondidasAutoHoje}
           </div>
         </div>
@@ -1533,21 +1533,21 @@ export default function WhatsPessoalPage() {
             maxWidth: '100%',
             borderRadius: 12,
             overflow: 'hidden',
-            border: '1px solid #d1d7db',
-            background: '#ffffff',
+            border: '1px solid var(--dk-bd-d1d7db, #d1d7db)',
+            background: 'var(--dk-bg-ffffff, #ffffff)',
             boxShadow: '0 2px 12px rgba(11, 20, 26, 0.08)',
           }}
         >
           {/* COLUNA ESQUERDA — LISTA DE CONVERSAS (WHATSAPP WEB) */}
           {(!telaEstreita || !mobileChatAberto) && (
-          <div style={{ borderRight: telaEstreita ? 'none' : '1px solid #e9edef', display: 'flex', flexDirection: 'column', background: '#ffffff', minHeight: 0, minWidth: 0 }}>
+          <div style={{ borderRight: telaEstreita ? 'none' : '1px solid var(--dk-bd-e9edef, #e9edef)', display: 'flex', flexDirection: 'column', background: 'var(--dk-bg-ffffff, #ffffff)', minHeight: 0, minWidth: 0 }}>
             {/* Topo esquerdo (#f0f2f5) */}
             <div
               style={{
                 height: 58,
                 padding: '0 14px',
-                background: '#f0f2f5',
-                borderBottom: '1px solid #e9edef',
+                background: 'var(--dk-bg-f0f2f5, #f0f2f5)',
+                borderBottom: '1px solid var(--dk-bd-e9edef, #e9edef)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -1572,10 +1572,10 @@ export default function WhatsPessoalPage() {
                   {iniciaisNome(waProfile || config?.nomeDono || 'WP')}
                 </div>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#111b21', lineHeight: 1.2 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--dk-tx-111b21, #111b21)', lineHeight: 1.2 }}>
                     Conversas
                   </div>
-                  <div style={{ fontSize: 11, color: '#667781' }}>
+                  <div style={{ fontSize: 11, color: 'var(--dk-tx-667781, #667781)' }}>
                     {waPhone || (waStatus === 'conectado' ? 'Online' : 'Desconectado')}
                   </div>
                 </div>
@@ -1590,7 +1590,7 @@ export default function WhatsPessoalPage() {
                   borderRadius: '50%',
                   border: 'none',
                   background: 'transparent',
-                  color: '#54656f',
+                  color: 'var(--dk-tx-54656f, #54656f)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1602,13 +1602,13 @@ export default function WhatsPessoalPage() {
             </div>
 
             {/* Busca + Pílulas de filtro (estilo WhatsApp Web) */}
-            <div style={{ padding: '8px 12px', borderBottom: '1px solid #e9edef', display: 'flex', flexDirection: 'column', gap: 8, background: '#ffffff', flexShrink: 0 }}>
+            <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--dk-bd-e9edef, #e9edef)', display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--dk-bg-ffffff, #ffffff)', flexShrink: 0 }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
-                  background: '#f0f2f5',
+                  background: 'var(--dk-bg-f0f2f5, #f0f2f5)',
                   borderRadius: 8,
                   padding: '6px 12px',
                 }}
@@ -1624,7 +1624,7 @@ export default function WhatsPessoalPage() {
                     outline: 'none',
                     background: 'transparent',
                     fontSize: 13,
-                    color: '#111b21',
+                    color: 'var(--dk-tx-111b21, #111b21)',
                     width: '100%',
                   }}
                 />
@@ -1652,8 +1652,8 @@ export default function WhatsPessoalPage() {
                         fontSize: 12,
                         fontWeight: 600,
                         cursor: 'pointer',
-                        background: sel ? '#e7fce3' : '#f0f2f5',
-                        color: sel ? '#008069' : '#54656f',
+                        background: sel ? 'var(--dk-bg-e7fce3, #e7fce3)' : 'var(--dk-bg-f0f2f5, #f0f2f5)',
+                        color: sel ? 'var(--dk-tx-008069, #008069)' : 'var(--dk-tx-54656f, #54656f)',
                       }}
                     >
                       {f.label}
@@ -1666,7 +1666,7 @@ export default function WhatsPessoalPage() {
             {/* Lista rolável de conversas */}
             <div style={{ flex: 1, overflowY: 'auto' }}>
               {conversasFiltradas.length === 0 ? (
-                <div style={{ padding: 28, textAlign: 'center', fontSize: 13, color: '#667781', lineHeight: 1.5 }}>
+                <div style={{ padding: 28, textAlign: 'center', fontSize: 13, color: 'var(--dk-tx-667781, #667781)', lineHeight: 1.5 }}>
                   {waStatus === 'conectado'
                     ? 'Sincronizando suas conversas do WhatsApp... Aguarde alguns segundos ou clique no ícone de atualizar.'
                     : 'Conecte seu WhatsApp Pessoal acima para ver todas as suas conversas aqui.'}
@@ -1685,8 +1685,8 @@ export default function WhatsPessoalPage() {
                         textAlign: 'left',
                         padding: '10px 14px',
                         border: 'none',
-                        borderBottom: '1px solid #f0f2f5',
-                        background: ativo ? '#f0f2f5' : '#ffffff',
+                        borderBottom: '1px solid var(--dk-bd-f0f2f5, #f0f2f5)',
+                        background: ativo ? 'var(--dk-bg-f0f2f5, #f0f2f5)' : 'var(--dk-bg-ffffff, #ffffff)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -1706,8 +1706,8 @@ export default function WhatsPessoalPage() {
                             width: 44,
                             height: 44,
                             borderRadius: '50%',
-                            background: c.ehGrupo ? '#d9fdd3' : '#dfe5e7',
-                            color: c.ehGrupo ? '#008069' : '#54656f',
+                            background: c.ehGrupo ? 'var(--dk-bg-d9fdd3, #d9fdd3)' : 'var(--dk-bg-dfe5e7, #dfe5e7)',
+                            color: c.ehGrupo ? 'var(--dk-tx-008069, #008069)' : 'var(--dk-tx-54656f, #54656f)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1726,7 +1726,7 @@ export default function WhatsPessoalPage() {
                             style={{
                               fontSize: 14.5,
                               fontWeight: c.unreadCount > 0 ? 700 : 500,
-                              color: '#111b21',
+                              color: 'var(--dk-tx-111b21, #111b21)',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
@@ -1738,7 +1738,7 @@ export default function WhatsPessoalPage() {
                             <span
                               style={{
                                 fontSize: 11,
-                                color: c.unreadCount > 0 ? '#00a884' : '#667781',
+                                color: c.unreadCount > 0 ? 'var(--dk-tx-00a884, #00a884)' : 'var(--dk-tx-667781, #667781)',
                                 fontWeight: c.unreadCount > 0 ? 600 : 400,
                                 flexShrink: 0,
                               }}
@@ -1752,7 +1752,7 @@ export default function WhatsPessoalPage() {
                           <span
                             style={{
                               fontSize: 12.5,
-                              color: '#667781',
+                              color: 'var(--dk-tx-667781, #667781)',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
@@ -1792,7 +1792,7 @@ export default function WhatsPessoalPage() {
 
           {/* COLUNA DIREITA — CONVERSA ATIVA (WHATSAPP WEB) */}
           {(!telaEstreita || mobileChatAberto) && (
-          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, background: '#efeae2' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, background: 'var(--dk-bg-efeae2, #efeae2)' }}>
             {!chatSelecionado ? (
               <div
                 style={{
@@ -1802,17 +1802,17 @@ export default function WhatsPessoalPage() {
                   justifyContent: 'center',
                   flexDirection: 'column',
                   gap: 10,
-                  background: '#f0f2f5',
-                  color: '#54656f',
+                  background: 'var(--dk-bg-f0f2f5, #f0f2f5)',
+                  color: 'var(--dk-tx-54656f, #54656f)',
                   padding: 32,
                   textAlign: 'center',
                 }}
               >
                 <WhatsAppIcon size={46} />
-                <div style={{ fontSize: 18, fontWeight: 600, color: '#41525d' }}>
+                <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--dk-tx-41525d, #41525d)' }}>
                   WhatsApp Pessoal · IA Integrada
                 </div>
-                <div style={{ fontSize: 13, maxWidth: 360, color: '#667781' }}>
+                <div style={{ fontSize: 13, maxWidth: 360, color: 'var(--dk-tx-667781, #667781)' }}>
                   Selecione uma conversa à esquerda para visualizar o histórico completo, ouvir áudios e responder manualmente ou com a sugestão da sua IA.
                 </div>
               </div>
@@ -1823,8 +1823,8 @@ export default function WhatsPessoalPage() {
                   style={{
                     height: 58,
                     padding: '0 16px',
-                    background: '#f0f2f5',
-                    borderBottom: '1px solid #e9edef',
+                    background: 'var(--dk-bg-f0f2f5, #f0f2f5)',
+                    borderBottom: '1px solid var(--dk-bd-e9edef, #e9edef)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -1843,7 +1843,7 @@ export default function WhatsPessoalPage() {
                           borderRadius: '50%',
                           border: 'none',
                           background: 'transparent',
-                          color: '#54656f',
+                          color: 'var(--dk-tx-54656f, #54656f)',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -1867,8 +1867,8 @@ export default function WhatsPessoalPage() {
                           width: 38,
                           height: 38,
                           borderRadius: '50%',
-                          background: chatSelecionado.ehGrupo ? '#d9fdd3' : '#dfe5e7',
-                          color: chatSelecionado.ehGrupo ? '#008069' : '#54656f',
+                          background: chatSelecionado.ehGrupo ? 'var(--dk-bg-d9fdd3, #d9fdd3)' : 'var(--dk-bg-dfe5e7, #dfe5e7)',
+                          color: chatSelecionado.ehGrupo ? 'var(--dk-tx-008069, #008069)' : 'var(--dk-tx-54656f, #54656f)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1885,7 +1885,7 @@ export default function WhatsPessoalPage() {
                         style={{
                           fontSize: 14.5,
                           fontWeight: 600,
-                          color: '#111b21',
+                          color: 'var(--dk-tx-111b21, #111b21)',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -1893,7 +1893,7 @@ export default function WhatsPessoalPage() {
                       >
                         {chatSelecionado.name.replace(/^👥\s*/, '')}
                       </div>
-                      <div style={{ fontSize: 11.5, color: '#667781' }}>
+                      <div style={{ fontSize: 11.5, color: 'var(--dk-tx-667781, #667781)' }}>
                         {chatSelecionado.ehGrupo ? 'Grupo do WhatsApp' : chatSelecionado.phone}
                       </div>
                     </div>
@@ -1912,9 +1912,9 @@ export default function WhatsPessoalPage() {
                         height: 32,
                         padding: '0 9px',
                         borderRadius: 999,
-                        border: '1px solid #d1d7db',
-                        background: '#ffffff',
-                        color: '#54656f',
+                        border: '1px solid var(--dk-bd-d1d7db, #d1d7db)',
+                        background: 'var(--dk-bg-ffffff, #ffffff)',
+                        color: 'var(--dk-tx-54656f, #54656f)',
                         fontSize: 11.5,
                         fontWeight: 600,
                         cursor: 'pointer',
@@ -1943,7 +1943,7 @@ export default function WhatsPessoalPage() {
                         borderRadius: '50%',
                         border: 'none',
                         background: 'transparent',
-                        color: '#54656f',
+                        color: 'var(--dk-tx-54656f, #54656f)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -1959,8 +1959,8 @@ export default function WhatsPessoalPage() {
                 <div
                   style={{
                     padding: '6px 14px',
-                    background: '#f8fafc',
-                    borderBottom: '1px solid #e9edef',
+                    background: 'var(--dk-bg-f8fafc, #f8fafc)',
+                    borderBottom: '1px solid var(--dk-bd-e9edef, #e9edef)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 6,
@@ -1968,7 +1968,7 @@ export default function WhatsPessoalPage() {
                     flexShrink: 0,
                   }}
                 >
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#667781', marginRight: 2 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-667781, #667781)', marginRight: 2 }}>
                     Tratar como:
                   </span>
                   {(
@@ -1993,9 +1993,9 @@ export default function WhatsPessoalPage() {
                           fontSize: 11.5,
                           fontWeight: 600,
                           cursor: 'pointer',
-                          border: ativo ? '1px solid #00a884' : '1px solid #d1d7db',
-                          background: ativo ? '#e7fce3' : '#ffffff',
-                          color: ativo ? '#008069' : '#41525d',
+                          border: ativo ? '1px solid #00a884' : '1px solid var(--dk-bd-d1d7db, #d1d7db)',
+                          background: ativo ? 'var(--dk-bg-e7fce3, #e7fce3)' : 'var(--dk-bg-ffffff, #ffffff)',
+                          color: ativo ? 'var(--dk-tx-008069, #008069)' : 'var(--dk-tx-41525d, #41525d)',
                         }}
                       >
                         {opt.label}
@@ -2013,18 +2013,18 @@ export default function WhatsPessoalPage() {
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
-                    backgroundColor: '#efeae2',
+                    backgroundColor: 'var(--dk-bg-efeae2, #efeae2)',
                     backgroundImage:
                       'radial-gradient(rgba(17, 27, 33, 0.045) 1px, transparent 1px)',
                     backgroundSize: '20px 20px',
                   }}
                 >
                   {carregandoMensagens && mensagensChat.length === 0 ? (
-                    <div style={{ margin: 'auto', background: '#ffffff', padding: '8px 16px', borderRadius: 8, fontSize: 12.5, color: '#54656f', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' }}>
+                    <div style={{ margin: 'auto', background: 'var(--dk-bg-ffffff, #ffffff)', padding: '8px 16px', borderRadius: 8, fontSize: 12.5, color: 'var(--dk-tx-54656f, #54656f)', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' }}>
                       Carregando mensagens...
                     </div>
                   ) : mensagensChat.length === 0 ? (
-                    <div style={{ margin: 'auto', background: '#ffffff', padding: '8px 16px', borderRadius: 8, fontSize: 12.5, color: '#54656f', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' }}>
+                    <div style={{ margin: 'auto', background: 'var(--dk-bg-ffffff, #ffffff)', padding: '8px 16px', borderRadius: 8, fontSize: 12.5, color: 'var(--dk-tx-54656f, #54656f)', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' }}>
                       Nenhuma mensagem sincronizada nesta conversa ainda.
                     </div>
                   ) : (
@@ -2049,8 +2049,8 @@ export default function WhatsPessoalPage() {
                             <div style={{ alignSelf: 'center', margin: '8px 0 10px' }}>
                               <span
                                 style={{
-                                  background: '#ffffff',
-                                  color: '#54656f',
+                                  background: 'var(--dk-bg-ffffff, #ffffff)',
+                                  color: 'var(--dk-tx-54656f, #54656f)',
                                   fontSize: 11.5,
                                   fontWeight: 500,
                                   padding: '4px 12px',
@@ -2071,7 +2071,7 @@ export default function WhatsPessoalPage() {
                               padding: '6px 10px 6px 11px',
                               marginBottom: 3,
                               borderRadius: m.fromMe ? '8px 0 8px 8px' : '0 8px 8px 8px',
-                              background: m.fromMe ? '#d9fdd3' : '#ffffff',
+                              background: m.fromMe ? 'var(--dk-bg-d9fdd3, #d9fdd3)' : 'var(--dk-bg-ffffff, #ffffff)',
                               boxShadow: '0 1px 0.5px rgba(11, 20, 26, 0.13)',
                               display: 'flex',
                               flexDirection: 'column',
@@ -2080,12 +2080,12 @@ export default function WhatsPessoalPage() {
                             }}
                           >
                             {autorGrupo && (
-                              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#008069' }}>
+                              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-008069, #008069)' }}>
                                 {autorGrupo}
                               </div>
                             )}
                             {m.fromMe && m.sentBy === 'bot' && (
-                              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#008069' }}>
+                              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-008069, #008069)' }}>
                                 ✨ Respondido pela sua IA
                               </div>
                             )}
@@ -2099,15 +2099,15 @@ export default function WhatsPessoalPage() {
                             {m.mediaType === 'audio' && m.mediaUrl && (
                               <audio controls src={m.mediaUrl} style={{ maxWidth: 250, height: 34 }} />
                             )}
-                            <div style={{ fontSize: 13.5, color: '#111b21', whiteSpace: 'pre-wrap', lineHeight: 1.42, overflowWrap: 'anywhere' }}>
+                            <div style={{ fontSize: 13.5, color: 'var(--dk-tx-111b21, #111b21)', whiteSpace: 'pre-wrap', lineHeight: 1.42, overflowWrap: 'anywhere' }}>
                               {textoExibicao}
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, fontSize: 10.5, color: '#667781', marginTop: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, fontSize: 10.5, color: 'var(--dk-tx-667781, #667781)', marginTop: 1 }}>
                               <span>{formatarHoraCurtaWa(m.timestamp)}</span>
                               {m.fromMe && (
                                 <span
                                   style={{
-                                    color: m.status === 'visualizado' ? '#53bdeb' : '#667781',
+                                    color: m.status === 'visualizado' ? '#53bdeb' : 'var(--dk-tx-667781, #667781)',
                                     fontWeight: 700,
                                     letterSpacing: '-1px',
                                   }}
@@ -2128,8 +2128,8 @@ export default function WhatsPessoalPage() {
                 <div
                   style={{
                     padding: '10px 14px',
-                    background: '#f0f2f5',
-                    borderTop: '1px solid #e9edef',
+                    background: 'var(--dk-bg-f0f2f5, #f0f2f5)',
+                    borderTop: '1px solid var(--dk-bd-e9edef, #e9edef)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
@@ -2161,7 +2161,7 @@ export default function WhatsPessoalPage() {
                       borderRadius: '50%',
                       border: 'none',
                       background: 'transparent',
-                      color: '#54656f',
+                      color: 'var(--dk-tx-54656f, #54656f)',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -2183,9 +2183,9 @@ export default function WhatsPessoalPage() {
                       gap: 5,
                       padding: '8px 11px',
                       borderRadius: 20,
-                      border: '1px solid #d1d7db',
-                      background: '#ffffff',
-                      color: '#008069',
+                      border: '1px solid var(--dk-bd-d1d7db, #d1d7db)',
+                      background: 'var(--dk-bg-ffffff, #ffffff)',
+                      color: 'var(--dk-tx-008069, #008069)',
                       fontSize: 12,
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -2212,10 +2212,10 @@ export default function WhatsPessoalPage() {
                       border: 'none',
                       outline: 'none',
                       borderRadius: 24,
-                      background: '#ffffff',
+                      background: 'var(--dk-bg-ffffff, #ffffff)',
                       padding: '10px 16px',
                       fontSize: 13.5,
-                      color: '#111b21',
+                      color: 'var(--dk-tx-111b21, #111b21)',
                     }}
                   />
 
@@ -2229,8 +2229,8 @@ export default function WhatsPessoalPage() {
                       height: 38,
                       borderRadius: '50%',
                       border: 'none',
-                      background: textoChat.trim() ? '#e7fce3' : 'transparent',
-                      color: textoChat.trim() ? '#008069' : '#8696a0',
+                      background: textoChat.trim() ? 'var(--dk-bg-e7fce3, #e7fce3)' : 'transparent',
+                      color: textoChat.trim() ? 'var(--dk-tx-008069, #008069)' : 'var(--dk-tx-8696a0, #8696a0)',
                       cursor: textoChat.trim() ? 'pointer' : 'default',
                       display: 'flex',
                       alignItems: 'center',
@@ -2251,7 +2251,7 @@ export default function WhatsPessoalPage() {
                       height: 40,
                       borderRadius: '50%',
                       border: 'none',
-                      background: textoChat.trim() ? '#00a884' : '#d1d7db',
+                      background: textoChat.trim() ? '#00a884' : 'var(--dk-bg-d1d7db, #d1d7db)',
                       color: '#ffffff',
                       cursor: textoChat.trim() ? 'pointer' : 'default',
                       display: 'flex',
@@ -2365,7 +2365,7 @@ export default function WhatsPessoalPage() {
                               fontSize: 11.5,
                               fontWeight: 600,
                               background: 'rgba(124, 58, 237, 0.1)',
-                              color: '#6d28d9',
+                              color: 'var(--dk-tx-6d28d9, #6d28d9)',
                             }}
                           >
                             <Users size={11} />
@@ -2383,7 +2383,7 @@ export default function WhatsPessoalPage() {
                               fontSize: 11.5,
                               fontWeight: 600,
                               background: 'rgba(14, 165, 233, 0.12)',
-                              color: '#0369a1',
+                              color: 'var(--dk-tx-0369a1, #0369a1)',
                             }}
                           >
                             <Mic size={11} />
@@ -2420,17 +2420,17 @@ export default function WhatsPessoalPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
                         <span>{formatarHoraRelativa(item.createdAt)}</span>
                         {item.status === 'enviado_auto' && (
-                          <span style={{ color: '#15803d', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <span style={{ color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <CheckCircle2 size={13} /> Respondido Auto
                           </span>
                         )}
                         {item.status === 'aprovado_manual' && (
-                          <span style={{ color: '#15803d', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <span style={{ color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <CheckCircle2 size={13} /> Enviado
                           </span>
                         )}
                         {item.status === 'respondido_manual' && (
-                          <span style={{ color: '#0369a1', fontWeight: 700 }}>Respondido por você</span>
+                          <span style={{ color: 'var(--dk-tx-0369a1, #0369a1)', fontWeight: 700 }}>Respondido por você</span>
                         )}
                         {item.status === 'ignorado' && (
                           <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Ignorado</span>
@@ -2478,12 +2478,12 @@ export default function WhatsPessoalPage() {
                             {item.compromissoSugerido.horario ? ` às ${item.compromissoSugerido.horario}` : ''}
                           </div>
                           {item.compromissoSugerido.disponivel === true && (
-                            <span style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>
+                            <span style={{ fontSize: 12, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}>
                               ✓ Horário livre na sua agenda
                             </span>
                           )}
                           {item.compromissoSugerido.disponivel === false && (
-                            <span style={{ fontSize: 12, color: '#b45309', fontWeight: 600 }}>
+                            <span style={{ fontSize: 12, color: 'var(--dk-tx-b45309, #b45309)', fontWeight: 600 }}>
                               ⚠ Conflito: {item.compromissoSugerido.conflito || 'horário ocupado'}
                               {item.compromissoSugerido.horariosLivres?.length
                                 ? ` · Livres no dia: ${item.compromissoSugerido.horariosLivres.join(', ')}`
@@ -2492,7 +2492,7 @@ export default function WhatsPessoalPage() {
                           )}
                         </div>
                         {item.compromissoCriadoId ? (
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <CheckCircle2 size={13} /> Agendado na Agenda
                           </span>
                         ) : (
@@ -2600,10 +2600,10 @@ export default function WhatsPessoalPage() {
               <span style={{ padding: '4px 10px', borderRadius: 999, background: 'var(--bg-card2)', border: '1px solid var(--border)' }}>
                 Na fila: {leadsComercial.filter((l) => l.status === 'fila').length}
               </span>
-              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8' }}>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(37, 99, 235, 0.1)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>
                 Enviados: {leadsComercial.filter((l) => l.status === 'enviado').length}
               </span>
-              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(22, 163, 74, 0.12)', color: '#15803d' }}>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(22, 163, 74, 0.12)', color: 'var(--dk-tx-15803d, #15803d)' }}>
                 Responderam: {leadsComercial.filter((l) => ['respondeu', 'qualificado', 'agendado'].includes(l.status)).length}
               </span>
             </div>
@@ -2901,7 +2901,7 @@ export default function WhatsPessoalPage() {
           <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border)', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <Ban size={15} style={{ color: '#b91c1c' }} />
+                <Ban size={15} style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)' }} />
                 <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
                   Lista "Não Chamar" — Blacklist ({blacklist.length})
                 </strong>
@@ -2965,7 +2965,7 @@ export default function WhatsPessoalPage() {
                     }}
                   >
                     <strong>{b.tipo === 'telefone' ? '📱' : b.tipo === 'cnpj' ? '🧾' : '🏢'} {b.valor}</strong>
-                    {b.origem === 'opt_out' && <span style={{ color: '#b91c1c', fontWeight: 700 }}>(Opt-out)</span>}
+                    {b.origem === 'opt_out' && <span style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 700 }}>(Opt-out)</span>}
                     {b.motivo && <span style={{ color: 'var(--text-muted)' }}>· {b.motivo}</span>}
                     <button
                       type="button"
@@ -3006,7 +3006,7 @@ export default function WhatsPessoalPage() {
                         {lead.nome}
                         {lead.empresa ? <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}> · {lead.empresa}</span> : ''}
                       </div>
-                      {lead.erro && <div style={{ fontSize: 11.5, color: '#dc2626' }}>{lead.erro}</div>}
+                      {lead.erro && <div style={{ fontSize: 11.5, color: 'var(--dk-tx-dc2626, #dc2626)' }}>{lead.erro}</div>}
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{lead.telefone}</div>
                     <select
@@ -3033,7 +3033,7 @@ export default function WhatsPessoalPage() {
                         })
                       }
                       title="Mover para lista Não Chamar (nunca mais prospectar)"
-                      style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer', padding: 4 }}
+                      style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer', padding: 4 }}
                     >
                       <Ban size={14} />
                     </button>
@@ -3349,7 +3349,7 @@ export default function WhatsPessoalPage() {
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                  <strong style={{ color: '#15803d' }}>
+                  <strong style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>
                     ✓ Aprendido de {perfilEstilo.perfil.mensagensAnalisadas} mensagens reais enviadas por você
                   </strong>
                   <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -3798,7 +3798,7 @@ export default function WhatsPessoalPage() {
                     fontSize: 12,
                     fontWeight: 700,
                     background: simResultado.decisao.responderAuto ? 'rgba(22, 163, 74, 0.14)' : 'rgba(217, 119, 6, 0.14)',
-                    color: simResultado.decisao.responderAuto ? '#15803d' : '#b45309',
+                    color: simResultado.decisao.responderAuto ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)',
                   }}
                 >
                   {simResultado.decisao.responderAuto
@@ -3809,12 +3809,12 @@ export default function WhatsPessoalPage() {
                   ({simResultado.decisao.motivo})
                 </span>
                 {simResultado.analise.fontesUsadas?.googleAgenda && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(37, 99, 235, 0.1)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>
                     <Calendar size={11} /> Google Agenda consultado
                   </span>
                 )}
                 {simResultado.analise.fontesUsadas?.buscaWeb && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(124, 58, 237, 0.1)', color: '#6d28d9' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: 'rgba(124, 58, 237, 0.1)', color: 'var(--dk-tx-6d28d9, #6d28d9)' }}>
                     <Globe size={11} /> Busca Web ativa
                   </span>
                 )}

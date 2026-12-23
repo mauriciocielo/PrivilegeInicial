@@ -46,7 +46,7 @@ export default function ValuationPage() {
     <div style={{ padding: 32 }}>
       <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 48, height: 48, background: 'rgba(59, 130, 246, 0.1)', color: 'var(--dk-tx-3b82f6, #3b82f6)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Calculator size={24} />
           </div>
           <div>
@@ -110,7 +110,7 @@ export default function ValuationPage() {
             <div style={{ fontSize: 14.5, textTransform: 'uppercase', letterSpacing: 2, color: '#9ca3af', fontWeight: 700, marginBottom: 8 }}>Avaliação Relativa</div>
             <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px 0' }}>Método de Múltiplos</h2>
             
-            <div style={{ fontSize: 36, fontWeight: 900, color: '#10b981', letterSpacing: '-1px' }}>
+            <div style={{ fontSize: 36, fontWeight: 900, color: 'var(--dk-tx-10b981, #10b981)', letterSpacing: '-1px' }}>
               {valMultiple > 0 ? fmt.currency(valMultiple) : 'INVÁLIDO'}
             </div>
             
@@ -121,7 +121,7 @@ export default function ValuationPage() {
           </div>
 
           {/* Método 2 */}
-          <div className="glass-card" style={{ padding: 32, border: '1px solid var(--border)', background: '#fff' }}>
+          <div className="glass-card" style={{ padding: 32, border: '1px solid var(--border)', background: 'var(--dk-bg-ffffff, #fff)' }}>
             <div style={{ fontSize: 14.5, textTransform: 'uppercase', letterSpacing: 2, color: 'var(--text-muted)', fontWeight: 700, marginBottom: 8 }}>Avaliação Intrínseca</div>
             <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px 0', color: 'var(--accent)' }}>Fluxo de Caixa Descontado (DCF)</h2>
             

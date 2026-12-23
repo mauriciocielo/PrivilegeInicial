@@ -292,8 +292,8 @@ Regras:
                 flexDirection: 'column',
               }}>
                 <div style={{
-                  background: m.sender === 'user' ? '#600000' : m.erro ? '#fffbeb' : 'var(--bg-card)',
-                  color: m.sender === 'user' ? '#fff' : m.erro ? '#92400e' : 'var(--text-primary)',
+                  background: m.sender === 'user' ? '#600000' : m.erro ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--bg-card)',
+                  color: m.sender === 'user' ? '#fff' : m.erro ? 'var(--dk-tx-92400e, #92400e)' : 'var(--text-primary)',
                   padding: '10px 14px',
                   borderRadius: 14,
                   borderBottomRightRadius: m.sender === 'user' ? 4 : 14,

@@ -250,11 +250,11 @@ export default function SaasEscritoriosNfseTab() {
           ].map((etapa, i) => {
             const pct = Math.round((etapa.valor / funil.cadastrados) * 100);
             return (
-              <div key={etapa.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-card2, #f8fafc)', border: '1px solid var(--border, #e2e8f0)' }}>
+              <div key={etapa.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-card2, var(--dk-bg-f8fafc, #f8fafc))', border: '1px solid var(--border, var(--dk-bd-e2e8f0, #e2e8f0))' }}>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
                   {i + 1}. {etapa.rotulo}
                 </div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: i === 0 ? 'var(--text-primary)' : pct >= 70 ? '#15803d' : pct >= 40 ? '#b45309' : '#b91c1c' }}>
+                <div style={{ fontSize: 20, fontWeight: 800, color: i === 0 ? 'var(--text-primary)' : pct >= 70 ? 'var(--dk-tx-15803d, #15803d)' : pct >= 40 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                   {etapa.valor} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>({pct}%)</span>
                 </div>
               </div>
@@ -298,23 +298,23 @@ export default function SaasEscritoriosNfseTab() {
                     <td style={{ padding: '10px 8px' }}>
                       {esc.certificado ? (
                         <div>
-                          <div style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5, color: certVencido ? '#dc2626' : '#15803d' }}>
+                          <div style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5, color: certVencido ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-15803d, #15803d)' }}>
                             <ShieldCheck size={14} /> {esc.certificado.titular}
                           </div>
-                          <div style={{ fontSize: 11, color: certVencido ? '#dc2626' : 'var(--text-muted)' }}>
+                          <div style={{ fontSize: 11, color: certVencido ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--text-muted)' }}>
                             {certVencido ? 'Vencido em ' : 'Válido até '}
                             {new Date(esc.certificado.validoAte).toLocaleDateString('pt-BR')}
                           </div>
                         </div>
                       ) : (
-                        <span style={{ fontSize: 11.5, color: '#d97706', fontWeight: 600 }}>Aguardando envio do .pfx</span>
+                        <span style={{ fontSize: 11.5, color: 'var(--dk-tx-d97706, #d97706)', fontWeight: 600 }}>Aguardando envio do .pfx</span>
                       )}
                     </td>
                     <td style={{ padding: '10px 8px', fontWeight: 700 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <Building2 size={13} /> {esc.totalEmpresas} <span style={{ fontSize: 11.5, color: '#15803d', fontWeight: 700 }}>(Ilimitado)</span>
+                        <Building2 size={13} /> {esc.totalEmpresas} <span style={{ fontSize: 11.5, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700 }}>(Ilimitado)</span>
                       </span>
-                      <div style={{ fontSize: 11, fontWeight: 500, color: (esc.notasUlt30d || 0) > 0 ? '#15803d' : '#b45309', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, fontWeight: 500, color: (esc.notasUlt30d || 0) > 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)', marginTop: 2 }}>
                         {(esc.notasEmitidas || 0) === 0
                           ? 'Nenhuma nota emitida ainda'
                           : `${esc.notasUlt30d || 0} nota(s) em 30 dias · ${esc.notasEmitidas} no total`}
@@ -341,7 +341,7 @@ export default function SaasEscritoriosNfseTab() {
                           padding: '3px 9px',
                           borderRadius: 999,
                           background: esc.ativo ? 'rgba(22,163,74,0.14)' : 'rgba(220,38,38,0.14)',
-                          color: esc.ativo ? '#15803d' : '#dc2626',
+                          color: esc.ativo ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-dc2626, #dc2626)',
                         }}
                       >
                         {esc.ativo ? 'ATIVO' : 'SUSPENSO'}
@@ -370,7 +370,7 @@ export default function SaasEscritoriosNfseTab() {
                         <button
                           type="button"
                           className="btn btn-secondary"
-                          style={{ padding: '5px 8px', fontSize: 11.5, color: '#dc2626' }}
+                          style={{ padding: '5px 8px', fontSize: 11.5, color: 'var(--dk-tx-dc2626, #dc2626)' }}
                           onClick={() => remover(esc)}
                           title="Remover escritório"
                         >
@@ -456,7 +456,7 @@ export default function SaasEscritoriosNfseTab() {
                 </div>
                 <div>
                   <label className="form-label">CNPJs & Personalização</label>
-                  <div style={{ padding: '8px 10px', borderRadius: 8, background: '#f0fdf4', border: '1px solid #86efac', color: '#166534', fontSize: 12.5, fontWeight: 600 }}>
+                  <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-86efac, #86efac)', color: 'var(--dk-tx-166534, #166534)', fontSize: 12.5, fontWeight: 600 }}>
                     CNPJs ilimitados · Logo e cores personalizáveis no painel do contador
                   </div>
                 </div>
@@ -513,7 +513,7 @@ export default function SaasEscritoriosNfseTab() {
         >
           <div
             style={{
-              background: '#fff',
+              background: 'var(--dk-bg-ffffff, #fff)',
               borderRadius: 14,
               width: '100%',
               maxWidth: 640,
@@ -525,41 +525,41 @@ export default function SaasEscritoriosNfseTab() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Vincular Clientes / Empresas — {escVincular.nome}</h3>
-                <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#6b7280' }}>
+                <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                   Vincule clientes cadastrados como avulsos a este contador parceiro (o painel, relatórios e e-mails passam a usar a marca dele).
                 </p>
               </div>
-              <button type="button" onClick={() => setEscVincular(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
+              <button type="button" onClick={() => setEscVincular(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 <X size={18} />
               </button>
             </div>
 
             <div style={{ padding: '14px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#111827', marginBottom: 8 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginBottom: 8 }}>
                   Empresas vinculadas a este contador ({escVincular.empresas?.length || 0})
                 </div>
                 {!escVincular.empresas || escVincular.empresas.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: '#6b7280', padding: 10, border: '1px dashed #d1d5db', borderRadius: 8 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', padding: 10, border: '1px dashed var(--dk-bd-d1d5db, #d1d5db)', borderRadius: 8 }}>
                     Nenhuma empresa vinculada ainda.
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
                     {escVincular.empresas.map(emp => (
-                      <div key={emp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 8, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                      <div key={emp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 8, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
                         <div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{emp.nome}</div>
-                          <div style={{ fontSize: 11.5, color: '#4b5563' }}>{emp.cnpj}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>{emp.nome}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--dk-tx-4b5563, #4b5563)' }}>{emp.cnpj}</div>
                         </div>
                         <button
                           type="button"
                           disabled={processandoVinculo === emp.id}
                           onClick={() => desvincularEmpresa(escVincular.id, emp.id)}
                           className="btn btn-secondary"
-                          style={{ padding: '4px 8px', fontSize: 11.5, color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          style={{ padding: '4px 8px', fontSize: 11.5, color: 'var(--dk-tx-b91c1c, #b91c1c)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                         >
                           <Unlink size={12} /> Desvincular
                         </button>
@@ -570,7 +570,7 @@ export default function SaasEscritoriosNfseTab() {
               </div>
 
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#111827', marginBottom: 6 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginBottom: 6 }}>
                   Vincular cliente avulso / empresa disponível ({empresasDisponiveis.length})
                 </div>
                 <input
@@ -589,10 +589,10 @@ export default function SaasEscritoriosNfseTab() {
                     })
                     .slice(0, 40)
                     .map(emp => (
-                      <div key={emp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 8, border: '1px solid #e5e7eb' }}>
+                      <div key={emp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)' }}>
                         <div>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>{emp.nome}</div>
-                          <div style={{ fontSize: 11.5, color: '#6b7280' }}>{emp.cnpj}</div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-111827, #111827)' }}>{emp.nome}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{emp.cnpj}</div>
                         </div>
                         <button
                           type="button"
@@ -609,7 +609,7 @@ export default function SaasEscritoriosNfseTab() {
               </div>
             </div>
 
-            <div style={{ padding: '12px 20px', borderTop: '1px solid #e5e7eb', background: '#f9fafb', display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', background: 'var(--dk-bg-f9fafb, #f9fafb)', display: 'flex', justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setEscVincular(null)}>Fechar</button>
             </div>
           </div>

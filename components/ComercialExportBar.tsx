@@ -435,7 +435,7 @@ export default function ComercialExportBar({
         <button type="button" onClick={handlePrintReport} className="btn btn-secondary" style={{ padding: '6px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <Printer size={14} /> Imprimir
         </button>
-        <button type="button" disabled={busy} onClick={handleSendWhatsApp} className="btn btn-secondary" style={{ padding: '6px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, color: '#15803d' }}>
+        <button type="button" disabled={busy} onClick={handleSendWhatsApp} className="btn btn-secondary" style={{ padding: '6px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--dk-tx-15803d, #15803d)' }}>
           <MessageSquare size={14} /> Enviar no Whats
         </button>
         <button
@@ -476,8 +476,8 @@ export default function ComercialExportBar({
               O resumo e o PDF oficial de <strong>{title}</strong> serão enviados diretamente via <strong>(46) 99980-0010</strong>.
             </p>
             {grupoVinculado && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', cursor: 'pointer' }}>
                   <input
                     type="radio"
                     name="destino-wpp-bar"
@@ -486,7 +486,7 @@ export default function ComercialExportBar({
                   />
                   <span>Grupo do Cliente: <strong>{grupoVinculado.groupName}</strong></span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 500, color: '#374151', cursor: 'pointer' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 500, color: 'var(--dk-tx-374151, #374151)', cursor: 'pointer' }}>
                   <input
                     type="radio"
                     name="destino-wpp-bar"

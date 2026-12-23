@@ -189,9 +189,9 @@ export default function NotificationCenter({
             marginTop: 8,
             width: 360,
             maxWidth: 'calc(100vw - 24px)',
-            background: 'var(--bg-card, #ffffff)',
-            color: 'var(--text-primary, #171717)',
-            border: '1px solid var(--border, #e5e5e5)',
+            background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+            color: 'var(--text-primary, var(--dk-tx-171717, #171717))',
+            border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
             borderRadius: 16,
             boxShadow: '0 20px 44px rgba(0, 0, 0, 0.14)',
             zIndex: 1005,
@@ -204,12 +204,12 @@ export default function NotificationCenter({
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '12px 14px',
-              borderBottom: '1px solid var(--border, #ececec)',
+              borderBottom: '1px solid var(--border, var(--dk-bd-ececec, #ececec))',
             }}
           >
             <div>
               <div style={{ fontSize: 14.5, fontWeight: 700 }}>Central de notificações</div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted, #737373)' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-737373, #737373))' }}>
                 {loading ? 'Atualizando…' : failed ? 'Dados desatualizados' : `Críticos · ${criticos}   Alertas · ${alertas}`}
               </div>
             </div>
@@ -219,12 +219,12 @@ export default function NotificationCenter({
               disabled={loading}
               title="Atualizar agora"
               style={{
-                background: 'var(--bg-base, #f4f4f5)',
+                background: 'var(--bg-base, var(--dk-bg-f4f4f5, #f4f4f5))',
                 border: 'none',
                 borderRadius: 8,
                 padding: 6,
                 cursor: 'pointer',
-                color: 'var(--text-muted, #525252)',
+                color: 'var(--text-muted, var(--dk-tx-525252, #525252))',
                 display: 'flex',
               }}
             >
@@ -239,9 +239,9 @@ export default function NotificationCenter({
           <div style={{ maxHeight: 'min(380px, 50dvh)', overflowY: 'auto', padding: 8 }}>
             {failed && <p role="alert">Alguns avisos podem estar indisponíveis. Tente novamente.</p>}
             {visible.length === 0 ? (failed || loading ? null :
-              <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted, #737373)' }}>
-                <CheckCircle2 size={24} style={{ color: '#16a34a', marginBottom: 6 }} />
-                <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text-primary, #171717)' }}>{priorityOnly ? 'Nenhuma prioridade' : 'Sem avisos no momento'}</div>
+              <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-737373, #737373))' }}>
+                <CheckCircle2 size={24} style={{ color: 'var(--dk-tx-16a34a, #16a34a)', marginBottom: 6 }} />
+                <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text-primary, var(--dk-tx-171717, #171717))' }}>{priorityOnly ? 'Nenhuma prioridade' : 'Sem avisos no momento'}</div>
               </div>
             ) : (
               visible.map(item => {
@@ -290,7 +290,7 @@ export default function NotificationCenter({
                       <span style={{ display: 'block', fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>
                         {item.titulo}
                       </span>
-                      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-muted, #737373)', marginTop: 2, lineHeight: 1.35 }}>
+                      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-muted, var(--dk-tx-737373, #737373))', marginTop: 2, lineHeight: 1.35 }}>
                         {item.descricao}
                       </span>
                     </span>

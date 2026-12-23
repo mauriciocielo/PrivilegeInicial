@@ -73,7 +73,9 @@ export default function ReportBoardPage() {
         scale: 4, // Ultra-high resolution
         useCORS: true,
         backgroundColor: '#F9FAFB',
-        windowWidth: 794 // A4 width at 96 DPI
+        windowWidth: 794, // A4 width at 96 DPI
+        // O PDF sai sempre no tema claro, mesmo com a tela no escuro.
+        onclone: (doc: Document) => doc.documentElement.setAttribute('data-theme', 'light'),
       });
 
       const imgData = canvas.toDataURL('image/jpeg', 1.0); // Maximum quality JPEG instead of PNG for smaller file size with better colors

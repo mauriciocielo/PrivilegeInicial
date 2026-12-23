@@ -148,16 +148,16 @@ interface SuperpoderesApiResponse {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--bg-card, #ffffff)',
-  border: '1px solid var(--border, #e6e4de)',
+  background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
   borderRadius: 16,
   padding: 20,
   marginBottom: 18,
 };
 
 const subCardStyle: React.CSSProperties = {
-  background: 'var(--bg-base, #f6f5f2)',
-  border: '1px solid var(--border, #e6e4de)',
+  background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
+  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
   borderRadius: 12,
   padding: 14,
 };
@@ -219,7 +219,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
   if (carregando && !dados) {
     return (
       <div style={cardStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#6e6c66', fontSize: 13.5 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontSize: 13.5 }}>
           <RefreshCw size={16} className="animate-spin" /> Projetando seus próximos 12 meses, regra 50/30/20, dívidas e cenário FIRE...
         </div>
       </div>
@@ -236,7 +236,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
       <div className="saas-bento-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
         <div className="saas-obsidian-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a88948' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--dk-tx-a88948, #a88948)' }}>
               Projeção 12 Meses
             </span>
             <Compass size={16} color="#a88948" />
@@ -255,30 +255,30 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
 
         <div className="saas-bento-kpi-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Taxa Real de Poupança
             </span>
             <Scale size={16} color="#600000" />
           </div>
-          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', fontVariantNumeric: 'tabular-nums' }}>
             {regra503020.taxaPoupancaReal}%
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             Base renda {fmt.currency(regra503020.rendaConsiderada)} · meta 20%
           </div>
         </div>
 
         <div className="saas-bento-kpi-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Passivo & Quitação
             </span>
             <CreditCard size={16} color="#600000" />
           </div>
-          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: simulacaoDividas.totalSaldoDevedor > 0 ? '#b91c1c' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: simulacaoDividas.totalSaldoDevedor > 0 ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-15803d, #15803d)', fontVariantNumeric: 'tabular-nums' }}>
             {fmt.currency(simulacaoDividas.totalSaldoDevedor)}
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             {simulacaoDividas.totalSaldoDevedor > 0
               ? `${simulacaoDividas.avalanche.mesesParaQuitar}m no Avalanche · economiza ${fmt.currency(simulacaoDividas.avalanche.jurosEconomizadosVsMinimo)}`
               : 'Sem dívidas cadastradas · patrimônio livre'}
@@ -287,15 +287,15 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
 
         <div className="saas-bento-kpi-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Liberdade Financeira (FIRE)
             </span>
             <Flame size={16} color="#a88948" />
           </div>
-          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', fontVariantNumeric: 'tabular-nums' }}>
             {fire.progressoPct}%
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             Alvo {fmt.currency(fire.numeroLiberdade)} ·{' '}
             {fire.anosParaFire !== null ? `${fire.anosParaFire} anos (${fire.anoEstimado})` : 'Defina aportes'}
           </div>
@@ -306,16 +306,16 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <LineChartIcon size={18} color="#600000" /> Projeção de Fluxo de Caixa — Próximos 12 Meses
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Combina suas {resumoBase.quantidadeRecorrencias} conta(s) fixa(s)/receita(s) recorrente(s), parcelas de dívidas e lançamentos futuros agendados. Reserva ideal (6 meses): <strong>{fmt.currency(projecao12m.reservaSugerida6Meses)}</strong>.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {projecao12m.mesesNegativos > 0 && (
-              <span style={{ fontSize: 12, fontWeight: 700, padding: '5px 10px', borderRadius: 999, background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, padding: '5px 10px', borderRadius: 999, background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-b91c1c, #b91c1c)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <AlertTriangle size={13} /> {projecao12m.mesesNegativos} mês(es) no vermelho
               </span>
             )}
@@ -354,7 +354,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                   fmt.currency(Number(value || 0)),
                   name === 'saldoAcumulado' ? 'Saldo Acumulado' : name === 'receitasPrevistas' ? 'Entradas' : 'Saídas',
                 ]}
-                contentStyle={{ borderRadius: 10, border: '1px solid #e6e4de', fontSize: 12.5 }}
+                contentStyle={{ borderRadius: 10, border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', fontSize: 12.5 }}
               />
               <Area
                 type="monotone"
@@ -386,7 +386,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                 {projecao12m.meses.map((m) => (
                   <tr key={m.mes}>
                     <td style={{ fontWeight: 700 }}>{m.label}</td>
-                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#15803d' }}>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--dk-tx-15803d, #15803d)' }}>
                       {fmt.currency(m.receitasPrevistas)}
                     </td>
                     <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
@@ -400,7 +400,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                         textAlign: 'right',
                         fontWeight: 700,
                         fontVariantNumeric: 'tabular-nums',
-                        color: m.saldoMes >= 0 ? '#15803d' : '#b91c1c',
+                        color: m.saldoMes >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)',
                       }}
                     >
                       {m.saldoMes >= 0 ? '+' : ''}
@@ -411,7 +411,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                         textAlign: 'right',
                         fontWeight: 800,
                         fontVariantNumeric: 'tabular-nums',
-                        color: m.alertaNegativo ? '#b91c1c' : '#141413',
+                        color: m.alertaNegativo ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-141413, #141413)',
                       }}
                     >
                       {fmt.currency(m.saldoAcumulado)}
@@ -428,10 +428,10 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Scale size={18} color="#600000" /> Diagnóstico Orçamentário 50 / 30 / 20
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Comparação real do seu mês ({mes}) contra o padrão Private Banking de equilíbrio patrimonial.
             </p>
           </div>
@@ -448,7 +448,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
             return (
               <div key={b.chave} style={subCardStyle}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <span style={{ fontSize: 13, fontWeight: 800, color: '#141413' }}>{b.titulo}</span>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)' }}>{b.titulo}</span>
                   <span
                     style={{
                       fontSize: 11,
@@ -463,14 +463,14 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', fontVariantNumeric: 'tabular-nums' }}>
                     {b.pctRenda}%
                   </span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#6e6c66', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontVariantNumeric: 'tabular-nums' }}>
                     {fmt.currency(b.valor)}
                   </span>
                 </div>
-                <div style={{ height: 7, background: '#e6e4de', borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
+                <div style={{ height: 7, background: 'var(--dk-bg-e6e4de, #e6e4de)', borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
                   <div
                     style={{
                       height: '100%',
@@ -483,14 +483,14 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                 {b.topCategorias.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     {b.topCategorias.map((tc) => (
-                      <div key={tc.categoria} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#6e6c66' }}>
+                      <div key={tc.categoria} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                         <span>{tc.categoria}</span>
                         <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(tc.valor)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 11.5, color: '#6e6c66' }}>Sem lançamentos nesta faixa neste mês.</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Sem lançamentos nesta faixa neste mês.</div>
                 )}
               </div>
             );
@@ -498,8 +498,8 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
         </div>
 
         {regra503020.recomendacoes.length > 0 && (
-          <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 10, background: '#faf7f2', border: '1px solid #e7dec8', fontSize: 12.5, color: '#141413' }}>
-            <strong style={{ color: '#600000' }}>Leitura do Léo:</strong> {regra503020.recomendacoes.join(' ')}
+          <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 10, background: 'var(--dk-bg-faf7f2, #faf7f2)', border: '1px solid var(--dk-bd-e7dec8, #e7dec8)', fontSize: 12.5, color: 'var(--dk-tx-141413, #141413)' }}>
+            <strong style={{ color: 'var(--dk-tx-600000, #600000)' }}>Leitura do Léo:</strong> {regra503020.recomendacoes.join(' ')}
           </div>
         )}
       </div>
@@ -508,15 +508,15 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <TrendingDown size={18} color="#600000" /> Simulador de Quitação: Avalanche vs Bola de Neve
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Teste quanto tempo e quantos reais de juros você economiza acelerando suas dívidas com um aporte extra mensal.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <label style={{ fontSize: 12, fontWeight: 700, color: '#6e6c66' }}>Aporte Extra (R$/mês):</label>
+            <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Aporte Extra (R$/mês):</label>
             <input
               type="number"
               min={0}
@@ -538,7 +538,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
         </div>
 
         {simulacaoDividas.totalSaldoDevedor <= 0 ? (
-          <div style={{ ...subCardStyle, display: 'flex', alignItems: 'center', gap: 10, color: '#15803d', fontWeight: 600 }}>
+          <div style={{ ...subCardStyle, display: 'flex', alignItems: 'center', gap: 10, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}>
             <CheckCircle2 size={18} /> Nenhuma dívida ativa com saldo devedor encontrada! Cadastre financiamentos ou cartões em &quot;Cartões & Dívidas&quot; para simular quitação acelerada.
           </div>
         ) : (
@@ -550,33 +550,33 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
                   key={est.nome}
                   style={{
                     ...subCardStyle,
-                    border: ehRec ? '1.5px solid #a88948' : '1px solid #e6e4de',
-                    background: ehRec ? '#fcfaf6' : '#f6f5f2',
+                    border: ehRec ? '1.5px solid #a88948' : '1px solid var(--dk-bd-e6e4de, #e6e4de)',
+                    background: ehRec ? 'var(--dk-bg-fcfaf6, #fcfaf6)' : 'var(--dk-bg-f6f5f2, #f6f5f2)',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <strong style={{ fontSize: 14, color: '#141413' }}>{est.titulo}</strong>
+                    <strong style={{ fontSize: 14, color: 'var(--dk-tx-141413, #141413)' }}>{est.titulo}</strong>
                     {ehRec && (
-                      <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: '#141413', color: '#a88948' }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: '#141413', color: 'var(--dk-tx-a88948, #a88948)' }}>
                         RECOMENDADO
                       </span>
                     )}
                   </div>
-                  <p style={{ margin: '0 0 10px', fontSize: 12, color: '#6e6c66' }}>{est.subtitulo}</p>
+                  <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>{est.subtitulo}</p>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
                     <div>
-                      <div style={{ fontSize: 11, color: '#6e6c66' }}>Prazo Total</div>
-                      <div style={{ fontSize: 18, fontWeight: 800, color: '#141413' }}>{est.mesesParaQuitar} meses</div>
+                      <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Prazo Total</div>
+                      <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)' }}>{est.mesesParaQuitar} meses</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: 11, color: '#6e6c66' }}>Economia vs Mínimo</div>
-                      <div style={{ fontSize: 18, fontWeight: 800, color: '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+                      <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Economia vs Mínimo</div>
+                      <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', fontVariantNumeric: 'tabular-nums' }}>
                         {fmt.currency(est.jurosEconomizadosVsMinimo)}
                       </div>
                     </div>
                   </div>
                   {est.primeiraPrioridade && (
-                    <div style={{ fontSize: 12, color: '#141413', paddingTop: 8, borderTop: '1px solid #e6e4de' }}>
+                    <div style={{ fontSize: 12, color: 'var(--dk-tx-141413, #141413)', paddingTop: 8, borderTop: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
                       <strong>1º Alvo:</strong> {est.primeiraPrioridade.credor} ({est.primeiraPrioridade.taxaJurosMensal}% a.m. · {fmt.currency(est.primeiraPrioridade.saldoDevedor)})
                     </div>
                   )}
@@ -591,16 +591,16 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Flame size={18} color="#a88948" /> Simulador FIRE — Independência Financeira
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Calcula o patrimônio necessário para viver de renda passiva real (regra dos 4% ao ano acima da inflação).
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', width: '100%' }}>
             <div style={{ flex: '1 1 130px', minWidth: 0 }}>
-              <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Gasto Alvo (R$/mês)</label>
+              <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block' }}>Gasto Alvo (R$/mês)</label>
               <input
                 type="number"
                 className="form-control"
@@ -610,7 +610,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
               />
             </div>
             <div style={{ flex: '1 1 130px', minWidth: 0 }}>
-              <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Aporte (R$/mês)</label>
+              <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block' }}>Aporte (R$/mês)</label>
               <input
                 type="number"
                 className="form-control"
@@ -620,7 +620,7 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
               />
             </div>
             <div style={{ flex: '0 1 100px', minWidth: 80 }}>
-              <label style={{ fontSize: 11, fontWeight: 700, color: '#6e6c66', display: 'block' }}>Juro Real (%)</label>
+              <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block' }}>Juro Real (%)</label>
               <input
                 type="number"
                 step="0.5"
@@ -643,26 +643,26 @@ export function Planejamento360Tab({ mes }: { mes: string }) {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))', gap: 10, marginBottom: 14 }}>
           <div style={subCardStyle}>
-            <div style={{ fontSize: 11, color: '#6e6c66', fontWeight: 700 }}>NÚMERO DA LIBERDADE</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontWeight: 700 }}>NÚMERO DA LIBERDADE</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', fontVariantNumeric: 'tabular-nums' }}>
               {fmt.currency(fire.numeroLiberdade)}
             </div>
           </div>
           <div style={subCardStyle}>
-            <div style={{ fontSize: 11, color: '#6e6c66', fontWeight: 700 }}>PATRIMÔNIO ATUAL</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontWeight: 700 }}>PATRIMÔNIO ATUAL</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', fontVariantNumeric: 'tabular-nums' }}>
               {fmt.currency(fire.patrimonioInvestido)}
             </div>
           </div>
           <div style={subCardStyle}>
-            <div style={{ fontSize: 11, color: '#6e6c66', fontWeight: 700 }}>RENDA PASSIVA HOJE (4%)</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontWeight: 700 }}>RENDA PASSIVA HOJE (4%)</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', fontVariantNumeric: 'tabular-nums' }}>
               {fmt.currency(fire.rendaPassivaMensalAtual)}/mês
             </div>
           </div>
           <div style={subCardStyle}>
-            <div style={{ fontSize: 11, color: '#6e6c66', fontWeight: 700 }}>HORIZONTE ESTIMADO</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#600000', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontWeight: 700 }}>HORIZONTE ESTIMADO</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-600000, #600000)', fontVariantNumeric: 'tabular-nums' }}>
               {fire.anosParaFire !== null ? `${fire.anosParaFire} anos (${fire.anoEstimado})` : 'Ajuste o aporte'}
             </div>
           </div>
@@ -845,7 +845,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
   if (carregando && !dados) {
     return (
       <div style={cardStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#6e6c66', fontSize: 13.5 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--dk-tx-6e6c66, #6e6c66)', fontSize: 13.5 }}>
           <RefreshCw size={16} className="animate-spin" /> Carregando Central Léo, Escudo Anti-Golpe, Assinaturas e Radar...
         </div>
       </div>
@@ -860,7 +860,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
       <div className="saas-bento-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
         <div className="saas-obsidian-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a88948' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--dk-tx-a88948, #a88948)' }}>
               Assinaturas & Tarifas
             </span>
             <Sparkles size={16} color="#a88948" />
@@ -876,32 +876,32 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
 
         <div className="saas-bento-kpi-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Inflação Pessoal (Cesta)
             </span>
             <ShoppingCart size={16} color="#600000" />
           </div>
-          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: dados.inflacaoPessoal.mediaVariacaoPct > 0 ? '#b91c1c' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: dados.inflacaoPessoal.mediaVariacaoPct > 0 ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-15803d, #15803d)', fontVariantNumeric: 'tabular-nums' }}>
             {dados.inflacaoPessoal.comparativos.length > 0
               ? `${dados.inflacaoPessoal.mediaVariacaoPct >= 0 ? '+' : ''}${dados.inflacaoPessoal.mediaVariacaoPct}%`
               : `${dados.inflacaoPessoal.totalRegistros} itens`}
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             {dados.inflacaoPessoal.comparativos.length} produto(s) comparados entre compras
           </div>
         </div>
 
         <div className="saas-bento-kpi-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Acerto Casal / Sócios
             </span>
             <Users size={16} color="#600000" />
           </div>
-          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: '#141413', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="saas-kpi-big" style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', fontVariantNumeric: 'tabular-nums' }}>
             {fmt.currency(dados.acertoCasal.diferencaPix)}
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             {dados.acertoCasal.quemPaga
               ? `${dados.acertoCasal.quemPaga} → ${dados.acertoCasal.quemRecebe}`
               : 'Empate ou sem despesas marcadas'}
@@ -910,15 +910,15 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
 
         <div className="saas-bento-kpi-card" style={{ padding: 18, borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Modo Viagem 360°
             </span>
             <Plane size={16} color="#600000" />
           </div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: '#141413', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {dados.viagens.ativa ? dados.viagens.ativa.destino : 'Desligado'}
           </div>
-          <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             {dados.viagens.ativa
               ? `Gasto: ${fmt.currency(dados.viagens.ativa.totalGasto)}`
               : `${dados.viagens.historico.length} viagem(ns) registrada(s)`}
@@ -928,10 +928,10 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
 
       {/* 1. Escudo Anti-Golpe Ao Vivo */}
       <div style={{ ...cardStyle, marginBottom: 0 }}>
-        <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShieldCheck size={18} color="#600000" /> Escudo Anti-Golpe ao Vivo (Pix, Boleto & CNPJ na Receita)
         </h2>
-        <p style={{ margin: '4px 0 12px', fontSize: 12.5, color: '#6e6c66' }}>
+        <p style={{ margin: '4px 0 12px', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
           Cole um código Pix Copia e Cola, linha digitável de boleto (47 números) ou CNPJ antes de pagar. O Léo decodifica o emissor e consulta a Receita Federal em tempo real.
         </p>
         <form onSubmit={handleAuditarAntiGolpe} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -960,10 +960,10 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
               borderRadius: 12,
               background:
                 resultadoAuditoria.risco === 'alto'
-                  ? '#fef2f2'
+                  ? 'var(--dk-bg-fef2f2, #fef2f2)'
                   : resultadoAuditoria.risco === 'medio'
-                    ? '#fffbeb'
-                    : '#f0fdf4',
+                    ? 'var(--dk-bg-fffbeb, #fffbeb)'
+                    : 'var(--dk-bg-f0fdf4, #f0fdf4)',
               border: `1px solid ${
                 resultadoAuditoria.risco === 'alto'
                   ? '#fecaca'
@@ -973,19 +973,19 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
               }`,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 13.5, color: '#141413', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 13.5, color: 'var(--dk-tx-141413, #141413)', marginBottom: 8 }}>
               {resultadoAuditoria.risco === 'baixo' ? <ShieldCheck size={16} color="#15803d" /> : <ShieldAlert size={16} color="#b91c1c" />}
               {resultadoAuditoria.resumoRisco}
             </div>
             {resultadoAuditoria.detalhes.length > 0 && (
-              <ul style={{ margin: '0 0 8px', paddingLeft: 18, fontSize: 12.5, color: '#141413' }}>
+              <ul style={{ margin: '0 0 8px', paddingLeft: 18, fontSize: 12.5, color: 'var(--dk-tx-141413, #141413)' }}>
                 {resultadoAuditoria.detalhes.map((d, idx) => (
                   <li key={idx}>{d}</li>
                 ))}
               </ul>
             )}
             {resultadoAuditoria.alertas.length > 0 && (
-              <div style={{ fontSize: 12.5, color: '#991b1b', fontWeight: 600 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--dk-tx-991b1b, #991b1b)', fontWeight: 600 }}>
                 {resultadoAuditoria.alertas.map((a, idx) => (
                   <div key={idx}>• {a}</div>
                 ))}
@@ -999,10 +999,10 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <TrendingUp size={18} color="#600000" /> Caçador de Assinaturas, Planos & Tarifas Bancárias
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Detectado automaticamente nos últimos 90 dias, contas fixas e cartão: <strong>{fmt.currency(dados.assinaturas.totalAnual)}/ano</strong>.
             </p>
           </div>
@@ -1030,13 +1030,13 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
                   <tr key={`${it.nome}-${it.origem}`}>
                     <td style={{ fontWeight: 700 }}>{it.nome}</td>
                     <td>
-                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#f6f5f2', border: '1px solid #e6e4de' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'var(--dk-bg-f6f5f2, #f6f5f2)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
                         {it.tipo === 'tarifa' ? 'Tarifa / Anuidade' : it.tipo === 'plano' ? 'Plano / Telecom' : 'Assinatura'}
                       </span>
                     </td>
-                    <td style={{ color: '#6e6c66', fontSize: 12 }}>{it.origem}</td>
+                    <td style={{ color: 'var(--dk-tx-6e6c66, #6e6c66)', fontSize: 12 }}>{it.origem}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(it.valor)}</td>
-                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#6e6c66' }}>{fmt.currency(it.valor * 12)}</td>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>{fmt.currency(it.valor * 12)}</td>
                     <td style={{ textAlign: 'right' }}>
                       <button
                         type="button"
@@ -1059,23 +1059,23 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 18 }}>
         {/* Modo Casal / Sócios */}
         <div style={{ ...cardStyle, marginBottom: 0 }}>
-          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
             <Users size={17} color="#600000" /> Modo Casal / Sócios (50/50)
           </h3>
-          <p style={{ margin: '0 0 12px', fontSize: 12, color: '#6e6c66' }}>
+          <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
             {dados.acertoCasal.nomeA}: <strong>{fmt.currency(dados.acertoCasal.totalA)}</strong> · {dados.acertoCasal.nomeB}:{' '}
             <strong>{fmt.currency(dados.acertoCasal.totalB)}</strong>
           </p>
           <div style={{ ...subCardStyle, marginBottom: 12 }}>
             {dados.acertoCasal.quemPaga ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#141413' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-141413, #141413)' }}>
                 <span>{dados.acertoCasal.quemPaga}</span>
                 <ArrowRight size={14} color="#600000" />
                 <span>{dados.acertoCasal.quemRecebe}:</span>
-                <span style={{ color: '#600000', fontSize: 15 }}>{fmt.currency(dados.acertoCasal.diferencaPix)}</span>
+                <span style={{ color: 'var(--dk-tx-600000, #600000)', fontSize: 15 }}>{fmt.currency(dados.acertoCasal.diferencaPix)}</span>
               </div>
             ) : (
-              <div style={{ fontSize: 12.5, color: '#6e6c66' }}>
+              <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                 Marque abaixo quais despesas de {mes} são compartilhadas para calcular o Pix exato do acerto.
               </div>
             )}
@@ -1092,10 +1092,10 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
                     gap: 8,
                     padding: '6px 10px',
                     borderRadius: 8,
-                    border: '1px solid #e6e4de',
+                    border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
                     cursor: 'pointer',
                     fontSize: 12,
-                    background: l.compartilhado ? '#fcfaf6' : '#fff',
+                    background: l.compartilhado ? 'var(--dk-bg-fcfaf6, #fcfaf6)' : 'var(--dk-bg-ffffff, #fff)',
                   }}
                 >
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
@@ -1119,13 +1119,13 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
 
         {/* Modo Viagem 360° */}
         <div style={{ ...cardStyle, marginBottom: 0 }}>
-          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
             <Plane size={17} color="#600000" /> Modo Viagem 360°
           </h3>
           {dados.viagens.ativa ? (
             <div style={{ ...subCardStyle, marginBottom: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <strong style={{ fontSize: 14, color: '#141413' }}>{dados.viagens.ativa.destino} (Em andamento)</strong>
+                <strong style={{ fontSize: 14, color: 'var(--dk-tx-141413, #141413)' }}>{dados.viagens.ativa.destino} (Em andamento)</strong>
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -1135,12 +1135,12 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
                   Encerrar Viagem
                 </button>
               </div>
-              <div style={{ fontSize: 12.5, color: '#6e6c66', marginBottom: 8 }}>
-                Total gasto: <strong style={{ color: '#141413' }}>{fmt.currency(dados.viagens.ativa.totalGasto)}</strong>
+              <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginBottom: 8 }}>
+                Total gasto: <strong style={{ color: 'var(--dk-tx-141413, #141413)' }}>{fmt.currency(dados.viagens.ativa.totalGasto)}</strong>
                 {dados.viagens.ativa.orcamento > 0 && ` de ${fmt.currency(dados.viagens.ativa.orcamento)} (${dados.viagens.ativa.pctOrcamento}%)`}
               </div>
               {dados.viagens.ativa.orcamento > 0 && (
-                <div style={{ height: 7, background: '#e6e4de', borderRadius: 999, overflow: 'hidden' }}>
+                <div style={{ height: 7, background: 'var(--dk-bg-e6e4de, #e6e4de)', borderRadius: 999, overflow: 'hidden' }}>
                   <div
                     style={{
                       height: '100%',
@@ -1180,7 +1180,7 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
           )}
 
           {dados.viagens.historico.length > 0 && (
-            <div style={{ fontSize: 12, color: '#6e6c66' }}>
+            <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               <strong>Últimas viagens:</strong>
               <ul style={{ margin: '6px 0 0', paddingLeft: 16 }}>
                 {dados.viagens.historico.slice(0, 4).map((v) => (
@@ -1198,10 +1198,10 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <ShoppingCart size={18} color="#600000" /> Radar de Inflação Pessoal (Supermercado)
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Compare quanto você pagava em cada item básico versus a última compra. Também aceita foto de cupom no WhatsApp!
             </p>
           </div>
@@ -1248,9 +1248,9 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
                 {dados.inflacaoPessoal.comparativos.map((c) => (
                   <tr key={c.produto}>
                     <td style={{ fontWeight: 700 }}>
-                      {c.produto} {c.localAtual && <span style={{ color: '#6e6c66', fontWeight: 400, fontSize: 11.5 }}>· {c.localAtual}</span>}
+                      {c.produto} {c.localAtual && <span style={{ color: 'var(--dk-tx-6e6c66, #6e6c66)', fontWeight: 400, fontSize: 11.5 }}>· {c.localAtual}</span>}
                     </td>
-                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#6e6c66' }}>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                       {fmt.currency(c.precoAnterior)} ({c.dataAnterior.split('-').reverse().join('/')})
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
@@ -1263,8 +1263,8 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
                           fontWeight: 800,
                           padding: '2px 8px',
                           borderRadius: 999,
-                          background: c.variacaoPct > 0 ? '#fef2f2' : '#f0fdf4',
-                          color: c.variacaoPct > 0 ? '#b91c1c' : '#15803d',
+                          background: c.variacaoPct > 0 ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-f0fdf4, #f0fdf4)',
+                          color: c.variacaoPct > 0 ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-15803d, #15803d)',
                         }}
                       >
                         {c.variacaoPct >= 0 ? '+' : ''}
@@ -1288,11 +1288,11 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
       {/* 5. Guia de Comandos WhatsApp + Contador Humano */}
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
             <Landmark size={16} color="#a88948" /> Comandos Avançados no WhatsApp do Léo (clique para copiar)
           </h3>
           {dados.pedidosContador.length > 0 && (
-            <span style={{ fontSize: 12, color: '#6e6c66' }}>
+            <span style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               {dados.pedidosContador.length} solicitação(ões) com a equipe contábil
             </span>
           )}
@@ -1315,9 +1315,9 @@ export function SuperpoderesSegurancaTab({ mes }: { mes: string }) {
               style={{
                 padding: '6px 12px',
                 borderRadius: 999,
-                border: '1px solid #e6e4de',
-                background: '#f6f5f2',
-                color: '#141413',
+                border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
+                background: 'var(--dk-bg-f6f5f2, #f6f5f2)',
+                color: 'var(--dk-tx-141413, #141413)',
                 fontSize: 12,
                 fontWeight: 600,
                 cursor: 'pointer',

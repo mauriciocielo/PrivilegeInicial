@@ -140,7 +140,7 @@ export default function NfseCertificadoClienteModal({
               {vencido ? <AlertTriangle size={18} color="#dc2626" /> : <ShieldCheck size={18} color="#16a34a" />}
               <div>
                 <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{certificadoAtual.titular}</div>
-                <div style={{ color: vencido ? '#dc2626' : 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ color: vencido ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--text-muted)', marginTop: 2 }}>
                   {vencido ? 'Vencido em ' : 'Válido até '}
                   {certificadoAtual.validoAte ? new Date(certificadoAtual.validoAte).toLocaleDateString('pt-BR') : '—'}
                 </div>

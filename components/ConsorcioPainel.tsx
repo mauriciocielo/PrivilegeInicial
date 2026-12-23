@@ -2143,7 +2143,7 @@ export default function ConsorcioPainel() {
       className="page-body"
       style={{
         padding: '14px 18px',
-        background: 'var(--bg-base, #f6f5f2)',
+        background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
         minHeight: '100%',
         overflowX: 'clip',
         ...(corPrimariaAtiva
@@ -2169,8 +2169,8 @@ export default function ConsorcioPainel() {
           justifyContent: 'space-between',
           gap: 14,
           padding: '14px 20px',
-          background: 'var(--bg-card, #ffffff)',
-          border: '1px solid var(--border, #e6e4de)',
+          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
           borderRadius: 16,
           boxShadow: '0 6px 24px rgba(20, 20, 19, 0.05)',
         }}
@@ -2185,7 +2185,7 @@ export default function ConsorcioPainel() {
                 height: 42,
                 borderRadius: 10,
                 background: 'rgba(96, 0, 0, 0.08)',
-                color: 'var(--accent, #600000)',
+                color: 'var(--accent, var(--dk-tx-600000, #600000))',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -2195,9 +2195,9 @@ export default function ConsorcioPainel() {
               <Landmark size={20} />
             </span>
           )}
-          <span aria-hidden style={{ width: 1, height: 38, background: 'var(--border, #e6e4de)' }} />
+          <span aria-hidden style={{ width: 1, height: 38, background: 'var(--border, var(--dk-bg-e6e4de, #e6e4de))' }} />
           <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary, #141413)', lineHeight: 1.2 }}>
+            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', lineHeight: 1.2 }}>
               {config.consultorNome || config.nomeAssessoria || 'Painel do Consultor'}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-muted)' }}>
@@ -2205,7 +2205,7 @@ export default function ConsorcioPainel() {
                 style={{
                   fontSize: 10.5,
                   fontWeight: 700,
-                  color: 'var(--accent, #600000)',
+                  color: 'var(--accent, var(--dk-tx-600000, #600000))',
                   background: 'rgba(96, 0, 0, 0.06)',
                   border: '1px solid rgba(96, 0, 0, 0.16)',
                   padding: '1px 8px',
@@ -2227,8 +2227,8 @@ export default function ConsorcioPainel() {
                   cursor: 'pointer',
                   padding: '1px 8px',
                   borderRadius: 99,
-                  color: waStatus === 'conectado' ? '#15803d' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#a16207' : '#b91c1c',
-                  background: waStatus === 'conectado' ? '#f0fdf4' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fefce8' : '#fef2f2',
+                  color: waStatus === 'conectado' ? 'var(--dk-tx-15803d, #15803d)' : waStatus === 'qrcode' || waStatus === 'conectando' ? 'var(--dk-tx-a16207, #a16207)' : 'var(--dk-tx-b91c1c, #b91c1c)',
+                  background: waStatus === 'conectado' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : waStatus === 'qrcode' || waStatus === 'conectando' ? 'var(--dk-bg-fefce8, #fefce8)' : 'var(--dk-bg-fef2f2, #fef2f2)',
                   border: `1px solid ${waStatus === 'conectado' ? '#bbf7d0' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fde68a' : '#fecaca'}`,
                 }}
               >
@@ -2312,8 +2312,8 @@ export default function ConsorcioPainel() {
           gap: 2,
           overflowX: 'auto',
           padding: '0 8px',
-          background: 'var(--bg-card, #ffffff)',
-          border: '1px solid var(--border, #e6e4de)',
+          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
           borderRadius: 14,
           boxShadow: '0 4px 14px rgba(20, 20, 19, 0.05)',
         }}
@@ -2346,7 +2346,7 @@ export default function ConsorcioPainel() {
                 background: 'none',
                 border: 'none',
                 borderBottom: `2.5px solid ${ativo ? 'var(--accent, #600000)' : 'transparent'}`,
-                color: ativo ? 'var(--accent, #600000)' : 'var(--text-secondary, #57534e)',
+                color: ativo ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-secondary, var(--dk-tx-57534e, #57534e))',
                 fontSize: 13.5,
                 fontWeight: ativo ? 700 : 500,
                 cursor: 'pointer',
@@ -2361,8 +2361,8 @@ export default function ConsorcioPainel() {
                     fontWeight: 700,
                     padding: '1px 7px',
                     borderRadius: 99,
-                    background: ativo ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card2, #f4f3ef)',
-                    color: ativo ? 'var(--accent, #600000)' : 'var(--text-muted)',
+                    background: ativo ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card2, var(--dk-bg-f4f3ef, #f4f3ef))',
+                    color: ativo ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-muted)',
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
@@ -2413,7 +2413,7 @@ export default function ConsorcioPainel() {
                   padding: '9px 11px',
                   borderRadius: 10,
                   border: `1px solid ${p.feito ? '#bbf7d0' : 'var(--border, #e6e4de)'}`,
-                  background: p.feito ? '#f0fdf4' : 'var(--bg-card, #fff)',
+                  background: p.feito ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
                   cursor: p.feito ? 'default' : 'pointer',
                 }}
               >
@@ -2426,7 +2426,7 @@ export default function ConsorcioPainel() {
                       height: 16,
                       borderRadius: 99,
                       border: '1.5px solid var(--accent, #600000)',
-                      color: 'var(--accent, #600000)',
+                      color: 'var(--accent, var(--dk-tx-600000, #600000))',
                       fontSize: 10,
                       fontWeight: 700,
                       display: 'inline-flex',
@@ -2440,7 +2440,7 @@ export default function ConsorcioPainel() {
                   </span>
                 )}
                 <span>
-                  <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: p.feito ? '#15803d' : 'var(--text-primary)' }}>{p.titulo}</span>
+                  <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: p.feito ? 'var(--dk-tx-15803d, #15803d)' : 'var(--text-primary)' }}>{p.titulo}</span>
                   <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1, lineHeight: 1.35 }}>{p.detalhe}</span>
                 </span>
               </button>
@@ -2567,7 +2567,7 @@ export default function ConsorcioPainel() {
                           {ev.nome} ↗
                         </button>
                       </td>
-                      <td style={{ padding: '8px 12px', color: ev.whatsappConectado ? 'var(--green, #16a34a)' : 'var(--red)' }}>
+                      <td style={{ padding: '8px 12px', color: ev.whatsappConectado ? 'var(--green, var(--dk-tx-16a34a, #16a34a))' : 'var(--red)' }}>
                         {ev.whatsappConectado ? 'Conectado' : 'Desconectado'}
                       </td>
                       <td style={{ padding: '8px 12px' }}>{ev.totalClientes}</td>
@@ -3014,7 +3014,7 @@ export default function ConsorcioPainel() {
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       {!b.pagoEm && b.statusEnvio === 'enviado' && b.destinoJid.endsWith('@g.us') && textoLembreteManual(b.vencimento, b.valor) && (
-                        <button type="button" className="cli-icon-action" style={{ color: '#600000' }}
+                        <button type="button" className="cli-icon-action" style={{ color: 'var(--dk-tx-600000, #600000)' }}
                           disabled={!!lembrando || lembrados.includes(b.id)}
                           onClick={() => lembrarVencimento(b)}>
                           <WhatsAppIcon size={15} color="currentColor" />
@@ -3319,7 +3319,7 @@ export default function ConsorcioPainel() {
                       <ReceiptText size={15} />
                     </span>
                   </div>
-                  <div className="saas-bento-kpi-val" style={{ color: '#4ade80' }}>
+                  <div className="saas-bento-kpi-val" style={{ color: 'var(--dk-tx-4ade80, #4ade80)' }}>
                     {fmtBRL(relatorioComissoes.previsaoMesAtual)}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -3471,7 +3471,7 @@ export default function ConsorcioPainel() {
                                 ({it.parcelasClientePagas} cli.)
                               </span>
                               {it.aguardandoCarencia1a && (
-                                <div style={{ fontSize: 11, color: '#b45309' }}>Aguardando 1ª parcela</div>
+                                <div style={{ fontSize: 11, color: 'var(--dk-tx-b45309, #b45309)' }}>Aguardando 1ª parcela</div>
                               )}
                             </td>
                             <td style={{ fontWeight: 600 }}>{fmtBRL(it.comissaoTotal)}</td>
@@ -4205,11 +4205,11 @@ export default function ConsorcioPainel() {
                   <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#dfd0ad' }}>
                     Economia Real vs Financiamento Bancário
                   </span>
-                  <span className="saas-delta-pill up" style={{ background: 'rgba(74, 222, 128, 0.16)', color: '#4ade80' }}>
+                  <span className="saas-delta-pill up" style={{ background: 'rgba(74, 222, 128, 0.16)', color: 'var(--dk-tx-4ade80, #4ade80)' }}>
                     {simulacaoAtual.economiaPct}% mais econômico
                   </span>
                 </div>
-                <div style={{ fontSize: 32, fontWeight: 700, color: '#4ade80', letterSpacing: '-0.025em', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
+                <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--dk-tx-4ade80, #4ade80)', letterSpacing: '-0.025em', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
                   {fmtBRL(simulacaoAtual.economiaTotalReais)}
                 </div>
 
@@ -4241,7 +4241,7 @@ export default function ConsorcioPainel() {
                       <strong>{fmtBRL(simulacaoAtual.custoTotalFinanciamento)}</strong>
                     </div>
                     <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: '100%', background: '#f87171', borderRadius: 99 }} />
+                      <div style={{ height: '100%', width: '100%', background: 'var(--dk-bg-f87171, #f87171)', borderRadius: 99 }} />
                     </div>
                   </div>
                 </div>
@@ -5976,7 +5976,7 @@ export default function ConsorcioPainel() {
           </div>
           {!resAssSemLegenda && (
             <div>
-              <div className="legenda-toolbar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, #faf9f6)' }}>
+              <div className="legenda-toolbar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))' }}>
                 {[
                   { r: 'B', t: 'Negrito (*texto*)', a: () => formatarLegenda('*'), s: { fontWeight: 800 } },
                   { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
@@ -6026,8 +6026,8 @@ export default function ConsorcioPainel() {
               {resAssLegenda.trim() && (
                 <div style={{ marginTop: 8 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>Prévia no WhatsApp (com dados de exemplo)</div>
-                  <div style={{ background: '#efeae2', borderRadius: 10, padding: 10 }}>
-                    <div style={{ background: '#d9fdd3', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 420, fontSize: 13, lineHeight: 1.35, color: '#111b21', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
+                  <div style={{ background: 'var(--dk-bg-efeae2, #efeae2)', borderRadius: 10, padding: 10 }}>
+                    <div style={{ background: 'var(--dk-bg-d9fdd3, #d9fdd3)', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 420, fontSize: 13, lineHeight: 1.35, color: 'var(--dk-tx-111b21, #111b21)', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
                       {previaFormatacaoWhatsApp(resAssLegenda)}
                     </div>
                   </div>
@@ -6085,7 +6085,7 @@ export default function ConsorcioPainel() {
             </div>
 
             <div>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, #faf9f6)' }}>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))' }}>
                 {[
                   { r: 'B', t: 'Negrito (*texto*)', a: () => formatarLegenda('*', '*', 'comunicado'), s: { fontWeight: 800 } },
                   { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_', '_', 'comunicado'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
@@ -6157,7 +6157,7 @@ export default function ConsorcioPainel() {
                 />
               </label>
               {comAnexo && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, padding: '4px 10px', borderRadius: 99, background: 'var(--bg-card2, #f4f3ef)', border: '1px solid var(--border)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, padding: '4px 10px', borderRadius: 99, background: 'var(--bg-card2, var(--dk-bg-f4f3ef, #f4f3ef))', border: '1px solid var(--border)' }}>
                   {/^data:image\//.test(comAnexo) ? '🖼️' : '📄'} {comAnexoNome}
                   <button type="button" onClick={() => { setComAnexo(''); setComAnexoNome(''); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex' }} aria-label="Remover anexo">
                     <X size={13} />
@@ -6169,8 +6169,8 @@ export default function ConsorcioPainel() {
             {(comTexto.trim() || comAnexo) && (
               <div>
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>Prévia no WhatsApp (com dados de exemplo)</div>
-                <div style={{ background: '#efeae2', borderRadius: 10, padding: 10 }}>
-                  <div style={{ background: '#d9fdd3', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 440, fontSize: 13, lineHeight: 1.35, color: '#111b21', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
+                <div style={{ background: 'var(--dk-bg-efeae2, #efeae2)', borderRadius: 10, padding: 10 }}>
+                  <div style={{ background: 'var(--dk-bg-d9fdd3, #d9fdd3)', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 440, fontSize: 13, lineHeight: 1.35, color: 'var(--dk-tx-111b21, #111b21)', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
                     {comAnexo && /^data:image\//.test(comAnexo) && (
                       <img src={comAnexo} alt="" style={{ display: 'block', width: '100%', borderRadius: 6, marginBottom: comTexto.trim() ? 6 : 0 }} />
                     )}
@@ -6266,7 +6266,7 @@ export default function ConsorcioPainel() {
                               return (
                                 <label
                                   key={d.jid}
-                                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-light, #f0efeb)', cursor: 'pointer', background: marcado ? 'rgba(96,0,0,0.04)' : undefined }}
+                                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-light, var(--dk-bd-f0efeb, #f0efeb))', cursor: 'pointer', background: marcado ? 'rgba(96,0,0,0.04)' : undefined }}
                                 >
                                   <input
                                     type="checkbox"
@@ -6354,7 +6354,7 @@ export default function ConsorcioPainel() {
                     <div key={c.id} style={{ padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
                         <span>{new Date(c.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{c.anexoNome ? ` · ${c.anexoTipo === 'image' ? '🖼️' : '📄'} ${c.anexoNome}` : ''}</span>
-                        <span style={{ fontWeight: 700, color: c.status === 'enviando' ? '#a16207' : c.status === 'interrompido' || c.status === 'cancelado' ? 'var(--red)' : '#15803d' }}>
+                        <span style={{ fontWeight: 700, color: c.status === 'enviando' ? 'var(--dk-tx-a16207, #a16207)' : c.status === 'interrompido' || c.status === 'cancelado' ? 'var(--red)' : 'var(--dk-tx-15803d, #15803d)' }}>
                           {c.status === 'enviando'
                             ? c.espera === 'whatsapp'
                               ? `Aguardando o WhatsApp conectar · ${c.enviados + c.erros} de ${c.total}`
@@ -6375,7 +6375,7 @@ export default function ConsorcioPainel() {
                         {c.texto || '(só anexo)'}
                       </div>
                       {c.status === 'enviando' && (
-                        <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-card2, #f0efeb)', overflow: 'hidden' }}>
+                        <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-card2, var(--dk-bg-f0efeb, #f0efeb))', overflow: 'hidden' }}>
                           <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent, #600000)', transition: 'width .4s' }} />
                         </div>
                       )}
@@ -6526,7 +6526,7 @@ export default function ConsorcioPainel() {
                 ))}
               </div>
               <div>
-                <div className="legenda-toolbar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, #faf9f6)' }}>
+                <div className="legenda-toolbar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px', border: '1px solid var(--border)', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))' }}>
                   {[
                     { r: 'B', t: 'Negrito (*texto*)', a: () => formatarLegenda('*'), s: { fontWeight: 800 } },
                     { r: 'I', t: 'Itálico (_texto_)', a: () => formatarLegenda('_'), s: { fontStyle: 'italic', fontFamily: 'Georgia, serif' } },
@@ -6576,8 +6576,8 @@ export default function ConsorcioPainel() {
                 {resAssLegenda.trim() && (
                   <div style={{ marginTop: 8 }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>Prévia no WhatsApp (com dados de exemplo)</div>
-                    <div style={{ background: '#efeae2', borderRadius: 10, padding: 10 }}>
-                      <div style={{ background: '#d9fdd3', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 420, fontSize: 13, lineHeight: 1.35, color: '#111b21', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
+                    <div style={{ background: 'var(--dk-bg-efeae2, #efeae2)', borderRadius: 10, padding: 10 }}>
+                      <div style={{ background: 'var(--dk-bg-d9fdd3, #d9fdd3)', borderRadius: '8px 0 8px 8px', padding: '8px 10px', marginLeft: 'auto', maxWidth: 420, fontSize: 13, lineHeight: 1.35, color: 'var(--dk-tx-111b21, #111b21)', boxShadow: '0 1px 0.5px rgba(11,20,26,.13)', wordBreak: 'break-word' }}>
                         {previaFormatacaoWhatsApp(resAssLegenda)}
                       </div>
                     </div>
@@ -6657,9 +6657,9 @@ export default function ConsorcioPainel() {
             </div>
 
             {waQr && waStatus !== 'conectado' && (
-              <div style={{ textAlign: 'center', padding: 16, background: '#ffffff', border: '1px solid var(--border)', borderRadius: 12 }}>
+              <div style={{ textAlign: 'center', padding: 16, background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
                 <img src={waQr} alt="QR Code WhatsApp Consórcios" style={{ width: 220, height: 220, margin: '0 auto', display: 'block' }} />
-                <div style={{ fontSize: 12, color: '#4a4945', marginTop: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)', marginTop: 8 }}>
                   WhatsApp → Aparelhos Conectados → Conectar aparelho → Ler QR Code.
                 </div>
               </div>

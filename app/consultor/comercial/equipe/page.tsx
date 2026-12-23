@@ -319,7 +319,7 @@ export default function ComercialEquipePage() {
                         onChange={e => setSellers(prev => prev.map((x, i) => (i === idx ? { ...x, bonusMeta: Number(e.target.value) } : x)))}
                       />
                     </td>
-                    <td style={{ padding: 6, fontWeight: 900, color: bateu ? '#16a34a' : 'var(--text-primary)' }}>
+                    <td style={{ padding: 6, fontWeight: 900, color: bateu ? 'var(--dk-tx-16a34a, #16a34a)' : 'var(--text-primary)' }}>
                       {fmtBRL(remun)} {bateu ? '🏆' : ''}
                     </td>
                     <td style={{ padding: 6 }}>
@@ -327,7 +327,7 @@ export default function ComercialEquipePage() {
                         type="button"
                         onClick={() => setSellers(prev => prev.filter((_, i) => i !== idx))}
                         className="btn btn-secondary"
-                        style={{ padding: '5px 7px', color: '#dc2626' }}
+                        style={{ padding: '5px 7px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                       >
                         <Trash2 size={13} />
                       </button>

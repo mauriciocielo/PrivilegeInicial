@@ -48,7 +48,7 @@ export default function NfseBuscarNotasModal({
           Reler desde o início do lote no ADN (recomendado para capturar serviços tomados de períodos já consultados)
         </label>
         {buscandoEmSegundoPlano && (
-          <div style={{ fontSize: 13, color: '#2563eb', marginTop: 10, fontWeight: 600 }}>
+          <div style={{ fontSize: 13, color: 'var(--dk-tx-2563eb, #2563eb)', marginTop: 10, fontWeight: 600 }}>
             Já existe uma busca no ADN rodando em segundo plano. Aguarde concluir para iniciar outra.
           </div>
         )}

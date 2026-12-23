@@ -444,7 +444,7 @@ export default function SaasBackofficePage() {
             <span>Recebido no Mês</span>
             <CheckCircle2 size={15} color="#16a34a" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: '#16a34a' }}>{fmtBRL(kpis.monthPaid)}</div>
+          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: 'var(--dk-tx-16a34a, #16a34a)' }}>{fmtBRL(kpis.monthPaid)}</div>
           <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 2 }}>A receber: {fmtBRL(kpis.totalPending)}</div>
         </div>
 
@@ -537,7 +537,7 @@ export default function SaasBackofficePage() {
                       border: '1px solid var(--border)',
                       borderRadius: 12,
                       padding: 14,
-                      background: 'var(--bg-card2, #fafafa)',
+                      background: 'var(--bg-card2, var(--dk-bg-fafafa, #fafafa))',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 10,
@@ -550,7 +550,7 @@ export default function SaasBackofficePage() {
                       <div
                         key={plano.name}
                         style={{
-                          background: 'var(--bg-card, #fff)',
+                          background: 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
                           border: '1px solid var(--border)',
                           borderRadius: 10,
                           padding: '10px 12px',
@@ -566,7 +566,7 @@ export default function SaasBackofficePage() {
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                           <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: 15, fontWeight: 900, color: '#600000' }}>{fmtBRL(plano.price)}</div>
+                            <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--dk-tx-600000, #600000)' }}>{fmtBRL(plano.price)}</div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>/mês</div>
                           </div>
                           <button
@@ -731,7 +731,7 @@ export default function SaasBackofficePage() {
                             type="button"
                             onClick={() => handleDeleteTenant(t.id)}
                             className="btn btn-secondary"
-                            style={{ padding: '5px 8px', color: '#dc2626' }}
+                            style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                             title="Excluir"
                           >
                             <Trash2 size={13} />
@@ -859,7 +859,7 @@ export default function SaasBackofficePage() {
                               type="button"
                               onClick={() => handleMarkPaid(m)}
                               className="btn btn-secondary"
-                              style={{ padding: '5px 9px', fontSize: 13, color: '#16a34a', fontWeight: 700 }}
+                              style={{ padding: '5px 9px', fontSize: 13, color: 'var(--dk-tx-16a34a, #16a34a)', fontWeight: 700 }}
                             >
                               ✓ Baixar
                             </button>
@@ -868,7 +868,7 @@ export default function SaasBackofficePage() {
                             type="button"
                             onClick={() => handleDeleteMovement(m.id)}
                             className="btn btn-secondary"
-                            style={{ padding: '5px 8px', color: '#dc2626' }}
+                            style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                           >
                             <Trash2 size={13} />
                           </button>

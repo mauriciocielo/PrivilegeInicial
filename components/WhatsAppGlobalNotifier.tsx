@@ -274,8 +274,8 @@ export default function WhatsAppGlobalNotifier({
           style={{
             pointerEvents: 'auto',
             cursor: 'pointer',
-            background: 'var(--bg-card, #ffffff)',
-            color: 'var(--text-primary, #111827)',
+            background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+            color: 'var(--text-primary, var(--dk-tx-111827, #111827))',
             border: '1px solid rgba(16, 185, 129, 0.35)',
             borderLeft: '4px solid #10b981',
             borderRadius: 12,
@@ -305,7 +305,7 @@ export default function WhatsAppGlobalNotifier({
                 height: 40,
                 borderRadius: '50%',
                 background: 'rgba(16, 185, 129, 0.14)',
-                color: '#10b981',
+                color: 'var(--dk-tx-10b981, #10b981)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -341,7 +341,7 @@ export default function WhatsAppGlobalNotifier({
                 style={{
                   fontSize: 13,
                   fontWeight: 600,
-                  color: '#10b981',
+                  color: 'var(--dk-tx-10b981, #10b981)',
                   flexShrink: 0,
                 }}
               >
@@ -351,7 +351,7 @@ export default function WhatsAppGlobalNotifier({
             <div
               style={{
                 fontSize: 14,
-                color: 'var(--text-secondary, #4b5563)',
+                color: 'var(--text-secondary, var(--dk-tx-4b5563, #4b5563))',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 display: '-webkit-box',

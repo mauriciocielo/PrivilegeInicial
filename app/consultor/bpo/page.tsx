@@ -184,7 +184,7 @@ export default function BpoDashboardPage() {
           <div className="fade-in animate-slide-up">
              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
                 <h3 style={{ fontSize: '22px', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.5px' }}>Motor de Categorização - Algoritmos Preditivos</h3>
-                <button className="btn btn-secondary" style={{ background: '#fff', border: '1px solid rgba(0,0,0,0.1)' }}>Treinar Nova Regra</button>
+                <button className="btn btn-secondary" style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid rgba(0,0,0,0.1)' }}>Treinar Nova Regra</button>
              </div>
             
             <div className="glass-card card-dynamic" style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.85) 100%)', borderRadius: '20px', border: '1px solid rgba(255,255,255,0.9)', boxShadow: '0 10px 30px rgba(0,0,0,0.04)', padding: 16 }}>
@@ -201,19 +201,19 @@ export default function BpoDashboardPage() {
                   <tbody>
                     <tr style={{ background: 'transparent' }}>
                       <td style={{ fontWeight: 700 }}>Privilege Global</td>
-                      <td><span className="badge" style={{ background: '#e0e7ff', color: '#3730a3', fontSize: 14, fontWeight: 800 }}>CONTAINS: "TAR CONTA"</span></td>
+                      <td><span className="badge" style={{ background: 'var(--dk-bg-e0e7ff, #e0e7ff)', color: 'var(--dk-tx-3730a3, #3730a3)', fontSize: 14, fontWeight: 800 }}>CONTAINS: "TAR CONTA"</span></td>
                       <td style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Despesas c/ Tarifas Bancárias</td>
                       <td><span style={{ color: 'var(--green)', fontWeight: 900, fontSize: 15 }}>832</span> auto-conciliações</td>
                     </tr>
                     <tr style={{ background: 'transparent' }}>
                       <td style={{ fontWeight: 700 }}>Privilege Global</td>
-                      <td><span className="badge" style={{ background: '#e0e7ff', color: '#3730a3', fontSize: 14, fontWeight: 800 }}>STARTS_WITH: "PGTO FORNEC"</span></td>
+                      <td><span className="badge" style={{ background: 'var(--dk-bg-e0e7ff, #e0e7ff)', color: 'var(--dk-tx-3730a3, #3730a3)', fontSize: 14, fontWeight: 800 }}>STARTS_WITH: "PGTO FORNEC"</span></td>
                       <td style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Pagamento a Fornecedores</td>
                       <td><span style={{ color: 'var(--green)', fontWeight: 900, fontSize: 15 }}>142</span> auto-conciliações</td>
                     </tr>
                     <tr style={{ background: 'transparent' }}>
                       <td style={{ fontWeight: 700 }}>Privilege Global</td>
-                      <td><span className="badge" style={{ background: '#ecfdf5', color: '#065f46', fontSize: 14, fontWeight: 800 }}>EQUALS: "PIX RECEBIDO"</span></td>
+                      <td><span className="badge" style={{ background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-tx-065f46, #065f46)', fontSize: 14, fontWeight: 800 }}>EQUALS: "PIX RECEBIDO"</span></td>
                       <td style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Receita de Serviços (Vendas)</td>
                       <td><span style={{ color: 'var(--green)', fontWeight: 900, fontSize: 15 }}>45</span> auto-conciliações</td>
                     </tr>
@@ -245,7 +245,7 @@ export default function BpoDashboardPage() {
                  <div style={{ color: 'var(--text-secondary)', fontSize: '15.5px', fontWeight: 600 }}>15 pagamentos processados • R$ 42.100,00 agrupados.</div>
                </div>
                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <span className="badge" style={{ background: '#fef3c7', color: '#92400e', fontSize: 14.5, padding: '8px 16px', fontWeight: 800, border: '1px solid rgba(146, 64, 14, 0.2)' }}>Aguardando Cliente Aprovar</span>
+                  <span className="badge" style={{ background: 'var(--dk-bg-fef3c7, #fef3c7)', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 14.5, padding: '8px 16px', fontWeight: 800, border: '1px solid rgba(146, 64, 14, 0.2)' }}>Aguardando Cliente Aprovar</span>
                   <button className="btn btn-secondary" style={{ background: 'linear-gradient(135deg, #1f2937 0%, #111827 100%)', color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>Exportar CNAB 240</button>
                </div>
             </div>
@@ -265,22 +265,22 @@ export default function BpoDashboardPage() {
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', gap: '24px' }}>
-               <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '28px', background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)', borderRadius: '20px', border: '1px solid #bae6fd', boxShadow: '0 10px 30px rgba(0,0,0,0.04)', animationDelay: '100ms' }}>
+               <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '28px', background: 'linear-gradient(135deg, var(--dk-bg-f0f9ff, #f0f9ff) 0%, var(--dk-bg-e0f2fe, #e0f2fe) 100%)', borderRadius: '20px', border: '1px solid var(--dk-bd-bae6fd, #bae6fd)', boxShadow: '0 10px 30px rgba(0,0,0,0.04)', animationDelay: '100ms' }}>
                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                   <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: '#0369a1' }}>Aviso Prévio (Lembrete Saudável)</div>
+                   <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: 'var(--dk-tx-0369a1, #0369a1)' }}>Aviso Prévio (Lembrete Saudável)</div>
                    <div className="badge" style={{ background: '#0284c7', color: '#fff', fontWeight: 800, padding: '6px 12px' }}>- 3 DIAS DO VENCIMENTO</div>
                  </div>
-                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'rgba(255,255,255,0.7)', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #0369a1', marginTop: 16, color: '#0c4a6e', fontWeight: 500, lineHeight: 1.5 }}>
+                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'rgba(255,255,255,0.7)', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #0369a1', marginTop: 16, color: 'var(--dk-tx-0c4a6e, #0c4a6e)', fontWeight: 500, lineHeight: 1.5 }}>
                    "Olá <strong>{'{nome_sacado}'}</strong>, passando para lembrar com carinho sobre o vencimento da fatura no valor de <strong>R$ {'{valor}'}</strong> dia <strong>{'{data}'}</strong>. Documentos bancários seguem no anexo abaixo."
                  </div>
                </div>
 
-               <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '28px', background: 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)', borderRadius: '20px', border: '1px solid #fecaca', boxShadow: '0 10px 30px rgba(0,0,0,0.04)', animationDelay: '200ms' }}>
+               <div className="glass-card card-dynamic animate-slide-up" style={{ padding: '28px', background: 'linear-gradient(135deg, var(--dk-bg-fef2f2, #fef2f2) 0%, var(--dk-bg-fee2e2, #fee2e2) 100%)', borderRadius: '20px', border: '1px solid var(--dk-bd-fecaca, #fecaca)', boxShadow: '0 10px 30px rgba(0,0,0,0.04)', animationDelay: '200ms' }}>
                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                   <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: '#b91c1c' }}>Cobrança Extrajudicial</div>
+                   <div style={{ fontWeight: 900, marginBottom: '8px', fontSize: 17, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>Cobrança Extrajudicial</div>
                    <div className="badge" style={{ background: '#dc2626', color: '#fff', fontWeight: 800, padding: '6px 12px' }}>+ 5 DIAS DE ATRASO</div>
                  </div>
-                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'rgba(255,255,255,0.7)', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #b91c1c', marginTop: 16, color: '#7f1d1d', fontWeight: 500, lineHeight: 1.5 }}>
+                 <div style={{ fontStyle: 'italic', fontSize: '15px', background: 'rgba(255,255,255,0.7)', padding: '20px', borderRadius: '12px', borderLeft: '4px solid #b91c1c', marginTop: 16, color: 'var(--dk-tx-7f1d1d, #7f1d1d)', fontWeight: 500, lineHeight: 1.5 }}>
                    "Olá <strong>{'{nome_sacado}'}</strong>, identificamos um atraso sistêmico no título de <strong>R$ {'{valor}'}</strong>, expirado em <strong>{'{data}'}</strong>. Deseja que eu emita urgentemente uma 2ª via com os juros calculados?"
                  </div>
                </div>

@@ -152,7 +152,7 @@ export default function PosVendaCsPage() {
             <span>Nota Média NPS</span>
             <Smile size={15} color="#16a34a" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: '#16a34a' }}>{stats.avgNps.toFixed(1)} / 10</div>
+          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: 'var(--dk-tx-16a34a, #16a34a)' }}>{stats.avgNps.toFixed(1)} / 10</div>
         </div>
         <div className="card" style={{ padding: 16 }}>
           <div style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 600, display: 'flex', justifyContent: 'space-between' }}>
@@ -163,7 +163,7 @@ export default function PosVendaCsPage() {
         </div>
         <div className="card" style={{ padding: 16 }}>
           <div style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 600 }}>Contas em Risco (Churn)</div>
-          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: stats.atRisk > 0 ? '#dc2626' : '#16a34a' }}>{stats.atRisk}</div>
+          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: stats.atRisk > 0 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)' }}>{stats.atRisk}</div>
         </div>
       </div>
 
@@ -211,7 +211,7 @@ export default function PosVendaCsPage() {
                     <input className="form-control" style={{ width: 210, fontSize: 14 }} value={r.nextAction} onChange={e => setRows(prev => prev.map((x, i) => (i === idx ? { ...x, nextAction: e.target.value } : x)))} />
                   </td>
                   <td style={{ padding: 6 }}>
-                    <button type="button" onClick={() => setRows(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: '#dc2626' }}>
+                    <button type="button" onClick={() => setRows(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}>
                       <Trash2 size={13} />
                     </button>
                   </td>

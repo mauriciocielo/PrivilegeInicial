@@ -188,9 +188,9 @@ export default function MarketingOrcamentoCalendarioPage() {
                     <td style={{ padding: 6 }}><input type="number" className="form-control" style={{ width: 80, fontSize: 14 }} value={b.leads} onChange={e => setBudgets(prev => prev.map((x, i) => (i === idx ? { ...x, leads: Number(e.target.value) } : x)))} /></td>
                     <td style={{ padding: 6, fontWeight: 700 }}>{fmtBRL(cpl)}</td>
                     <td style={{ padding: 6 }}><input type="number" className="form-control" style={{ width: 125, fontSize: 14 }} value={b.revenue} onChange={e => setBudgets(prev => prev.map((x, i) => (i === idx ? { ...x, revenue: Number(e.target.value) } : x)))} /></td>
-                    <td style={{ padding: 6, fontWeight: 800, color: roi >= 0 ? '#16a34a' : '#dc2626' }}>{roi.toFixed(0)}%</td>
+                    <td style={{ padding: 6, fontWeight: 800, color: roi >= 0 ? 'var(--dk-tx-16a34a, #16a34a)' : 'var(--dk-tx-dc2626, #dc2626)' }}>{roi.toFixed(0)}%</td>
                     <td style={{ padding: 6 }}>
-                      <button type="button" onClick={() => setBudgets(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: '#dc2626' }}>
+                      <button type="button" onClick={() => setBudgets(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}>
                         <Trash2 size={13} />
                       </button>
                     </td>
@@ -244,7 +244,7 @@ export default function MarketingOrcamentoCalendarioPage() {
                     </select>
                   </td>
                   <td style={{ padding: 6 }}>
-                    <button type="button" onClick={() => setCalendar(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: '#dc2626' }}>
+                    <button type="button" onClick={() => setCalendar(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}>
                       <Trash2 size={13} />
                     </button>
                   </td>

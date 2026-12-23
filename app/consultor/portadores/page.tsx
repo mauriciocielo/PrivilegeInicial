@@ -239,8 +239,8 @@ export default function PortadoresPage() {
                         left: 0,
                         right: 0,
                         zIndex: 1000,
-                        backgroundColor: 'var(--card-bg, #ffffff)',
-                        border: '1px solid var(--border-light, #e2e8f0)',
+                        backgroundColor: 'var(--card-bg, var(--dk-bg-ffffff, #ffffff))',
+                        border: '1px solid var(--border-light, var(--dk-bd-e2e8f0, #e2e8f0))',
                         borderRadius: '6px',
                         boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06)',
                         maxHeight: '180px',
@@ -258,7 +258,7 @@ export default function PortadoresPage() {
                             padding: '8px 12px',
                             cursor: 'pointer',
                             fontSize: '14px',
-                            borderBottom: '1px solid var(--border-light, #e2e8f0)',
+                            borderBottom: '1px solid var(--border-light, var(--dk-bd-e2e8f0, #e2e8f0))',
                             display: 'flex',
                             gap: '8px',
                             alignItems: 'center'
@@ -269,8 +269,8 @@ export default function PortadoresPage() {
                           }}
                           className="bank-item-hover"
                         >
-                          <span style={{ fontWeight: 700, color: 'var(--accent, #3182ce)', minWidth: '30px' }}>{b.code}</span>
-                          <span style={{ color: 'var(--text-primary, #2d3748)' }}>{b.name}</span>
+                          <span style={{ fontWeight: 700, color: 'var(--accent, var(--dk-tx-3182ce, #3182ce))', minWidth: '30px' }}>{b.code}</span>
+                          <span style={{ color: 'var(--text-primary, var(--dk-tx-2d3748, #2d3748))' }}>{b.name}</span>
                         </div>
                       ))}
                     </div>

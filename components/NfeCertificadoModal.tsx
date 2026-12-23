@@ -189,34 +189,34 @@ export default function NfeCertificadoModal({
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
     }}>
       <div style={{
-        background: '#ffffff', borderRadius: 14, maxWidth: 680, width: '100%',
+        background: 'var(--dk-bg-ffffff, #ffffff)', borderRadius: 14, maxWidth: 680, width: '100%',
         boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)',
         overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '90vh'
       }}>
         {/* Cabeçalho */}
         <div style={{
-          padding: '18px 24px', borderBottom: '1px solid #e5e7eb', background: '#fafafa',
+          padding: '18px 24px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', background: 'var(--dk-bg-fafafa, #fafafa)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              width: 36, height: 36, borderRadius: 10, background: '#eff6ff', color: '#2563eb'
+              width: 36, height: 36, borderRadius: 10, background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-2563eb, #2563eb)'
             }}>
               <KeyRound size={20} />
             </span>
             <div>
-              <h3 style={{ fontSize: 17, fontWeight: 600, color: '#111827', margin: 0 }}>
+              <h3 style={{ fontSize: 17, fontWeight: 600, color: 'var(--dk-tx-111827, #111827)', margin: 0 }}>
                 Certificado Digital para Busca de Notas (NF-e)
               </h3>
-              <span style={{ fontSize: 14, color: '#6b7280' }}>
+              <span style={{ fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 {empresaNome} • CNPJ {formatCnpj(empresaCnpj)}
               </span>
             </div>
           </div>
           <button
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280' }}
+            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)' }}
           >
             <X size={20} />
           </button>
@@ -225,15 +225,15 @@ export default function NfeCertificadoModal({
         {/* Corpo do Modal */}
         <div style={{ padding: 24, overflowY: 'auto', flex: 1 }}>
           {carregando ? (
-            <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>
-              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: '#2563eb' }} />
+            <div style={{ padding: 40, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
+              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--dk-tx-2563eb, #2563eb)' }} />
               Carregando situação dos certificados...
             </div>
           ) : (
             <>
               {/* Opções de Origem da Busca de Notas */}
               <div style={{ marginBottom: 20 }}>
-                <label style={{ fontSize: 13.5, fontWeight: 600, color: '#4b5563', textTransform: 'uppercase', letterSpacing: '.05em', display: 'block', marginBottom: 10 }}>
+                <label style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-4b5563, #4b5563)', textTransform: 'uppercase', letterSpacing: '.05em', display: 'block', marginBottom: 10 }}>
                   Como esta empresa busca as notas na SEFAZ:
                 </label>
 
@@ -247,13 +247,13 @@ export default function NfeCertificadoModal({
                     }}
                     style={{
                       border: `2px solid ${!dados?.usarProcuracao ? '#2563eb' : '#e5e7eb'}`,
-                      background: !dados?.usarProcuracao ? '#eff6ff' : '#ffffff',
+                      background: !dados?.usarProcuracao ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-ffffff, #ffffff)',
                       borderRadius: 10, padding: 16, cursor: dados?.certProprio.cadastrado ? 'pointer' : 'default',
                       position: 'relative', transition: 'all .15s'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 15, color: !dados?.usarProcuracao ? '#1e40af' : '#111827' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 15, color: !dados?.usarProcuracao ? 'var(--dk-tx-1e40af, #1e40af)' : 'var(--dk-tx-111827, #111827)' }}>
                         <ShieldCheck size={16} color={!dados?.usarProcuracao ? '#2563eb' : '#6b7280'} />
                         Certificado Próprio A1
                       </div>
@@ -263,14 +263,14 @@ export default function NfeCertificadoModal({
                     </div>
 
                     {dados?.certProprio.cadastrado ? (
-                      <div style={{ fontSize: 14, color: '#4b5563' }}>
-                        <div style={{ fontWeight: 500, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: 14, color: 'var(--dk-tx-4b5563, #4b5563)' }}>
+                        <div style={{ fontWeight: 500, color: 'var(--dk-tx-111827, #111827)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {dados.certProprio.titular}
                         </div>
-                        <div style={{ color: dados.certProprio.vencido ? '#dc2626' : '#16a34a', marginTop: 3, fontWeight: 500 }}>
+                        <div style={{ color: dados.certProprio.vencido ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)', marginTop: 3, fontWeight: 500 }}>
                           {dados.certProprio.vencido ? 'Certificado Vencido' : `Válido até ${formatData(dados.certProprio.validoAte)}`}
                         </div>
-                        <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+                        <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 2 }}>
                           Arquivo: {dados.certProprio.nomeArquivo || 'certificado.pfx'}
                         </div>
                       </div>
@@ -290,13 +290,13 @@ export default function NfeCertificadoModal({
                     }}
                     style={{
                       border: `2px solid ${dados?.usarProcuracao ? '#16a34a' : '#e5e7eb'}`,
-                      background: dados?.usarProcuracao ? '#f0fdf4' : '#ffffff',
+                      background: dados?.usarProcuracao ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-ffffff, #ffffff)',
                       borderRadius: 10, padding: 16, cursor: dados?.certEscritorio.cadastrado ? 'pointer' : 'default',
                       position: 'relative', transition: 'all .15s'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 15, color: dados?.usarProcuracao ? '#166534' : '#111827' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 15, color: dados?.usarProcuracao ? 'var(--dk-tx-166534, #166534)' : 'var(--dk-tx-111827, #111827)' }}>
                         <Building size={16} color={dados?.usarProcuracao ? '#16a34a' : '#6b7280'} />
                         Procuração Escritório
                       </div>
@@ -306,14 +306,14 @@ export default function NfeCertificadoModal({
                     </div>
 
                     {dados?.certEscritorio.cadastrado ? (
-                      <div style={{ fontSize: 14, color: '#4b5563' }}>
-                        <div style={{ fontWeight: 500, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: 14, color: 'var(--dk-tx-4b5563, #4b5563)' }}>
+                        <div style={{ fontWeight: 500, color: 'var(--dk-tx-111827, #111827)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {dados.certEscritorio.titular}
                         </div>
-                        <div style={{ color: dados.certEscritorio.vencido ? '#dc2626' : '#16a34a', marginTop: 3, fontWeight: 500 }}>
+                        <div style={{ color: dados.certEscritorio.vencido ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)', marginTop: 3, fontWeight: 500 }}>
                           {dados.certEscritorio.vencido ? 'Certificado Vencido' : `Válido até ${formatData(dados.certEscritorio.validoAte)}`}
                         </div>
-                        <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+                        <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 2 }}>
                           Status: {dados.certEscritorio.procuracaoStatus === 'ativa' ? 'Procuração Confirmada' : 'Cadastrada no escritório'}
                         </div>
                       </div>
@@ -330,9 +330,9 @@ export default function NfeCertificadoModal({
               {dados?.certProprio.cadastrado && dados.certEscritorio.cadastrado && (
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  background: '#f8fafc', padding: '10px 16px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 20
+                  background: 'var(--dk-bg-f8fafc, #f8fafc)', padding: '10px 16px', borderRadius: 8, border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', marginBottom: 20
                 }}>
-                  <div style={{ fontSize: 14, color: '#334155' }}>
+                  <div style={{ fontSize: 14, color: 'var(--dk-tx-334155, #334155)' }}>
                     Origem selecionada: <strong>{dados.usarProcuracao ? 'Procuração do Escritório' : 'Certificado Próprio A1'}</strong>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -350,7 +350,7 @@ export default function NfeCertificadoModal({
                         type="button"
                         onClick={handleRemoverCertProprio}
                         className="btn btn-secondary btn-sm"
-                        style={{ color: '#dc2626', fontSize: 14 }}
+                        style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontSize: 14 }}
                         title="Remover arquivo do certificado próprio"
                       >
                         <Trash2 size={13} />
@@ -362,11 +362,11 @@ export default function NfeCertificadoModal({
 
               {/* Seção de Upload / Troca do Certificado Próprio A1 (Estilo SIEG) */}
               <div style={{
-                border: '1px solid #e5e7eb', borderRadius: 10, padding: 18, background: '#ffffff'
+                border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 10, padding: 18, background: 'var(--dk-bg-ffffff, #ffffff)'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
                   <Upload size={16} color="#2563eb" />
-                  <span style={{ fontSize: 15.5, fontWeight: 600, color: '#111827' }}>
+                  <span style={{ fontSize: 15.5, fontWeight: 600, color: 'var(--dk-tx-111827, #111827)' }}>
                     {dados?.certProprio.cadastrado ? 'Substituir / Atualizar Certificado A1' : 'Cadastrar Certificado A1 da Empresa'}
                   </span>
                 </div>
@@ -376,8 +376,8 @@ export default function NfeCertificadoModal({
                   <div
                     onClick={() => fileInputRef.current?.click()}
                     style={{
-                      border: '2px dashed #cbd5e1', borderRadius: 8, padding: '20px 16px',
-                      textAlign: 'center', cursor: 'pointer', background: arquivo ? '#eff6ff' : '#f8fafc',
+                      border: '2px dashed var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 8, padding: '20px 16px',
+                      textAlign: 'center', cursor: 'pointer', background: arquivo ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-f8fafc, #f8fafc)',
                       marginBottom: 14, transition: 'all .15s'
                     }}
                   >
@@ -392,15 +392,15 @@ export default function NfeCertificadoModal({
                       }}
                     />
                     {arquivo ? (
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#1e40af' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dk-tx-1e40af, #1e40af)' }}>
                         <FileCheck size={20} />
                         <span style={{ fontWeight: 500, fontSize: 15 }}>{arquivo.name}</span>
-                        <span style={{ fontSize: 13.5, color: '#6b7280' }}>({(arquivo.size / 1024).toFixed(1)} KB)</span>
+                        <span style={{ fontSize: 13.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>({(arquivo.size / 1024).toFixed(1)} KB)</span>
                       </div>
                     ) : (
                       <div>
-                        <Upload size={22} style={{ margin: '0 auto 6px', color: '#64748b' }} />
-                        <div style={{ fontSize: 14.5, fontWeight: 500, color: '#334155' }}>
+                        <Upload size={22} style={{ margin: '0 auto 6px', color: 'var(--dk-tx-64748b, #64748b)' }} />
+                        <div style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--dk-tx-334155, #334155)' }}>
                           Clique para selecionar ou arraste o arquivo <strong>.pfx</strong> ou <strong>.p12</strong>
                         </div>
                         <div style={{ fontSize: 13.5, color: '#94a3b8', marginTop: 2 }}>
@@ -412,7 +412,7 @@ export default function NfeCertificadoModal({
 
                   {/* Campo de Senha */}
                   <div style={{ marginBottom: 16 }}>
-                    <label style={{ fontSize: 14, fontWeight: 500, color: '#374151', display: 'block', marginBottom: 4 }}>
+                    <label style={{ fontSize: 14, fontWeight: 500, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>
                       Senha do Certificado Digital
                     </label>
                     <div style={{ position: 'relative' }}>
@@ -423,7 +423,7 @@ export default function NfeCertificadoModal({
                         placeholder="Digite a senha do arquivo PFX"
                         style={{
                           width: '100%', padding: '9px 36px 9px 12px', fontSize: 14.5,
-                          border: '1px solid #d1d5db', borderRadius: 6, outline: 'none'
+                          border: '1px solid var(--dk-bd-d1d5db, #d1d5db)', borderRadius: 6, outline: 'none'
                         }}
                       />
                       <button
@@ -431,7 +431,7 @@ export default function NfeCertificadoModal({
                         onClick={() => setMostrarSenha(o => !o)}
                         style={{
                           position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                          background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280'
+                          background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)'
                         }}
                       >
                         {mostrarSenha ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -470,7 +470,7 @@ export default function NfeCertificadoModal({
 
         {/* Rodapé */}
         <div style={{
-          padding: '14px 24px', background: '#f9fafb', borderTop: '1px solid #e5e7eb',
+          padding: '14px 24px', background: 'var(--dk-bg-f9fafb, #f9fafb)', borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
           display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10
         }}>
           <button

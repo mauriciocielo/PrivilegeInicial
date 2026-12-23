@@ -255,7 +255,7 @@ Se o documento/texto não especificar o portador ou plano de contas, escolha a c
   const selectedPort = portadores.find(p => p.id === detected?.portadorId);
 
   return (
-    <div className="card" style={{ marginBottom: 24, border: '1px solid rgba(96,0,0,0.15)', background: 'linear-gradient(135deg, rgba(96,0,0,0.03) 0%, #ffffff 100%)', boxShadow: 'var(--shadow-sm)' }}>
+    <div className="card" style={{ marginBottom: 24, border: '1px solid rgba(96,0,0,0.15)', background: 'linear-gradient(135deg, rgba(96,0,0,0.03) 0%, var(--dk-bg-ffffff, #ffffff) 100%)', boxShadow: 'var(--shadow-sm)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
         <Sparkles size={22} aria-hidden="true" />
         <div>

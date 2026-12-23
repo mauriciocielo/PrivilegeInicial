@@ -856,7 +856,7 @@ export default function AdministrativoPage() {
             <div style={{ minWidth: 320 }}>
               <select 
                 className="form-control" 
-                style={{ fontSize: 15, fontWeight: 700, padding: '12px 16px', background: '#fff', border: '2px solid var(--border)', borderRadius: 10, cursor: 'pointer', height: 'auto' }}
+                style={{ fontSize: 15, fontWeight: 700, padding: '12px 16px', background: 'var(--dk-bg-ffffff, #fff)', border: '2px solid var(--border)', borderRadius: 10, cursor: 'pointer', height: 'auto' }}
                 value={typeof window !== 'undefined' ? (sessionStorage.getItem('cf_empresa_sel') || '') : ''}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -1284,7 +1284,7 @@ export default function AdministrativoPage() {
                        </div>
                     </div>
                     {/* O Mapa ocupa a largura total */}
-                    <div id="admin-map" style={{ width: '100%', height: '550px', background: '#e2e8f0', zIndex: 1 }}></div>
+                    <div id="admin-map" style={{ width: '100%', height: '550px', background: 'var(--dk-bg-e2e8f0, #e2e8f0)', zIndex: 1 }}></div>
                   </div>
 
                   {/* Bandeja de Atividades - Horizontal Scroll */}
@@ -1368,7 +1368,7 @@ export default function AdministrativoPage() {
               </div>
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Endividamento global em aberto</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#b45309', marginTop: 4 }}>{fmt.currency(data.dividaTotal)}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 4 }}>{fmt.currency(data.dividaTotal)}</div>
               </div>
             </div>
 

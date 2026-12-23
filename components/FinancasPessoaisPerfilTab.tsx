@@ -154,31 +154,31 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
   };
 
   if (carregando) {
-    return <div style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>Carregando perfil...</div>;
+    return <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)' }}>Carregando perfil...</div>;
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Compartilhar Assinatura com Cônjuge */}
-      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderLeft: '4px solid var(--accent, #600000)', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderLeft: '4px solid var(--accent, #600000)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <Heart size={18} color="var(--accent, #600000)" /> Compartilhar Assinatura com Cônjuge (Sem custo extra)
         </h3>
-        <p style={{ margin: '0 0 14px', fontSize: 13.5, color: '#6e6c66' }}>
+        <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
           Seu cônjuge ganha acesso próprio ao painel e ao WhatsApp na mesma assinatura. Os lançamentos dos dois podem ser unificados no orçamento familiar em tempo real!
         </p>
 
         {ehConjuge && titularInfo ? (
-          <div style={{ padding: 14, borderRadius: 12, background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: 13.5, color: '#166534', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', fontSize: 13.5, color: 'var(--dk-tx-166534, #166534)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <UserCheck size={17} /> Você está usando o acesso compartilhado pela assinatura de <strong>{titularInfo.nome}</strong> ({titularInfo.email}).
           </div>
         ) : conjugeAtual ? (
-          <div style={{ padding: 14, borderRadius: 12, background: '#f6f5f2', border: '1px solid #e6e4de', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-f6f5f2, #f6f5f2)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 14.5, color: '#141413', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Users size={15} color="#15803d" /> {conjugeAtual.nome}
               </div>
-              <div style={{ fontSize: 13, color: '#6e6c66', marginTop: 2 }}>
+              <div style={{ fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                 {conjugeAtual.email} {conjugeAtual.phone ? `· WhatsApp: ${conjugeAtual.phone}` : ''}
               </div>
             </div>
@@ -186,7 +186,7 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
               type="button"
               onClick={handleDesvincularConjuge}
               className="btn btn-secondary"
-              style={{ color: '#b91c1c', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               <Trash2 size={13} /> Desvincular Cônjuge
             </button>
@@ -206,7 +206,7 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
                 {salvandoConjuge ? 'Liberando...' : 'Compartilhar Acesso'}
               </button>
             </div>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#4a4945', cursor: 'pointer' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-4a4945, #4a4945)', cursor: 'pointer' }}>
               <input type="checkbox" checked={compartilharFinancas} onChange={(e) => setCompartilharFinancas(e.target.checked)} />
               Unificar gastos, receitas, cartões e investimentos do casal na mesma visão
             </label>
@@ -216,8 +216,8 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
 
       {/* Formulário Dados Pessoais (CPF + Endereço) e Emprego */}
       <form onSubmit={handleSalvarPerfil} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 16.5, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20 }}>
+          <h3 style={{ margin: '0 0 14px', fontSize: 16.5, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <MapPin size={17} color="var(--accent, #600000)" /> Dados Pessoais (CPF & Endereço)
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
@@ -252,8 +252,8 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
           </div>
         </div>
 
-        <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 16.5, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20 }}>
+          <h3 style={{ margin: '0 0 14px', fontSize: 16.5, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Briefcase size={17} color="#15803d" /> Emprego, Ocupação & Renda Principal
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
@@ -287,7 +287,7 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
           </div>
 
           <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#4a4945', cursor: 'pointer' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-4a4945, #4a4945)', cursor: 'pointer' }}>
               <input type="checkbox" checked={compartilharFinancas} onChange={(e) => setCompartilharFinancas(e.target.checked)} />
               Compartilhar lançamentos com o cônjuge vinculado
             </label>
@@ -304,11 +304,11 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
       </form>
 
       {/* Central Rápida de Compartilhamento (Agenda Cônjuge/Cliente, Orçamentos Obras & Agro) */}
-      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <Share2 size={17} color="#600000" /> Compartilhamento Inteligente (Agenda & Orçamentos)
         </h3>
-        <p style={{ margin: '0 0 14px', fontSize: 13, color: '#6e6c66' }}>
+        <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
           Compartilhe somente o que quiser: agenda com cônjuge ou cliente (sem finanças pessoais), orçamentos de Obras, ou Agro (com finanças unificadas para casal e família).
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
@@ -340,12 +340,12 @@ export default function FinancasPessoaisPerfilTab({ onAtualizado }: { onAtualiza
       </div>
 
       {/* Conformidade LGPD & Portabilidade de Dados (Startup Governance) */}
-      <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 16, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 16, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldCheck size={18} color="#15803d" /> Privacidade, Governança &amp; Portabilidade LGPD (Lei nº 13.709/2018)
           </h3>
-          <p style={{ margin: 0, fontSize: 13, color: '#6e6c66' }}>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
             Seus dados financeiros (PF e PJ) são isolados com criptografia multi-tenant. Você pode exportar uma cópia integral estruturada (JSON) a qualquer momento.
           </p>
         </div>

@@ -104,8 +104,8 @@ export default function SimuladorPage() {
         {/* Super Visor Placar Final */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div className="glass-card" style={{ padding: '32px 24px', background: '#030712', color: '#fff', border: '1px solid #1f2937' }}>
-             <h3 style={{ fontSize: 15.5, textTransform: 'uppercase', color: '#6b7280', fontWeight: 800, margin: '0 0 16px 0', letterSpacing: 1 }}>E.B.I.T.D.A Projetado (Virtual)</h3>
-             <div style={{ fontSize: 44, fontWeight: 900, color: simEbitda >= 0 ? '#10b981' : '#fca5a5', letterSpacing: '-1.5px', marginBottom: 8 }}>
+             <h3 style={{ fontSize: 15.5, textTransform: 'uppercase', color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 800, margin: '0 0 16px 0', letterSpacing: 1 }}>E.B.I.T.D.A Projetado (Virtual)</h3>
+             <div style={{ fontSize: 44, fontWeight: 900, color: simEbitda >= 0 ? 'var(--dk-tx-10b981, #10b981)' : '#fca5a5', letterSpacing: '-1.5px', marginBottom: 8 }}>
                 {fmt.currency(simEbitda)}
              </div>
              
@@ -114,7 +114,7 @@ export default function SimuladorPage() {
                   FATAL: Nessas premissas, a empresa queima capital severamente e pode ir à falência em meses.
                </div>
              ) : (
-               <div style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#34d399', padding: '12px', borderRadius: 8, fontSize: 14.5, fontWeight: 700 }}>
+               <div style={{ background: 'rgba(16, 185, 129, 0.1)', color: 'var(--dk-tx-34d399, #34d399)', padding: '12px', borderRadius: 8, fontSize: 14.5, fontWeight: 700 }}>
                   SAUDÁVEL: Base sólida suporta o cenário induzido mantendo giro operacional positivo.
                </div>
              )}

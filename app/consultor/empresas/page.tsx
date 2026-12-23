@@ -398,7 +398,7 @@ ${result.portadoresAdded} portadores criados`);
                       ) : e.tipo === 'condominio' ? (
                         <span className="badge badge-gray" style={{ fontSize: 12.5 }}>Condomínio</span>
                       ) : (
-                        <span className="badge" style={{ background: 'rgba(16,185,129,0.12)', color: '#10b981', border: '1px solid rgba(16,185,129,0.25)', fontSize: 12.5 }}>Empresa</span>
+                        <span className="badge" style={{ background: 'rgba(16,185,129,0.12)', color: 'var(--dk-tx-10b981, #10b981)', border: '1px solid rgba(16,185,129,0.25)', fontSize: 12.5 }}>Empresa</span>
                       )}
                     </td>
                     <td style={{ fontSize: 14, color: 'var(--text-secondary)' }}>{e.email}</td>
@@ -411,7 +411,7 @@ ${result.portadoresAdded} portadores criados`);
                             title="Esta empresa não possui plano de contas. Clique para importar o padrão."
                             style={{
                               background: 'rgba(245,158,11,0.15)',
-                              color: '#f59e0b',
+                              color: 'var(--dk-tx-f59e0b, #f59e0b)',
                               border: '1px solid rgba(245,158,11,0.4)',
                               fontSize: 12.5,
                               padding: '3px 7px',

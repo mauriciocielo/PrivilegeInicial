@@ -100,7 +100,7 @@ export default function HealthScore({ empresaId, mesSelecionado }: { empresaId: 
          <div style={{
             position: 'absolute', top: 20, width: 220, height: 110,
             borderTopLeftRadius: 120, borderTopRightRadius: 120,
-            background: 'conic-gradient(from 180deg at 50% 100%, #ef4444 0deg, #f59e0b 60deg, #eab308 100deg, #22c55e 180deg)',
+            background: 'conic-gradient(from 180deg at 50% 100%, var(--dk-bg-ef4444, #ef4444) 0deg, #f59e0b 60deg, #eab308 100deg, #22c55e 180deg)',
             opacity: 0.2
          }} />
          

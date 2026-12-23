@@ -1249,7 +1249,7 @@ export default function FinancasPessoaisClinicaTab() {
                     ? '#4ade80'
                     : waStatus === 'qrcode' || waStatus === 'conectando'
                       ? '#fbbf24'
-                      : '#9ca3af',
+                      : 'var(--dk-bg-9ca3af, #9ca3af)',
               }}
             />
             {waStatus === 'conectado' ? <Wifi size={14} /> : <WifiOff size={14} />}
@@ -2062,7 +2062,7 @@ export default function FinancasPessoaisClinicaTab() {
                                     type="button"
                                     onClick={() => atualizarConsulta(c.id, { status: 'em_atendimento' })}
                                     className="cli-icon-action"
-                                    style={{ color: '#6d28d9' }}
+                                    style={{ color: 'var(--dk-tx-6d28d9, #6d28d9)' }}
                                   >
                                     <Activity size={13} /> Em sala
                                   </button>
@@ -2997,7 +2997,7 @@ export default function FinancasPessoaisClinicaTab() {
                           type="button"
                           onClick={() => setOrcItens((prev) => prev.filter((_, i) => i !== idx))}
                           className="btn btn-secondary"
-                          style={{ padding: '6px 8px', color: '#b91c1c' }}
+                          style={{ padding: '6px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                           title="Remover procedimento"
                         >
                           <X size={13} />
@@ -3030,7 +3030,7 @@ export default function FinancasPessoaisClinicaTab() {
                   </button>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontVariantNumeric: 'tabular-nums' }}>
                     {totalOrcamentoPreview.desconto > 0 && (
-                      <span style={{ fontSize: 12.5, color: '#6e6c66' }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                         Bruto {fmtBRL(totalOrcamentoPreview.bruto)} − Desc. {fmtBRL(totalOrcamentoPreview.desconto)}
                       </span>
                     )}
@@ -3225,7 +3225,7 @@ export default function FinancasPessoaisClinicaTab() {
                         : 'WhatsApp da Clínica Desconectado'}
                 </div>
                 {waPhone && (
-                  <div style={{ fontSize: 12.5, color: '#15803d', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
                     Linha ativa: +{waPhone} {waProfile ? `(${waProfile})` : ''}
                   </div>
                 )}
@@ -3236,9 +3236,9 @@ export default function FinancasPessoaisClinicaTab() {
             </div>
 
             {waQr && waStatus !== 'conectado' && (
-              <div style={{ textAlign: 'center', padding: 16, background: '#ffffff', border: '1px solid #e2dfd7', borderRadius: 12 }}>
+              <div style={{ textAlign: 'center', padding: 16, background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--dk-bd-e2dfd7, #e2dfd7)', borderRadius: 12 }}>
                 <img src={waQr} alt="QR Code do WhatsApp da Clínica" style={{ width: 220, height: 220, margin: '0 auto', display: 'block' }} />
-                <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 8 }}>
                   No WhatsApp da clínica: Aparelhos Conectados → Conectar aparelho → Ler QR Code.
                 </div>
               </div>

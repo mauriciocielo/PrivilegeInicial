@@ -2022,8 +2022,8 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
               const desp = cardImportRows.filter(r => r.tipo === 'despesa');
               return (
                 <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12, fontSize: 14, fontWeight: 600 }}>
-                  <span style={{ color: 'var(--green, #16a34a)' }}>↑ {rec.length} receita(s): {fmt.currency(soma(rec))}</span>
-                  <span style={{ color: 'var(--red, #dc2626)' }}>↓ {desp.length} despesa(s): {fmt.currency(soma(desp))}</span>
+                  <span style={{ color: 'var(--green, var(--dk-tx-16a34a, #16a34a))' }}>↑ {rec.length} receita(s): {fmt.currency(soma(rec))}</span>
+                  <span style={{ color: 'var(--red, var(--dk-tx-dc2626, #dc2626))' }}>↓ {desp.length} despesa(s): {fmt.currency(soma(desp))}</span>
                   <span style={{ color: 'var(--text-muted)' }}>Clique no tipo de cada linha para corrigir, se preciso.</span>
                 </div>
               );
@@ -2056,14 +2056,14 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                           title="Clique para alternar entre Receita e Despesa"
                           style={{
                             fontSize: 13, fontWeight: 700, padding: '3px 9px', borderRadius: 6, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
-                            background: row.tipo === 'receita' ? 'var(--green-bg, #dcfce7)' : 'var(--red-bg, #fee2e2)',
-                            color: row.tipo === 'receita' ? 'var(--green, #16a34a)' : 'var(--red, #dc2626)',
+                            background: row.tipo === 'receita' ? 'var(--green-bg, var(--dk-bg-dcfce7, #dcfce7))' : 'var(--red-bg, var(--dk-bg-fee2e2, #fee2e2))',
+                            color: row.tipo === 'receita' ? 'var(--green, var(--dk-tx-16a34a, #16a34a))' : 'var(--red, var(--dk-tx-dc2626, #dc2626))',
                           }}
                         >
                           {row.tipo === 'receita' ? '↑ Receita' : '↓ Despesa'}
                         </button>
                       </td>
-                      <td style={{ textAlign: 'right', fontWeight: 600, color: row.tipo === 'receita' ? 'var(--green, #16a34a)' : 'var(--red, #dc2626)' }}>
+                      <td style={{ textAlign: 'right', fontWeight: 600, color: row.tipo === 'receita' ? 'var(--green, var(--dk-tx-16a34a, #16a34a))' : 'var(--red, var(--dk-tx-dc2626, #dc2626))' }}>
                         {row.tipo === 'receita' ? '+' : '-'}{fmt.currency(row.valor)}
                       </td>
                       <td>
@@ -2097,7 +2097,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
       {/* C6 Bank Boleto Modal */}
       {showC6BoletoModal && c6BoletoLanc && (
         <div className="modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={e => e.target === e.currentTarget && setShowC6BoletoModal(false)}>
-          <div className="modal c6-boleto-modal-container" style={{ maxWidth: 800, padding: 24, background: '#fff', color: '#000', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
+          <div className="modal c6-boleto-modal-container" style={{ maxWidth: 800, padding: 24, background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-000000, #000)', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
             <style dangerouslySetInnerHTML={{
               __html: `
               @media print {
@@ -2135,7 +2135,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
             </div>
 
             {/* Simulated Boleto layout sheet */}
-            <div className="boleto-sheet" style={{ border: '2px solid #000', padding: 15, background: '#fff' }}>
+            <div className="boleto-sheet" style={{ border: '2px solid #000', padding: 15, background: 'var(--dk-bg-ffffff, #fff)' }}>
               {/* Top Header */}
               <div style={{ display: 'flex', borderBottom: '2px solid #000', paddingBottom: 8, alignItems: 'center' }}>
                 <div style={{ fontSize: 22, fontWeight: 900, marginRight: 15, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2239,7 +2239,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                     • APÓS O VENCIMENTO COBRAR MORA DE R$ 1,50 AO DIA E MULTA DE 2,0%.<br />
                     • SAC CONSTITUINTE: 0800 666 2000 — C6 BANK.<br />
                     <br />
-                    <strong style={{ color: '#000' }}>PAGUE UTILIZANDO O QR CODE PIX DO C6 BANK AO LADO.</strong>
+                    <strong style={{ color: 'var(--dk-tx-000000, #000)' }}>PAGUE UTILIZANDO O QR CODE PIX DO C6 BANK AO LADO.</strong>
                   </div>
                 </div>
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -2298,7 +2298,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                 <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                   <div style={{ fontSize: 11, fontWeight: 'bold' }}>PIX C6 BANK:</div>
                   {/* Pix QR Code simulation */}
-                  <div style={{ width: 80, height: 80, border: '2px solid #000', padding: 3, display: 'flex', flexWrap: 'wrap', background: '#fff' }}>
+                  <div style={{ width: 80, height: 80, border: '2px solid #000', padding: 3, display: 'flex', flexWrap: 'wrap', background: 'var(--dk-bg-ffffff, #fff)' }}>
                     {Array.from({ length: 64 }).map((_, idx) => {
                       const fill = (idx * 5) % 3 === 0 || idx < 8 || idx % 8 === 0 || (idx > 50 && idx % 2 === 0);
                       return (
@@ -2313,7 +2313,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                       );
                     })}
                   </div>
-                  <div style={{ fontSize: 11, fontWeight: 'bold', color: '#000' }}>PIX COBRANÇA</div>
+                  <div style={{ fontSize: 11, fontWeight: 'bold', color: 'var(--dk-tx-000000, #000)' }}>PIX COBRANÇA</div>
                 </div>
               </div>
             </div>
@@ -2324,7 +2324,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
       {/* Layout de Impressão de Lançamentos Duvidosos (oculto na tela, visível no papel) */}
       {showPrintDuvidosos && (
         <div className="print-only-layout-duvidosos" style={{ display: 'none' }}>
-          <div style={{ padding: '30px', fontFamily: 'Arial, sans-serif', color: '#000', background: '#fff' }}>
+          <div style={{ padding: '30px', fontFamily: 'Arial, sans-serif', color: 'var(--dk-tx-000000, #000)', background: 'var(--dk-bg-ffffff, #fff)' }}>
             <style dangerouslySetInnerHTML={{
               __html: `
               @media print {
@@ -2353,7 +2353,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
               <p style={{ fontSize: '14.5px', margin: 0, fontWeight: 600 }}>
                 {activeCompany?.razaoSocial} • CNPJ {activeCompany?.cnpj}
               </p>
-              <p style={{ fontSize: '13px', color: '#666', margin: '4px 0 0 0' }}>
+              <p style={{ fontSize: '13px', color: 'var(--dk-tx-666666, #666)', margin: '4px 0 0 0' }}>
                 Gerado em: {new Date().toLocaleDateString('pt-BR')} • Privilege Consultoria Financeira
               </p>
             </div>
@@ -2372,14 +2372,14 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                 {duvidososList.map(l => {
                   const port = portadores.find(p => p.id === l.portadorId)?.nome || '-';
                   return (
-                    <tr key={l.id} style={{ borderBottom: '1px solid #ddd' }}>
+                    <tr key={l.id} style={{ borderBottom: '1px solid var(--dk-bd-dddddd, #ddd)' }}>
                       <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{fmt.date(l.data)}</td>
                       <td style={{ padding: '8px', fontWeight: 500 }}>
                         {l.descricao}
-                        {l.observacao && <div style={{ fontSize: '12.5px', color: '#555', marginTop: '2px' }}>{l.observacao}</div>}
+                        {l.observacao && <div style={{ fontSize: '12.5px', color: 'var(--dk-tx-555555, #555)', marginTop: '2px' }}>{l.observacao}</div>}
                       </td>
                       <td style={{ padding: '8px' }}>{port}</td>
-                      <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: l.tipo === 'receita' ? '#10b981' : '#ef4444' }}>
+                      <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: l.tipo === 'receita' ? 'var(--dk-tx-10b981, #10b981)' : '#ef4444' }}>
                         {l.tipo === 'receita' ? '+' : '-'}{fmt.currency(l.valor)}
                       </td>
                       <td style={{ padding: '8px', borderBottom: '1px solid #000' }}></td>
@@ -2389,7 +2389,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
               </tbody>
             </table>
 
-            <div style={{ marginTop: '50px', fontSize: '13px', color: '#555', borderTop: '1px dashed #ccc', paddingTop: '15px' }}>
+            <div style={{ marginTop: '50px', fontSize: '13px', color: 'var(--dk-tx-555555, #555)', borderTop: '1px dashed var(--dk-bd-cccccc, #ccc)', paddingTop: '15px' }}>
               <strong>Instruções para o Cliente:</strong> Por favor, verifique as transações acima listadas e preencha a última coluna indicando a finalidade de cada lançamento (Ex: "Fornecedor X", "Recebimento Cliente Y", "Aluguel", etc.) para que possamos realizar a classificação contábil adequada no sistema.
             </div>
           </div>

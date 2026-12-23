@@ -207,7 +207,7 @@ export default function EquipeAssessoresDemo() {
   const Icon = assessor.icone;
 
   return (
-    <section style={{ marginTop: 56, paddingTop: 48, borderTop: '1px solid var(--border, #e6e4de)' }}>
+    <section style={{ marginTop: 56, paddingTop: 48, borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))' }}>
       <div style={{ textAlign: 'center', maxWidth: 740, margin: '0 auto 28px' }}>
         <div
           style={{
@@ -218,7 +218,7 @@ export default function EquipeAssessoresDemo() {
             fontWeight: 800,
             letterSpacing: '0.09em',
             textTransform: 'uppercase',
-            color: 'var(--accent, #600000)',
+            color: 'var(--accent, var(--dk-tx-600000, #600000))',
           }}
         >
           <Sparkles size={14} /> É só pedir à sua equipe no WhatsApp
@@ -229,12 +229,12 @@ export default function EquipeAssessoresDemo() {
             fontFamily: "'Instrument Serif', Georgia, serif",
             fontSize: 'clamp(30px, 4.5vw, 44px)',
             fontWeight: 400,
-            color: 'var(--text-primary, #141413)',
+            color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
           }}
         >
           Conheça sua Equipe Privilege de Assessores IA
         </h2>
-        <p style={{ margin: 0, fontSize: 15, color: 'var(--text-secondary, #4a4945)' }}>
+        <p style={{ margin: 0, fontSize: 15, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
           Clique em qualquer especialista abaixo e teste os pedidos para ver como sua equipe responde na hora no WhatsApp.
         </p>
       </div>
@@ -264,7 +264,7 @@ export default function EquipeAssessoresDemo() {
                 padding: '13px 14px',
                 borderRadius: 14,
                 border: `2px solid ${Ativo ? a.cor : 'var(--border, #e6e4de)'}`,
-                background: Ativo ? '#ffffff' : 'rgba(255,255,255,0.65)',
+                background: Ativo ? 'var(--dk-bg-ffffff, #ffffff)' : 'rgba(255,255,255,0.65)',
                 boxShadow: Ativo ? '0 8px 20px -8px rgba(20,20,19,0.14)' : 'none',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
@@ -286,9 +286,9 @@ export default function EquipeAssessoresDemo() {
                 >
                   <Ic size={15} />
                 </span>
-                <strong style={{ fontSize: 15, color: '#141413' }}>{a.nome}</strong>
+                <strong style={{ fontSize: 15, color: 'var(--dk-tx-141413, #141413)' }}>{a.nome}</strong>
               </div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: Ativo ? a.cor : '#6e6c66' }}>{a.papel}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: Ativo ? a.cor : 'var(--dk-tx-6e6c66, #6e6c66)' }}>{a.papel}</div>
             </button>
           );
         })}
@@ -297,8 +297,8 @@ export default function EquipeAssessoresDemo() {
       {/* Palco Interativo: Lista de Pedidos + Simulador de WhatsApp */}
       <div
         style={{
-          background: '#ffffff',
-          border: '1px solid var(--border, #e6e4de)',
+          background: 'var(--dk-bg-ffffff, #ffffff)',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
           borderRadius: 18,
           padding: 22,
           display: 'grid',
@@ -326,14 +326,14 @@ export default function EquipeAssessoresDemo() {
               <Icon size={20} />
             </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 17, color: '#141413' }}>
+              <div style={{ fontWeight: 800, fontSize: 17, color: 'var(--dk-tx-141413, #141413)' }}>
                 {assessor.nome} · <span style={{ color: assessor.cor }}>{assessor.papel}</span>
               </div>
-              <div style={{ fontSize: 13, color: '#6e6c66' }}>{assessor.resumo}</div>
+              <div style={{ fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>{assessor.resumo}</div>
             </div>
           </div>
 
-          <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6e6c66', marginTop: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 4 }}>
             Escolha um pedido para testar:
           </div>
 
@@ -349,12 +349,12 @@ export default function EquipeAssessoresDemo() {
                   padding: '11px 14px',
                   borderRadius: 12,
                   border: `1px solid ${sel ? assessor.cor : '#e6e4de'}`,
-                  background: sel ? `${assessor.cor}0d` : '#f9f8f6',
+                  background: sel ? `${assessor.cor}0d` : 'var(--dk-bg-f9f8f6, #f9f8f6)',
                   cursor: 'pointer',
                 }}
               >
-                <div style={{ fontSize: 13, fontWeight: 700, color: sel ? assessor.cor : '#141413' }}>{p.titulo}</div>
-                <div style={{ fontSize: 12.5, color: '#4a4945', marginTop: 2 }}>&ldquo;{p.mensagemUsuario}&rdquo;</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: sel ? assessor.cor : 'var(--dk-tx-141413, #141413)' }}>{p.titulo}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-4a4945, #4a4945)', marginTop: 2 }}>&ldquo;{p.mensagemUsuario}&rdquo;</div>
               </button>
             );
           })}
@@ -363,9 +363,9 @@ export default function EquipeAssessoresDemo() {
         {/* Coluna Direita: Simulação de Chat WhatsApp */}
         <div
           style={{
-            background: '#efeae2',
+            background: 'var(--dk-bg-efeae2, #efeae2)',
             borderRadius: 16,
-            border: '1px solid #d3d0c8',
+            border: '1px solid var(--dk-bd-d3d0c8, #d3d0c8)',
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
@@ -397,8 +397,8 @@ export default function EquipeAssessoresDemo() {
             <div
               style={{
                 alignSelf: 'flex-end',
-                background: '#dcf8c6',
-                color: '#141413',
+                background: 'var(--dk-bg-dcf8c6, #dcf8c6)',
+                color: 'var(--dk-tx-141413, #141413)',
                 padding: '10px 13px',
                 borderRadius: '14px 14px 2px 14px',
                 fontSize: 13.5,
@@ -407,14 +407,14 @@ export default function EquipeAssessoresDemo() {
               }}
             >
               {pedido.mensagemUsuario}
-              <div style={{ fontSize: 10.5, color: '#4a5568', textAlign: 'right', marginTop: 3 }}>agora ✓✓</div>
+              <div style={{ fontSize: 10.5, color: 'var(--dk-tx-4a5568, #4a5568)', textAlign: 'right', marginTop: 3 }}>agora ✓✓</div>
             </div>
 
             <div
               style={{
                 alignSelf: 'flex-start',
-                background: '#ffffff',
-                color: '#141413',
+                background: 'var(--dk-bg-ffffff, #ffffff)',
+                color: 'var(--dk-tx-141413, #141413)',
                 padding: '11px 14px',
                 borderRadius: '14px 14px 14px 2px',
                 fontSize: 13.5,
@@ -425,7 +425,7 @@ export default function EquipeAssessoresDemo() {
               }}
             >
               {pedido.respostaBot}
-              <div style={{ fontSize: 10.5, color: '#6e6c66', textAlign: 'right', marginTop: 4 }}>{assessor.nome} · agora</div>
+              <div style={{ fontSize: 10.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', textAlign: 'right', marginTop: 4 }}>{assessor.nome} · agora</div>
             </div>
           </div>
         </div>

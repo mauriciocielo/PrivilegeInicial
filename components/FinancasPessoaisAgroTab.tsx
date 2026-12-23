@@ -423,38 +423,38 @@ export default function FinancasPessoaisAgroTab() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* KPIs principais */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
-        <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-          <div style={{ fontSize: 12, color: '#6e6c66', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Tractor size={14} /> Propriedades / Safras
           </div>
-          <div style={{ fontSize: 21, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
-            {resumo?.totalPropriedades || 0} <span style={{ fontSize: 13, fontWeight: 500, color: '#6e6c66' }}>({resumo?.areaTotalHa || 0} ha · {resumo?.safrasAtivas || 0} safra)</span>
+          <div style={{ fontSize: 21, fontWeight: 800, color: 'var(--dk-tx-1b1b18, #1b1b18)', marginTop: 4 }}>
+            {resumo?.totalPropriedades || 0} <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>({resumo?.areaTotalHa || 0} ha · {resumo?.safrasAtivas || 0} safra)</span>
           </div>
         </div>
-        <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-          <div style={{ fontSize: 12, color: '#15803d', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-15803d, #15803d)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <TrendingUp size={14} /> Receita Rural
           </div>
-          <div style={{ fontSize: 21, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+          <div style={{ fontSize: 21, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>
             {formatarMoedaAgro(resumo?.receitasTotais || 0)}
           </div>
         </div>
-        <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-          <div style={{ fontSize: 12, color: '#b91c1c', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-b91c1c, #b91c1c)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Sprout size={14} /> Custeio & Investimentos
           </div>
-          <div style={{ fontSize: 21, fontWeight: 800, color: '#b91c1c', marginTop: 4 }}>
+          <div style={{ fontSize: 21, fontWeight: 800, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 4 }}>
             {formatarMoedaAgro(resumo?.despesasTotais || 0)}
           </div>
         </div>
-        <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-          <div style={{ fontSize: 12, color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+          <div style={{ fontSize: 12, color: 'var(--dk-tx-1e40af, #1e40af)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <BookOpenCheck size={14} /> LCDPR {anoFiscal} (Base Real vs 20%)
           </div>
-          <div style={{ fontSize: 19, fontWeight: 800, color: '#1e40af', marginTop: 4 }}>
+          <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--dk-tx-1e40af, #1e40af)', marginTop: 4 }}>
             {formatarMoedaAgro(resumo?.lcdpr.resultadoReal || 0)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
+          <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
             Presumido 20%: {formatarMoedaAgro(resumo?.lcdpr.basePresumida20Pct || 0)}
           </div>
         </div>
@@ -484,8 +484,8 @@ export default function FinancasPessoaisAgroTab() {
                 cursor: 'pointer',
                 fontSize: 13,
                 fontWeight: 700,
-                background: subAba === t.id ? '#15803d' : '#efede8',
-                color: subAba === t.id ? '#fff' : '#3e3d38',
+                background: subAba === t.id ? '#15803d' : 'var(--dk-bg-efede8, #efede8)',
+                color: subAba === t.id ? '#fff' : 'var(--dk-tx-3e3d38, #3e3d38)',
               }}
             >
               {t.label}
@@ -508,8 +508,8 @@ export default function FinancasPessoaisAgroTab() {
               padding: '8px 14px',
               borderRadius: 10,
               border: '1px solid #600000',
-              background: '#fff',
-              color: '#600000',
+              background: 'var(--dk-bg-ffffff, #fff)',
+              color: 'var(--dk-tx-600000, #600000)',
               fontWeight: 700,
               fontSize: 13,
               display: 'inline-flex',
@@ -574,15 +574,15 @@ export default function FinancasPessoaisAgroTab() {
         </div>
       </div>
 
-      {carregando && <div style={{ fontSize: 13, color: '#6e6c66' }}>Carregando dados Agro...</div>}
+      {carregando && <div style={{ fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Carregando dados Agro...</div>}
 
       {subAba === 'plantio' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Janela Climática & Pulverização (NR-31) */}
           <div
             style={{
-              background: '#fff',
-              border: '1px solid #bfdbfe',
+              background: 'var(--dk-bg-ffffff, #fff)',
+              border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
               borderRadius: 12,
               padding: 14,
               display: 'flex',
@@ -593,21 +593,21 @@ export default function FinancasPessoaisAgroTab() {
             }}
           >
             <div style={{ fontSize: 13 }}>
-              <div style={{ fontWeight: 700, color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 700, color: 'var(--dk-tx-1e3a8a, #1e3a8a)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CloudRain size={15} /> Janela Climática & Pulverização (NR-31)
                 {climaPulverizacao?.municipio ? ` — ${climaPulverizacao.municipio}` : ''}
               </div>
               {climaPulverizacao ? (
-                <div style={{ marginTop: 4, color: '#1b1b18' }}>
+                <div style={{ marginTop: 4, color: 'var(--dk-tx-1b1b18, #1b1b18)' }}>
                   <span>{climaPulverizacao.recomendacao}</span>
                   {(climaPulverizacao.temperaturaC > 0 || climaPulverizacao.ventoKmh > 0) && (
-                    <span style={{ display: 'block', fontSize: 12, color: '#57534e', marginTop: 2 }}>
+                    <span style={{ display: 'block', fontSize: 12, color: 'var(--dk-tx-57534e, #57534e)', marginTop: 2 }}>
                       Temp: {climaPulverizacao.temperaturaC}°C · UR: {climaPulverizacao.umidadePct}% · Vento: {climaPulverizacao.ventoKmh} km/h · Prob. Chuva (6h): {climaPulverizacao.probChuvaPct}% ({climaPulverizacao.fonte})
                     </span>
                   )}
                 </div>
               ) : (
-                <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                   Consulte vento, umidade e risco de chuva antes de aplicar defensivos na lavoura (ou pergunte no WhatsApp: &ldquo;Posso pulverizar hoje?&rdquo;).
                 </div>
               )}
@@ -644,13 +644,13 @@ export default function FinancasPessoaisAgroTab() {
             </button>
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
               <div>
                 <h3 style={{ fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Sprout size={17} color="#15803d" /> Acompanhamento Passo a Passo do Plantio
                 </h3>
-                <p style={{ fontSize: 12.5, color: '#6e6c66', marginTop: 2 }}>
+                <p style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                   O produtor pode mandar áudios, textos ou fotos no WhatsApp (ex.: <em>&ldquo;Comecei o plantio 40 ha&rdquo;</em>, <em>&ldquo;Apliquei fungicida&rdquo;</em>, <em>&ldquo;Terminei o plantio 100%&rdquo;</em>) e o sistema atualiza automaticamente cada etapa.
                 </p>
               </div>
@@ -661,7 +661,7 @@ export default function FinancasPessoaisAgroTab() {
                     setSafraPlantioSelId(e.target.value);
                     setDiarioEtapaId('');
                   }}
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #d5d2ca', fontWeight: 700, fontSize: 13 }}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontWeight: 700, fontSize: 13 }}
                 >
                   {safras.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -673,23 +673,23 @@ export default function FinancasPessoaisAgroTab() {
             </div>
 
             {!safraAtivaPlantio ? (
-              <div style={{ padding: 16, borderRadius: 10, background: '#f5f4f0', fontSize: 13, color: '#4a4945' }}>
+              <div style={{ padding: 16, borderRadius: 10, background: 'var(--dk-bg-f5f4f0, #f5f4f0)', fontSize: 13, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                 Cadastre sua primeira safra na aba <strong>Propriedades & Safras</strong> — ou mande no WhatsApp: <em>&ldquo;Comecei o plantio da soja na safra 26/27&rdquo;</em> que ela é criada automaticamente com as 10 etapas do ciclo!
               </div>
             ) : (
               <>
-                <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', marginBottom: 14 }}>
+                <div style={{ padding: 12, borderRadius: 10, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontWeight: 800, fontSize: 14, color: '#166534' }}>
+                    <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--dk-tx-166534, #166534)' }}>
                       {safraAtivaPlantio.nome} · Avanço Geral: {progPlantioAtual.progressoGeralPct}% ({progPlantioAtual.etapasConcluidas}/{progPlantioAtual.totalEtapas} etapas)
                     </span>
                     {progPlantioAtual.proximaEtapa && (
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#15803d' }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)' }}>
                         Próximo passo: {progPlantioAtual.proximaEtapa}
                       </span>
                     )}
                   </div>
-                  <div style={{ height: 10, borderRadius: 6, background: '#dcfce7', overflow: 'hidden' }}>
+                  <div style={{ height: 10, borderRadius: 6, background: 'var(--dk-bg-dcfce7, #dcfce7)', overflow: 'hidden' }}>
                     <div style={{ height: '100%', width: `${progPlantioAtual.progressoGeralPct}%`, background: '#15803d', transition: 'width 0.3s ease' }} />
                   </div>
                 </div>
@@ -737,7 +737,7 @@ export default function FinancasPessoaisAgroTab() {
                             padding: 12,
                             borderRadius: 10,
                             border: `1px solid ${et.status === 'concluida' ? '#bbf7d0' : et.status === 'em_andamento' ? '#fde68a' : '#e6e4de'}`,
-                            background: et.status === 'concluida' ? '#f0fdf4' : et.status === 'em_andamento' ? '#fffbeb' : '#fff',
+                            background: et.status === 'concluida' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : et.status === 'em_andamento' ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--dk-bg-ffffff, #fff)',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 6,
@@ -747,15 +747,15 @@ export default function FinancasPessoaisAgroTab() {
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13 }}>
                               {icon} {et.ordem}. {et.nome}
                             </div>
-                            <span style={{ fontSize: 11.5, fontWeight: 700, color: et.status === 'concluida' ? '#15803d' : et.status === 'em_andamento' ? '#b45309' : '#6e6c66' }}>
+                            <span style={{ fontSize: 11.5, fontWeight: 700, color: et.status === 'concluida' ? 'var(--dk-tx-15803d, #15803d)' : et.status === 'em_andamento' ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                               {et.progressoPct}%
                             </span>
                           </div>
                           {et.observacao && (
-                            <div style={{ fontSize: 11.5, color: '#4a4945', lineHeight: 1.4 }}>{et.observacao}</div>
+                            <div style={{ fontSize: 11.5, color: 'var(--dk-tx-4a4945, #4a4945)', lineHeight: 1.4 }}>{et.observacao}</div>
                           )}
                           {(et.dataInicio || et.dataConclusao) && (
-                            <div style={{ fontSize: 11, color: '#6e6c66' }}>
+                            <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                               {et.dataInicio ? `Início: ${et.dataInicio.split('-').reverse().join('/')}` : ''}
                               {et.dataConclusao ? ` · Fim: ${et.dataConclusao.split('-').reverse().join('/')}` : ''}
                             </div>
@@ -765,7 +765,7 @@ export default function FinancasPessoaisAgroTab() {
                               type="button"
                               disabled={salvando}
                               onClick={() => atualizarEtapaQuick(et.id, 'em_andamento', 50)}
-                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d97706', background: '#fff', color: '#b45309', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d97706', background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-b45309, #b45309)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                             >
                               50% Em andamento
                             </button>
@@ -789,7 +789,7 @@ export default function FinancasPessoaisAgroTab() {
 
           {safraAtivaPlantio && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Registrar Passo no Diário de Campo</h3>
                 <form
                   onSubmit={async (e) => {
@@ -816,7 +816,7 @@ export default function FinancasPessoaisAgroTab() {
                   }}
                   style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
                 >
-                  <select value={diarioEtapaId} onChange={(e) => setDiarioEtapaId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                  <select value={diarioEtapaId} onChange={(e) => setDiarioEtapaId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                     <option value="">Etapa atual automática</option>
                     {etapasSafraAtual.map((e) => (
                       <option key={e.id} value={e.id}>
@@ -824,33 +824,33 @@ export default function FinancasPessoaisAgroTab() {
                       </option>
                     ))}
                   </select>
-                  <select value={diarioStatus} onChange={(e) => setDiarioStatus(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                  <select value={diarioStatus} onChange={(e) => setDiarioStatus(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                     <option value="em_andamento">Em andamento</option>
                     <option value="concluida">Concluída (100%)</option>
                   </select>
                   {diarioStatus === 'em_andamento' && (
-                    <input value={diarioPct} onChange={(e) => setDiarioPct(e.target.value)} type="number" min="0" max="100" placeholder="Progresso %" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                    <input value={diarioPct} onChange={(e) => setDiarioPct(e.target.value)} type="number" min="0" max="100" placeholder="Progresso %" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
                   )}
-                  <input value={diarioArea} onChange={(e) => setDiarioArea(e.target.value)} placeholder="Área trabalhada (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                  <input value={diarioProduto} onChange={(e) => setDiarioProduto(e.target.value)} placeholder="Cultivar / Produto aplicado" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                  <textarea value={diarioDesc} onChange={(e) => setDiarioDesc(e.target.value)} rows={2} placeholder="Como está o campo hoje? Ex.: Germinação uniforme no talhão fundo*" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                  <input value={diarioArea} onChange={(e) => setDiarioArea(e.target.value)} placeholder="Área trabalhada (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                  <input value={diarioProduto} onChange={(e) => setDiarioProduto(e.target.value)} placeholder="Cultivar / Produto aplicado" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                  <textarea value={diarioDesc} onChange={(e) => setDiarioDesc(e.target.value)} rows={2} placeholder="Como está o campo hoje? Ex.: Germinação uniforme no talhão fundo*" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
                   <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                     + Salvar no Diário de Campo
                   </button>
                 </form>
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Histórico do Campo ({diarioSafraAtual.length})</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 360, overflowY: 'auto' }}>
                   {diarioSafraAtual.map((d) => (
-                    <div key={d.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <div key={d.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                       <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)' }}>
                           {d.data.split('-').reverse().join('/')} · {d.etapaNome} ({d.progressoPct}%)
                         </div>
-                        <div style={{ fontSize: 13, color: '#1b1b18', marginTop: 2 }}>{d.descricao}</div>
-                        <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                        <div style={{ fontSize: 13, color: 'var(--dk-tx-1b1b18, #1b1b18)', marginTop: 2 }}>{d.descricao}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                           {d.areaAplicadaHa > 0 ? `${d.areaAplicadaHa} ha · ` : ''}
                           {d.produtoOuCultivar ? `${d.produtoOuCultivar} · ` : ''}
                           Origem: {d.origem === 'whatsapp_plantio' ? 'WhatsApp' : 'Painel'}
@@ -862,19 +862,19 @@ export default function FinancasPessoaisAgroTab() {
                             type="button"
                             onClick={() => abrirFotoDiario(d.id)}
                             title="Ver foto enviada do campo"
-                            style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)', background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
                             <Camera size={12} /> Foto
                           </button>
                         )}
-                        <button type="button" onClick={() => excluir('diario', d.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                        <button type="button" onClick={() => excluir('diario', d.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                           <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
                   ))}
                   {diarioSafraAtual.length === 0 && (
-                    <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum registro no diário de campo desta safra ainda.</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhum registro no diário de campo desta safra ainda.</div>
                   )}
                 </div>
               </div>
@@ -887,46 +887,46 @@ export default function FinancasPessoaisAgroTab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* KPIs do Leite */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #bfdbfe' }}>
-              <div style={{ fontSize: 12, color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-1e40af, #1e40af)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Milk size={14} /> Produção no Mês
               </div>
-              <div style={{ fontSize: 21, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
+              <div style={{ fontSize: 21, fontWeight: 800, color: 'var(--dk-tx-1b1b18, #1b1b18)', marginTop: 4 }}>
                 {(resumoLeite?.litrosOrdenhaMes || 0).toLocaleString('pt-BR')} L
               </div>
-              <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                 Média: {resumoLeite?.mediaLitrosDia || 0} L/dia · Entregas: {(resumoLeite?.litrosEntreguesMes || 0).toLocaleString('pt-BR')} L
               </div>
             </div>
 
-            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>Produtividade / Vaca</div>
-              <div style={{ fontSize: 21, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Produtividade / Vaca</div>
+              <div style={{ fontSize: 21, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>
                 {resumoLeite?.mediaLitrosPorVacaDia || 0} L/vaca
               </div>
-              <div style={{ fontSize: 11.5, color: resumoLeite?.alertaQuedaProducao ? '#b91c1c' : '#6e6c66' }}>
+              <div style={{ fontSize: 11.5, color: resumoLeite?.alertaQuedaProducao ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                 {resumoLeite?.alertaQuedaProducao
                   ? `⚠️ Queda de ${resumoLeite.variacaoUltimoDiaPct}% na última ordenha`
                   : 'Média das ordenhas com contagem de vacas'}
               </div>
             </div>
 
-            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>Preço x Custo por Litro</div>
-              <div style={{ fontSize: 19, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Preço x Custo por Litro</div>
+              <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--dk-tx-1b1b18, #1b1b18)', marginTop: 4 }}>
                 {formatarMoedaAgro(resumoLeite?.precoMedioLitro || 0)}/L{' '}
-                <span style={{ fontSize: 12.5, color: '#b91c1c' }}>
+                <span style={{ fontSize: 12.5, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                   (Custo {formatarMoedaAgro(resumoLeite?.custoPorLitro || 0)})
                 </span>
               </div>
-              <div style={{ fontSize: 11.5, color: (resumoLeite?.margemPorLitro || 0) >= 0 ? '#15803d' : '#b91c1c', fontWeight: 700 }}>
+              <div style={{ fontSize: 11.5, color: (resumoLeite?.margemPorLitro || 0) >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 700 }}>
                 Margem: {formatarMoedaAgro(resumoLeite?.margemPorLitro || 0)}/L · Saldo mês: {formatarMoedaAgro(resumoLeite?.resultadoLeiteMes || 0)}
               </div>
             </div>
 
-            <div style={{ padding: 14, borderRadius: 12, background: '#fff', border: '1px solid #e6e4de' }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>Qualidade (IN 76/77)</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#1b1b18', marginTop: 4 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)' }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Qualidade (IN 76/77)</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--dk-tx-1b1b18, #1b1b18)', marginTop: 4 }}>
                 CCS {resumoLeite?.ultimoCcs ? resumoLeite.ultimoCcs.toLocaleString('pt-BR') : '—'} · CBT{' '}
                 {resumoLeite?.ultimoCbt ? resumoLeite.ultimoCbt.toLocaleString('pt-BR') : '—'}
               </div>
@@ -935,10 +935,10 @@ export default function FinancasPessoaisAgroTab() {
                   fontSize: 11.5,
                   color:
                     resumoLeite?.qualidadeAvaliacao?.nivel === 'critico'
-                      ? '#b91c1c'
+                      ? 'var(--dk-tx-b91c1c, #b91c1c)'
                       : resumoLeite?.qualidadeAvaliacao?.nivel === 'atencao'
-                      ? '#b45309'
-                      : '#15803d',
+                      ? 'var(--dk-tx-b45309, #b45309)'
+                      : 'var(--dk-tx-15803d, #15803d)',
                 }}
               >
                 {resumoLeite?.qualidadeAvaliacao?.alerta || 'Sem análise recente'}
@@ -947,16 +947,16 @@ export default function FinancasPessoaisAgroTab() {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700 }}>Registrar Ordenha, Entrega ou Qualidade</h3>
                 <label
                   style={{
                     padding: '6px 10px',
                     borderRadius: 8,
-                    background: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    color: '#1e40af',
+                    background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                    border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
+                    color: 'var(--dk-tx-1e40af, #1e40af)',
                     fontSize: 12,
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -1031,20 +1031,20 @@ export default function FinancasPessoaisAgroTab() {
                 }}
                 style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
               >
-                <select value={leiteTipoReg} onChange={(e) => setLeiteTipoReg(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <select value={leiteTipoReg} onChange={(e) => setLeiteTipoReg(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                   <option value="ordenha">Ordenha Diária</option>
                   <option value="entrega">Entrega / Venda Laticínio (LCDPR)</option>
                   <option value="qualidade">Análise Qualidade (CCS/CBT)</option>
                 </select>
-                <input value={leiteData} onChange={(e) => setLeiteData(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={leiteData} onChange={(e) => setLeiteData(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
 
                 {leiteTipoReg !== 'qualidade' ? (
                   <>
-                    <input value={leiteLitros} onChange={(e) => setLeiteLitros(e.target.value)} placeholder="Litros*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                    <input value={leiteLitros} onChange={(e) => setLeiteLitros(e.target.value)} placeholder="Litros*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
                     {leiteTipoReg === 'ordenha' ? (
                       <>
-                        <input value={leiteVacas} onChange={(e) => setLeiteVacas(e.target.value)} placeholder="Vacas em lactação" type="number" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                        <select value={leitePeriodo} onChange={(e) => setLeitePeriodo(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                        <input value={leiteVacas} onChange={(e) => setLeiteVacas(e.target.value)} placeholder="Vacas em lactação" type="number" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                        <select value={leitePeriodo} onChange={(e) => setLeitePeriodo(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                           <option value="dia">Total do Dia</option>
                           <option value="manha">Ordenha Manhã</option>
                           <option value="tarde">Ordenha Tarde</option>
@@ -1052,33 +1052,33 @@ export default function FinancasPessoaisAgroTab() {
                       </>
                     ) : (
                       <>
-                        <input value={leitePrecoLitro} onChange={(e) => setLeitePrecoLitro(e.target.value)} placeholder="Preço/L (ex.: 2,65)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                        <input value={leiteLaticinio} onChange={(e) => setLeiteLaticinio(e.target.value)} placeholder="Laticínio / Cooperativa" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                        <input value={leitePrecoLitro} onChange={(e) => setLeitePrecoLitro(e.target.value)} placeholder="Preço/L (ex.: 2,65)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                        <input value={leiteLaticinio} onChange={(e) => setLeiteLaticinio(e.target.value)} placeholder="Laticínio / Cooperativa" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
                       </>
                     )}
                   </>
                 ) : (
                   <>
-                    <input value={leiteCcs} onChange={(e) => setLeiteCcs(e.target.value)} placeholder="CCS (ex.: 180000)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                    <input value={leiteCbt} onChange={(e) => setLeiteCbt(e.target.value)} placeholder="CBT (ex.: 25000)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                    <input value={leiteGordura} onChange={(e) => setLeiteGordura(e.target.value)} placeholder="Gordura %" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                    <input value={leiteCcs} onChange={(e) => setLeiteCcs(e.target.value)} placeholder="CCS (ex.: 180000)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                    <input value={leiteCbt} onChange={(e) => setLeiteCbt(e.target.value)} placeholder="CBT (ex.: 25000)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                    <input value={leiteGordura} onChange={(e) => setLeiteGordura(e.target.value)} placeholder="Gordura %" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
                   </>
                 )}
 
-                <input value={leiteObs} onChange={(e) => setLeiteObs(e.target.value)} placeholder="Observação (opcional)" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={leiteObs} onChange={(e) => setLeiteObs(e.target.value)} placeholder="Observação (opcional)" style={{ gridColumn: '1 / -1', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
                 <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#1d4ed8', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                   + Salvar Registro do Leite
                 </button>
               </form>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
               <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Histórico do Leite ({producaoLeite.length})</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 360, overflowY: 'auto' }}>
                 {producaoLeite.map((item) => {
                   const med = item.vacasLactacao > 0 && item.litros > 0 ? Math.round((item.litros / item.vacasLactacao) * 10) / 10 : 0;
                   return (
-                    <div key={item.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div key={item.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 700 }}>
                           {item.data.split('-').reverse().join('/')} ·{' '}
@@ -1088,27 +1088,27 @@ export default function FinancasPessoaisAgroTab() {
                             ? `Entrega: ${item.litros} L (${formatarMoedaAgro(item.valorVenda)})`
                             : `Ordenha (${item.periodo}): ${item.litros} L`}
                         </div>
-                        <div style={{ fontSize: 12, color: '#6e6c66' }}>
+                        <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                           {item.vacasLactacao > 0 ? `${item.vacasLactacao} vacas (${med} L/vaca) · ` : ''}
                           {item.laticinio ? `${item.laticinio} · ` : ''}
                           {item.observacao}
                         </div>
                       </div>
-                      <button type="button" onClick={() => excluir('leite', item.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <button type="button" onClick={() => excluir('leite', item.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                         <Trash2 size={14} />
                       </button>
                     </div>
                   );
                 })}
                 {producaoLeite.length === 0 && (
-                  <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum registro de leite lançado ainda.</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhum registro de leite lançado ainda.</div>
                 )}
               </div>
             </div>
           </div>
 
           {/* Controle de Rebanho, Carência de Antibiótico (IN MAPA 77), Secagem & GTA */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <ShieldAlert size={16} color="#b45309" /> Sanidade do Rebanho, Carência no Leite (IN MAPA nº 77) & GTA
             </h3>
@@ -1135,7 +1135,7 @@ export default function FinancasPessoaisAgroTab() {
               }}
               style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 12 }}
             >
-              <select value={rebTipo} onChange={(e) => setRebTipo(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <select value={rebTipo} onChange={(e) => setRebTipo(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="antibiotico_carencia">Carência Antibiótico (IN 77)</option>
                 <option value="secagem">Secagem de Vaca</option>
                 <option value="iatf_cio">IATF / Cio</option>
@@ -1143,14 +1143,14 @@ export default function FinancasPessoaisAgroTab() {
                 <option value="vacinacao">Vacinação Obrigatória</option>
                 <option value="gta_movimentacao">GTA / Movimentação</option>
               </select>
-              <input value={rebAnimal} onChange={(e) => setRebAnimal(e.target.value)} placeholder="Vaca / Brinco / Lote*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={rebAnimal} onChange={(e) => setRebAnimal(e.target.value)} placeholder="Vaca / Brinco / Lote*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               {rebTipo === 'antibiotico_carencia' && (
-                <input value={rebDias} onChange={(e) => setRebDias(e.target.value)} type="number" placeholder="Dias de carência" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={rebDias} onChange={(e) => setRebDias(e.target.value)} type="number" placeholder="Dias de carência" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               )}
               {rebTipo === 'gta_movimentacao' && (
-                <input value={rebGta} onChange={(e) => setRebGta(e.target.value)} placeholder="Nº da GTA (Lei 12.097)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={rebGta} onChange={(e) => setRebGta(e.target.value)} placeholder="Nº da GTA (Lei 12.097)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               )}
-              <input value={rebObs} onChange={(e) => setRebObs(e.target.value)} placeholder="Observação / Medicamento" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={rebObs} onChange={(e) => setRebObs(e.target.value)} placeholder="Observação / Medicamento" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               <button type="submit" disabled={salvando} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#b45309', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                 + Registrar Manejo
               </button>
@@ -1163,7 +1163,7 @@ export default function FinancasPessoaisAgroTab() {
                   style={{
                     padding: 10,
                     borderRadius: 8,
-                    background: ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' ? '#fef2f2' : '#faf9f5',
+                    background: ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-faf9f5, #faf9f5)',
                     border: `1px solid ${ev.status === 'ativo' && ev.tipoEvento === 'antibiotico_carencia' ? '#fecaca' : '#ebe8e0'}`,
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -1175,7 +1175,7 @@ export default function FinancasPessoaisAgroTab() {
                     <div style={{ fontWeight: 700 }}>
                       {ev.identificacaoAnimal} {ev.status === 'concluido' ? '✅ Liberado' : ev.tipoEvento === 'antibiotico_carencia' ? '🚨 NÃO ORDENHAR NO TANQUE' : '🟡 Ativo'}
                     </div>
-                    <div style={{ color: '#57534e', fontSize: 11.5 }}>
+                    <div style={{ color: 'var(--dk-tx-57534e, #57534e)', fontSize: 11.5 }}>
                       {ev.tipoEvento.replace(/_/g, ' ')} · {ev.dataEvento.split('-').reverse().join('/')}
                       {ev.dataLiberacao ? ` → Liberação: ${ev.dataLiberacao.split('-').reverse().join('/')}` : ''}
                       {ev.numeroGta ? ` · GTA ${ev.numeroGta}` : ''}
@@ -1196,18 +1196,18 @@ export default function FinancasPessoaisAgroTab() {
                         });
                         await carregar();
                       }}
-                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', background: 'var(--dk-bg-ffffff, #fff)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                     >
                       {ev.status === 'concluido' ? 'Reabrir' : 'Liberar'}
                     </button>
-                    <button type="button" onClick={() => excluir('evento_rebanho', ev.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                    <button type="button" onClick={() => excluir('evento_rebanho', ev.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                       <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
               ))}
               {eventosRebanho.length === 0 && (
-                <div style={{ fontSize: 12.5, color: '#6e6c66' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                   Nenhuma vaca em carência de antibiótico ou evento sanitário ativo. Também dá para registrar pelo WhatsApp: <code>Vaca Mimosa em antibiótico 5 dias de carência</code>.
                 </div>
               )}
@@ -1220,50 +1220,50 @@ export default function FinancasPessoaisAgroTab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* KPIs do Rebanho */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>Cabeças Ativas</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Cabeças Ativas</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>
                 {resumoRebanho?.totalCabecasAtivas ?? 0}
               </div>
-              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                 Lactação: {resumoRebanho?.totalVacasLactacao ?? 0} · Secas: {resumoRebanho?.totalVacasSecas ?? 0} · Nov/Bez: {(resumoRebanho?.totalNovilhas ?? 0) + (resumoRebanho?.totalBezerros ?? 0)}
               </div>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>Peso Vivo & Arrobas (@)</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#1e40af', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Peso Vivo & Arrobas (@)</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-1e40af, #1e40af)', marginTop: 4 }}>
                 {(resumoRebanho?.totalArrobasEstimadas ?? 0).toLocaleString('pt-BR')} @
               </div>
-              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                 {(resumoRebanho?.pesoVivoTotalKg ?? 0).toLocaleString('pt-BR')} kg totais (média {resumoRebanho?.pesoMedioKg ?? 0} kg/cab)
               </div>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>GMD Médio & Patrimônio</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#1f1e1b', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>GMD Médio & Patrimônio</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-1f1e1b, #1f1e1b)', marginTop: 4 }}>
                 {(resumoRebanho?.gmdMedioRebanho ?? 0).toFixed(3)} kg/dia
               </div>
-              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                 Patrimônio est.: {formatarMoedaAgro(resumoRebanho?.valorPatrimonioEstimado || 0)}
               </div>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#6e6c66' }}>Agenda Sanitária & Partos</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#b45309', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Agenda Sanitária & Partos</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 4 }}>
                 {resumoRebanho?.partosProximos30d?.length ?? 0} parto(s) / {resumoRebanho?.secagensProximas15d?.length ?? 0} sec.
               </div>
-              <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                 Carências antibiótico IN 77 ativas: {resumoRebanho?.carenciasAtivas ?? 0}
               </div>
             </div>
           </div>
 
           {/* Barra de exportação + dicas WhatsApp */}
-          <div style={{ background: '#f7f6f2', border: '1px solid #e6e4de', borderRadius: 12, padding: 12, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <div style={{ fontSize: 12.5, color: '#3e3d38' }}>
+          <div style={{ background: 'var(--dk-bg-f7f6f2, #f7f6f2)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 12, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--dk-tx-3e3d38, #3e3d38)' }}>
               <strong>Pelo WhatsApp:</strong> <code>Cadastrei vaca Mimosa brinco 104 holandesa 580 kg</code> · <code>Pesei brinco 104 deu 610 kg</code> · <code>Prenhez confirmada vaca Mimosa hoje</code> · <code>Baixa vaca 104 vendida por 4200 GTA 99812</code>
             </div>
             <a
@@ -1277,7 +1277,7 @@ export default function FinancasPessoaisAgroTab() {
           {/* Formulários: Cadastro + Manejo (Pesagem / Prenhez / Baixa) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
             {/* Form Cadastrar Animal / Lote */}
-            <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
               <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Cadastrar Animal ou Lote</h3>
               <form
                 onSubmit={async (e) => {
@@ -1321,38 +1321,38 @@ export default function FinancasPessoaisAgroTab() {
                 }}
                 style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
               >
-                <input value={anBrinco} onChange={(e) => setAnBrinco(e.target.value)} placeholder="Brinco / Tag (ex.: 104)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                <input value={anNome} onChange={(e) => setAnNome(e.target.value)} placeholder="Nome ou Lote (ex.: Mimosa / Lote Engorda)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anBrinco} onChange={(e) => setAnBrinco(e.target.value)} placeholder="Brinco / Tag (ex.: 104)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                <input value={anNome} onChange={(e) => setAnNome(e.target.value)} placeholder="Nome ou Lote (ex.: Mimosa / Lote Engorda)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
 
-                <select value={anEspecie} onChange={(e) => setAnEspecie(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <select value={anEspecie} onChange={(e) => setAnEspecie(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                   {ESPECIES_REBANHO.map((esp) => (
                     <option key={esp.value} value={esp.value}>{esp.label}</option>
                   ))}
                 </select>
 
-                <select value={anCategoria} onChange={(e) => setAnCategoria(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <select value={anCategoria} onChange={(e) => setAnCategoria(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                   {CATEGORIAS_ANIMAL_AGRO.map((cat) => (
                     <option key={cat.value} value={cat.value}>{cat.label}</option>
                   ))}
                 </select>
 
-                <input value={anRaca} onChange={(e) => setAnRaca(e.target.value)} placeholder="Raça (ex.: Holandesa, Nelore)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                <select value={anSexo} onChange={(e) => setAnSexo(e.target.value as 'F' | 'M')} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+                <input value={anRaca} onChange={(e) => setAnRaca(e.target.value)} placeholder="Raça (ex.: Holandesa, Nelore)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                <select value={anSexo} onChange={(e) => setAnSexo(e.target.value as 'F' | 'M')} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                   <option value="F">Fêmea</option>
                   <option value="M">Macho</option>
                 </select>
 
-                <input value={anQtd} onChange={(e) => setAnQtd(e.target.value)} type="number" min="1" placeholder="Qtd. cabeças" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                <input value={anPeso} onChange={(e) => setAnPeso(e.target.value)} placeholder="Peso atual (kg)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anQtd} onChange={(e) => setAnQtd(e.target.value)} type="number" min="1" placeholder="Qtd. cabeças" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                <input value={anPeso} onChange={(e) => setAnPeso(e.target.value)} placeholder="Peso atual (kg)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
 
-                <input value={anSisbov} onChange={(e) => setAnSisbov(e.target.value)} placeholder="SISBOV (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                <input value={anPasto} onChange={(e) => setAnPasto(e.target.value)} placeholder="Pasto / Piquete / Lote" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anSisbov} onChange={(e) => setAnSisbov(e.target.value)} placeholder="SISBOV (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                <input value={anPasto} onChange={(e) => setAnPasto(e.target.value)} placeholder="Pasto / Piquete / Lote" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
 
-                <input value={anTouro} onChange={(e) => setAnTouro(e.target.value)} placeholder="Pai / Touro / Sêmen" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                <input value={anMae} onChange={(e) => setAnMae(e.target.value)} placeholder="Mãe (nome ou brinco)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+                <input value={anTouro} onChange={(e) => setAnTouro(e.target.value)} placeholder="Pai / Touro / Sêmen" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                <input value={anMae} onChange={(e) => setAnMae(e.target.value)} placeholder="Mãe (nome ou brinco)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
 
-                <input value={anValorAq} onChange={(e) => setAnValorAq(e.target.value)} placeholder="Valor aquisição R$ (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#3e3d38' }}>
+                <input value={anValorAq} onChange={(e) => setAnValorAq(e.target.value)} placeholder="Valor aquisição R$ (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--dk-tx-3e3d38, #3e3d38)' }}>
                   <input type="checkbox" checked={anLancarLcdpr} onChange={(e) => setAnLancarLcdpr(e.target.checked)} />
                   Lançar compra no LCDPR
                 </label>
@@ -1366,7 +1366,7 @@ export default function FinancasPessoaisAgroTab() {
             {/* Coluna direita: Pesagem (GMD), Prenhez (283d) e Baixa/GTA */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Pesagem e GMD */}
-              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Registrar Pesagem (calcula GMD e @)</h4>
                 <form
                   onSubmit={async (e) => {
@@ -1390,7 +1390,7 @@ export default function FinancasPessoaisAgroTab() {
                   }}
                   style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr auto', gap: 8 }}
                 >
-                  <select value={pesAnimalId} onChange={(e) => setPesAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                  <select value={pesAnimalId} onChange={(e) => setPesAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }}>
                     <option value="">Animal / Lote*</option>
                     {animais.filter((a) => a.situacao === 'ativo' || a.situacao === 'secagem').map((a) => (
                       <option key={a.id} value={a.id}>
@@ -1398,8 +1398,8 @@ export default function FinancasPessoaisAgroTab() {
                       </option>
                     ))}
                   </select>
-                  <input value={pesPesoKg} onChange={(e) => setPesPesoKg(e.target.value)} placeholder="Peso (kg)*" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
-                  <input value={pesData} onChange={(e) => setPesData(e.target.value)} type="date" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={pesPesoKg} onChange={(e) => setPesPesoKg(e.target.value)} placeholder="Peso (kg)*" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
+                  <input value={pesData} onChange={(e) => setPesData(e.target.value)} type="date" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
                   <button type="submit" disabled={salvando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
                     Pesar
                   </button>
@@ -1407,7 +1407,7 @@ export default function FinancasPessoaisAgroTab() {
               </div>
 
               {/* Prenhez / Cobertura (+223d secagem, +283d parto) */}
-              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Prenhez / Inseminação (Secagem 223d · Parto 283d)</h4>
                 <form
                   onSubmit={async (e) => {
@@ -1428,7 +1428,7 @@ export default function FinancasPessoaisAgroTab() {
                   }}
                   style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr auto', gap: 8 }}
                 >
-                  <select value={prenAnimalId} onChange={(e) => setPrenAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                  <select value={prenAnimalId} onChange={(e) => setPrenAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }}>
                     <option value="">Vaca / Matriz*</option>
                     {animais.filter((a) => (a.situacao === 'ativo' || a.situacao === 'secagem') && a.sexo === 'F').map((a) => (
                       <option key={a.id} value={a.id}>
@@ -1436,8 +1436,8 @@ export default function FinancasPessoaisAgroTab() {
                       </option>
                     ))}
                   </select>
-                  <input value={prenData} onChange={(e) => setPrenData(e.target.value)} type="date" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
-                  <input value={prenTouro} onChange={(e) => setPrenTouro(e.target.value)} placeholder="Touro / Sêmen" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={prenData} onChange={(e) => setPrenData(e.target.value)} type="date" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
+                  <input value={prenTouro} onChange={(e) => setPrenTouro(e.target.value)} placeholder="Touro / Sêmen" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
                   <button type="submit" disabled={salvando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
                     Salvar
                   </button>
@@ -1445,7 +1445,7 @@ export default function FinancasPessoaisAgroTab() {
               </div>
 
               {/* Baixa / Venda / GTA / Óbito */}
-              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 14 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 14 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Baixa de Animal/Lote (Venda, Abate, Óbito ou GTA)</h4>
                 <form
                   onSubmit={async (e) => {
@@ -1469,7 +1469,7 @@ export default function FinancasPessoaisAgroTab() {
                   }}
                   style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
                 >
-                  <select value={baixaAnimalId} onChange={(e) => setBaixaAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                  <select value={baixaAnimalId} onChange={(e) => setBaixaAnimalId(e.target.value)} style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }}>
                     <option value="">Animal / Lote*</option>
                     {animais.filter((a) => a.situacao === 'ativo' || a.situacao === 'secagem').map((a) => (
                       <option key={a.id} value={a.id}>
@@ -1477,15 +1477,15 @@ export default function FinancasPessoaisAgroTab() {
                       </option>
                     ))}
                   </select>
-                  <select value={baixaSituacao} onChange={(e) => setBaixaSituacao(e.target.value as any)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }}>
+                  <select value={baixaSituacao} onChange={(e) => setBaixaSituacao(e.target.value as any)} style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }}>
                     <option value="vendido">Vendido (lança receita LCDPR se R$ &gt; 0)</option>
                     <option value="abatido">Abatido / Frigorífico</option>
                     <option value="morto">Óbito / Mortalidade</option>
                     <option value="transferido">Transferido p/ outro pasto/fazenda</option>
                   </select>
-                  <input value={baixaQtd} onChange={(e) => setBaixaQtd(e.target.value)} type="number" min="1" placeholder="Qtd. cabeças" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
-                  <input value={baixaValor} onChange={(e) => setBaixaValor(e.target.value)} placeholder="Valor venda R$ (opcional)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
-                  <input value={baixaGta} onChange={(e) => setBaixaGta(e.target.value)} placeholder="Nº GTA saída (opcional)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                  <input value={baixaQtd} onChange={(e) => setBaixaQtd(e.target.value)} type="number" min="1" placeholder="Qtd. cabeças" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
+                  <input value={baixaValor} onChange={(e) => setBaixaValor(e.target.value)} placeholder="Valor venda R$ (opcional)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
+                  <input value={baixaGta} onChange={(e) => setBaixaGta(e.target.value)} placeholder="Nº GTA saída (opcional)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
                   <button type="submit" disabled={salvando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#b91c1c', color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
                     Confirmar Baixa
                   </button>
@@ -1495,14 +1495,14 @@ export default function FinancasPessoaisAgroTab() {
           </div>
 
           {/* Lista / Inventário Completo do Rebanho */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <h3 style={{ fontSize: 15, fontWeight: 700 }}>Inventário do Rebanho ({animais.length} registros)</h3>
-              <span style={{ fontSize: 12, color: '#6e6c66' }}>Últimas pesagens registradas: {pesagens.length}</span>
+              <span style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Últimas pesagens registradas: {pesagens.length}</span>
             </div>
 
             {animais.length === 0 ? (
-              <div style={{ fontSize: 13, color: '#6e6c66' }}>
+              <div style={{ fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                 Nenhum animal ou lote cadastrado ainda. Cadastre acima ou envie pelo WhatsApp: <code>Cadastrei vaca Mimosa brinco 104 holandesa 580 kg</code>.
               </div>
             ) : (
@@ -1513,23 +1513,23 @@ export default function FinancasPessoaisAgroTab() {
                   const espLabel = ESPECIES_REBANHO.find((e) => e.value === an.especie)?.label || an.especie;
                   const ativo = an.situacao === 'ativo' || an.situacao === 'secagem';
                   return (
-                    <div key={an.id} style={{ padding: 10, borderRadius: 10, border: '1px solid #ebe8e0', background: ativo ? '#fff' : '#faf9f6', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div key={an.id} style={{ padding: 10, borderRadius: 10, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', background: ativo ? 'var(--dk-bg-ffffff, #fff)' : 'var(--dk-bg-faf9f6, #faf9f6)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                       <div>
-                        <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1f1e1b' }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--dk-tx-1f1e1b, #1f1e1b)' }}>
                           {an.brinco ? `#${an.brinco} · ` : ''}{an.nome}{' '}
-                          <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 99, background: an.situacao === 'ativo' ? '#dcfce7' : an.situacao === 'secagem' ? '#fef3c7' : '#fee2e2', color: an.situacao === 'ativo' ? '#166534' : an.situacao === 'secagem' ? '#92400e' : '#991b1b', fontWeight: 700 }}>
+                          <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 99, background: an.situacao === 'ativo' ? 'var(--dk-bg-dcfce7, #dcfce7)' : an.situacao === 'secagem' ? 'var(--dk-bg-fef3c7, #fef3c7)' : 'var(--dk-bg-fee2e2, #fee2e2)', color: an.situacao === 'ativo' ? 'var(--dk-tx-166534, #166534)' : an.situacao === 'secagem' ? 'var(--dk-tx-92400e, #92400e)' : 'var(--dk-tx-991b1b, #991b1b)', fontWeight: 700 }}>
                             {an.situacao.toUpperCase()}
                           </span>
                           {an.quantidadeCabecas > 1 && (
-                            <span style={{ marginLeft: 6, fontSize: 11.5, color: '#1e40af' }}>({an.quantidadeCabecas} cab.)</span>
+                            <span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--dk-tx-1e40af, #1e40af)' }}>({an.quantidadeCabecas} cab.)</span>
                           )}
                         </div>
-                        <div style={{ fontSize: 12, color: '#5c5a54', marginTop: 2 }}>
+                        <div style={{ fontSize: 12, color: 'var(--dk-tx-5c5a54, #5c5a54)', marginTop: 2 }}>
                           {espLabel} · {catLabel}{an.raca ? ` · ${an.raca}` : ''} · Sexo: {an.sexo === 'M' ? 'Macho' : 'Fêmea'}
                           {an.pesoAtualKg > 0 ? ` · ${an.pesoAtualKg} kg (${calcularArrobasGado(an.pesoAtualKg)} @)` : ''}
                           {gmdInfo && gmdInfo.dias > 0 ? ` · GMD: ${gmdInfo.gmdKgDia.toFixed(3)} kg/d (+${gmdInfo.ganhoKg} kg em ${gmdInfo.dias}d)` : ''}
                         </div>
-                        <div style={{ fontSize: 11.5, color: '#6e6c66', marginTop: 2 }}>
+                        <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 2 }}>
                           {an.pastoOuLote ? `Pasto/Lote: ${an.pastoOuLote} · ` : ''}
                           {an.sisbov ? `SISBOV: ${an.sisbov} · ` : ''}
                           {an.paiOuTouro ? `Pai/Touro: ${an.paiOuTouro} · ` : ''}
@@ -1557,12 +1557,12 @@ export default function FinancasPessoaisAgroTab() {
                               });
                               await carregar();
                             }}
-                            style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', background: 'var(--dk-bg-ffffff, #fff)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                           >
                             {an.situacao === 'secagem' ? 'Voltar Lactação' : 'Secar Vaca'}
                           </button>
                         )}
-                        <button type="button" onClick={() => excluir('animal', an.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }} title="Excluir animal/lote">
+                        <button type="button" onClick={() => excluir('animal', an.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }} title="Excluir animal/lote">
                           <Trash2 size={14} />
                         </button>
                       </div>
@@ -1578,7 +1578,7 @@ export default function FinancasPessoaisAgroTab() {
       {subAba === 'safras' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
           {/* Propriedades */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Fazendas / Propriedades Rurais</h3>
             <form
               onSubmit={async (e) => {
@@ -1608,19 +1608,19 @@ export default function FinancasPessoaisAgroTab() {
               }}
               style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}
             >
-              <input value={nomeProp} onChange={(e) => setNomeProp(e.target.value)} placeholder="Nome (ex.: Fazenda São José)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={munProp} onChange={(e) => setMunProp(e.target.value)} placeholder="Município (ex.: Beltrão)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={areaProp} onChange={(e) => setAreaProp(e.target.value)} placeholder="Área total (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={ieProp} onChange={(e) => setIeProp(e.target.value)} placeholder="Inscrição Estadual / CAD-PRO" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={cibProp} onChange={(e) => setCibProp(e.target.value)} placeholder="CIB / NIRF do Imóvel (ITR/LCDPR)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <select value={tipoContratoProp} onChange={(e) => setTipoContratoProp(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <input value={nomeProp} onChange={(e) => setNomeProp(e.target.value)} placeholder="Nome (ex.: Fazenda São José)*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={munProp} onChange={(e) => setMunProp(e.target.value)} placeholder="Município (ex.: Beltrão)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={areaProp} onChange={(e) => setAreaProp(e.target.value)} placeholder="Área total (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={ieProp} onChange={(e) => setIeProp(e.target.value)} placeholder="Inscrição Estadual / CAD-PRO" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={cibProp} onChange={(e) => setCibProp(e.target.value)} placeholder="CIB / NIRF do Imóvel (ITR/LCDPR)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <select value={tipoContratoProp} onChange={(e) => setTipoContratoProp(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="propria">Exploração Própria (100%)</option>
                 <option value="parceria">Parceria Rural (cota %)</option>
                 <option value="arrendamento">Área Arrendada</option>
                 <option value="comodato">Comodato</option>
               </select>
-              <input value={participacaoProp} onChange={(e) => setParticipacaoProp(e.target.value)} placeholder="Sua cota % (ex.: 100 ou 50)" type="number" min="1" max="100" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <select value={funruralProp} onChange={(e) => setFunruralProp(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <input value={participacaoProp} onChange={(e) => setParticipacaoProp(e.target.value)} placeholder="Sua cota % (ex.: 100 ou 50)" type="number" min="1" max="100" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <select value={funruralProp} onChange={(e) => setFunruralProp(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="pf_comercializacao_1_5">Funrural: 1,5% Comercialização</option>
                 <option value="folha_pagamento">Funrural: Folha de Pagamento (0,2% SENAR)</option>
                 <option value="exportacao_imune">Exportação Direta (Imune EC 33)</option>
@@ -1632,23 +1632,23 @@ export default function FinancasPessoaisAgroTab() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {propriedades.map((p) => (
-                <div key={p.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div key={p.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{p.nome}</div>
-                    <div style={{ fontSize: 12, color: '#6e6c66' }}>
+                    <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                       {p.municipio || '—'} · {p.areaTotalHa} ha {p.inscricaoEstadual ? `· IE: ${p.inscricaoEstadual}` : ''}{' '}
                       {p.nirfCib ? `· CIB: ${p.nirfCib}` : ''} · {p.tipoContrato === 'parceria' ? `Parceria (${p.participacaoPct ?? 100}%)` : p.tipoContrato || 'própria'}
                     </div>
                   </div>
-                  <button type="button" onClick={() => excluir('propriedade', p.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                  <button type="button" onClick={() => excluir('propriedade', p.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                     <Trash2 size={15} />
                   </button>
                 </div>
               ))}
-              {propriedades.length === 0 && <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhuma propriedade cadastrada.</div>}
+              {propriedades.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhuma propriedade cadastrada.</div>}
             </div>
 
-            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #ebe8e0' }}>
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)' }}>
               <h4 style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Landmark size={15} /> Contas Bancárias Rurais (Registro 0050 LCDPR)
               </h4>
@@ -1673,18 +1673,18 @@ export default function FinancasPessoaisAgroTab() {
                 }}
                 style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 6, marginBottom: 10 }}
               >
-                <input value={bancoNomeConta} onChange={(e) => setBancoNomeConta(e.target.value)} placeholder="Banco (ex.: Sicoob / BB)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
-                <input value={agenciaConta} onChange={(e) => setAgenciaConta(e.target.value)} placeholder="Agência" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
-                <input value={numContaRural} onChange={(e) => setNumContaRural(e.target.value)} placeholder="Nº Conta" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5 }} />
+                <input value={bancoNomeConta} onChange={(e) => setBancoNomeConta(e.target.value)} placeholder="Banco (ex.: Sicoob / BB)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
+                <input value={agenciaConta} onChange={(e) => setAgenciaConta(e.target.value)} placeholder="Agência" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
+                <input value={numContaRural} onChange={(e) => setNumContaRural(e.target.value)} placeholder="Nº Conta" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5 }} />
                 <button type="submit" disabled={salvando} style={{ padding: '7px 10px', borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   + Conta
                 </button>
               </form>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {contasBancarias.map((c) => (
-                  <div key={c.id} style={{ padding: 8, borderRadius: 8, background: '#faf9f5', border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                  <div key={c.id} style={{ padding: 8, borderRadius: 8, background: 'var(--dk-bg-faf9f5, #faf9f5)', border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
                     <span><strong>{c.bancoNome}</strong> · Ag. {c.agencia || '—'} · Conta {c.numeroConta}</span>
-                    <button type="button" onClick={() => excluir('conta', c.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                    <button type="button" onClick={() => excluir('conta', c.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                       <Trash2 size={13} />
                     </button>
                   </div>
@@ -1694,7 +1694,7 @@ export default function FinancasPessoaisAgroTab() {
           </div>
 
           {/* Safras / Talhões / Lotes */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Safras, Talhões & Lotes Pecuários</h3>
             <form
               onSubmit={async (e) => {
@@ -1721,15 +1721,15 @@ export default function FinancasPessoaisAgroTab() {
               }}
               style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}
             >
-              <input value={nomeSafra} onChange={(e) => setNomeSafra(e.target.value)} placeholder="Nome (ex.: Soja 26/27)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={culturaSafra} onChange={(e) => setCulturaSafra(e.target.value)} placeholder="Cultura / Atividade (Soja, Gado Leite)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={talhaoSafra} onChange={(e) => setTalhaoSafra(e.target.value)} placeholder="Talhão / Lote (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={areaSafra} onChange={(e) => setAreaSafra(e.target.value)} placeholder="Área (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <select value={propSafraId} onChange={(e) => setPropSafraId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <input value={nomeSafra} onChange={(e) => setNomeSafra(e.target.value)} placeholder="Nome (ex.: Soja 26/27)*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={culturaSafra} onChange={(e) => setCulturaSafra(e.target.value)} placeholder="Cultura / Atividade (Soja, Gado Leite)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={talhaoSafra} onChange={(e) => setTalhaoSafra(e.target.value)} placeholder="Talhão / Lote (opcional)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={areaSafra} onChange={(e) => setAreaSafra(e.target.value)} placeholder="Área (ha)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <select value={propSafraId} onChange={(e) => setPropSafraId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="">Propriedade (opcional)</option>
                 {propriedades.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
               </select>
-              <input value={orcSafra} onChange={(e) => setOrcSafra(e.target.value)} placeholder="Orçamento Custeio R$" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={orcSafra} onChange={(e) => setOrcSafra(e.target.value)} placeholder="Orçamento Custeio R$" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#600000', color: '#fff', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <Plus size={15} /> Cadastrar Safra / Lote
               </button>
@@ -1737,28 +1737,28 @@ export default function FinancasPessoaisAgroTab() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {(resumo?.porSafra || []).map((s) => (
-                <div key={s.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div key={s.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                      {s.nome} · <span style={{ color: '#15803d' }}>{s.culturaOuAtividade}</span>
+                      {s.nome} · <span style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>{s.culturaOuAtividade}</span>
                     </div>
-                    <div style={{ fontSize: 12, color: '#6e6c66' }}>
+                    <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                       Custeio: {formatarMoedaAgro(s.custeio)} {s.custoPorHa > 0 ? `(${formatarMoedaAgro(s.custoPorHa)}/ha)` : ''} · Receita: {formatarMoedaAgro(s.receita)} · Saldo: <strong>{formatarMoedaAgro(s.lucro)}</strong>
                     </div>
                   </div>
-                  <button type="button" onClick={() => excluir('safra', s.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                  <button type="button" onClick={() => excluir('safra', s.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                     <Trash2 size={15} />
                   </button>
                 </div>
               ))}
-              {safras.length === 0 && <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhuma safra cadastrada ainda.</div>}
+              {safras.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhuma safra cadastrada ainda.</div>}
             </div>
           </div>
         </div>
       )}
 
       {subAba === 'lcdpr' && (
-        <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
               <FileText size={16} /> Livro Caixa Rural & Notas Fiscais (LCDPR)
@@ -1804,13 +1804,13 @@ export default function FinancasPessoaisAgroTab() {
                   }}
                 />
               </label>
-              <span style={{ fontSize: 12.5, color: '#6e6c66' }}>Ano-calendário:</span>
-              <input value={anoFiscal} onChange={(e) => setAnoFiscal(e.target.value)} style={{ width: 76, padding: '6px 8px', borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <span style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Ano-calendário:</span>
+              <input value={anoFiscal} onChange={(e) => setAnoFiscal(e.target.value)} style={{ width: 76, padding: '6px 8px', borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
             </div>
           </div>
 
           {/* Apuração IRPF Rural (Lei 8.023/90) + Perfil Declarante LCDPR (0000) */}
-          <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: '#f5f4f0', border: '1px solid #e6e4de', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'var(--dk-bg-f5f4f0, #f5f4f0)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <strong style={{ fontSize: 13 }}>Apuração IRPF Rural (Compensação Integral de Prejuízos — Lei nº 8.023/90) & Declarante (0000)</strong>
               <button
@@ -1828,23 +1828,23 @@ export default function FinancasPessoaisAgroTab() {
                     toast.error(err?.message || 'Erro ao separar arrendamentos.');
                   }
                 }}
-                style={{ padding: '5px 10px', borderRadius: 8, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '5px 10px', borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', background: 'var(--dk-bg-ffffff, #fff)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
               >
                 Separar Arrendamentos → Carnê-Leão
               </button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
-              <input value={cpfDeclarante} onChange={(e) => setCpfDeclarante(e.target.value)} placeholder="CPF Declarante (Bloco 0000)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
-              <input value={nomeDeclarante} onChange={(e) => setNomeDeclarante(e.target.value)} placeholder="Nome Produtor Declarante" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
-              <input value={prejuizoAnterior} onChange={(e) => setPrejuizoAnterior(e.target.value)} placeholder="Prejuízo Acumulado Ant. (R$)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
-              <select value={regimeFunruralPadrao} onChange={(e) => setRegimeFunruralPadrao(e.target.value as any)} style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }}>
+              <input value={cpfDeclarante} onChange={(e) => setCpfDeclarante(e.target.value)} placeholder="CPF Declarante (Bloco 0000)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }} />
+              <input value={nomeDeclarante} onChange={(e) => setNomeDeclarante(e.target.value)} placeholder="Nome Produtor Declarante" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }} />
+              <input value={prejuizoAnterior} onChange={(e) => setPrejuizoAnterior(e.target.value)} placeholder="Prejuízo Acumulado Ant. (R$)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }} />
+              <select value={regimeFunruralPadrao} onChange={(e) => setRegimeFunruralPadrao(e.target.value as any)} style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }}>
                 <option value="pf_comercializacao_1_5">Funrural Padrão: 1,5%</option>
                 <option value="folha_pagamento">Funrural Padrão: Folha (0,2%)</option>
                 <option value="exportacao_imune">Exportação Direta (0%)</option>
               </select>
-              <input value={emailContador} onChange={(e) => setEmailContador(e.target.value)} placeholder="E-mail do Contador (dossiê auto)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
-              <input value={whatsappContador} onChange={(e) => setWhatsappContador(e.target.value)} placeholder="WhatsApp Contador (DDD+núm)" style={{ padding: 7, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 12.5, background: '#fff' }} />
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#3e3d38' }}>
+              <input value={emailContador} onChange={(e) => setEmailContador(e.target.value)} placeholder="E-mail do Contador (dossiê auto)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }} />
+              <input value={whatsappContador} onChange={(e) => setWhatsappContador(e.target.value)} placeholder="WhatsApp Contador (DDD+núm)" style={{ padding: 7, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dk-tx-3e3d38, #3e3d38)' }}>
                 <input type="checkbox" checked={envioMensalAutomatico} onChange={(e) => setEnvioMensalAutomatico(e.target.checked)} />
                 Enviar .ZIP todo mês (dias 1–5)
               </label>
@@ -1874,13 +1874,13 @@ export default function FinancasPessoaisAgroTab() {
               </button>
             </div>
             {resumo?.lcdpr && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: '#374151' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: 'var(--dk-tx-374151, #374151)' }}>
                 <span><strong>Investimentos deduzidos no ano:</strong> {formatarMoedaAgro(resumo.lcdpr.investimentosDedutidosNoAno || 0)}</span>
                 <span><strong>Prejuízo compensado:</strong> {formatarMoedaAgro(resumo.lcdpr.prejuizoCompensado || 0)}</span>
                 <span><strong>Base Real após prejuízo:</strong> {formatarMoedaAgro(resumo.lcdpr.resultadoRealPosPrejuizo ?? resumo.lcdpr.resultadoReal)}</span>
                 <span><strong>Prejuízo p/ próximo ano:</strong> {formatarMoedaAgro(resumo.lcdpr.prejuizoSaldoRestante || 0)}</span>
                 {(resumo.lcdpr.receitasArrendamentoForaLcdpr || 0) > 0 && (
-                  <span style={{ color: '#92400e' }}>
+                  <span style={{ color: 'var(--dk-tx-92400e, #92400e)' }}>
                     <strong>Arrendamento (Carnê-Leão / fora LCDPR):</strong> {formatarMoedaAgro(resumo.lcdpr.receitasArrendamentoForaLcdpr || 0)}
                   </span>
                 )}
@@ -1894,15 +1894,15 @@ export default function FinancasPessoaisAgroTab() {
                 marginBottom: 14,
                 padding: 12,
                 borderRadius: 10,
-                background: '#faf9f5',
-                border: '1px solid #e6e4de',
+                background: 'var(--dk-bg-faf9f5, #faf9f5)',
+                border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 8,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: '#1b1b18' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: 'var(--dk-tx-1b1b18, #1b1b18)' }}>
                   <Scale size={15} /> Conformidade Legal Agro & LCDPR ({resumo.auditoriaLcdpr.ano})
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
@@ -1911,8 +1911,8 @@ export default function FinancasPessoaisAgroTab() {
                       padding: '3px 9px',
                       borderRadius: 999,
                       fontWeight: 700,
-                      background: resumo.auditoriaLcdpr.scoreConformidade >= 85 ? '#dcfce7' : '#fef3c7',
-                      color: resumo.auditoriaLcdpr.scoreConformidade >= 85 ? '#166534' : '#92400e',
+                      background: resumo.auditoriaLcdpr.scoreConformidade >= 85 ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-fef3c7, #fef3c7)',
+                      color: resumo.auditoriaLcdpr.scoreConformidade >= 85 ? 'var(--dk-tx-166534, #166534)' : 'var(--dk-tx-92400e, #92400e)',
                     }}
                   >
                     Score: {resumo.auditoriaLcdpr.scoreConformidade}%
@@ -1922,8 +1922,8 @@ export default function FinancasPessoaisAgroTab() {
                       padding: '3px 9px',
                       borderRadius: 999,
                       fontWeight: 700,
-                      background: resumo.auditoriaLcdpr.obrigatorioLcdpr ? '#fee2e2' : '#e0f2fe',
-                      color: resumo.auditoriaLcdpr.obrigatorioLcdpr ? '#991b1b' : '#075985',
+                      background: resumo.auditoriaLcdpr.obrigatorioLcdpr ? 'var(--dk-bg-fee2e2, #fee2e2)' : 'var(--dk-bg-e0f2fe, #e0f2fe)',
+                      color: resumo.auditoriaLcdpr.obrigatorioLcdpr ? 'var(--dk-tx-991b1b, #991b1b)' : 'var(--dk-tx-075985, #075985)',
                     }}
                   >
                     {resumo.auditoriaLcdpr.pctTetoLcdpr}% do teto R$ 4,8M ({resumo.auditoriaLcdpr.obrigatorioLcdpr ? 'Obrigatório IN 1.848/18' : 'Abaixo do teto'})
@@ -1933,15 +1933,15 @@ export default function FinancasPessoaisAgroTab() {
                       padding: '3px 9px',
                       borderRadius: 999,
                       fontWeight: 600,
-                      background: '#f3f4f6',
-                      color: '#374151',
+                      background: 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                      color: 'var(--dk-tx-374151, #374151)',
                     }}
                   >
                     Funrural 1,5% est.: {formatarMoedaAgro(calcularFunruralEstimado({ valorBruto: resumo.lcdpr.receitaBruta }).valorRetencao)}
                   </span>
                 </div>
               </div>
-              <div style={{ fontSize: 12, color: '#57534e' }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-57534e, #57534e)' }}>
                 Apuração em <strong>Regime de Caixa</strong> (Lei nº 8.023/1990): apenas receitas recebidas e despesas pagas entram no LCDPR; lançamentos pendentes aguardam quitação.
               </div>
               {resumo.auditoriaLcdpr.pendencias.length > 0 ? (
@@ -1952,22 +1952,22 @@ export default function FinancasPessoaisAgroTab() {
                       style={{
                         padding: 8,
                         borderRadius: 8,
-                        background: p.gravidade === 'alta' ? '#fef2f2' : p.gravidade === 'media' ? '#fffbeb' : '#eff6ff',
+                        background: p.gravidade === 'alta' ? 'var(--dk-bg-fef2f2, #fef2f2)' : p.gravidade === 'media' ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--dk-bg-eff6ff, #eff6ff)',
                         border: `1px solid ${p.gravidade === 'alta' ? '#fecaca' : p.gravidade === 'media' ? '#fde68a' : '#bfdbfe'}`,
                         fontSize: 12,
                         lineHeight: 1.45,
                       }}
                     >
-                      <div style={{ fontWeight: 700, color: '#1b1b18' }}>
+                      <div style={{ fontWeight: 700, color: 'var(--dk-tx-1b1b18, #1b1b18)' }}>
                         {p.titulo} ({p.quantidade})
                       </div>
-                      <div style={{ fontSize: 11, color: '#6e6c66', marginBottom: 2 }}>{p.lei}</div>
-                      <div style={{ color: '#44403c' }}>{p.orientacao}</div>
+                      <div style={{ fontSize: 11, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginBottom: 2 }}>{p.lei}</div>
+                      <div style={{ color: 'var(--dk-tx-44403c, #44403c)' }}>{p.orientacao}</div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}>
                   Nenhuma pendência legal encontrada nos registros do ano {resumo.auditoriaLcdpr.ano}.
                 </div>
               )}
@@ -2012,41 +2012,41 @@ export default function FinancasPessoaisAgroTab() {
                 setTipoLanc(t);
                 setClassLcdpr(t === 'receita' ? 'receita_rural' : 'custeio_dedutivel');
               }}
-              style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}
+              style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}
             >
               <option value="despesa">Custeio / Despesa / Invest.</option>
               <option value="receita">Receita / Venda Rural</option>
             </select>
-            <select value={safraLancId} onChange={(e) => setSafraLancId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+            <select value={safraLancId} onChange={(e) => setSafraLancId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
               <option value="">{safras[0] ? `Padrão: ${safras[0].nome}` : 'Safra (opcional)'}</option>
               {safras.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
             </select>
             {tipoLanc === 'despesa' && (
-              <select value={catLanc} onChange={(e) => setCatLanc(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <select value={catLanc} onChange={(e) => setCatLanc(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 {CATEGORIAS_CUSTEIO_AGRO.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             )}
-            <select value={classLcdpr} onChange={(e) => setClassLcdpr(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+            <select value={classLcdpr} onChange={(e) => setClassLcdpr(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
               {CLASSIFICACOES_LCDPR.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
             {contasBancarias.length > 0 && (
-              <select value={contaLancId} onChange={(e) => setContaLancId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <select value={contaLancId} onChange={(e) => setContaLancId(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="">Conta Rural (0050): {contasBancarias[0].bancoNome}</option>
                 {contasBancarias.map((c) => <option key={c.id} value={c.id}>{c.bancoNome} · {c.numeroConta}</option>)}
               </select>
             )}
             {tipoLanc === 'receita' && (
-              <select value={modalidadeVendaLanc} onChange={(e) => setModalidadeVendaLanc(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <select value={modalidadeVendaLanc} onChange={(e) => setModalidadeVendaLanc(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="pj_subrogacao">Venda p/ Coop/Laticínio PJ (Sub-rogação)</option>
                 <option value="pf_direto">Venda PF-a-PF (GPS/DARF Web)</option>
                 <option value="exportacao">Exportação Direta (Imune)</option>
               </select>
             )}
-            <input value={descLanc} onChange={(e) => setDescLanc(e.target.value)} placeholder="Descrição (ex.: 5t Adubo NPK)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-            <input value={valorLanc} onChange={(e) => setValorLanc(e.target.value)} placeholder="Valor R$*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-            <input value={numDocLanc} onChange={(e) => setNumDocLanc(e.target.value)} placeholder="Nº NF-e / NFP-e" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-            <input value={docContraLanc} onChange={(e) => setDocContraLanc(e.target.value)} placeholder="CPF/CNPJ Fornecedor/Coop" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-            <input value={dataLanc} onChange={(e) => setDataLanc(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+            <input value={descLanc} onChange={(e) => setDescLanc(e.target.value)} placeholder="Descrição (ex.: 5t Adubo NPK)*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+            <input value={valorLanc} onChange={(e) => setValorLanc(e.target.value)} placeholder="Valor R$*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+            <input value={numDocLanc} onChange={(e) => setNumDocLanc(e.target.value)} placeholder="Nº NF-e / NFP-e" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+            <input value={docContraLanc} onChange={(e) => setDocContraLanc(e.target.value)} placeholder="CPF/CNPJ Fornecedor/Coop" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+            <input value={dataLanc} onChange={(e) => setDataLanc(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
             <button type="submit" disabled={salvando} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
               + Registrar no Livro Caixa
             </button>
@@ -2055,7 +2055,7 @@ export default function FinancasPessoaisAgroTab() {
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
-                <tr style={{ background: '#f5f4f0', textAlign: 'left' }}>
+                <tr style={{ background: 'var(--dk-bg-f5f4f0, #f5f4f0)', textAlign: 'left' }}>
                   <th style={{ padding: 8 }}>Data</th>
                   <th style={{ padding: 8 }}>Tipo / Categoria</th>
                   <th style={{ padding: 8 }}>Descrição</th>
@@ -2066,32 +2066,32 @@ export default function FinancasPessoaisAgroTab() {
               </thead>
               <tbody>
                 {lancamentos.map((l) => (
-                  <tr key={l.id} style={{ borderBottom: '1px solid #ebe8e0' }}>
+                  <tr key={l.id} style={{ borderBottom: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)' }}>
                     <td style={{ padding: 8 }}>{l.data.split('-').reverse().join('/')}</td>
                     <td style={{ padding: 8 }}>
-                      <span style={{ fontWeight: 700, color: l.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
+                      <span style={{ fontWeight: 700, color: l.tipo === 'receita' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                         {l.tipo === 'receita' ? 'Receita' : 'Despesa'}
                       </span>{' '}
                       · {l.categoria}
                     </td>
                     <td style={{ padding: 8 }}>{l.descricao}</td>
-                    <td style={{ padding: 8, fontSize: 12, color: '#4a4945' }}>
+                    <td style={{ padding: 8, fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                       {l.numeroDoc ? `NF ${l.numeroDoc} · ` : ''}
                       {l.dedutivelLcdpr ? '✅ Dedutível/Trib. LCDPR' : 'Não dedutível'}
                       {l.temComprovante ? ' 📎' : ''}
                     </td>
-                    <td style={{ padding: 8, fontWeight: 700, color: l.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
+                    <td style={{ padding: 8, fontWeight: 700, color: l.tipo === 'receita' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                       {formatarMoedaAgro(l.valorTotal)}
                     </td>
                     <td style={{ padding: 8 }}>
-                      <button type="button" onClick={() => excluir('lancamento', l.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <button type="button" onClick={() => excluir('lancamento', l.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                         <Trash2 size={14} />
                       </button>
                     </td>
                   </tr>
                 ))}
                 {lancamentos.length === 0 && (
-                  <tr><td colSpan={6} style={{ padding: 14, textAlign: 'center', color: '#6e6c66' }}>Nenhum lançamento rural registrado ainda.</td></tr>
+                  <tr><td colSpan={6} style={{ padding: 14, textAlign: 'center', color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhum lançamento rural registrado ainda.</td></tr>
                 )}
               </tbody>
             </table>
@@ -2102,7 +2102,7 @@ export default function FinancasPessoaisAgroTab() {
       {subAba === 'estoque_barter' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
           {/* Estoque */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Package size={16} /> Estoque de Insumos & Grãos
             </h3>
@@ -2128,14 +2128,14 @@ export default function FinancasPessoaisAgroTab() {
               }}
               style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}
             >
-              <input value={nomeItemEst} onChange={(e) => setNomeItemEst(e.target.value)} placeholder="Item (ex.: Soja Armazém / Adubo)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <select value={grupoEst} onChange={(e) => setGrupoEst(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <input value={nomeItemEst} onChange={(e) => setNomeItemEst(e.target.value)} placeholder="Item (ex.: Soja Armazém / Adubo)*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <select value={grupoEst} onChange={(e) => setGrupoEst(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="insumo">Insumo</option>
                 <option value="grao">Grão Colhido / Silo</option>
                 <option value="pecuaria">Pecuária / Ração</option>
               </select>
-              <input value={qtdEst} onChange={(e) => setQtdEst(e.target.value)} placeholder="Quantidade*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={unEst} onChange={(e) => setUnEst(e.target.value)} placeholder="Unidade (sc, L, kg)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={qtdEst} onChange={(e) => setQtdEst(e.target.value)} placeholder="Quantidade*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={unEst} onChange={(e) => setUnEst(e.target.value)} placeholder="Unidade (sc, L, kg)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                 + Dar Entrada no Estoque
               </button>
@@ -2143,24 +2143,24 @@ export default function FinancasPessoaisAgroTab() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {estoques.map((est) => (
-                <div key={est.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div key={est.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{est.nomeItem}</div>
-                    <div style={{ fontSize: 12, color: '#6e6c66' }}>
+                    <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                       Saldo: <strong>{est.quantidadeAtual.toLocaleString('pt-BR')} {est.unidade}</strong> · Grupo: {est.grupo}
                     </div>
                   </div>
-                  <button type="button" onClick={() => excluir('estoque', est.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                  <button type="button" onClick={() => excluir('estoque', est.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                     <Trash2 size={14} />
                   </button>
                 </div>
               ))}
-              {estoques.length === 0 && <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum item no estoque.</div>}
+              {estoques.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhum item no estoque.</div>}
             </div>
           </div>
 
           {/* Barter */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Handshake size={16} /> Contratos de Barter (Troca por Grãos)
             </h3>
@@ -2187,10 +2187,10 @@ export default function FinancasPessoaisAgroTab() {
               }}
               style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}
             >
-              <input value={contraBarter} onChange={(e) => setContraBarter(e.target.value)} placeholder="Cooperativa / Empresa*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={prodBarter} onChange={(e) => setProdBarter(e.target.value)} placeholder="Insumo recebido (Adubo/Def.)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={commBarter} onChange={(e) => setCommBarter(e.target.value)} placeholder="Commodity (Soja, Milho)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={sacasBarter} onChange={(e) => setSacasBarter(e.target.value)} placeholder="Sacas comprometidas*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={contraBarter} onChange={(e) => setContraBarter(e.target.value)} placeholder="Cooperativa / Empresa*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={prodBarter} onChange={(e) => setProdBarter(e.target.value)} placeholder="Insumo recebido (Adubo/Def.)*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={commBarter} onChange={(e) => setCommBarter(e.target.value)} placeholder="Commodity (Soja, Milho)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={sacasBarter} onChange={(e) => setSacasBarter(e.target.value)} placeholder="Sacas comprometidas*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               <button type="submit" disabled={salvando} style={{ gridColumn: '1 / -1', padding: '9px 14px', borderRadius: 8, border: 'none', background: '#600000', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                 + Registrar Troca / Barter
               </button>
@@ -2200,39 +2200,39 @@ export default function FinancasPessoaisAgroTab() {
               {barterList.map((b) => {
                 const pct = b.sacasComprometidas > 0 ? Math.min(100, Math.round((b.sacasEntregues / b.sacasComprometidas) * 100)) : 0;
                 return (
-                  <div key={b.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0' }}>
+                  <div key={b.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 700 }}>
                       <span>{b.contraparte} · {b.commodityEntrega}</span>
-                      <button type="button" onClick={() => excluir('barter', b.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                      <button type="button" onClick={() => excluir('barter', b.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                         <Trash2 size={14} />
                       </button>
                     </div>
-                    <div style={{ fontSize: 12, color: '#4a4945', margin: '3px 0 6px' }}>
+                    <div style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)', margin: '3px 0 6px' }}>
                       {b.produtoRecebido} · Entregue: {b.sacasEntregues} / {b.sacasComprometidas} sc ({pct}%)
                     </div>
-                    <div style={{ height: 6, borderRadius: 4, background: '#ebe8e0', overflow: 'hidden' }}>
+                    <div style={{ height: 6, borderRadius: 4, background: 'var(--dk-bg-ebe8e0, #ebe8e0)', overflow: 'hidden' }}>
                       <div style={{ height: '100%', width: `${pct}%`, background: '#15803d' }} />
                     </div>
                   </div>
                 );
               })}
-              {barterList.length === 0 && <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhum contrato de barter ativo.</div>}
+              {barterList.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhum contrato de barter ativo.</div>}
             </div>
           </div>
 
           {/* Crédito Rural & Plano Safra (PRONAF / PRONAMP) */}
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16, gridColumn: '1 / -1' }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16, gridColumn: '1 / -1' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
               <h3 style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Landmark size={16} /> Crédito Rural, Custeio Bancário & Plano Safra (PRONAF / PRONAMP)
               </h3>
               {resumoCredito && (
-                <div style={{ fontSize: 12.5, color: '#374151', fontWeight: 700 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-374151, #374151)', fontWeight: 700 }}>
                   Saldo Devedor Est.: {formatarMoedaAgro(resumoCredito.saldoDevedorEstimado || 0)} · Juros Anual Est.: {formatarMoedaAgro(resumoCredito.jurosAnualEstimado || 0)}
                 </div>
               )}
             </div>
-            <div style={{ fontSize: 12, color: '#57534e', marginBottom: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--dk-tx-57534e, #57534e)', marginBottom: 10 }}>
               ⚖️ <strong>Lei nº 8.023/1990:</strong> o dinheiro captado no financiamento não é receita nem despesa no LCDPR; lançam-se as NFs dos insumos/máquinas comprados e os juros pagos na quitação.
             </div>
             <form
@@ -2261,26 +2261,26 @@ export default function FinancasPessoaisAgroTab() {
               }}
               style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8, marginBottom: 12 }}
             >
-              <input value={credBanco} onChange={(e) => setCredBanco(e.target.value)} placeholder="Banco / Coop (ex.: Sicoob, BB)*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={credLinha} onChange={(e) => setCredLinha(e.target.value)} placeholder="Linha (ex.: PRONAF Custeio)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <select value={credFinalidade} onChange={(e) => setCredFinalidade(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }}>
+              <input value={credBanco} onChange={(e) => setCredBanco(e.target.value)} placeholder="Banco / Coop (ex.: Sicoob, BB)*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={credLinha} onChange={(e) => setCredLinha(e.target.value)} placeholder="Linha (ex.: PRONAF Custeio)" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <select value={credFinalidade} onChange={(e) => setCredFinalidade(e.target.value as any)} style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }}>
                 <option value="custeio">Custeio</option>
                 <option value="investimento">Investimento / Máquina</option>
                 <option value="comercializacao">Comercialização</option>
               </select>
-              <input value={credValor} onChange={(e) => setCredValor(e.target.value)} placeholder="Valor Principal R$*" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={credJuros} onChange={(e) => setCredJuros(e.target.value)} placeholder="Juros % a.a." style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
-              <input value={credVenc} onChange={(e) => setCredVenc(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', fontSize: 13 }} />
+              <input value={credValor} onChange={(e) => setCredValor(e.target.value)} placeholder="Valor Principal R$*" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={credJuros} onChange={(e) => setCredJuros(e.target.value)} placeholder="Juros % a.a." style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
+              <input value={credVenc} onChange={(e) => setCredVenc(e.target.value)} type="date" style={{ padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', fontSize: 13 }} />
               <button type="submit" disabled={salvando} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                 + Registrar Cédula Rural
               </button>
             </form>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
               {creditosRurais.map((cr) => (
-                <div key={cr.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #ebe8e0', background: cr.status === 'quitado' ? '#f0fdf4' : '#faf9f5', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div key={cr.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-ebe8e0, #ebe8e0)', background: cr.status === 'quitado' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-faf9f5, #faf9f5)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <div style={{ fontSize: 12.5 }}>
                     <div style={{ fontWeight: 700 }}>{cr.linhaCredito} · {cr.banco}</div>
-                    <div style={{ color: '#57534e', fontSize: 11.5 }}>
+                    <div style={{ color: 'var(--dk-tx-57534e, #57534e)', fontSize: 11.5 }}>
                       {formatarMoedaAgro(cr.valorPrincipal)} · {cr.taxaJurosAa}% a.a. ({cr.finalidade}){cr.dataVencimento ? ` · Venc. ${cr.dataVencimento.split('-').reverse().join('/')}` : ''}
                     </div>
                   </div>
@@ -2299,18 +2299,18 @@ export default function FinancasPessoaisAgroTab() {
                         });
                         await carregar();
                       }}
-                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', background: 'var(--dk-bg-ffffff, #fff)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                     >
                       {cr.status === 'quitado' ? 'Quitado' : 'Quitar'}
                     </button>
-                    <button type="button" onClick={() => excluir('credito', cr.id)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}>
+                    <button type="button" onClick={() => excluir('credito', cr.id)} style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}>
                       <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
               ))}
               {creditosRurais.length === 0 && (
-                <div style={{ fontSize: 12.5, color: '#6e6c66' }}>Nenhuma cédula de crédito rural lançada ainda.</div>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Nenhuma cédula de crédito rural lançada ainda.</div>
               )}
             </div>
           </div>
@@ -2319,42 +2319,42 @@ export default function FinancasPessoaisAgroTab() {
 
       {subAba === 'simulador_whats' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Calculator size={16} /> Simulador de Margem por Hectare
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-              <label style={{ fontSize: 12, color: '#4a4945' }}>
+              <label style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                 Hectares (ha)
-                <input value={simHa} onChange={(e) => setSimHa(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', marginTop: 4 }} />
+                <input value={simHa} onChange={(e) => setSimHa(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', marginTop: 4 }} />
               </label>
-              <label style={{ fontSize: 12, color: '#4a4945' }}>
+              <label style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                 Produtividade (sc/ha)
-                <input value={simProd} onChange={(e) => setSimProd(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', marginTop: 4 }} />
+                <input value={simProd} onChange={(e) => setSimProd(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', marginTop: 4 }} />
               </label>
-              <label style={{ fontSize: 12, color: '#4a4945' }}>
+              <label style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                 Preço da Saca (R$)
-                <input value={simPreco} onChange={(e) => setSimPreco(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', marginTop: 4 }} />
+                <input value={simPreco} onChange={(e) => setSimPreco(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', marginTop: 4 }} />
               </label>
-              <label style={{ fontSize: 12, color: '#4a4945' }}>
+              <label style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                 Custo por ha (R$)
-                <input value={simCustoHa} onChange={(e) => setSimCustoHa(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d5d2ca', marginTop: 4 }} />
+                <input value={simCustoHa} onChange={(e) => setSimCustoHa(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', marginTop: 4 }} />
               </label>
             </div>
-            <div style={{ padding: 12, borderRadius: 10, background: '#f5f4f0', fontSize: 13, lineHeight: 1.7 }}>
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--dk-bg-f5f4f0, #f5f4f0)', fontSize: 13, lineHeight: 1.7 }}>
               <div><strong>Produção Total:</strong> {simResultado.producaoTotalSacas.toLocaleString('pt-BR')} sacas</div>
               <div><strong>Receita Bruta:</strong> {formatarMoedaAgro(simResultado.receitaBruta)}</div>
               <div><strong>Custo Total:</strong> {formatarMoedaAgro(simResultado.custoTotal)}</div>
-              <div><strong>Resultado Líquido:</strong> <strong style={{ color: simResultado.resultadoLiquido >= 0 ? '#15803d' : '#b91c1c' }}>{formatarMoedaAgro(simResultado.resultadoLiquido)}</strong> ({simResultado.margemPct}%)</div>
+              <div><strong>Resultado Líquido:</strong> <strong style={{ color: simResultado.resultadoLiquido >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>{formatarMoedaAgro(simResultado.resultadoLiquido)}</strong> ({simResultado.margemPct}%)</div>
               <div><strong>Ponto de equilíbrio:</strong> {simResultado.pontoEquilibrioSacasHa} sc/ha</div>
             </div>
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <WhatsAppIcon size={16} /> Comandos Agro & LCDPR pelo WhatsApp
             </h3>
-            <ul style={{ fontSize: 13, color: '#1b1b18', lineHeight: 1.85, paddingLeft: 18 }}>
+            <ul style={{ fontSize: 13, color: 'var(--dk-tx-1b1b18, #1b1b18)', lineHeight: 1.85, paddingLeft: 18 }}>
               <li><strong>Plantio & Diário de Campo:</strong> <code>Comecei o plantio da soja</code>, <code>Apliquei fungicida em 30 ha</code>, <code>Terminei o plantio 100%</code> ou mande uma foto da lavoura com legenda!</li>
               <li><strong>Produção de Leite & Qualidade:</strong> <code>Ordenha hoje 680 litros com 28 vacas</code>, <code>Entreguei 850 litros de leite a 2,65 na Latco</code>, <code>Qualidade do leite CCS 180 mil CBT 25 mil</code> ou <code>Resumo do leite</code></li>
               <li><strong>Andamento do Plantio / Rebanho:</strong> <code>Como está o plantio?</code> ou <code>Vacinei as vacas contra aftosa 100%</code></li>
@@ -2375,16 +2375,16 @@ export default function FinancasPessoaisAgroTab() {
             </ul>
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 12, padding: 16, gridColumn: '1 / -1' }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 12, padding: 16, gridColumn: '1 / -1' }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Scale size={16} /> Base Legal do Agro (Regras Aplicadas pelo Léo & LCDPR)
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
               {REGRAS_LEI_AGRO.map((regra) => (
-                <div key={regra.tema} style={{ padding: 10, borderRadius: 10, background: '#faf9f5', border: '1px solid #e6e4de', fontSize: 12.5, lineHeight: 1.5 }}>
-                  <div style={{ fontWeight: 700, color: '#1b1b18' }}>{regra.tema}</div>
-                  <div style={{ fontSize: 11.5, color: '#15803d', fontWeight: 600, marginBottom: 4 }}>{regra.lei}</div>
-                  <div style={{ color: '#4a4945' }}>{regra.resumo}</div>
+                <div key={regra.tema} style={{ padding: 10, borderRadius: 10, background: 'var(--dk-bg-faf9f5, #faf9f5)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', fontSize: 12.5, lineHeight: 1.5 }}>
+                  <div style={{ fontWeight: 700, color: 'var(--dk-tx-1b1b18, #1b1b18)' }}>{regra.tema}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600, marginBottom: 4 }}>{regra.lei}</div>
+                  <div style={{ color: 'var(--dk-tx-4a4945, #4a4945)' }}>{regra.resumo}</div>
                 </div>
               ))}
             </div>
@@ -2394,11 +2394,11 @@ export default function FinancasPessoaisAgroTab() {
 
       {subAba === 'orcamentos' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 18 }}>
-            <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 14, padding: 18 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <FileText size={17} color="#15803d" /> Novo Orçamento de Produtos / Insumos Agro
             </h3>
-            <p style={{ margin: '0 0 12px', fontSize: 12.5, color: '#6e6c66' }}>
+            <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
               Monte orçamentos de sementes, fertilizantes, defensivos, ração ou peças e compartilhe via link ou WhatsApp com cliente, cônjuge ou sócio.
             </p>
 
@@ -2472,7 +2472,7 @@ export default function FinancasPessoaisAgroTab() {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#4a4945' }}>Produtos / Insumos:</div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--dk-tx-4a4945, #4a4945)' }}>Produtos / Insumos:</div>
                 {orcItens.map((it, idx) => (
                   <div
                     key={idx}
@@ -2482,8 +2482,8 @@ export default function FinancasPessoaisAgroTab() {
                       gap: 6,
                       padding: 8,
                       borderRadius: 10,
-                      background: '#f6f5f2',
-                      border: '1px solid #e6e4de',
+                      background: 'var(--dk-bg-f6f5f2, #f6f5f2)',
+                      border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
                     }}
                   >
                     <input
@@ -2546,7 +2546,7 @@ export default function FinancasPessoaisAgroTab() {
                         <button
                           type="button"
                           onClick={() => setOrcItens((prev) => prev.filter((_, i) => i !== idx))}
-                          style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -2568,7 +2568,7 @@ export default function FinancasPessoaisAgroTab() {
                   >
                     + Adicionar Produto
                   </button>
-                  <div style={{ fontSize: 15, fontWeight: 900, color: '#15803d' }}>
+                  <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--dk-tx-15803d, #15803d)' }}>
                     Total Estimado:{' '}
                     {formatarMoedaAgro(
                       calcularTotalOrcamentoAgro(
@@ -2597,32 +2597,32 @@ export default function FinancasPessoaisAgroTab() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {orcamentosAgro.length === 0 ? (
-              <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 24, textAlign: 'center', fontSize: 13, color: '#6e6c66' }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 14, padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                 Nenhum orçamento de produtos Agro criado ainda.
               </div>
             ) : (
               orcamentosAgro.map((orc) => (
-                <div key={orc.id} style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 16 }}>
+                <div key={orc.id} style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 14, padding: 16 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 15.5, color: '#141413' }}>🧾 {orc.titulo}</strong>
+                        <strong style={{ fontSize: 15.5, color: 'var(--dk-tx-141413, #141413)' }}>🧾 {orc.titulo}</strong>
                         <span
                           style={{
                             padding: '2px 9px',
                             borderRadius: 99,
                             fontSize: 11.5,
                             fontWeight: 800,
-                            background: orc.status === 'aprovado' ? '#dcfce7' : orc.status === 'revisao' ? '#fef3c7' : '#f3f2ee',
-                            color: orc.status === 'aprovado' ? '#166534' : orc.status === 'revisao' ? '#92400e' : '#4a4945',
+                            background: orc.status === 'aprovado' ? 'var(--dk-bg-dcfce7, #dcfce7)' : orc.status === 'revisao' ? 'var(--dk-bg-fef3c7, #fef3c7)' : 'var(--dk-bg-f3f2ee, #f3f2ee)',
+                            color: orc.status === 'aprovado' ? 'var(--dk-tx-166534, #166534)' : orc.status === 'revisao' ? 'var(--dk-tx-92400e, #92400e)' : 'var(--dk-tx-4a4945, #4a4945)',
                           }}
                         >
                           {orc.status === 'aprovado' ? 'Aprovado' : orc.status === 'revisao' ? 'Revisão solicitada' : 'Rascunho / Enviado'}
                         </span>
                       </div>
-                      <div style={{ fontSize: 12.5, color: '#6e6c66', marginTop: 3 }}>
+                      <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 3 }}>
                         {orc.destinatarioNome ? `Destinatário: ${orc.destinatarioNome} · ` : ''}
-                        Total: <strong style={{ color: '#15803d' }}>{formatarMoedaAgro(orc.valorTotal)}</strong>
+                        Total: <strong style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>{formatarMoedaAgro(orc.valorTotal)}</strong>
                         {orc.validade ? ` · Validade: ${orc.validade}` : ''}
                       </div>
                     </div>
@@ -2631,7 +2631,7 @@ export default function FinancasPessoaisAgroTab() {
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ fontSize: 12, fontWeight: 700, borderColor: '#600000', color: '#600000', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        style={{ fontSize: 12, fontWeight: 700, borderColor: '#600000', color: 'var(--dk-tx-600000, #600000)', background: 'var(--dk-bg-ffffff, #fff)', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                         onClick={() =>
                           setModalShareAgro({
                             recursoId: orc.id,
@@ -2648,7 +2648,7 @@ export default function FinancasPessoaisAgroTab() {
                       <button
                         type="button"
                         onClick={() => excluir('orcamento_agro', orc.id)}
-                        style={{ background: 'transparent', border: '1px solid #e6e4de', borderRadius: 8, padding: '5px 8px', color: '#b91c1c', cursor: 'pointer' }}
+                        style={{ background: 'transparent', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 8, padding: '5px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -2657,7 +2657,7 @@ export default function FinancasPessoaisAgroTab() {
 
                   <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {orc.itens.map((it, i) => (
-                      <div key={i} style={{ fontSize: 12.5, color: '#3e3d38', display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: '#f6f5f2', borderRadius: 6 }}>
+                      <div key={i} style={{ fontSize: 12.5, color: 'var(--dk-tx-3e3d38, #3e3d38)', display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: 'var(--dk-bg-f6f5f2, #f6f5f2)', borderRadius: 6 }}>
                         <span>
                           <strong>{it.produto}</strong> · {it.quantidade} {it.unidade} × {formatarMoedaAgro(it.valorUnitario)}
                           {it.fornecedor ? ` (${it.fornecedor})` : ''}
@@ -2690,7 +2690,7 @@ export default function FinancasPessoaisAgroTab() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#fff',
+              background: 'var(--dk-bg-ffffff, #fff)',
               borderRadius: 12,
               padding: 16,
               maxWidth: 640,
@@ -2705,7 +2705,7 @@ export default function FinancasPessoaisAgroTab() {
               <button
                 type="button"
                 onClick={() => setFotoModal(null)}
-                style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #d5d2ca', background: '#fff', cursor: 'pointer', fontWeight: 700 }}
+                style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--dk-bd-d5d2ca, #d5d2ca)', background: 'var(--dk-bg-ffffff, #fff)', cursor: 'pointer', fontWeight: 700 }}
               >
                 Fechar
               </button>

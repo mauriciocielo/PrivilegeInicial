@@ -403,8 +403,8 @@ export default function AtasConsultorPage() {
             <div id="ata-print-area" style={{ 
               padding: '60px', 
               minHeight: '1123px', /* Força tamanho A4 nativo */
-              background: '#fff', 
-              color: '#000', 
+              background: 'var(--dk-bg-ffffff, #fff)', 
+              color: 'var(--dk-tx-000000, #000)', 
               width: '794px', 
               margin: '0 auto', 
               boxSizing: 'border-box',
@@ -428,18 +428,18 @@ export default function AtasConsultorPage() {
                   {/* logo.png é 1024x442 (2,32:1). Fixar 165x45 (3,67:1) espremia a
                       marca; a largura agora acompanha a altura na proporção real. */}
                   <img src={typeof window !== "undefined" ? window.location.origin + "/logo.png" : "/logo.png"} alt="Privilege Contabilidade e Consultoria" style={{ height: 45, width: 'auto', marginBottom: 8, display: 'block' }} crossOrigin="anonymous" />
-                  <div style={{ fontSize: 12.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#8c1a22', marginBottom: 12 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--dk-tx-8c1a22, #8c1a22)', marginBottom: 12 }}>
                     Privilege Contabilidade e Consultoria
                   </div>
-                  <h1 style={{ fontSize: 24, fontWeight: 700, color: '#000', margin: 0, lineHeight: 1.2 }}>
+                  <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-000000, #000)', margin: 0, lineHeight: 1.2 }}>
                     Ata de Atendimento
                   </h1>
-                  <div style={{ fontSize: 15.5, color: '#4b5563', marginTop: 4, fontWeight: 600, textTransform: 'uppercase' }}>
+                  <div style={{ fontSize: 15.5, color: 'var(--dk-tx-4b5563, #4b5563)', marginTop: 4, fontWeight: 600, textTransform: 'uppercase' }}>
                     {empresa?.nomeFantasia || empresa?.razaoSocial}
                   </div>
                 </div>
-                <div style={{ textAlign: 'right', fontSize: 14.5, color: '#4b5563' }}>
-                  <div style={{ fontWeight: 700, color: '#000', fontSize: 15, marginBottom: 2 }}>
+                <div style={{ textAlign: 'right', fontSize: 14.5, color: 'var(--dk-tx-4b5563, #4b5563)' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--dk-tx-000000, #000)', fontSize: 15, marginBottom: 2 }}>
                     {new Date(viewAta.data + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
                   </div>
                   <div>Nº {viewAta.id.substring(0, 8).toUpperCase()}</div>
@@ -468,14 +468,14 @@ export default function AtasConsultorPage() {
               <div style={{ marginBottom: 32 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 10 }}>Conteúdo / Deliberações</div>
                 <div style={{
-                  background: '#f9fafb',
+                  background: 'var(--dk-bg-f9fafb, #f9fafb)',
                   borderRadius: 10,
                   padding: '18px 20px',
-                  border: '1px solid #e5e7eb',
+                  border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                   fontSize: 15.5,
                   lineHeight: 1.8,
                   whiteSpace: 'pre-wrap',
-                  color: '#1f2937',
+                  color: 'var(--dk-tx-1f2937, #1f2937)',
                 }}>
                   {viewAta.conteudo}
                 </div>
@@ -485,18 +485,18 @@ export default function AtasConsultorPage() {
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginTop: 8 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40 }}>
                   <div>
-                    <div style={{ borderTop: '1px solid #9ca3af', paddingTop: 8, marginTop: 48, fontSize: 14, textAlign: 'center', color: '#4b5563' }}>
+                    <div style={{ borderTop: '1px solid #9ca3af', paddingTop: 8, marginTop: 48, fontSize: 14, textAlign: 'center', color: 'var(--dk-tx-4b5563, #4b5563)' }}>
                       Assinatura do Consultor Responsável
                     </div>
-                    <div style={{ textAlign: 'center', fontSize: 14.5, fontWeight: 600, marginTop: 4, color: '#111827' }}>
+                    <div style={{ textAlign: 'center', fontSize: 14.5, fontWeight: 600, marginTop: 4, color: 'var(--dk-tx-111827, #111827)' }}>
                       {consultorNome(viewAta.consultorId)}
                     </div>
                   </div>
                   <div>
-                    <div style={{ borderTop: '1px solid #9ca3af', paddingTop: 8, marginTop: 48, fontSize: 14, textAlign: 'center', color: '#4b5563' }}>
+                    <div style={{ borderTop: '1px solid #9ca3af', paddingTop: 8, marginTop: 48, fontSize: 14, textAlign: 'center', color: 'var(--dk-tx-4b5563, #4b5563)' }}>
                       Assinatura do Representante da Empresa
                     </div>
-                    <div style={{ textAlign: 'center', fontSize: 14.5, fontWeight: 600, marginTop: 4, color: '#111827' }}>
+                    <div style={{ textAlign: 'center', fontSize: 14.5, fontWeight: 600, marginTop: 4, color: 'var(--dk-tx-111827, #111827)' }}>
                       {empresa?.nomeFantasia}
                     </div>
                   </div>

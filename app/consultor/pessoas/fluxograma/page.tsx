@@ -418,7 +418,7 @@ export default function PessoasFluxogramaRhPage() {
                           type="button"
                           onClick={() => sendAgendaWhatsApp(m)}
                           className="btn btn-secondary btn-sm"
-                          style={{ color: '#15803d' }}
+                          style={{ color: 'var(--dk-tx-15803d, #15803d)' }}
                           title="Enviar pauta no WhatsApp"
                         >
                           <MessageSquare size={13} />

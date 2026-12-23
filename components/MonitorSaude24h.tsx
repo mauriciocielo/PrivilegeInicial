@@ -167,7 +167,7 @@ export default function MonitorSaude24h() {
       >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Activity size={18} style={{ color: '#600000' }} />
+            <Activity size={18} style={{ color: 'var(--dk-tx-600000, #600000)' }} />
             <strong style={{ fontSize: 15 }}>Monitor de Saúde 24h do Servidor</strong>
             <StatusBadge tone={dados.banco.ok ? 'success' : 'danger'} dot>
               {dados.banco.ok ? `Online • Uptime ${formatUptime(dados.uptimeSegundos)}` : 'Atenção no Banco'}
@@ -250,7 +250,7 @@ export default function MonitorSaude24h() {
             <div
               style={{
                 display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 8, marginBottom: 10,
-                background: '#fef2f2', border: '1px solid #fecaca', fontSize: 14, color: '#991b1b',
+                background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', fontSize: 14, color: 'var(--dk-tx-991b1b, #991b1b)',
               }}
             >
               <AlertTriangle size={15} /> {dados.ia.alerta}
@@ -283,7 +283,7 @@ export default function MonitorSaude24h() {
                     </div>
                   )}
                   {s.ultimoErro && (
-                    <div style={{ marginTop: 6, fontSize: 12.5, color: '#991b1b', wordBreak: 'break-word' }}>
+                    <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--dk-tx-991b1b, #991b1b)', wordBreak: 'break-word' }}>
                       Último erro{s.ultimaFalha ? ` (${new Date(s.ultimaFalha).toLocaleString('pt-BR')})` : ''}: {s.ultimoErro.slice(0, 260)}
                     </div>
                   )}
@@ -382,7 +382,7 @@ export default function MonitorSaude24h() {
           </div>
         </div>
         {dados.fiscal.certificadosAlerta.length === 0 ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14.5, color: '#15803d' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14.5, color: 'var(--dk-tx-15803d, #15803d)' }}>
             <CheckCircle2 size={16} /> Todos os certificados A1 estão com validade em dia.
           </div>
         ) : (
@@ -397,13 +397,13 @@ export default function MonitorSaude24h() {
                   gap: 10,
                   padding: '9px 12px',
                   borderRadius: 8,
-                  background: c.vencido ? '#fef2f2' : '#fffbeb',
+                  background: c.vencido ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-fffbeb, #fffbeb)',
                   border: `1px solid ${c.vencido ? '#fecaca' : '#fde68a'}`,
                   fontSize: 14,
                 }}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-                  <AlertTriangle size={14} style={{ color: c.vencido ? '#dc2626' : '#d97706' }} />
+                  <AlertTriangle size={14} style={{ color: c.vencido ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-d97706, #d97706)' }} />
                   {c.nome}
                 </span>
                 <StatusBadge tone={c.vencido ? 'danger' : 'warning'}>

@@ -180,8 +180,8 @@ export default function NfeMonitorLogsPainel({
       >
         <div
           style={{
-            background: '#ffffff',
-            border: '1px solid #e5e7eb',
+            background: 'var(--dk-bg-ffffff, #ffffff)',
+            border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
             borderRadius: 12,
             padding: '14px 18px',
             display: 'flex',
@@ -195,8 +195,8 @@ export default function NfeMonitorLogsPainel({
               width: 40,
               height: 40,
               borderRadius: 10,
-              background: '#f0fdf4',
-              color: '#16a34a',
+              background: 'var(--dk-bg-f0fdf4, #f0fdf4)',
+              color: 'var(--dk-tx-16a34a, #16a34a)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -205,13 +205,13 @@ export default function NfeMonitorLogsPainel({
             <Activity size={20} />
           </div>
           <div>
-            <div style={{ fontSize: 13, color: '#6b7280', fontWeight: 600, textTransform: 'uppercase' }}>
+            <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600, textTransform: 'uppercase' }}>
               Monitor Automático
             </div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#111827', marginTop: 2 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginTop: 2 }}>
               Ativo (a cada 10 min)
             </div>
-            <div style={{ fontSize: 13, color: '#16a34a', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: 'var(--dk-tx-16a34a, #16a34a)', marginTop: 2 }}>
               NF-e, CT-e e NFS-e automáticas
             </div>
           </div>
@@ -219,8 +219,8 @@ export default function NfeMonitorLogsPainel({
 
         <div
           style={{
-            background: '#ffffff',
-            border: '1px solid #e5e7eb',
+            background: 'var(--dk-bg-ffffff, #ffffff)',
+            border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
             borderRadius: 12,
             padding: '14px 18px',
             display: 'flex',
@@ -234,8 +234,8 @@ export default function NfeMonitorLogsPainel({
               width: 40,
               height: 40,
               borderRadius: 10,
-              background: totalErros24h > 0 ? '#fef2f2' : '#f0fdf4',
-              color: totalErros24h > 0 ? '#dc2626' : '#16a34a',
+              background: totalErros24h > 0 ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-f0fdf4, #f0fdf4)',
+              color: totalErros24h > 0 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -244,13 +244,13 @@ export default function NfeMonitorLogsPainel({
             {totalErros24h > 0 ? <AlertTriangle size={20} /> : <CheckCircle2 size={20} />}
           </div>
           <div>
-            <div style={{ fontSize: 13, color: '#6b7280', fontWeight: 600, textTransform: 'uppercase' }}>
+            <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600, textTransform: 'uppercase' }}>
               Erros nas últimas 24h
             </div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: totalErros24h > 0 ? '#dc2626' : '#16a34a', marginTop: 2 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: totalErros24h > 0 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)', marginTop: 2 }}>
               {totalErros24h} {totalErros24h === 1 ? 'ocorrência' : 'ocorrências'}
             </div>
-            <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 2 }}>
               {totalErros24h > 0 ? 'Exige atenção nos certificados/SEFAZ' : 'Tudo operando normalmente'}
             </div>
           </div>
@@ -258,8 +258,8 @@ export default function NfeMonitorLogsPainel({
 
         <div
           style={{
-            background: '#ffffff',
-            border: '1px solid #e5e7eb',
+            background: 'var(--dk-bg-ffffff, #ffffff)',
+            border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
             borderRadius: 12,
             padding: '14px 18px',
             display: 'flex',
@@ -273,8 +273,8 @@ export default function NfeMonitorLogsPainel({
               width: 40,
               height: 40,
               borderRadius: 10,
-              background: ehHorarioNoturno ? '#ede9fe' : '#fef3c7',
-              color: ehHorarioNoturno ? '#6d28d9' : '#d97706',
+              background: ehHorarioNoturno ? 'var(--dk-bg-ede9fe, #ede9fe)' : 'var(--dk-bg-fef3c7, #fef3c7)',
+              color: ehHorarioNoturno ? 'var(--dk-tx-6d28d9, #6d28d9)' : 'var(--dk-tx-d97706, #d97706)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -283,13 +283,13 @@ export default function NfeMonitorLogsPainel({
             {ehHorarioNoturno ? <Moon size={20} /> : <Sun size={20} />}
           </div>
           <div>
-            <div style={{ fontSize: 13, color: '#6b7280', fontWeight: 600, textTransform: 'uppercase' }}>
+            <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600, textTransform: 'uppercase' }}>
               Janela Noturna SEFAZ
             </div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#111827', marginTop: 2 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginTop: 2 }}>
               {ehHorarioNoturno ? 'Janela Ativa (21h às 07h)' : 'Horário Diurno'}
             </div>
-            <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 2 }}>
               NFS-e roda 24/7 a qualquer hora
             </div>
           </div>
@@ -299,8 +299,8 @@ export default function NfeMonitorLogsPainel({
       {/* Barra de Filtros e Ações */}
       <div
         style={{
-          background: '#ffffff',
-          border: '1px solid #e5e7eb',
+          background: 'var(--dk-bg-ffffff, #ffffff)',
+          border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
           borderRadius: 12,
           padding: '12px 16px',
           display: 'flex',
@@ -312,7 +312,7 @@ export default function NfeMonitorLogsPainel({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 14, color: '#4b5563', fontWeight: 600 }}>Tipo:</span>
+            <span style={{ fontSize: 14, color: 'var(--dk-tx-4b5563, #4b5563)', fontWeight: 600 }}>Tipo:</span>
             <select
               value={filtroTipo}
               onChange={e => setFiltroTipo(e.target.value)}
@@ -320,8 +320,8 @@ export default function NfeMonitorLogsPainel({
                 fontSize: 14,
                 padding: '6px 10px',
                 borderRadius: 8,
-                border: '1px solid #d1d5db',
-                background: '#fff',
+                border: '1px solid var(--dk-bd-d1d5db, #d1d5db)',
+                background: 'var(--dk-bg-ffffff, #fff)',
                 cursor: 'pointer',
               }}
             >
@@ -335,7 +335,7 @@ export default function NfeMonitorLogsPainel({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 14, color: '#4b5563', fontWeight: 600 }}>Status:</span>
+            <span style={{ fontSize: 14, color: 'var(--dk-tx-4b5563, #4b5563)', fontWeight: 600 }}>Status:</span>
             <select
               value={filtroStatus}
               onChange={e => setFiltroStatus(e.target.value)}
@@ -343,8 +343,8 @@ export default function NfeMonitorLogsPainel({
                 fontSize: 14,
                 padding: '6px 10px',
                 borderRadius: 8,
-                border: '1px solid #d1d5db',
-                background: '#fff',
+                border: '1px solid var(--dk-bd-d1d5db, #d1d5db)',
+                background: 'var(--dk-bg-ffffff, #fff)',
                 cursor: 'pointer',
               }}
             >
@@ -361,10 +361,10 @@ export default function NfeMonitorLogsPainel({
               alignItems: 'center',
               gap: 6,
               fontSize: 14,
-              color: apenasErros ? '#dc2626' : '#4b5563',
+              color: apenasErros ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-4b5563, #4b5563)',
               fontWeight: 600,
               cursor: 'pointer',
-              background: apenasErros ? '#fef2f2' : '#f3f4f6',
+              background: apenasErros ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
               padding: '6px 12px',
               borderRadius: 8,
               border: `1px solid ${apenasErros ? '#fca5a5' : '#e5e7eb'}`,
@@ -391,9 +391,9 @@ export default function NfeMonitorLogsPainel({
               gap: 6,
               fontSize: 14,
               fontWeight: 600,
-              color: '#374151',
-              background: '#f9fafb',
-              border: '1px solid #d1d5db',
+              color: 'var(--dk-tx-374151, #374151)',
+              background: 'var(--dk-bg-f9fafb, #f9fafb)',
+              border: '1px solid var(--dk-bd-d1d5db, #d1d5db)',
               borderRadius: 8,
               padding: '6px 12px',
               cursor: carregando ? 'wait' : 'pointer',
@@ -438,8 +438,8 @@ export default function NfeMonitorLogsPainel({
               gap: 6,
               fontSize: 14,
               fontWeight: 600,
-              color: '#111827',
-              background: '#fff',
+              color: 'var(--dk-tx-111827, #111827)',
+              background: 'var(--dk-bg-ffffff, #fff)',
               border: '1px solid #111827',
               borderRadius: 8,
               padding: '7px 14px',
@@ -475,22 +475,22 @@ export default function NfeMonitorLogsPainel({
       {/* Lista / Tabela de Logs */}
       <div
         style={{
-          background: '#ffffff',
-          border: '1px solid #e5e7eb',
+          background: 'var(--dk-bg-ffffff, #ffffff)',
+          border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
           borderRadius: 12,
           overflow: 'hidden',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         }}
       >
         {carregando && logs.length === 0 ? (
-          <div style={{ padding: '40px 20px', textAlign: 'center', color: '#6b7280' }}>
-            <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#600000' }} />
+          <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
+            <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--dk-tx-600000, #600000)' }} />
             <div style={{ fontSize: 14.5 }}>Carregando histórico do monitor fiscal...</div>
           </div>
         ) : logs.length === 0 ? (
-          <div style={{ padding: '40px 20px', textAlign: 'center', color: '#6b7280' }}>
-            <CheckCircle2 size={32} style={{ margin: '0 auto 10px', color: '#16a34a' }} />
-            <div style={{ fontSize: 15.5, fontWeight: 600, color: '#374151' }}>Nenhum log encontrado para os filtros selecionados.</div>
+          <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
+            <CheckCircle2 size={32} style={{ margin: '0 auto 10px', color: 'var(--dk-tx-16a34a, #16a34a)' }} />
+            <div style={{ fontSize: 15.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Nenhum log encontrado para os filtros selecionados.</div>
             <div style={{ fontSize: 14, color: '#9ca3af', marginTop: 4 }}>
               As consultas automáticas e manuais aparecerão aqui assim que forem executadas.
             </div>
@@ -499,7 +499,7 @@ export default function NfeMonitorLogsPainel({
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 14.5 }}>
               <thead>
-                <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb', color: '#4b5563', fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <tr style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', color: 'var(--dk-tx-4b5563, #4b5563)', fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   <th style={{ padding: '12px 16px' }}>Data / Hora</th>
                   <th style={{ padding: '12px 16px' }}>Tipo</th>
                   <th style={{ padding: '12px 16px' }}>Empresa</th>
@@ -520,12 +520,12 @@ export default function NfeMonitorLogsPainel({
                     <tr
                       key={log.id}
                       style={{
-                        borderBottom: '1px solid #f3f4f6',
-                        background: isExpanded ? '#fafafa' : isErro ? '#fff5f5' : 'transparent',
+                        borderBottom: '1px solid var(--dk-bd-f3f4f6, #f3f4f6)',
+                        background: isExpanded ? 'var(--dk-bg-fafafa, #fafafa)' : isErro ? 'var(--dk-bg-fff5f5, #fff5f5)' : 'transparent',
                         transition: 'background 0.15s ease',
                       }}
                     >
-                      <td style={{ padding: '12px 16px', whiteSpace: 'nowrap', color: '#6b7280', fontSize: 14 }}>
+                      <td style={{ padding: '12px 16px', whiteSpace: 'nowrap', color: 'var(--dk-tx-6b7280, #6b7280)', fontSize: 14 }}>
                         {formatDataHora(log.createdAt)}
                       </td>
                       <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
@@ -535,8 +535,8 @@ export default function NfeMonitorLogsPainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
-                              background: '#fef3c7',
-                              color: '#92400e',
+                              background: 'var(--dk-bg-fef3c7, #fef3c7)',
+                              color: 'var(--dk-tx-92400e, #92400e)',
                               fontSize: 13,
                               fontWeight: 700,
                               padding: '2px 8px',
@@ -551,8 +551,8 @@ export default function NfeMonitorLogsPainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
-                              background: '#ede9fe',
-                              color: '#6d28d9',
+                              background: 'var(--dk-bg-ede9fe, #ede9fe)',
+                              color: 'var(--dk-tx-6d28d9, #6d28d9)',
                               fontSize: 13,
                               fontWeight: 700,
                               padding: '2px 8px',
@@ -567,8 +567,8 @@ export default function NfeMonitorLogsPainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
-                              background: '#e0f2fe',
-                              color: '#0369a1',
+                              background: 'var(--dk-bg-e0f2fe, #e0f2fe)',
+                              color: 'var(--dk-tx-0369a1, #0369a1)',
                               fontSize: 13,
                               fontWeight: 700,
                               padding: '2px 8px',
@@ -580,8 +580,8 @@ export default function NfeMonitorLogsPainel({
                         ) : (
                           <span
                             style={{
-                              background: '#f3f4f6',
-                              color: '#374151',
+                              background: 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                              color: 'var(--dk-tx-374151, #374151)',
                               fontSize: 13,
                               fontWeight: 600,
                               padding: '2px 8px',
@@ -593,11 +593,11 @@ export default function NfeMonitorLogsPainel({
                         )}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 600, color: '#111827', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--dk-tx-111827, #111827)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {log.empresaNome}
                         </div>
                         {log.empresaCnpj && (
-                          <div style={{ fontSize: 13, color: '#6b7280', fontFamily: 'monospace' }}>
+                          <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', fontFamily: 'monospace' }}>
                             {formatCnpj(log.empresaCnpj)}
                           </div>
                         )}
@@ -609,8 +609,8 @@ export default function NfeMonitorLogsPainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
-                              background: '#fee2e2',
-                              color: '#991b1b',
+                              background: 'var(--dk-bg-fee2e2, #fee2e2)',
+                              color: 'var(--dk-tx-991b1b, #991b1b)',
                               fontSize: 13,
                               fontWeight: 700,
                               padding: '2px 8px',
@@ -625,8 +625,8 @@ export default function NfeMonitorLogsPainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
-                              background: '#fef3c7',
-                              color: '#92400e',
+                              background: 'var(--dk-bg-fef3c7, #fef3c7)',
+                              color: 'var(--dk-tx-92400e, #92400e)',
                               fontSize: 13,
                               fontWeight: 700,
                               padding: '2px 8px',
@@ -641,8 +641,8 @@ export default function NfeMonitorLogsPainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
-                              background: '#f0fdf4',
-                              color: '#166534',
+                              background: 'var(--dk-bg-f0fdf4, #f0fdf4)',
+                              color: 'var(--dk-tx-166534, #166534)',
                               fontSize: 13,
                               fontWeight: 700,
                               padding: '2px 8px',
@@ -653,13 +653,13 @@ export default function NfeMonitorLogsPainel({
                           </span>
                         )}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#374151' }}>
+                      <td style={{ padding: '12px 16px', color: 'var(--dk-tx-374151, #374151)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           {log.cStat && (
                             <span
                               style={{
-                                background: '#f3f4f6',
-                                color: '#1f2937',
+                                background: 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                                color: 'var(--dk-tx-1f2937, #1f2937)',
                                 fontSize: 12.5,
                                 fontWeight: 700,
                                 padding: '1px 5px',
@@ -670,7 +670,7 @@ export default function NfeMonitorLogsPainel({
                               cStat {log.cStat}
                             </span>
                           )}
-                          <span style={{ fontSize: 14, color: isErro ? '#b91c1c' : '#374151' }}>
+                          <span style={{ fontSize: 14, color: isErro ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-374151, #374151)' }}>
                             {log.mensagem}
                           </span>
                         </div>
@@ -697,8 +697,8 @@ export default function NfeMonitorLogsPainel({
                         {log.novas > 0 ? (
                           <span
                             style={{
-                              background: '#dcfce7',
-                              color: '#15803d',
+                              background: 'var(--dk-bg-dcfce7, #dcfce7)',
+                              color: 'var(--dk-tx-15803d, #15803d)',
                               fontWeight: 700,
                               fontSize: 13,
                               padding: '2px 8px',
@@ -719,7 +719,7 @@ export default function NfeMonitorLogsPainel({
                             style={{
                               background: 'transparent',
                               border: 'none',
-                              color: '#6b7280',
+                              color: 'var(--dk-tx-6b7280, #6b7280)',
                               cursor: 'pointer',
                               padding: 4,
                             }}

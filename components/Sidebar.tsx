@@ -7,6 +7,7 @@ import BrandLogo from './BrandLogo';
 import TwoFactorModal from './TwoFactorModal';
 import CommandPalette from './CommandPalette';
 import { usePortalPreferences } from './usePortalPreferences';
+import { useTemaEscuro, useAplicarTemaEscuro } from './useTemaEscuro';
 import NotificationCenter from './NotificationCenter';
 import MobileNavShell from './MobileNavShell';
 import EscritorioBrandingModal, { aplicarTemaWhiteLabel, type BrandingState } from './EscritorioBrandingModal';
@@ -246,6 +247,13 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  // Aviso animado de troca de empresa: mostra para qual empresa a tela passou.
+  const [trocaEmpresa, setTrocaEmpresa] = useState<{ nome: string; chave: number } | null>(null);
+  useEffect(() => {
+    if (!trocaEmpresa) return;
+    const t = window.setTimeout(() => setTrocaEmpresa(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [trocaEmpresa]);
   const [selectedEmpresa, setSelectedEmpresa] = useState('');
   const preferences = usePortalPreferences(user?.id, role, selectedEmpresa, pathname);
   const [appMode, setAppMode] = useState<'empresarial' | 'condominio'>('empresarial');
@@ -301,13 +309,11 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     return () => window.removeEventListener('cfSyncStatus', handleSyncStatus);
   }, []);
 
-  useEffect(() => {
-    // Tema escuro desativado: as telas têm milhares de cores fixas em estilos inline e
-    // só uma parte se adaptava (textos escuros sobre fundo escuro, cartões brancos).
-    // Quem tinha escolhido o escuro volta ao claro até o tema ser refeito por completo.
-    localStorage.removeItem('cf_theme');
-    document.documentElement.setAttribute('data-theme', 'light');
-  }, []);
+  // As cores fixas das telas usam var(--dk-*, cor original): sem o tema escuro
+  // elas ficam como sempre foram; com ele, app/tema-escuro-cores.css troca a paleta.
+  const tema = useTemaEscuro();
+  useAplicarTemaEscuro(tema.escuro);
+  useEffect(() => { localStorage.removeItem('cf_theme'); }, []);
 
   // Estados customizados para Premium UI
   const [showCompanyDropdown, setShowCompanyDropdown] = useState(false);
@@ -576,6 +582,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
     setAppMode(nextMode);
     sessionStorage.setItem('cf_app_mode', nextMode);
 
+    const nomeTroca = isGroup ? 'Grupo ' + id.split(':')[1] : (() => { const e = empresas.find(x => x.id === id); return e ? (e.nomeFantasia || e.razaoSocial) : ''; })();
+    if (nomeTroca) setTrocaEmpresa({ nome: nomeTroca, chave: Date.now() });
     window.dispatchEvent(new CustomEvent('empresaChange', { detail: id }));
     if (!isGroup) {
       const updated = await store.pullFromServer(id);
@@ -944,6 +952,12 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
 
   return (
     <>
+    {trocaEmpresa && (
+      <div key={trocaEmpresa.chave} className="portal-troca-empresa no-print" role="status" aria-live="polite">
+        <Building2 size={16} aria-hidden="true" />
+        <span>Agora em <strong>{trocaEmpresa.nome}</strong></span>
+      </div>
+    )}
     {/* SIDEBAR VERTICAL LATERAL (Desktop >= 1025px) */}
     <aside className="saas-sidebar" aria-label="Menu principal" data-night={preferences.night}>
       <div className="saas-sidebar-header">
@@ -1092,7 +1106,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
             style={{
               width: '100%',
               border: pathname?.includes('/whatsapp') ? '1px solid #15803d' : '1px solid var(--border)',
-              background: pathname?.includes('/whatsapp') ? '#15803d' : '#ffffff',
+              background: pathname?.includes('/whatsapp') ? '#15803d' : 'var(--dk-bg-ffffff, #ffffff)',
               color: pathname?.includes('/whatsapp') ? '#ffffff' : 'var(--text-primary)',
               fontWeight: 600,
               cursor: 'pointer',
@@ -1231,7 +1245,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                   maxWidth: 'calc(100vw - 24px)',
                   maxHeight: 420,
                   overflowY: 'auto',
-                  background: '#ffffff',
+                  background: 'var(--dk-bg-ffffff, #ffffff)',
                   border: '1px solid var(--border)',
                   borderRadius: 14,
                   boxShadow: '0 16px 36px rgba(0,0,0,0.08)',
@@ -1328,8 +1342,8 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
               gap: 6,
               padding: syncStatus === 'synced' ? '6px' : '4px 10px',
               borderRadius: 99,
-              background: syncStatus === 'synced' ? 'transparent' : syncStatus === 'syncing' ? '#fffbeb' : '#fef2f2',
-              color: syncStatus === 'synced' ? '#16a34a' : syncStatus === 'syncing' ? '#d97706' : '#dc2626',
+              background: syncStatus === 'synced' ? 'transparent' : syncStatus === 'syncing' ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--dk-bg-fef2f2, #fef2f2)',
+              color: syncStatus === 'synced' ? 'var(--dk-tx-16a34a, #16a34a)' : syncStatus === 'syncing' ? 'var(--dk-tx-d97706, #d97706)' : 'var(--dk-tx-dc2626, #dc2626)',
               fontSize: 12.5,
               fontWeight: 600,
             }}
@@ -1408,7 +1422,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                 top: '100%',
                 right: 0,
                 width: 235,
-                background: '#ffffff',
+                background: 'var(--dk-bg-ffffff, #ffffff)',
                 border: '1px solid var(--border)',
                 borderRadius: 14,
                 boxShadow: '0 16px 36px rgba(0,0,0,0.08)',
@@ -1431,7 +1445,7 @@ export default function Sidebar({ role }: { role: 'administrador' | 'consultor' 
                 </button>
                 <button
                   className="btn btn-secondary btn-sm"
-                  style={{ width: '100%', textAlign: 'left', display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-start', color: '#dc2626' }}
+                  style={{ width: '100%', textAlign: 'left', display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-start', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                   onClick={handleLogout}
                 >
                   <LogOut size={13} /> Sair da Conta

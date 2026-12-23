@@ -358,8 +358,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
       <div
         className="page-header"
         style={{
-          background: '#fdfdfd',
-          borderBottom: '1px solid #e5e5e5',
+          background: 'var(--dk-bg-fdfdfd, #fdfdfd)',
+          borderBottom: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
           padding: '24px 32px',
           display: 'flex',
           justifyContent: 'space-between',
@@ -375,7 +375,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               fontWeight: 600,
               letterSpacing: '0.12em',
               textTransform: 'uppercase',
-              color: '#600000',
+              color: 'var(--dk-tx-600000, #600000)',
               marginBottom: 4,
               display: 'flex',
               alignItems: 'center',
@@ -388,7 +388,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
             style={{
               fontSize: 28,
               fontWeight: 700,
-              color: '#000',
+              color: 'var(--dk-tx-000000, #000)',
               margin: 0,
               lineHeight: 1.05,
               letterSpacing: '-0.02em',
@@ -396,7 +396,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
           >
             Comparador de SPED Fiscal
           </h1>
-          <p style={{ margin: '6px 0 0', fontSize: 15, color: '#525252' }}>
+          <p style={{ margin: '6px 0 0', fontSize: 15, color: 'var(--dk-tx-525252, #525252)' }}>
             Cruze arquivos SPED (.txt EFD ICMS/IPI e EFD Contribuições) com os documentos fiscais (NF-e, CT-e, NFS-e) do sistema e identifique omissões e divergências.
           </p>
 
@@ -404,31 +404,31 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
               <span
                 style={{
-                  background: '#f3f4f6',
-                  color: '#171717',
+                  background: 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                  color: 'var(--dk-tx-171717, #171717)',
                   padding: '3px 10px',
                   borderRadius: 6,
                   fontSize: 14,
                   fontWeight: 600,
-                  border: '1px solid #e5e7eb',
+                  border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                 }}
               >
                 {empresaResultado?.razaoSocial || resultado.metricas.empresaNomeSped} · CNPJ {resultado.metricas.empresaCnpj}
               </span>
               <span
                 style={{
-                  background: '#eff6ff',
-                  color: '#1d4ed8',
+                  background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                  color: 'var(--dk-tx-1d4ed8, #1d4ed8)',
                   padding: '3px 10px',
                   borderRadius: 6,
                   fontSize: 14,
                   fontWeight: 600,
-                  border: '1px solid #bfdbfe',
+                  border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
                 }}
               >
                 Competência: {resultado.metricas.mesCompetencia || `${resultado.metricas.periodoInicio} a ${resultado.metricas.periodoFim}`}
               </span>
-              <span style={{ fontSize: 14, color: '#737373' }}>
+              <span style={{ fontSize: 14, color: 'var(--dk-tx-737373, #737373)' }}>
                 Arquivo: <strong>{nomeArquivo}</strong>
               </span>
             </div>
@@ -442,9 +442,9 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 type="button"
                 className="btn btn-secondary"
                 style={{
-                  background: '#fff',
-                  border: '1px solid #e5e5e5',
-                  color: '#171717',
+                  background: 'var(--dk-bg-ffffff, #fff)',
+                  border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
+                  color: 'var(--dk-tx-171717, #171717)',
                   borderRadius: 8,
                   fontWeight: 500,
                   fontSize: 14.5,
@@ -465,9 +465,9 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 type="button"
                 className="btn btn-secondary"
                 style={{
-                  background: '#fff',
-                  border: '1px solid #e5e5e5',
-                  color: '#171717',
+                  background: 'var(--dk-bg-ffffff, #fff)',
+                  border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
+                  color: 'var(--dk-tx-171717, #171717)',
                   borderRadius: 8,
                   fontWeight: 500,
                   fontSize: 14.5,
@@ -486,9 +486,9 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 type="button"
                 className="btn btn-secondary"
                 style={{
-                  background: '#faf5ff',
-                  border: '1px solid #d8b4fe',
-                  color: '#6b21a8',
+                  background: 'var(--dk-bg-faf5ff, #faf5ff)',
+                  border: '1px solid var(--dk-bd-d8b4fe, #d8b4fe)',
+                  color: 'var(--dk-tx-6b21a8, #6b21a8)',
                   borderRadius: 8,
                   fontWeight: 600,
                   fontSize: 14.5,
@@ -514,9 +514,9 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 type="button"
                 className="btn btn-secondary"
                 style={{
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#991b1b',
+                  background: 'var(--dk-bg-fef2f2, #fef2f2)',
+                  border: '1px solid var(--dk-bd-fecaca, #fecaca)',
+                  color: 'var(--dk-tx-991b1b, #991b1b)',
                   borderRadius: 8,
                   fontWeight: 500,
                   fontSize: 14.5,
@@ -549,7 +549,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               onDrop={handleDrop}
               onClick={() => inputArquivoRef.current?.click()}
               style={{
-                background: arrastando ? '#fef2f2' : '#ffffff',
+                background: arrastando ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-ffffff, #ffffff)',
                 border: `2px dashed ${arrastando ? '#600000' : '#d1d5db'}`,
                 borderRadius: 16,
                 padding: '48px 32px',
@@ -573,8 +573,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                   width: 64,
                   height: 64,
                   borderRadius: '50%',
-                  background: '#fff1f2',
-                  color: '#600000',
+                  background: 'var(--dk-bg-fff1f2, #fff1f2)',
+                  color: 'var(--dk-tx-600000, #600000)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -589,14 +589,14 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               </div>
 
               <h2
-                style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', margin: '0 0 8px' }}
+                style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-171717, #171717)', margin: '0 0 8px' }}
               >
                 {processando
                   ? 'Auditando e Cruzando Registros SPED...'
                   : 'Selecione ou Arraste o Arquivo SPED (.txt)'}
               </h2>
 
-              <p style={{ fontSize: 15.5, color: '#525252', maxWidth: 560, margin: '0 auto 20px', lineHeight: 1.5 }}>
+              <p style={{ fontSize: 15.5, color: 'var(--dk-tx-525252, #525252)', maxWidth: 560, margin: '0 auto 20px', lineHeight: 1.5 }}>
                 {processando
                   ? 'Processando blocos 0000, 0150, C100 (NF-e/NFC-e), D100 (CT-e) e A100 (NFS-e) e comparando com as notas autorizadas no sistema.'
                   : 'Carregue o arquivo do SPED Fiscal (EFD ICMS/IPI) ou EFD Contribuições. O sistema identificará automaticamente o CNPJ e o mês de competência para o cruzamento.'}
@@ -627,7 +627,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               <div
                 style={{
                   marginTop: 24,
-                  background: '#fffbeb',
+                  background: 'var(--dk-bg-fffbeb, #fffbeb)',
                   border: '1px solid #fcd34d',
                   borderRadius: 12,
                   padding: 20,
@@ -636,10 +636,10 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                   <AlertTriangle size={20} color="#b45309" style={{ flexShrink: 0, marginTop: 2 }} />
                   <div style={{ flex: 1 }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 600, color: '#92400e', margin: '0 0 4px' }}>
+                    <h3 style={{ fontSize: 15, fontWeight: 600, color: 'var(--dk-tx-92400e, #92400e)', margin: '0 0 4px' }}>
                       CNPJ do SPED não vinculado automaticamente
                     </h3>
-                    <p style={{ fontSize: 15, color: '#78350f', margin: '0 0 12px' }}>
+                    <p style={{ fontSize: 15, color: 'var(--dk-tx-78350f, #78350f)', margin: '0 0 12px' }}>
                       O arquivo SPED informado pertence ao CNPJ <strong>{metaSpedSemEmpresa.cnpjSped}</strong> ({metaSpedSemEmpresa.razaoSocialSped || 'Empresa'}), período {metaSpedSemEmpresa.dataInicio} a {metaSpedSemEmpresa.dataFim}.
                       Para cruzar com as notas fiscais do sistema, selecione a qual empresa da sua carteira este arquivo corresponde:
                     </p>
@@ -649,7 +649,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                         className="form-input"
                         value={empresaIdSelecionada}
                         onChange={e => setEmpresaIdSelecionada(e.target.value)}
-                        style={{ maxWidth: 380, fontSize: 14.5, padding: '7px 12px', background: '#fff' }}
+                        style={{ maxWidth: 380, fontSize: 14.5, padding: '7px 12px', background: 'var(--dk-bg-ffffff, #fff)' }}
                       >
                         <option value="">Selecione uma empresa do sistema...</option>
                         {empresas.map(e => (
@@ -680,38 +680,38 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
 
             {/* Informações dos Blocos Suportados */}
             <div style={{ marginTop: 32, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, padding: 16 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 10, padding: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{ background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
+                  <span style={{ background: 'var(--dk-bg-fee2e2, #fee2e2)', color: 'var(--dk-tx-991b1b, #991b1b)', padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
                     REGISTRO C100
                   </span>
-                  <span style={{ fontSize: 14.5, fontWeight: 600, color: '#171717' }}>NF-e e NFC-e</span>
+                  <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>NF-e e NFC-e</span>
                 </div>
-                <p style={{ margin: 0, fontSize: 14, color: '#525252', lineHeight: 1.4 }}>
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--dk-tx-525252, #525252)', lineHeight: 1.4 }}>
                   Cruza notas modelo 55 e 65 de compras (entradas) e vendas (saídas) pela chave de 44 dígitos e valores totais.
                 </p>
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, padding: 16 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 10, padding: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{ background: '#e0e7ff', color: '#3730a3', padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
+                  <span style={{ background: 'var(--dk-bg-e0e7ff, #e0e7ff)', color: 'var(--dk-tx-3730a3, #3730a3)', padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
                     REGISTRO D100
                   </span>
-                  <span style={{ fontSize: 14.5, fontWeight: 600, color: '#171717' }}>CT-e (Transportes)</span>
+                  <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>CT-e (Transportes)</span>
                 </div>
-                <p style={{ margin: 0, fontSize: 14, color: '#525252', lineHeight: 1.4 }}>
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--dk-tx-525252, #525252)', lineHeight: 1.4 }}>
                   Audita conhecimentos de transporte eletrônico modelo 57 tomados e emitidos vinculados às operações da empresa.
                 </p>
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, padding: 16 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 10, padding: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{ background: '#ecfdf5', color: '#065f46', padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
+                  <span style={{ background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-tx-065f46, #065f46)', padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
                     REGISTRO A100
                   </span>
-                  <span style={{ fontSize: 14.5, fontWeight: 600, color: '#171717' }}>NFS-e (Serviços)</span>
+                  <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>NFS-e (Serviços)</span>
                 </div>
-                <p style={{ margin: 0, fontSize: 14, color: '#525252', lineHeight: 1.4 }}>
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--dk-tx-525252, #525252)', lineHeight: 1.4 }}>
                   Compara notas de serviços tomados e prestados (EFD Contribuições / PIS-COFINS) com as notas da plataforma ADN.
                 </p>
               </div>
@@ -734,27 +734,27 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               }}
             >
               {/* Card 1: SPED Total */}
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '16px 20px' }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600, textTransform: 'uppercase', color: '#6b7280', letterSpacing: '0.04em' }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 12, padding: '16px 20px' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, textTransform: 'uppercase', color: 'var(--dk-tx-6b7280, #6b7280)', letterSpacing: '0.04em' }}>
                   Escriturado no SPED
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#111827', marginTop: 4 }}>
-                  {resultado.metricas.totalDocsSped} <span style={{ fontSize: 14.5, fontWeight: 500, color: '#6b7280' }}>docs</span>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginTop: 4 }}>
+                  {resultado.metricas.totalDocsSped} <span style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--dk-tx-6b7280, #6b7280)' }}>docs</span>
                 </div>
-                <div style={{ fontSize: 14.5, color: '#4b5563', marginTop: 2 }}>
+                <div style={{ fontSize: 14.5, color: 'var(--dk-tx-4b5563, #4b5563)', marginTop: 2 }}>
                   {fmt.currency(resultado.metricas.valorTotalSped)}
                 </div>
               </div>
 
               {/* Card 2: Sistema Total */}
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '16px 20px' }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600, textTransform: 'uppercase', color: '#6b7280', letterSpacing: '0.04em' }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 12, padding: '16px 20px' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, textTransform: 'uppercase', color: 'var(--dk-tx-6b7280, #6b7280)', letterSpacing: '0.04em' }}>
                   Autorizado no Sistema / SEFAZ
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#111827', marginTop: 4 }}>
-                  {resultado.metricas.totalDocsSistema} <span style={{ fontSize: 14.5, fontWeight: 500, color: '#6b7280' }}>docs</span>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginTop: 4 }}>
+                  {resultado.metricas.totalDocsSistema} <span style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--dk-tx-6b7280, #6b7280)' }}>docs</span>
                 </div>
-                <div style={{ fontSize: 14.5, color: '#4b5563', marginTop: 2 }}>
+                <div style={{ fontSize: 14.5, color: 'var(--dk-tx-4b5563, #4b5563)', marginTop: 2 }}>
                   {fmt.currency(resultado.metricas.valorTotalSistema)}
                 </div>
               </div>
@@ -762,8 +762,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               {/* Card 3: Faltando no SPED (Omissões) - DESTAQUE VERMELHO */}
               <div
                 style={{
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
+                  background: 'var(--dk-bg-fef2f2, #fef2f2)',
+                  border: '1px solid var(--dk-bd-fecaca, #fecaca)',
                   borderRadius: 12,
                   padding: '16px 20px',
                   cursor: 'pointer',
@@ -773,17 +773,17 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 title="Clique para filtrar apenas as notas que constam no sistema/SEFAZ mas faltam no SPED"
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: '#991b1b', letterSpacing: '0.04em' }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-991b1b, #991b1b)', letterSpacing: '0.04em' }}>
                     Faltando no SPED (Omissão)
                   </div>
-                  <span style={{ background: '#fee2e2', color: '#991b1b', padding: '1px 6px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
+                  <span style={{ background: 'var(--dk-bg-fee2e2, #fee2e2)', color: 'var(--dk-tx-991b1b, #991b1b)', padding: '1px 6px', borderRadius: 4, fontSize: 13, fontWeight: 700 }}>
                     RISCO ALTO
                   </span>
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 800, color: '#991b1b', marginTop: 4 }}>
+                <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-991b1b, #991b1b)', marginTop: 4 }}>
                   {resultado.metricas.totalFaltandoNoSped} <span style={{ fontSize: 14.5, fontWeight: 600 }}>notas</span>
                 </div>
-                <div style={{ fontSize: 14.5, color: '#b91c1c', fontWeight: 600, marginTop: 2 }}>
+                <div style={{ fontSize: 14.5, color: 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 600, marginTop: 2 }}>
                   {fmt.currency(resultado.metricas.valorFaltandoNoSped)}
                 </div>
               </div>
@@ -791,7 +791,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               {/* Card 4: Faltando no Sistema */}
               <div
                 style={{
-                  background: '#fffbeb',
+                  background: 'var(--dk-bg-fffbeb, #fffbeb)',
                   border: '1px solid #fcd34d',
                   borderRadius: 12,
                   padding: '16px 20px',
@@ -801,13 +801,13 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 onClick={() => setAbaAtiva('faltando_no_sistema')}
                 title="Clique para filtrar apenas notas escrituradas no SPED que ainda não foram baixadas no sistema"
               >
-                <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: '#92400e', letterSpacing: '0.04em' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-92400e, #92400e)', letterSpacing: '0.04em' }}>
                   Faltando no Sistema
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#92400e', marginTop: 4 }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-92400e, #92400e)', marginTop: 4 }}>
                   {resultado.metricas.totalFaltandoNoSistema} <span style={{ fontSize: 14.5, fontWeight: 500 }}>notas</span>
                 </div>
-                <div style={{ fontSize: 14.5, color: '#b45309', marginTop: 2 }}>
+                <div style={{ fontSize: 14.5, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 2 }}>
                   {fmt.currency(resultado.metricas.valorFaltandoNoSistema)}
                 </div>
               </div>
@@ -815,8 +815,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               {/* Card 5: Divergências de Valor / Situação */}
               <div
                 style={{
-                  background: '#fdf4ff',
-                  border: '1px solid #f0abfc',
+                  background: 'var(--dk-bg-fdf4ff, #fdf4ff)',
+                  border: '1px solid var(--dk-bd-f0abfc, #f0abfc)',
                   borderRadius: 12,
                   padding: '16px 20px',
                   cursor: 'pointer',
@@ -825,13 +825,13 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 onClick={() => setAbaAtiva('valor_divergente')}
                 title="Clique para filtrar divergências de valor ou situação"
               >
-                <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: '#86198f', letterSpacing: '0.04em' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-86198f, #86198f)', letterSpacing: '0.04em' }}>
                   Divergências
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#86198f', marginTop: 4 }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-86198f, #86198f)', marginTop: 4 }}>
                   {resultado.metricas.totalDivergenciasValor + resultado.metricas.totalDivergenciasSituacao} <span style={{ fontSize: 14.5, fontWeight: 500 }}>docs</span>
                 </div>
-                <div style={{ fontSize: 14, color: '#a21caf', marginTop: 2 }}>
+                <div style={{ fontSize: 14, color: 'var(--dk-tx-a21caf, #a21caf)', marginTop: 2 }}>
                   {resultado.metricas.totalDivergenciasValor} de valor · {resultado.metricas.totalDivergenciasSituacao} de status
                 </div>
               </div>
@@ -839,8 +839,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               {/* Card 6: Conciliadas 100% */}
               <div
                 style={{
-                  background: '#f0fdf4',
-                  border: '1px solid #86efac',
+                  background: 'var(--dk-bg-f0fdf4, #f0fdf4)',
+                  border: '1px solid var(--dk-bd-86efac, #86efac)',
                   borderRadius: 12,
                   padding: '16px 20px',
                   cursor: 'pointer',
@@ -849,13 +849,13 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 onClick={() => setAbaAtiva('conciliado')}
                 title="Clique para filtrar apenas notas 100% conciliadas"
               >
-                <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: '#15803d', letterSpacing: '0.04em' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-15803d, #15803d)', letterSpacing: '0.04em' }}>
                   Conciliadas 100%
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#15803d', marginTop: 4 }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>
                   {resultado.metricas.totalConciliadas} <span style={{ fontSize: 14.5, fontWeight: 500 }}>notas</span>
                 </div>
-                <div style={{ fontSize: 14, color: '#166534', marginTop: 2 }}>
+                <div style={{ fontSize: 14, color: 'var(--dk-tx-166534, #166534)', marginTop: 2 }}>
                   Chave, valor e status idênticos
                 </div>
               </div>
@@ -864,8 +864,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
             {/* BARRA DE ADERÊNCIA FISCAL */}
             <div
               style={{
-                background: '#ffffff',
-                border: '1px solid #e5e7eb',
+                background: 'var(--dk-bg-ffffff, #ffffff)',
+                border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                 borderRadius: 12,
                 padding: '16px 24px',
                 marginBottom: 20,
@@ -876,7 +876,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               }}
             >
               <div style={{ minWidth: 200 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase' }}>
                   Índice de Aderência Fiscal
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
@@ -886,15 +886,15 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                       fontWeight: 800,
                       color:
                         resultado.metricas.indiceAderenciaPct >= 95
-                          ? '#15803d'
+                          ? 'var(--dk-tx-15803d, #15803d)'
                           : resultado.metricas.indiceAderenciaPct >= 80
-                          ? '#b45309'
-                          : '#991b1b',
+                          ? 'var(--dk-tx-b45309, #b45309)'
+                          : 'var(--dk-tx-991b1b, #991b1b)',
                     }}
                   >
                     {resultado.metricas.indiceAderenciaPct.toFixed(1)}%
                   </span>
-                  <span style={{ fontSize: 14, color: '#6b7280' }}>
+                  <span style={{ fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                     {resultado.metricas.indiceAderenciaPct >= 95
                       ? 'Conformidade Alta'
                       : resultado.metricas.indiceAderenciaPct >= 80
@@ -905,7 +905,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               </div>
 
               <div style={{ flex: 1, minWidth: 260 }}>
-                <div style={{ width: '100%', height: 10, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
+                <div style={{ width: '100%', height: 10, background: 'var(--dk-bg-e5e7eb, #e5e7eb)', borderRadius: 99, overflow: 'hidden' }}>
                   <div
                     style={{
                       width: `${Math.min(100, Math.max(0, resultado.metricas.indiceAderenciaPct))}%`,
@@ -915,7 +915,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                           ? '#22c55e'
                           : resultado.metricas.indiceAderenciaPct >= 80
                           ? '#f59e0b'
-                          : '#ef4444',
+                          : 'var(--dk-bg-ef4444, #ef4444)',
                       borderRadius: 99,
                       transition: 'width 0.5s ease',
                     }}
@@ -930,25 +930,25 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
 
               {/* Mini resumo por tipo de documento */}
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ padding: '6px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 14 }}>
-                  <span style={{ fontWeight: 600, color: '#171717' }}>NF-e: </span>
-                  <span style={{ color: '#059669' }}>{resultado.resumoPorTipo.nfe.conciliadas} ok</span>
+                <div style={{ padding: '6px 12px', background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 8, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', fontSize: 14 }}>
+                  <span style={{ fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>NF-e: </span>
+                  <span style={{ color: 'var(--dk-tx-059669, #059669)' }}>{resultado.resumoPorTipo.nfe.conciliadas} ok</span>
                   {resultado.resumoPorTipo.nfe.divergencias > 0 && (
-                    <span style={{ color: '#dc2626', fontWeight: 600 }}> · {resultado.resumoPorTipo.nfe.divergencias} div.</span>
+                    <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontWeight: 600 }}> · {resultado.resumoPorTipo.nfe.divergencias} div.</span>
                   )}
                 </div>
-                <div style={{ padding: '6px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 14 }}>
-                  <span style={{ fontWeight: 600, color: '#171717' }}>CT-e: </span>
-                  <span style={{ color: '#059669' }}>{resultado.resumoPorTipo.cte.conciliadas} ok</span>
+                <div style={{ padding: '6px 12px', background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 8, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', fontSize: 14 }}>
+                  <span style={{ fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>CT-e: </span>
+                  <span style={{ color: 'var(--dk-tx-059669, #059669)' }}>{resultado.resumoPorTipo.cte.conciliadas} ok</span>
                   {resultado.resumoPorTipo.cte.divergencias > 0 && (
-                    <span style={{ color: '#dc2626', fontWeight: 600 }}> · {resultado.resumoPorTipo.cte.divergencias} div.</span>
+                    <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontWeight: 600 }}> · {resultado.resumoPorTipo.cte.divergencias} div.</span>
                   )}
                 </div>
-                <div style={{ padding: '6px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 14 }}>
-                  <span style={{ fontWeight: 600, color: '#171717' }}>NFS-e: </span>
-                  <span style={{ color: '#059669' }}>{resultado.resumoPorTipo.nfse.conciliadas} ok</span>
+                <div style={{ padding: '6px 12px', background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 8, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', fontSize: 14 }}>
+                  <span style={{ fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>NFS-e: </span>
+                  <span style={{ color: 'var(--dk-tx-059669, #059669)' }}>{resultado.resumoPorTipo.nfse.conciliadas} ok</span>
                   {resultado.resumoPorTipo.nfse.divergencias > 0 && (
-                    <span style={{ color: '#dc2626', fontWeight: 600 }}> · {resultado.resumoPorTipo.nfse.divergencias} div.</span>
+                    <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontWeight: 600 }}> · {resultado.resumoPorTipo.nfse.divergencias} div.</span>
                   )}
                 </div>
               </div>
@@ -958,8 +958,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
             {mostrarSecaoIa && (
               <div
                 style={{
-                  background: '#faf5ff',
-                  border: '1px solid #d8b4fe',
+                  background: 'var(--dk-bg-faf5ff, #faf5ff)',
+                  border: '1px solid var(--dk-bd-d8b4fe, #d8b4fe)',
                   borderRadius: 12,
                   padding: 24,
                   marginBottom: 20,
@@ -969,21 +969,21 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Sparkles size={18} color="#7c3aed" />
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#581c87' }}>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-581c87, #581c87)' }}>
                       Parecer do Auditor Fiscal com IA (Gemini 2.5 Flash)
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setMostrarSecaoIa(false)}
-                    style={{ background: 'transparent', border: 'none', color: '#7c3aed', cursor: 'pointer' }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-7c3aed, #7c3aed)', cursor: 'pointer' }}
                   >
                     <X size={16} />
                   </button>
                 </div>
 
                 {gerandoIa ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#6b21a8', padding: '16px 0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--dk-tx-6b21a8, #6b21a8)', padding: '16px 0' }}>
                     <RefreshCw size={18} className="animate-spin" />
                     <span style={{ fontSize: 15.5 }}>Auditor IA analisando os riscos tributários e gerando parecer fiscal...</span>
                   </div>
@@ -992,12 +992,12 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                     style={{
                       fontSize: 15.5,
                       lineHeight: 1.6,
-                      color: '#3b0764',
+                      color: 'var(--dk-tx-3b0764, #3b0764)',
                       whiteSpace: 'pre-wrap',
-                      background: '#ffffff',
+                      background: 'var(--dk-bg-ffffff, #ffffff)',
                       padding: 18,
                       borderRadius: 8,
-                      border: '1px solid #f3e8ff',
+                      border: '1px solid var(--dk-bd-f3e8ff, #f3e8ff)',
                     }}
                   >
                     {analiseIaGerada}
@@ -1011,7 +1011,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
               style={{
                 display: 'flex',
                 gap: 8,
-                borderBottom: '1px solid #e5e7eb',
+                borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
                 marginBottom: 16,
                 overflowX: 'auto',
               }}
@@ -1029,7 +1029,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                   border: 'none',
                   borderBottom: abaAtiva === 'faltando_no_sped' ? '3px solid #991b1b' : '3px solid transparent',
                   background: 'transparent',
-                  color: abaAtiva === 'faltando_no_sped' ? '#991b1b' : '#6b7280',
+                  color: abaAtiva === 'faltando_no_sped' ? 'var(--dk-tx-991b1b, #991b1b)' : 'var(--dk-tx-6b7280, #6b7280)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1039,8 +1039,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <span>Faltando no SPED</span>
                 <span
                   style={{
-                    background: abaAtiva === 'faltando_no_sped' ? '#fee2e2' : '#f3f4f6',
-                    color: abaAtiva === 'faltando_no_sped' ? '#991b1b' : '#374151',
+                    background: abaAtiva === 'faltando_no_sped' ? 'var(--dk-bg-fee2e2, #fee2e2)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                    color: abaAtiva === 'faltando_no_sped' ? 'var(--dk-tx-991b1b, #991b1b)' : 'var(--dk-tx-374151, #374151)',
                     padding: '2px 8px',
                     borderRadius: 99,
                     fontSize: 13.5,
@@ -1064,7 +1064,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                   border: 'none',
                   borderBottom: abaAtiva === 'faltando_no_sistema' ? '3px solid #b45309' : '3px solid transparent',
                   background: 'transparent',
-                  color: abaAtiva === 'faltando_no_sistema' ? '#b45309' : '#6b7280',
+                  color: abaAtiva === 'faltando_no_sistema' ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-6b7280, #6b7280)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1074,8 +1074,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <span>Faltando no Sistema</span>
                 <span
                   style={{
-                    background: abaAtiva === 'faltando_no_sistema' ? '#fef3c7' : '#f3f4f6',
-                    color: abaAtiva === 'faltando_no_sistema' ? '#92400e' : '#374151',
+                    background: abaAtiva === 'faltando_no_sistema' ? 'var(--dk-bg-fef3c7, #fef3c7)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                    color: abaAtiva === 'faltando_no_sistema' ? 'var(--dk-tx-92400e, #92400e)' : 'var(--dk-tx-374151, #374151)',
                     padding: '2px 8px',
                     borderRadius: 99,
                     fontSize: 13.5,
@@ -1099,7 +1099,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                   border: 'none',
                   borderBottom: abaAtiva === 'valor_divergente' ? '3px solid #86198f' : '3px solid transparent',
                   background: 'transparent',
-                  color: abaAtiva === 'valor_divergente' ? '#86198f' : '#6b7280',
+                  color: abaAtiva === 'valor_divergente' ? 'var(--dk-tx-86198f, #86198f)' : 'var(--dk-tx-6b7280, #6b7280)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1109,8 +1109,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <span>Divergências de Valor/Status</span>
                 <span
                   style={{
-                    background: abaAtiva === 'valor_divergente' ? '#fae8ff' : '#f3f4f6',
-                    color: abaAtiva === 'valor_divergente' ? '#86198f' : '#374151',
+                    background: abaAtiva === 'valor_divergente' ? 'var(--dk-bg-fae8ff, #fae8ff)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                    color: abaAtiva === 'valor_divergente' ? 'var(--dk-tx-86198f, #86198f)' : 'var(--dk-tx-374151, #374151)',
                     padding: '2px 8px',
                     borderRadius: 99,
                     fontSize: 13.5,
@@ -1134,7 +1134,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                   border: 'none',
                   borderBottom: abaAtiva === 'conciliado' ? '3px solid #15803d' : '3px solid transparent',
                   background: 'transparent',
-                  color: abaAtiva === 'conciliado' ? '#15803d' : '#6b7280',
+                  color: abaAtiva === 'conciliado' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-6b7280, #6b7280)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1144,8 +1144,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <span>Conciliadas (100%)</span>
                 <span
                   style={{
-                    background: abaAtiva === 'conciliado' ? '#dcfce7' : '#f3f4f6',
-                    color: abaAtiva === 'conciliado' ? '#15803d' : '#374151',
+                    background: abaAtiva === 'conciliado' ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                    color: abaAtiva === 'conciliado' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-374151, #374151)',
                     padding: '2px 8px',
                     borderRadius: 99,
                     fontSize: 13.5,
@@ -1169,7 +1169,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                   border: 'none',
                   borderBottom: abaAtiva === 'todas' ? '3px solid #1f2937' : '3px solid transparent',
                   background: 'transparent',
-                  color: abaAtiva === 'todas' ? '#1f2937' : '#6b7280',
+                  color: abaAtiva === 'todas' ? 'var(--dk-tx-1f2937, #1f2937)' : 'var(--dk-tx-6b7280, #6b7280)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1179,8 +1179,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <span>Todas as Notas</span>
                 <span
                   style={{
-                    background: '#f3f4f6',
-                    color: '#374151',
+                    background: 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                    color: 'var(--dk-tx-374151, #374151)',
                     padding: '2px 8px',
                     borderRadius: 99,
                     fontSize: 13.5,
@@ -1270,34 +1270,34 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                 <option value="saida">Apenas Saídas (Vendas/Prestados)</option>
               </select>
 
-              <div style={{ fontSize: 14.5, color: '#6b7280', marginLeft: 'auto' }}>
+              <div style={{ fontSize: 14.5, color: 'var(--dk-tx-6b7280, #6b7280)', marginLeft: 'auto' }}>
                 Exibindo <strong>{itensFiltrados.length}</strong> de {resultado.itens.length} registros
               </div>
             </div>
 
             {/* TABELA DE RESULTADOS */}
-            <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, overflow: 'hidden' }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 12, overflow: 'hidden' }}>
               <div style={{ overflowX: 'auto' }}>
                 <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14.5 }}>
                   <thead>
-                    <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb', textAlign: 'left' }}>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, color: '#374151' }}>Status / Apontamento</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151' }}>Tipo</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151' }}>Nº / Série</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151' }}>Emissão</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151' }}>Operação</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151' }}>Contraparte (Cliente / Fornecedor)</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151', textAlign: 'right' }}>Valor SPED</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151', textAlign: 'right' }}>Valor Sistema</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151', textAlign: 'right' }}>Diferença</th>
-                      <th style={{ padding: '12px 14px', fontWeight: 600, color: '#374151' }}>Chave de Acesso</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, color: '#374151' }}>Análise / Motivo</th>
+                    <tr style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', textAlign: 'left' }}>
+                      <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Status / Apontamento</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Tipo</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Nº / Série</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Emissão</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Operação</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Contraparte (Cliente / Fornecedor)</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', textAlign: 'right' }}>Valor SPED</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', textAlign: 'right' }}>Valor Sistema</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', textAlign: 'right' }}>Diferença</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Chave de Acesso</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Análise / Motivo</th>
                     </tr>
                   </thead>
                   <tbody>
                     {itensPaginados.length === 0 ? (
                       <tr>
-                        <td colSpan={11} style={{ textAlign: 'center', padding: '40px 16px', color: '#6b7280' }}>
+                        <td colSpan={11} style={{ textAlign: 'center', padding: '40px 16px', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                           Nenhum documento encontrado com os filtros selecionados.
                         </td>
                       </tr>
@@ -1313,8 +1313,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                           <tr
                             key={item.id}
                             style={{
-                              borderBottom: '1px solid #f3f4f6',
-                              background: isOmissaoSped ? '#fefefe' : '#ffffff',
+                              borderBottom: '1px solid var(--dk-bd-f3f4f6, #f3f4f6)',
+                              background: isOmissaoSped ? 'var(--dk-bg-fefefe, #fefefe)' : 'var(--dk-bg-ffffff, #ffffff)',
                             }}
                           >
                             {/* STATUS */}
@@ -1325,8 +1325,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 4,
-                                    background: '#fee2e2',
-                                    color: '#991b1b',
+                                    background: 'var(--dk-bg-fee2e2, #fee2e2)',
+                                    color: 'var(--dk-tx-991b1b, #991b1b)',
                                     padding: '3px 8px',
                                     borderRadius: 6,
                                     fontSize: 13.5,
@@ -1342,8 +1342,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 4,
-                                    background: '#fef3c7',
-                                    color: '#92400e',
+                                    background: 'var(--dk-bg-fef3c7, #fef3c7)',
+                                    color: 'var(--dk-tx-92400e, #92400e)',
                                     padding: '3px 8px',
                                     borderRadius: 6,
                                     fontSize: 13.5,
@@ -1359,8 +1359,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 4,
-                                    background: '#fae8ff',
-                                    color: '#86198f',
+                                    background: 'var(--dk-bg-fae8ff, #fae8ff)',
+                                    color: 'var(--dk-tx-86198f, #86198f)',
                                     padding: '3px 8px',
                                     borderRadius: 6,
                                     fontSize: 13.5,
@@ -1376,8 +1376,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 4,
-                                    background: '#ffedd5',
-                                    color: '#9a3412',
+                                    background: 'var(--dk-bg-ffedd5, #ffedd5)',
+                                    color: 'var(--dk-tx-9a3412, #9a3412)',
                                     padding: '3px 8px',
                                     borderRadius: 6,
                                     fontSize: 13.5,
@@ -1393,8 +1393,8 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 4,
-                                    background: '#dcfce7',
-                                    color: '#15803d',
+                                    background: 'var(--dk-bg-dcfce7, #dcfce7)',
+                                    color: 'var(--dk-tx-15803d, #15803d)',
                                     padding: '3px 8px',
                                     borderRadius: 6,
                                     fontSize: 13.5,
@@ -1412,16 +1412,16 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                 style={{
                                   background:
                                     item.tipoDoc === 'nfe'
-                                      ? '#fee2e2'
+                                      ? 'var(--dk-bg-fee2e2, #fee2e2)'
                                       : item.tipoDoc === 'cte'
-                                      ? '#e0e7ff'
-                                      : '#ecfdf5',
+                                      ? 'var(--dk-bg-e0e7ff, #e0e7ff)'
+                                      : 'var(--dk-bg-ecfdf5, #ecfdf5)',
                                   color:
                                     item.tipoDoc === 'nfe'
-                                      ? '#991b1b'
+                                      ? 'var(--dk-tx-991b1b, #991b1b)'
                                       : item.tipoDoc === 'cte'
-                                      ? '#3730a3'
-                                      : '#065f46',
+                                      ? 'var(--dk-tx-3730a3, #3730a3)'
+                                      : 'var(--dk-tx-065f46, #065f46)',
                                   padding: '2px 7px',
                                   borderRadius: 4,
                                   fontSize: 13,
@@ -1433,24 +1433,24 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                             </td>
 
                             {/* NUMERO / SERIE */}
-                            <td style={{ padding: '12px 14px', fontWeight: 600, color: '#111827' }}>
+                            <td style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--dk-tx-111827, #111827)' }}>
                               {item.numero || 'S/N'}
-                              {item.serie && <span style={{ fontSize: 13, color: '#6b7280' }}> / {item.serie}</span>}
+                              {item.serie && <span style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}> / {item.serie}</span>}
                             </td>
 
                             {/* EMISSAO */}
-                            <td style={{ padding: '12px 14px', color: '#4b5563', whiteSpace: 'nowrap' }}>
+                            <td style={{ padding: '12px 14px', color: 'var(--dk-tx-4b5563, #4b5563)', whiteSpace: 'nowrap' }}>
                               {fmt.date(item.dataEmissao)}
                             </td>
 
                             {/* OPERAÇÃO */}
                             <td style={{ padding: '12px 14px' }}>
                               {item.operacao === 'entrada' ? (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#1d4ed8', fontSize: 14, fontWeight: 500 }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontSize: 14, fontWeight: 500 }}>
                                   <ArrowDownLeft size={13} /> Entrada
                                 </span>
                               ) : (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#047857', fontSize: 14, fontWeight: 500 }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--dk-tx-047857, #047857)', fontSize: 14, fontWeight: 500 }}>
                                   <ArrowUpRight size={13} /> Saída
                                 </span>
                               )}
@@ -1458,23 +1458,23 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
 
                             {/* CONTRAPARTE */}
                             <td style={{ padding: '12px 14px', maxWidth: 220 }}>
-                              <div style={{ fontWeight: 600, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <div style={{ fontWeight: 600, color: 'var(--dk-tx-111827, #111827)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {item.participanteNome || 'Não identificado'}
                               </div>
                               {item.participanteCnpjCpf && (
-                                <div style={{ fontSize: 13, color: '#6b7280' }}>
+                                <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                                   {item.participanteCnpjCpf}
                                 </div>
                               )}
                             </td>
 
                             {/* VALOR SPED */}
-                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600, color: '#374151' }}>
+                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>
                               {item.valorSped != null ? fmt.currency(item.valorSped) : <span style={{ color: '#9ca3af' }}>—</span>}
                             </td>
 
                             {/* VALOR SISTEMA */}
-                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600, color: '#374151' }}>
+                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>
                               {item.valorSistema != null ? fmt.currency(item.valorSistema) : <span style={{ color: '#9ca3af' }}>—</span>}
                             </td>
 
@@ -1484,7 +1484,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                 padding: '12px 14px',
                                 textAlign: 'right',
                                 fontWeight: 700,
-                                color: item.diferencaValor !== 0 ? '#dc2626' : '#16a34a',
+                                color: item.diferencaValor !== 0 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)',
                               }}
                             >
                               {item.diferencaValor !== 0 ? fmt.currency(item.diferencaValor) : 'R$ 0,00'}
@@ -1499,7 +1499,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                     style={{
                                       fontFamily: 'monospace',
                                       fontSize: 13,
-                                      color: '#4b5563',
+                                      color: 'var(--dk-tx-4b5563, #4b5563)',
                                       maxWidth: 120,
                                       overflow: 'hidden',
                                       textOverflow: 'ellipsis',
@@ -1516,7 +1516,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                                       background: 'none',
                                       border: 'none',
                                       cursor: 'pointer',
-                                      color: copiouChave === item.chave ? '#16a34a' : '#9ca3af',
+                                      color: copiouChave === item.chave ? 'var(--dk-tx-16a34a, #16a34a)' : '#9ca3af',
                                       padding: 2,
                                     }}
                                   >
@@ -1529,7 +1529,7 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                             </td>
 
                             {/* MOTIVO */}
-                            <td style={{ padding: '12px 16px', maxWidth: 260, fontSize: 14, color: '#4b5563' }}>
+                            <td style={{ padding: '12px 16px', maxWidth: 260, fontSize: 14, color: 'var(--dk-tx-4b5563, #4b5563)' }}>
                               {item.motivo}
                             </td>
                           </tr>
@@ -1548,12 +1548,12 @@ Responda em Português do Brasil com linguagem profissional e objetiva de audito
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     padding: '12px 20px',
-                    borderTop: '1px solid #e5e7eb',
-                    background: '#f9fafb',
+                    borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: 'var(--dk-bg-f9fafb, #f9fafb)',
                     fontSize: 14.5,
                   }}
                 >
-                  <div style={{ color: '#6b7280' }}>
+                  <div style={{ color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                     Página <strong>{paginaAtual}</strong> de <strong>{totalPaginas}</strong>
                   </div>
 

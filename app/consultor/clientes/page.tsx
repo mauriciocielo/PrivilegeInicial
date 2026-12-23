@@ -256,7 +256,7 @@ export default function ClientesPage() {
                 <div className="stat-value" style={{ fontSize: 16, color: 'var(--red)' }}>{fmt.currency(totalPagar)}</div>
               </div>
               <div className="stat-card" style={{ borderLeft: '3px solid #f59e0b' }}>
-                <div className="stat-icon" style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}><IcoLandmark size={20} strokeWidth={2} aria-hidden /></div>
+                <div className="stat-icon" style={{ background: 'rgba(245,158,11,0.12)', color: 'var(--dk-tx-f59e0b, #f59e0b)' }}><IcoLandmark size={20} strokeWidth={2} aria-hidden /></div>
                 <div className="stat-label">Total Pago a Fornecedor</div>
                 <div className="stat-value" style={{ fontSize: 16 }}>{fmt.currency(totalPago)}</div>
               </div>

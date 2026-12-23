@@ -940,27 +940,27 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
   // Se nenhuma empresa estiver selecionada: tela idêntica à de NFS-e
   if (!empresaIdSelecionada) {
     return (
-      <div className="page-body" style={{ background: '#fdfdfd', minHeight: '100%', padding: '24px 32px' }}>
+      <div className="page-body" style={{ background: 'var(--dk-bg-fdfdfd, #fdfdfd)', minHeight: '100%', padding: '24px 32px' }}>
         <div
           style={{
             maxWidth: 780,
             margin: '48px auto',
             padding: '40px',
-            background: '#fff',
-            border: '1px solid #e5e5e5',
+            background: 'var(--dk-bg-ffffff, #fff)',
+            border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
             borderRadius: 24,
             boxShadow: '0 4px 6px -1px rgba(0,0,0,0.03)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#600000', marginBottom: 6 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--dk-tx-600000, #600000)', marginBottom: 6 }}>
                 Módulo SEFAZ • NF-e Mercadorias (Destinadas & Emitidas)
               </div>
-              <h3 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: '#000', margin: '0 0 6px', lineHeight: 1.1 }}>
+              <h3 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-000000, #000)', margin: '0 0 6px', lineHeight: 1.1 }}>
                 Escolha a empresa para consultar NF-e
               </h3>
-              <p style={{ fontSize: 15.5, color: '#525252', margin: 0, lineHeight: 1.5 }}>
+              <p style={{ fontSize: 15.5, color: 'var(--dk-tx-525252, #525252)', margin: 0, lineHeight: 1.5 }}>
                 Consulte notas destinadas (compras), notas emitidas (vendas), realize manifestação do destinatário e baixe XMLs e DANFEs.
               </p>
             </div>
@@ -976,14 +976,14 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           <div
             className="search-bar"
             style={{
-              background: '#f9fafb',
-              border: '1px solid #e5e5e5',
+              background: 'var(--dk-bg-f9fafb, #f9fafb)',
+              border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
               borderRadius: 12,
               padding: '10px 14px',
               marginBottom: 16,
             }}
           >
-            <Search size={16} style={{ color: '#525252' }} />
+            <Search size={16} style={{ color: 'var(--dk-tx-525252, #525252)' }} />
             <input
               placeholder="Pesquisar empresa por razão social, nome fantasia ou CNPJ..."
               value={filtroEmpresaTexto}
@@ -991,9 +991,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             />
           </div>
 
-          <div style={{ maxHeight: 420, overflowY: 'auto', border: '1px solid #e5e5e5', borderRadius: 14 }}>
+          <div style={{ maxHeight: 420, overflowY: 'auto', border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', borderRadius: 14 }}>
             {empresasFiltradas.length === 0 ? (
-              <div style={{ padding: '32px 20px', textAlign: 'center', color: '#525252', fontSize: 15 }}>
+              <div style={{ padding: '32px 20px', textAlign: 'center', color: 'var(--dk-tx-525252, #525252)', fontSize: 15 }}>
                 {carregandoEmpresas ? 'Carregando empresas...' : 'Nenhuma empresa encontrada com os filtros informados.'}
               </div>
             ) : (
@@ -1018,22 +1018,22 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                       }}
                     >
                       <td>
-                        <div style={{ fontWeight: 600, fontSize: 15, color: '#171717' }}>{emp.razaoSocial}</div>
+                        <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--dk-tx-171717, #171717)' }}>{emp.razaoSocial}</div>
                         {emp.nomeFantasia && emp.nomeFantasia !== emp.razaoSocial && (
-                          <div style={{ fontSize: 13.5, color: '#525252' }}>{emp.nomeFantasia}</div>
+                          <div style={{ fontSize: 13.5, color: 'var(--dk-tx-525252, #525252)' }}>{emp.nomeFantasia}</div>
                         )}
                       </td>
-                      <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: '#525252' }}>{formatCnpj(emp.cnpj)}</td>
+                      <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: 'var(--dk-tx-525252, #525252)' }}>{formatCnpj(emp.cnpj)}</td>
                       <td>
                         {emp.certificado === 'propria' ? (
                           <span className="badge badge-green">A1 Próprio</span>
                         ) : emp.certificado === 'escritorio' ? (
                           <span className="badge badge-green">Procuração Ativa</span>
                         ) : (
-                          <span className="badge" style={{ background: '#fef2f2', color: '#991b1b' }}>Sem Certificado</span>
+                          <span className="badge" style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-991b1b, #991b1b)' }}>Sem Certificado</span>
                         )}
                       </td>
-                      <td style={{ fontSize: 14.5, color: '#171717', fontWeight: 600 }}>{emp.totalNotas}</td>
+                      <td style={{ fontSize: 14.5, color: 'var(--dk-tx-171717, #171717)', fontWeight: 600 }}>{emp.totalNotas}</td>
                       <td style={{ textAlign: 'right' }}>
                         <button
                           type="button"
@@ -1078,7 +1078,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
     borderRadius: 8,
     fontSize: 13.5,
     fontWeight: 500,
-    color: 'var(--text-primary, #141413)',
+    color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
     cursor: 'pointer',
   };
 
@@ -1093,7 +1093,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <span
               style={{
                 background: 'var(--accent-glow, rgba(96, 0, 0, 0.08))',
-                color: 'var(--accent, #600000)',
+                color: 'var(--accent, var(--dk-tx-600000, #600000))',
                 border: '1px solid rgba(96, 0, 0, 0.18)',
                 fontSize: 11.5,
                 fontWeight: 700,
@@ -1111,9 +1111,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           </h1>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 14.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 600 }}>
+            <div style={{ fontSize: 14.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', fontWeight: 600 }}>
               {empresaAtual?.razaoSocial || empresaAtual?.nomeFantasia}
-              {empresaAtual?.cnpj ? <span style={{ fontWeight: 400, color: 'var(--text-muted, #6e6c66)' }}>{` · CNPJ ${formatCnpj(empresaAtual.cnpj)}`}</span> : ''}
+              {empresaAtual?.cnpj ? <span style={{ fontWeight: 400, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{` · CNPJ ${formatCnpj(empresaAtual.cnpj)}`}</span> : ''}
             </div>
 
             <button
@@ -1170,8 +1170,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   top: 'calc(100% + 8px)',
                   right: 0,
                   zIndex: 100,
-                  background: '#ffffff',
-                  border: '1px solid var(--border, #e6e4de)',
+                  background: 'var(--dk-bg-ffffff, #ffffff)',
+                  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                   borderRadius: 14,
                   padding: 8,
                   minWidth: 250,
@@ -1233,13 +1233,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
         {empresaAtual && (
           <div
             style={{
-              background: 'var(--bg-card, #ffffff)',
-              border: '1px solid var(--border, #e6e4de)',
+              background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+              border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
               borderRadius: 12,
               padding: '12px 18px',
               marginBottom: 18,
               fontSize: 14,
-              color: 'var(--text-secondary, #4a4945)',
+              color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -1258,7 +1258,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   flexShrink: 0,
                 }}
               />
-              <strong style={{ color: 'var(--text-primary, #141413)' }}>
+              <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                 {empresaAtual.certificado === 'propria'
                   ? `Certificado A1 Próprio (válido até ${formatData(empresaAtual.certValidoAte)})`
                   : empresaAtual.certificado === 'escritorio'
@@ -1270,14 +1270,14 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 {monitorAtual?.apenasNoturno ? ' (noturno 22h–05h)' : ' (contínuo 24h)'}.
               </span>
               {monitorAtual?.ultimaConsultaEm && (
-                <span style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                   Última consulta: {new Date(monitorAtual.ultimaConsultaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 500, cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', fontWeight: 500, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={monitorAtual?.ativo !== false}
@@ -1287,7 +1287,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 <span>Auto-Monitor</span>
               </label>
 
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 500, cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', fontWeight: 500, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={monitorAtual?.apenasNoturno ?? false}
@@ -1306,7 +1306,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
         {empresaAtual && monitorAtual && (monitorAtual.ultimoStatus === '656' || monitorAtual.ultimaMensagem?.includes('656') || (monitorAtual.ultNsu && monitorAtual.maxNsu && BigInt(monitorAtual.maxNsu) > BigInt(monitorAtual.ultNsu))) && (
           <div
             style={{
-              background: '#fffbeb',
+              background: 'var(--dk-bg-fffbeb, #fffbeb)',
               border: '1px solid #fcd34d',
               borderRadius: 12,
               padding: '14px 18px',
@@ -1321,17 +1321,17 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div style={{ display: 'flex', gap: 12, flex: 1, minWidth: 280 }}>
               <AlertTriangle size={18} color="#b45309" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong style={{ fontSize: 14.5, color: '#92400e', display: 'block', marginBottom: 2 }}>
+                <strong style={{ fontSize: 14.5, color: 'var(--dk-tx-92400e, #92400e)', display: 'block', marginBottom: 2 }}>
                   Aviso da SEFAZ: Conflito de NSU / Consumo Indevido (Rejeição 656)
                 </strong>
-                <p style={{ margin: 0, fontSize: 13.5, color: '#78350f', lineHeight: 1.45 }}>
+                <p style={{ margin: 0, fontSize: 13.5, color: 'var(--dk-tx-78350f, #78350f)', lineHeight: 1.45 }}>
                   {monitorAtual.ultimaMensagem || 'A SEFAZ exige que a consulta siga o último NSU distribuído.'}
                   {monitorAtual.ultNsu && monitorAtual.maxNsu && (
                     <span style={{ display: 'block', marginTop: 4, fontWeight: 500 }}>
                       Ponteiro do sistema: <strong>{monitorAtual.ultNsu}</strong> · Maior NSU na SEFAZ: <strong>{monitorAtual.maxNsu}</strong>
                     </span>
                   )}
-                  <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: '#92400e' }}>
+                  <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: 'var(--dk-tx-92400e, #92400e)' }}>
                     Dica: Outro software consultou com este certificado e avançou os NSUs. Aguarde o bloqueio de 1h da SEFAZ ou importe os XMLs em Ferramentas.
                   </span>
                 </p>
@@ -1344,9 +1344,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 className="btn btn-secondary btn-sm"
                 onClick={() => handleSincronizarNsu(empresaAtual.id)}
                 style={{
-                  background: '#ffffff',
+                  background: 'var(--dk-bg-ffffff, #ffffff)',
                   border: '1px solid #f59e0b',
-                  color: '#b45309',
+                  color: 'var(--dk-tx-b45309, #b45309)',
                   fontSize: 13.5,
                   fontWeight: 600,
                 }}
@@ -1387,7 +1387,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorEmitidas)}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
               {totais.qtdEmitidas} nota(s) faturadas pelo CNPJ
             </div>
           </div>
@@ -1402,7 +1402,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div className="saas-bento-kpi-val">
               {totais.comXmlCount}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
               {totais.apenasResumo > 0 ? `${totais.apenasResumo} em formato de resumo SEFAZ` : 'Todos com arquivo XML baixado'}
             </div>
           </div>
@@ -1417,7 +1417,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div className="saas-bento-kpi-val">
               {fmt.currency(totais.valorTotal)}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
               {totais.quantidade} documento(s) fiscal(is) no período
             </div>
           </div>
@@ -1426,8 +1426,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
         {/* Seletor de Abas Principal — rail limpo sem poluição */}
         <div
           style={{
-            background: 'var(--bg-card, #ffffff)',
-            border: '1px solid var(--border, #e6e4de)',
+            background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+            border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
             borderRadius: 14,
             padding: '10px 14px',
             marginBottom: 16,
@@ -1438,13 +1438,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             gap: 12,
           }}
         >
-          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary, #efede8)', padding: 4, borderRadius: 10, gap: 4, overflowX: 'auto', maxWidth: '100%' }}>
+          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', padding: 4, borderRadius: 10, gap: 4, overflowX: 'auto', maxWidth: '100%' }}>
             <button
               type="button"
               onClick={() => { setAbaPrincipal('recebidas'); setFiltroStatusRapido('todas'); }}
               style={{
                 background: abaPrincipal === 'recebidas' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'recebidas' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'recebidas' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1461,7 +1461,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               onClick={() => { setAbaPrincipal('emitidas'); setFiltroStatusRapido('todas'); }}
               style={{
                 background: abaPrincipal === 'emitidas' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'emitidas' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'emitidas' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1478,7 +1478,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               onClick={() => { setAbaPrincipal('todas'); setFiltroStatusRapido('todas'); }}
               style={{
                 background: abaPrincipal === 'todas' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'todas' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'todas' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1495,7 +1495,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               onClick={() => setAbaPrincipal('grafico')}
               style={{
                 background: abaPrincipal === 'grafico' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'grafico' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'grafico' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1516,7 +1516,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               onClick={() => setAbaPrincipal('certificados')}
               style={{
                 background: abaPrincipal === 'certificados' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'certificados' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'certificados' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1534,8 +1534,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               {totaisCertificados.vencendo30d > 0 && (
                 <span
                   style={{
-                    background: '#fef3c7',
-                    color: '#92400e',
+                    background: 'var(--dk-bg-fef3c7, #fef3c7)',
+                    color: 'var(--dk-tx-92400e, #92400e)',
                     fontSize: 12,
                     fontWeight: 700,
                     padding: '1px 6px',
@@ -1553,7 +1553,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               onClick={() => setAbaPrincipal('carteira')}
               style={{
                 background: abaPrincipal === 'carteira' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'carteira' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'carteira' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1570,7 +1570,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               onClick={() => setAbaPrincipal('logs')}
               style={{
                 background: abaPrincipal === 'logs' ? 'var(--accent, #600000)' : 'transparent',
-                color: abaPrincipal === 'logs' ? '#fff' : 'var(--text-secondary, #4a4945)',
+                color: abaPrincipal === 'logs' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                 border: 'none',
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -1592,7 +1592,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           {abaPrincipal !== 'carteira' && abaPrincipal !== 'certificados' && abaPrincipal !== 'grafico' && abaPrincipal !== 'logs' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 14, color: '#525252', fontWeight: 600 }}>Mês:</span>
+                <span style={{ fontSize: 14, color: 'var(--dk-tx-525252, #525252)', fontWeight: 600 }}>Mês:</span>
                 <input
                   type="month"
                   value={mesFiltro}
@@ -1600,9 +1600,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   style={{
                     padding: '6px 10px',
                     fontSize: 14.5,
-                    border: '1px solid #d4d4d8',
+                    border: '1px solid var(--dk-bd-d4d4d8, #d4d4d8)',
                     borderRadius: 8,
-                    background: '#fff',
+                    background: 'var(--dk-bg-ffffff, #fff)',
                     outline: 'none',
                   }}
                 />
@@ -1614,7 +1614,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   onClick={() => { setMesFiltro(''); setDataInicio(''); setDataFim(''); setBusca(''); setSituacaoFiltro(''); }}
                   style={{
                     fontSize: 14,
-                    color: '#600000',
+                    color: 'var(--dk-tx-600000, #600000)',
                     background: 'transparent',
                     border: 'none',
                     fontWeight: 600,
@@ -1663,13 +1663,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 style={{
                   flex: 1,
                   minWidth: 260,
-                  background: 'var(--bg-card, #ffffff)',
-                  border: '1px solid var(--border, #e6e4de)',
+                  background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+                  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                   borderRadius: 10,
                   padding: '8px 14px',
                 }}
               >
-                <Search size={15} style={{ color: 'var(--text-muted, #6e6c66)' }} />
+                <Search size={15} style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }} />
                 <input
                   placeholder="Buscar por fornecedor, cliente, chave de acesso, número da NF-e..."
                   value={busca}
@@ -1679,12 +1679,12 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
 
               <div
                 style={{
-                  background: 'var(--bg-secondary, #efede8)',
+                  background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))',
                   padding: 4,
                   borderRadius: 10,
                   display: 'inline-flex',
                   gap: 4,
-                  border: '1px solid var(--border, #e6e4de)',
+                  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                   flexWrap: 'wrap',
                 }}
               >
@@ -1702,8 +1702,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                       type="button"
                       onClick={() => setFiltroStatusRapido(item.key)}
                       style={{
-                        background: ativo ? '#ffffff' : 'transparent',
-                        color: ativo ? 'var(--text-primary, #141413)' : 'var(--text-secondary, #4a4945)',
+                        background: ativo ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
+                        color: ativo ? 'var(--text-primary, var(--dk-tx-141413, #141413))' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                         border: 'none',
                         padding: '6px 14px',
                         borderRadius: 8,
@@ -1731,12 +1731,12 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   alignItems: 'center',
                   gap: 12,
                   flexWrap: 'wrap',
-                  background: 'var(--bg-card, #ffffff)',
+                  background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
                   border: '1px solid var(--accent, #600000)',
                   borderRadius: 12,
                 }}
               >
-                <span style={{ fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
+                <span style={{ fontSize: 14.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                   <strong>{selecionadas.size}</strong> nota(s) selecionada(s) —{' '}
                   <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(valorSelecionadas)}</strong>
                 </span>
@@ -1840,8 +1840,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             {/* Tabela Principal de Notas */}
             <div
               style={{
-                background: '#fff',
-                border: '1px solid #e5e5e5',
+                background: 'var(--dk-bg-ffffff, #fff)',
+                border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
                 borderRadius: 20,
                 overflow: 'hidden',
                 boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)',
@@ -1872,8 +1872,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   <tbody>
                     {carregandoNotas ? (
                       <tr>
-                        <td colSpan={7} style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
-                          <RefreshCw size={22} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--accent, #600000)' }} />
+                        <td colSpan={7} style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
+                          <RefreshCw size={22} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--accent, var(--dk-tx-600000, #600000))' }} />
                           Carregando documentos fiscais da SEFAZ...
                         </td>
                       </tr>
@@ -1881,10 +1881,10 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                       <tr>
                         <td colSpan={7}>
                           <div style={{ padding: '56px 24px', textAlign: 'center' }}>
-                            <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--text-primary, #141413)', marginBottom: 6 }}>
+                            <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginBottom: 6 }}>
                               Nenhuma nota fiscal encontrada neste filtro
                             </h3>
-                            <p style={{ fontSize: 14.5, color: 'var(--text-muted, #6e6c66)', margin: 0 }}>
+                            <p style={{ fontSize: 14.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', margin: 0 }}>
                               Clique em &quot;Consultar SEFAZ Agora&quot; no topo ou ajuste o filtro de data e busca.
                             </p>
                           </div>
@@ -1909,26 +1909,26 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                               />
                             </td>
                             <td style={{ whiteSpace: 'nowrap' }}>
-                              <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)', fontVariantNumeric: 'tabular-nums' }}>
-                                {n.numero || '—'} {n.serie ? <span style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>S.{n.serie}</span> : null}
+                              <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontVariantNumeric: 'tabular-nums' }}>
+                                {n.numero || '—'} {n.serie ? <span style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>S.{n.serie}</span> : null}
                                 {ehCte && (
                                   <span className="badge badge-gold" style={{ marginLeft: 6, fontSize: 11, padding: '1px 6px' }}>
                                     CT-e
                                   </span>
                                 )}
                               </div>
-                              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>{formatData(n.dataEmissao)}</div>
+                              <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{formatData(n.dataEmissao)}</div>
                             </td>
                             <td>
-                              <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 14.5 }}>{contraparteNome}</div>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontSize: 14.5 }}>{contraparteNome}</div>
                               {contraparteDoc && (
-                                <div style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted, #6e6c66)' }}>
+                                <div style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                                   {formatCnpj(contraparteDoc)}
                                 </div>
                               )}
                             </td>
                             <td>
-                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary, #141413)' }}>
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                                 {ehCte ? (
                                   <><Truck size={13} color="#a88948" /> Frete (CT-e)</>
                                 ) : ehEmitida ? (
@@ -1937,7 +1937,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                   <><ArrowDownLeft size={13} color="#15803d" /> Recebida (Compra)</>
                                 )}
                               </div>
-                              <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                              <div style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginTop: 2 }}>
                                 {manif.rotulo}
                               </div>
                             </td>
@@ -1950,7 +1950,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                 <span className="badge badge-yellow">{n.situacao}</span>
                               )}
                             </td>
-                            <td style={{ textAlign: 'right', fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
+                            <td style={{ textAlign: 'right', fontWeight: 700, fontSize: 14.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                               {fmt.currency(n.valorNf)}
                             </td>
                             <td style={{ textAlign: 'right' }}>
@@ -1960,7 +1960,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                     type="button"
                                     onClick={() => manifestarNota(n.chaveAcesso, '210210')}
                                     className="btn btn-secondary btn-sm"
-                                    style={{ fontSize: 13, padding: '4px 10px', color: 'var(--accent, #600000)', fontWeight: 600 }}
+                                    style={{ fontSize: 13, padding: '4px 10px', color: 'var(--accent, var(--dk-tx-600000, #600000))', fontWeight: 600 }}
                                     title="Dar Ciência da Operação para liberar XML completo"
                                   >
                                     Ciência
@@ -1973,7 +1973,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                       type="button"
                                       onClick={() => handleBaixarXml(n.id, n.numero)}
                                       className="btn btn-secondary btn-sm"
-                                      style={{ background: '#fff', border: '1px solid #e5e5e5', fontSize: 13.5, padding: '3px 8px' }}
+                                      style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', fontSize: 13.5, padding: '3px 8px' }}
                                       title="Baixar arquivo XML"
                                     >
                                       XML
@@ -1982,7 +1982,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                       type="button"
                                       onClick={() => handleAbrirPdf(n.id)}
                                       className="btn btn-secondary btn-sm"
-                                      style={{ background: '#fff', border: '1px solid #e5e5e5', fontSize: 13.5, padding: '3px 8px' }}
+                                      style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', fontSize: 13.5, padding: '3px 8px' }}
                                       title="Visualizar ou Imprimir DANFE (PDF)"
                                     >
                                       PDF
@@ -1996,7 +1996,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                   type="button"
                                   onClick={() => setNotaDetalhe(n)}
                                   className="btn btn-secondary btn-sm"
-                                  style={{ background: '#fff', border: '1px solid #e5e5e5', fontSize: 13.5, padding: '3px 8px' }}
+                                  style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', fontSize: 13.5, padding: '3px 8px' }}
                                   title="Ver detalhes da nota e chave de acesso"
                                 >
                                   Ver
@@ -2010,8 +2010,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                         fontWeight: 700,
                                         padding: '3px 8px',
                                         borderRadius: 6,
-                                        background: '#dcfce7',
-                                        color: '#166534',
+                                        background: 'var(--dk-bg-dcfce7, #dcfce7)',
+                                        color: 'var(--dk-tx-166534, #166534)',
                                         whiteSpace: 'nowrap',
                                       }}
                                       title="Nota já importada para o Contas a Pagar"
@@ -2039,9 +2039,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                                       }
                                       className="btn btn-secondary btn-sm"
                                       style={{
-                                        background: '#f0fdf4',
-                                        border: '1px solid #86efac',
-                                        color: '#15803d',
+                                        background: 'var(--dk-bg-f0fdf4, #f0fdf4)',
+                                        border: '1px solid var(--dk-bd-86efac, #86efac)',
+                                        color: 'var(--dk-tx-15803d, #15803d)',
                                         fontSize: 13,
                                         fontWeight: 600,
                                         padding: '3px 8px',
@@ -2087,8 +2087,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
              ========================================================================= */
           <div
             style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
+              background: 'var(--dk-bg-ffffff, #fff)',
+              border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
               borderRadius: 20,
               padding: 24,
               boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)',
@@ -2099,14 +2099,14 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                   <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#600000' }} />
-                  <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#600000' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--dk-tx-600000, #600000)' }}>
                     Gestão Centralizada de Segurança ICP-Brasil
                   </span>
                 </div>
-                <h3 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', margin: '0 0 4px' }}>
+                <h3 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-171717, #171717)', margin: '0 0 4px' }}>
                   Controle de Certificados Digitais A1 & Procurações
                 </h3>
-                <p style={{ fontSize: 14.5, color: '#525252', margin: 0 }}>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-525252, #525252)', margin: 0 }}>
                   Monitore o ciclo de vida, expiração e cobertura de certificados A1 criptografados no cofre para NF-e e NFS-e Nacional.
                 </p>
               </div>
@@ -2134,54 +2134,54 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
 
             {/* 4 Cards de Métricas de Certificados */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 12, marginBottom: 22 }}>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
+              <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>Com Certificado A1 no Cofre</span>
+                  <span style={{ fontSize: 14, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Com Certificado A1 no Cofre</span>
                   <ShieldCheck size={16} color="#16a34a" />
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#0f172a' }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-0f172a, #0f172a)' }}>
                   {totaisCertificados.comA1}
                 </div>
-                <span style={{ fontSize: 13, color: '#16a34a' }}>
+                <span style={{ fontSize: 13, color: 'var(--dk-tx-16a34a, #16a34a)' }}>
                   Criptografia AES-256-GCM ativa
                 </span>
               </div>
 
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
+              <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>Com Procuração Eletrônica</span>
+                  <span style={{ fontSize: 14, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Com Procuração Eletrônica</span>
                   <FileText size={16} color="#2563eb" />
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#0f172a' }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--dk-tx-0f172a, #0f172a)' }}>
                   {totaisCertificados.comProcuracao}
                 </div>
-                <span style={{ fontSize: 13, color: '#2563eb' }}>
+                <span style={{ fontSize: 13, color: 'var(--dk-tx-2563eb, #2563eb)' }}>
                   Via Certificado da Matriz / Escritório
                 </span>
               </div>
 
-              <div style={{ background: totaisCertificados.vencendo30d > 0 ? '#fffbeb' : '#f8fafc', border: `1px solid ${totaisCertificados.vencendo30d > 0 ? '#fde68a' : '#e2e8f0'}`, borderRadius: 12, padding: 14 }}>
+              <div style={{ background: totaisCertificados.vencendo30d > 0 ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--dk-bg-f8fafc, #f8fafc)', border: `1px solid ${totaisCertificados.vencendo30d > 0 ? '#fde68a' : '#e2e8f0'}`, borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 14, color: totaisCertificados.vencendo30d > 0 ? '#b45309' : '#64748b', fontWeight: 600 }}>Vencendo em até 30 Dias</span>
+                  <span style={{ fontSize: 14, color: totaisCertificados.vencendo30d > 0 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Vencendo em até 30 Dias</span>
                   <Clock size={16} color={totaisCertificados.vencendo30d > 0 ? '#d97706' : '#94a3b8'} />
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: totaisCertificados.vencendo30d > 0 ? '#b45309' : '#0f172a' }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: totaisCertificados.vencendo30d > 0 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-0f172a, #0f172a)' }}>
                   {totaisCertificados.vencendo30d}
                 </div>
-                <span style={{ fontSize: 13, color: totaisCertificados.vencendo30d > 0 ? '#b45309' : '#64748b' }}>
+                <span style={{ fontSize: 13, color: totaisCertificados.vencendo30d > 0 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-64748b, #64748b)' }}>
                   {totaisCertificados.vencendo30d > 0 ? 'Atenção para renovação imediata' : 'Nenhum certificado expirando breve'}
                 </span>
               </div>
 
-              <div style={{ background: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#fef2f2' : '#f8fafc', border: `1px solid ${(totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#fecaca' : '#e2e8f0'}`, borderRadius: 12, padding: 14 }}>
+              <div style={{ background: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-f8fafc, #f8fafc)', border: `1px solid ${(totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#fecaca' : '#e2e8f0'}`, borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 14, color: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#b91c1c' : '#64748b', fontWeight: 600 }}>Vencidos ou Pendentes</span>
+                  <span style={{ fontSize: 14, color: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Vencidos ou Pendentes</span>
                   <AlertCircle size={16} color={(totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#dc2626' : '#94a3b8'} />
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#b91c1c' : '#0f172a' }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-0f172a, #0f172a)' }}>
                   {totaisCertificados.vencidos + totaisCertificados.semCert}
                 </div>
-                <span style={{ fontSize: 13, color: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? '#b91c1c' : '#64748b' }}>
+                <span style={{ fontSize: 13, color: (totaisCertificados.vencidos > 0 || totaisCertificados.semCert > 0) ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-64748b, #64748b)' }}>
                   {totaisCertificados.vencidos > 0 ? `${totaisCertificados.vencidos} vencido(s) • ${totaisCertificados.semCert} sem certificado` : `${totaisCertificados.semCert} sem certificado`}
                 </span>
               </div>
@@ -2200,9 +2200,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     fontWeight: 600,
                     borderRadius: 20,
                     border: '1px solid',
-                    borderColor: filtroCertificadoStatus === 'todos' ? '#600000' : '#e5e7eb',
-                    background: filtroCertificadoStatus === 'todos' ? '#600000' : '#ffffff',
-                    color: filtroCertificadoStatus === 'todos' ? '#ffffff' : '#4b5563',
+                    borderColor: filtroCertificadoStatus === 'todos' ? '#600000' : 'var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: filtroCertificadoStatus === 'todos' ? '#600000' : 'var(--dk-bg-ffffff, #ffffff)',
+                    color: filtroCertificadoStatus === 'todos' ? '#ffffff' : 'var(--dk-tx-4b5563, #4b5563)',
                     cursor: 'pointer',
                   }}
                 >
@@ -2217,9 +2217,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     fontWeight: 600,
                     borderRadius: 20,
                     border: '1px solid',
-                    borderColor: filtroCertificadoStatus === 'validos' ? '#16a34a' : '#e5e7eb',
-                    background: filtroCertificadoStatus === 'validos' ? '#16a34a' : '#ffffff',
-                    color: filtroCertificadoStatus === 'validos' ? '#ffffff' : '#4b5563',
+                    borderColor: filtroCertificadoStatus === 'validos' ? '#16a34a' : 'var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: filtroCertificadoStatus === 'validos' ? '#16a34a' : 'var(--dk-bg-ffffff, #ffffff)',
+                    color: filtroCertificadoStatus === 'validos' ? '#ffffff' : 'var(--dk-tx-4b5563, #4b5563)',
                     cursor: 'pointer',
                   }}
                 >
@@ -2234,9 +2234,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     fontWeight: 600,
                     borderRadius: 20,
                     border: '1px solid',
-                    borderColor: filtroCertificadoStatus === 'vencendo' ? '#d97706' : '#e5e7eb',
-                    background: filtroCertificadoStatus === 'vencendo' ? '#d97706' : '#ffffff',
-                    color: filtroCertificadoStatus === 'vencendo' ? '#ffffff' : '#4b5563',
+                    borderColor: filtroCertificadoStatus === 'vencendo' ? '#d97706' : 'var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: filtroCertificadoStatus === 'vencendo' ? '#d97706' : 'var(--dk-bg-ffffff, #ffffff)',
+                    color: filtroCertificadoStatus === 'vencendo' ? '#ffffff' : 'var(--dk-tx-4b5563, #4b5563)',
                     cursor: 'pointer',
                   }}
                 >
@@ -2252,9 +2252,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                       fontWeight: 600,
                       borderRadius: 20,
                       border: '1px solid',
-                      borderColor: filtroCertificadoStatus === 'vencidos' ? '#dc2626' : '#e5e7eb',
-                      background: filtroCertificadoStatus === 'vencidos' ? '#dc2626' : '#ffffff',
-                      color: filtroCertificadoStatus === 'vencidos' ? '#ffffff' : '#4b5563',
+                      borderColor: filtroCertificadoStatus === 'vencidos' ? '#dc2626' : 'var(--dk-bd-e5e7eb, #e5e7eb)',
+                      background: filtroCertificadoStatus === 'vencidos' ? '#dc2626' : 'var(--dk-bg-ffffff, #ffffff)',
+                      color: filtroCertificadoStatus === 'vencidos' ? '#ffffff' : 'var(--dk-tx-4b5563, #4b5563)',
                       cursor: 'pointer',
                     }}
                   >
@@ -2270,9 +2270,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     fontWeight: 600,
                     borderRadius: 20,
                     border: '1px solid',
-                    borderColor: filtroCertificadoStatus === 'procuracao' ? '#2563eb' : '#e5e7eb',
-                    background: filtroCertificadoStatus === 'procuracao' ? '#2563eb' : '#ffffff',
-                    color: filtroCertificadoStatus === 'procuracao' ? '#ffffff' : '#4b5563',
+                    borderColor: filtroCertificadoStatus === 'procuracao' ? '#2563eb' : 'var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: filtroCertificadoStatus === 'procuracao' ? '#2563eb' : 'var(--dk-bg-ffffff, #ffffff)',
+                    color: filtroCertificadoStatus === 'procuracao' ? '#ffffff' : 'var(--dk-tx-4b5563, #4b5563)',
                     cursor: 'pointer',
                   }}
                 >
@@ -2287,9 +2287,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     fontWeight: 600,
                     borderRadius: 20,
                     border: '1px solid',
-                    borderColor: filtroCertificadoStatus === 'sem_cert' ? '#4b5563' : '#e5e7eb',
-                    background: filtroCertificadoStatus === 'sem_cert' ? '#4b5563' : '#ffffff',
-                    color: filtroCertificadoStatus === 'sem_cert' ? '#ffffff' : '#4b5563',
+                    borderColor: filtroCertificadoStatus === 'sem_cert' ? '#4b5563' : 'var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: filtroCertificadoStatus === 'sem_cert' ? '#4b5563' : 'var(--dk-bg-ffffff, #ffffff)',
+                    color: filtroCertificadoStatus === 'sem_cert' ? '#ffffff' : 'var(--dk-tx-4b5563, #4b5563)',
                     cursor: 'pointer',
                   }}
                 >
@@ -2302,8 +2302,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 <div
                   className="search-bar"
                   style={{
-                    background: '#f9fafb',
-                    border: '1px solid #e5e5e5',
+                    background: 'var(--dk-bg-f9fafb, #f9fafb)',
+                    border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
                     borderRadius: 10,
                     padding: '7px 12px',
                     width: 260,
@@ -2312,7 +2312,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                     gap: 8,
                   }}
                 >
-                  <Search size={14} style={{ color: '#6b7280' }} />
+                  <Search size={14} style={{ color: 'var(--dk-tx-6b7280, #6b7280)' }} />
                   <input
                     value={buscaCertificadoTexto}
                     onChange={(e) => setBuscaCertificadoTexto(e.target.value)}
@@ -2336,10 +2336,10 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   style={{
                     padding: '7px 10px',
                     fontSize: 14,
-                    border: '1px solid #e5e5e5',
+                    border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
                     borderRadius: 10,
-                    background: '#ffffff',
-                    color: '#374151',
+                    background: 'var(--dk-bg-ffffff, #ffffff)',
+                    color: 'var(--dk-tx-374151, #374151)',
                     outline: 'none',
                     cursor: 'pointer',
                   }}
@@ -2353,22 +2353,22 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             </div>
 
             {/* Tabela de Controle de Certificados */}
-            <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 12 }}>
+            <div style={{ overflowX: 'auto', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 12 }}>
               <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14.5 }}>
                 <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e5e7eb', textAlign: 'left' }}>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>Empresa</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>Cobertura & Modalidade</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>Titular ICP-Brasil</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>Validade do Certificado</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>Situação</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569', textAlign: 'right' }}>Ações</th>
+                  <tr style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', textAlign: 'left' }}>
+                    <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-475569, #475569)' }}>Empresa</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-475569, #475569)' }}>Cobertura & Modalidade</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-475569, #475569)' }}>Titular ICP-Brasil</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-475569, #475569)' }}>Validade do Certificado</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-475569, #475569)' }}>Situação</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--dk-tx-475569, #475569)', textAlign: 'right' }}>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
                   {empresasCertificadosFiltradas.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>
+                      <td colSpan={6} style={{ padding: 40, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)' }}>
                         Nenhuma empresa encontrada com os filtros selecionados.
                       </td>
                     </tr>
@@ -2382,42 +2382,42 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                       if (dtValidade && diasRestantes !== null) {
                         if (diasRestantes < 0) {
                           statusBadge = (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-b91c1c, #b91c1c)', border: '1px solid var(--dk-bd-fecaca, #fecaca)' }}>
                               <AlertCircle size={12} /> Expirado há {Math.abs(diasRestantes)}d
                             </span>
                           );
                         } else if (diasRestantes <= 30) {
                           statusBadge = (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: 'var(--dk-bg-fffbeb, #fffbeb)', color: 'var(--dk-tx-b45309, #b45309)', border: '1px solid var(--dk-bd-fde68a, #fde68a)' }}>
                               <Clock size={12} /> Vence em {diasRestantes}d
                             </span>
                           );
                         } else {
                           statusBadge = (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', color: 'var(--dk-tx-166534, #166534)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
                               <CheckCircle2 size={12} /> Válido ({diasRestantes}d)
                             </span>
                           );
                         }
                       } else if (emp.certificado === 'escritorio' || emp.procuracaoStatus === 'ativa') {
                         statusBadge = (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-1e40af, #1e40af)', border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' }}>
                             <FileText size={12} /> Procuração Ativa
                           </span>
                         );
                       } else {
                         statusBadge = (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, fontSize: 13.5, fontWeight: 600, background: 'var(--dk-bg-f1f5f9, #f1f5f9)', color: 'var(--dk-tx-64748b, #64748b)', border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)' }}>
                             Pendente
                           </span>
                         );
                       }
 
                       return (
-                        <tr key={emp.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <tr key={emp.id} style={{ borderBottom: '1px solid var(--dk-bd-f1f5f9, #f1f5f9)' }}>
                           <td style={{ padding: '12px 16px' }}>
-                            <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{emp.razaoSocial}</div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: '#64748b' }}>
+                            <div style={{ fontWeight: 600, color: 'var(--dk-tx-0f172a, #0f172a)', marginBottom: 2 }}>{emp.razaoSocial}</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: 'var(--dk-tx-64748b, #64748b)' }}>
                               <span>CNPJ: {emp.cnpj}</span>
                               <button
                                 type="button"
@@ -2437,26 +2437,26 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <ShieldCheck size={15} color="#16a34a" />
                                 <div>
-                                  <div style={{ fontWeight: 600, color: '#166534', fontSize: 14 }}>A1 no Cofre Seguro</div>
-                                  <div style={{ fontSize: 13, color: '#64748b' }}>Criptografia AES-256</div>
+                                  <div style={{ fontWeight: 600, color: 'var(--dk-tx-166534, #166534)', fontSize: 14 }}>A1 no Cofre Seguro</div>
+                                  <div style={{ fontSize: 13, color: 'var(--dk-tx-64748b, #64748b)' }}>Criptografia AES-256</div>
                                 </div>
                               </div>
                             ) : emp.certificado === 'escritorio' || emp.procuracaoStatus === 'ativa' ? (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <FileText size={15} color="#2563eb" />
                                 <div>
-                                  <div style={{ fontWeight: 600, color: '#1e40af', fontSize: 14 }}>Procuração Eletrônica</div>
-                                  <div style={{ fontSize: 13, color: '#64748b' }}>Certificado do Escritório</div>
+                                  <div style={{ fontWeight: 600, color: 'var(--dk-tx-1e40af, #1e40af)', fontSize: 14 }}>Procuração Eletrônica</div>
+                                  <div style={{ fontSize: 13, color: 'var(--dk-tx-64748b, #64748b)' }}>Certificado do Escritório</div>
                                 </div>
                               </div>
                             ) : (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <AlertCircle size={15} color="#94a3b8" />
-                                <span style={{ fontSize: 14, color: '#64748b' }}>Sem certificado</span>
+                                <span style={{ fontSize: 14, color: 'var(--dk-tx-64748b, #64748b)' }}>Sem certificado</span>
                               </div>
                             )}
                           </td>
-                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#334155' }}>
+                          <td style={{ padding: '12px 16px', fontSize: 14, color: 'var(--dk-tx-334155, #334155)' }}>
                             {emp.certTitular ? (
                               <span title={emp.certTitular} style={{ display: 'block', maxWidth: 220, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {emp.certTitular}
@@ -2468,7 +2468,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                           <td style={{ padding: '12px 16px', fontSize: 14 }}>
                             {dtValidade ? (
                               <div>
-                                <span style={{ fontWeight: 500, color: '#0f172a' }}>{dtValidade.toLocaleDateString('pt-BR')}</span>
+                                <span style={{ fontWeight: 500, color: 'var(--dk-tx-0f172a, #0f172a)' }}>{dtValidade.toLocaleDateString('pt-BR')}</span>
                               </div>
                             ) : (
                               <span style={{ color: '#94a3b8' }}>Não informado</span>
@@ -2522,8 +2522,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
              ========================================================================= */
           <div
             style={{
-              background: '#fff',
-              border: '1px solid #e5e5e5',
+              background: 'var(--dk-bg-ffffff, #fff)',
+              border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
               borderRadius: 20,
               padding: 24,
               boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)',
@@ -2531,10 +2531,10 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 14 }}>
               <div>
-                <h3 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', margin: '0 0 4px' }}>
+                <h3 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-171717, #171717)', margin: '0 0 4px' }}>
                   Carteira de Clientes & Empresas Monitoradas
                 </h3>
-                <p style={{ fontSize: 14.5, color: '#525252', margin: 0 }}>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-525252, #525252)', margin: 0 }}>
                   Acompanhe a situação do certificado A1, procuração eletrônica e auto-monitoramento de todas as empresas cadastradas.
                 </p>
               </div>
@@ -2543,14 +2543,14 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 <div
                   className="search-bar"
                   style={{
-                    background: '#f9fafb',
-                    border: '1px solid #e5e5e5',
+                    background: 'var(--dk-bg-f9fafb, #f9fafb)',
+                    border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
                     borderRadius: 10,
                     padding: '8px 12px',
                     width: 280,
                   }}
                 >
-                  <Search size={14} style={{ color: '#525252' }} />
+                  <Search size={14} style={{ color: 'var(--dk-tx-525252, #525252)' }} />
                   <input
                     placeholder="Filtrar por nome ou CNPJ..."
                     value={filtroEmpresaTexto}
@@ -2585,12 +2585,12 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   {empresasFiltradas.map(emp => (
                     <tr key={emp.id}>
                       <td>
-                        <div style={{ fontWeight: 600, fontSize: 15, color: '#171717' }}>{emp.razaoSocial}</div>
+                        <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--dk-tx-171717, #171717)' }}>{emp.razaoSocial}</div>
                         {emp.nomeFantasia && emp.nomeFantasia !== emp.razaoSocial && (
-                          <div style={{ fontSize: 13.5, color: '#525252' }}>{emp.nomeFantasia}</div>
+                          <div style={{ fontSize: 13.5, color: 'var(--dk-tx-525252, #525252)' }}>{emp.nomeFantasia}</div>
                         )}
                       </td>
-                      <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: '#525252' }}>{formatCnpj(emp.cnpj)}</td>
+                      <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 14, color: 'var(--dk-tx-525252, #525252)' }}>{formatCnpj(emp.cnpj)}</td>
                       <td>
                         {emp.certificado === 'propria' ? (
                           <span className="badge badge-green">A1 Próprio ({formatData(emp.certValidoAte)})</span>
@@ -2622,7 +2622,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                           <span>{emp.monitor?.apenasNoturno ? '22h–05h' : '24h'}</span>
                         </label>
                       </td>
-                      <td style={{ fontWeight: 600, fontSize: 15, color: '#171717' }}>{emp.totalNotas}</td>
+                      <td style={{ fontWeight: 600, fontSize: 15, color: 'var(--dk-tx-171717, #171717)' }}>{emp.totalNotas}</td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <button
@@ -2664,13 +2664,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
       {/* MODAL DE DETALHES DA NOTA */}
       {notaDetalhe && (
         <div className="modal-overlay" style={{ background: 'rgba(0,0,0,0.6)', zIndex: 9999 }}>
-          <div className="modal" style={{ maxWidth: 640, width: '95%', background: '#ffffff', borderRadius: 16, padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '18px 24px', borderBottom: '1px solid #e5e5e5', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#fafafa' }}>
+          <div className="modal" style={{ maxWidth: 640, width: '95%', background: 'var(--dk-bg-ffffff, #ffffff)', borderRadius: 16, padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--dk-bg-fafafa, #fafafa)' }}>
               <div>
-                <h3 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color: '#111827', margin: 0 }}>
+                <h3 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-111827, #111827)', margin: 0 }}>
                   NF-e {notaDetalhe.numero || 'Sem número'} {notaDetalhe.serie ? `(Série ${notaDetalhe.serie})` : ''}
                 </h3>
-                <span style={{ fontSize: 14, color: '#525252' }}>
+                <span style={{ fontSize: 14, color: 'var(--dk-tx-525252, #525252)' }}>
                   Detalhes do Documento Fiscal Eletrônico
                 </span>
               </div>
@@ -2678,7 +2678,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                 type="button"
                 className="modal-close"
                 onClick={() => setNotaDetalhe(null)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 18, color: '#525252' }}
+                style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 18, color: 'var(--dk-tx-525252, #525252)' }}
               >
                 ✕
               </button>
@@ -2687,15 +2687,15 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div style={{ padding: 24 }}>
               {/* Chave de Acesso */}
               <div style={{ marginBottom: 20 }}>
-                <label style={{ fontSize: 13, fontWeight: 600, color: '#525252', textTransform: 'uppercase', letterSpacing: '.05em' }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)', textTransform: 'uppercase', letterSpacing: '.05em' }}>
                   Chave de Acesso (44 dígitos)
                 </label>
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  background: '#f9fafb', padding: '10px 14px', borderRadius: 8,
-                  border: '1px solid #e5e5e5', marginTop: 4
+                  background: 'var(--dk-bg-f9fafb, #f9fafb)', padding: '10px 14px', borderRadius: 8,
+                  border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', marginTop: 4
                 }}>
-                  <span style={{ fontFamily: 'monospace', fontSize: 14.5, color: '#111827', letterSpacing: '.03em', wordBreak: 'break-all' }}>
+                  <span style={{ fontFamily: 'monospace', fontSize: 14.5, color: 'var(--dk-tx-111827, #111827)', letterSpacing: '.03em', wordBreak: 'break-all' }}>
                     {formatChave(notaDetalhe.chaveAcesso)}
                   </span>
                   <button
@@ -2712,25 +2712,25 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               {/* Informações da Nota */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#6b7280', textTransform: 'uppercase', fontWeight: 600 }}>Emitente (Fornecedor)</div>
-                  <div style={{ fontSize: 15.5, fontWeight: 600, color: '#111827', marginTop: 2 }}>{notaDetalhe.emitenteNome}</div>
-                  <div style={{ fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: '#6b7280' }}>CNPJ: {formatCnpj(notaDetalhe.emitenteCnpj)}</div>
+                  <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase', fontWeight: 600 }}>Emitente (Fornecedor)</div>
+                  <div style={{ fontSize: 15.5, fontWeight: 600, color: 'var(--dk-tx-111827, #111827)', marginTop: 2 }}>{notaDetalhe.emitenteNome}</div>
+                  <div style={{ fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'var(--dk-tx-6b7280, #6b7280)' }}>CNPJ: {formatCnpj(notaDetalhe.emitenteCnpj)}</div>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: 13, color: '#6b7280', textTransform: 'uppercase', fontWeight: 600 }}>Valor Total da NF</div>
-                  <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: '#16a34a', marginTop: 2 }}>
+                  <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase', fontWeight: 600 }}>Valor Total da NF</div>
+                  <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-16a34a, #16a34a)', marginTop: 2 }}>
                     {fmt.currency(notaDetalhe.valorNf)}
                   </div>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: 13, color: '#6b7280', textTransform: 'uppercase', fontWeight: 600 }}>Data de Emissão</div>
-                  <div style={{ fontSize: 15, color: '#111827', marginTop: 2 }}>{formatData(notaDetalhe.dataEmissao)}</div>
+                  <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase', fontWeight: 600 }}>Data de Emissão</div>
+                  <div style={{ fontSize: 15, color: 'var(--dk-tx-111827, #111827)', marginTop: 2 }}>{formatData(notaDetalhe.dataEmissao)}</div>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: 13, color: '#6b7280', textTransform: 'uppercase', fontWeight: 600 }}>Situação SEFAZ</div>
+                  <div style={{ fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase', fontWeight: 600 }}>Situação SEFAZ</div>
                   <div style={{ marginTop: 2 }}>
                     {notaDetalhe.situacao === 'autorizada' ? (
                       <span className="badge badge-green">Autorizada</span>
@@ -2744,7 +2744,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               </div>
 
               {/* Ações dentro do modal */}
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 16, borderTop: '1px solid #e5e5e5' }}>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 16, borderTop: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)' }}>
                 {notaDetalhe.possuiXml ? (
                   <>
                     <button
@@ -2868,11 +2868,11 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             style={{
               maxWidth: 820,
               width: '100%',
-              background: '#fff',
+              background: 'var(--dk-bg-ffffff, #fff)',
               borderRadius: 20,
               boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
               overflow: 'hidden',
-              border: '1px solid #e5e5e5',
+              border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
               display: 'flex',
               flexDirection: 'column',
               maxHeight: '90vh',
@@ -2882,7 +2882,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div
               style={{
                 padding: '24px 28px 20px',
-                borderBottom: '1px solid #f0f0f0',
+                borderBottom: '1px solid var(--dk-bd-f0f0f0, #f0f0f0)',
                 display: 'flex',
                 alignItems: 'flex-start',
                 justifyContent: 'space-between',
@@ -2890,13 +2890,13 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               }}
             >
               <div>
-                <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#600000', marginBottom: 4 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dk-tx-600000, #600000)', marginBottom: 4 }}>
                   Módulo Fiscal • Carteira SEFAZ
                 </div>
-                <h3 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: '#000', margin: '0 0 4px', lineHeight: 1.1 }}>
+                <h3 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-000000, #000)', margin: '0 0 4px', lineHeight: 1.1 }}>
                   Escolha a Empresa para Operar NF-e
                 </h3>
-                <p style={{ fontSize: 14.5, color: '#525252', margin: 0 }}>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-525252, #525252)', margin: 0 }}>
                   Selecione qualquer cliente cadastrado para consultar notas destinadas (compras), emitidas (vendas) e manifestação.
                 </p>
               </div>
@@ -2918,12 +2918,12 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             </div>
 
             {/* Barra de Busca */}
-            <div style={{ padding: '16px 28px 12px', background: '#fafafa', borderBottom: '1px solid #f0f0f0' }}>
+            <div style={{ padding: '16px 28px 12px', background: 'var(--dk-bg-fafafa, #fafafa)', borderBottom: '1px solid var(--dk-bd-f0f0f0, #f0f0f0)' }}>
               <div
                 className="search-bar"
                 style={{
-                  background: '#fff',
-                  border: '1px solid #e5e5e5',
+                  background: 'var(--dk-bg-ffffff, #fff)',
+                  border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
                   borderRadius: 12,
                   padding: '9px 14px',
                   display: 'flex',
@@ -2931,7 +2931,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   gap: 10,
                 }}
               >
-                <Search size={16} style={{ color: '#525252', flexShrink: 0 }} />
+                <Search size={16} style={{ color: 'var(--dk-tx-525252, #525252)', flexShrink: 0 }} />
                 <input
                   placeholder="Pesquisar por razão social, nome fantasia ou CNPJ..."
                   value={buscaModalEmpresa}
@@ -2949,7 +2949,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                   </button>
                 )}
               </div>
-              <div style={{ marginTop: 8, fontSize: 14, color: '#71717a', display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ marginTop: 8, fontSize: 14, color: 'var(--dk-tx-71717a, #71717a)', display: 'flex', justifyContent: 'space-between' }}>
                 <span>
                   {empresasModalFiltradas.length} empresa(s) encontrada(s)
                 </span>
@@ -2964,18 +2964,18 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             {/* Lista / Tabela de Empresas */}
             <div style={{ padding: '0 28px', overflowY: 'auto', flex: 1, maxHeight: 420 }}>
               {empresasModalFiltradas.length === 0 ? (
-                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#525252', fontSize: 15 }}>
+                <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--dk-tx-525252, #525252)', fontSize: 15 }}>
                   Nenhuma empresa encontrada com os termos digitados.
                 </div>
               ) : (
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead style={{ position: 'sticky', top: 0, background: '#fff', zIndex: 1, borderBottom: '1px solid #e5e5e5' }}>
+                  <thead style={{ position: 'sticky', top: 0, background: 'var(--dk-bg-ffffff, #fff)', zIndex: 1, borderBottom: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)' }}>
                     <tr>
-                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: '#525252', textTransform: 'uppercase' }}>Empresa</th>
-                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: '#525252', textTransform: 'uppercase' }}>CNPJ</th>
-                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: '#525252', textTransform: 'uppercase' }}>Certificado</th>
-                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: '#525252', textTransform: 'uppercase' }}>Notas</th>
-                      <th style={{ padding: '12px 8px', textAlign: 'right', fontSize: 13.5, fontWeight: 600, color: '#525252', textTransform: 'uppercase' }}>Ação</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)', textTransform: 'uppercase' }}>Empresa</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)', textTransform: 'uppercase' }}>CNPJ</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)', textTransform: 'uppercase' }}>Certificado</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'left', fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)', textTransform: 'uppercase' }}>Notas</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'right', fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)', textTransform: 'uppercase' }}>Ação</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2985,9 +2985,9 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                         <tr
                           key={emp.id}
                           style={{
-                            borderBottom: '1px solid #f4f4f5',
+                            borderBottom: '1px solid var(--dk-bd-f4f4f5, #f4f4f5)',
                             cursor: 'pointer',
-                            background: isAtual ? '#f0fdf4' : 'transparent',
+                            background: isAtual ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'transparent',
                           }}
                           onClick={() => {
                             setEmpresaIdSelecionada(emp.id);
@@ -2998,14 +2998,14 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                         >
                           <td style={{ padding: '12px 8px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ fontWeight: 600, fontSize: 15, color: '#171717' }}>{emp.razaoSocial}</span>
+                              <span style={{ fontWeight: 600, fontSize: 15, color: 'var(--dk-tx-171717, #171717)' }}>{emp.razaoSocial}</span>
                               {isAtual && <span className="badge badge-green" style={{ fontSize: 12.5, padding: '2px 6px' }}>Atual</span>}
                             </div>
                             {emp.nomeFantasia && emp.nomeFantasia !== emp.razaoSocial && (
-                              <div style={{ fontSize: 13.5, color: '#525252' }}>{emp.nomeFantasia}</div>
+                              <div style={{ fontSize: 13.5, color: 'var(--dk-tx-525252, #525252)' }}>{emp.nomeFantasia}</div>
                             )}
                           </td>
-                          <td style={{ padding: '12px 8px', fontFamily: 'monospace', fontSize: 14, color: '#525252' }}>
+                          <td style={{ padding: '12px 8px', fontFamily: 'monospace', fontSize: 14, color: 'var(--dk-tx-525252, #525252)' }}>
                             {formatCnpj(emp.cnpj)}
                           </td>
                           <td style={{ padding: '12px 8px' }}>
@@ -3014,10 +3014,10 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
                             ) : emp.certificado === 'escritorio' ? (
                               <span className="badge badge-green" style={{ fontSize: 13 }}>Procuração</span>
                             ) : (
-                              <span className="badge" style={{ background: '#fef2f2', color: '#991b1b', fontSize: 13 }}>Sem Certificado</span>
+                              <span className="badge" style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-991b1b, #991b1b)', fontSize: 13 }}>Sem Certificado</span>
                             )}
                           </td>
-                          <td style={{ padding: '12px 8px', fontSize: 14.5, color: '#171717', fontWeight: 600 }}>
+                          <td style={{ padding: '12px 8px', fontSize: 14.5, color: 'var(--dk-tx-171717, #171717)', fontWeight: 600 }}>
                             {emp.totalNotas}
                           </td>
                           <td style={{ padding: '12px 8px', textAlign: 'right' }}>
@@ -3053,8 +3053,8 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
             <div
               style={{
                 padding: '16px 28px',
-                borderTop: '1px solid #f0f0f0',
-                background: '#fafafa',
+                borderTop: '1px solid var(--dk-bd-f0f0f0, #f0f0f0)',
+                background: 'var(--dk-bg-fafafa, #fafafa)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -3063,7 +3063,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ background: '#fff', border: '1px solid #e5e5e5', fontSize: 14.5 }}
+                style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)', fontSize: 14.5 }}
                 onClick={() => {
                   setShowTrocarEmpresaModal(false);
                   setShowCadastrarCnpjModal(true);
@@ -3075,7 +3075,7 @@ export default function NfeDestinadasPainel({ modoCliente = false }: { modoClien
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ background: '#fff', border: '1px solid #d4d4d8', fontSize: 14.5 }}
+                style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-d4d4d8, #d4d4d8)', fontSize: 14.5 }}
                 onClick={() => setShowTrocarEmpresaModal(false)}
               >
                 Fechar

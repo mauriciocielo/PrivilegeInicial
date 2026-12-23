@@ -1191,21 +1191,21 @@ export default function AgendaPage() {
                   fontWeight: 700,
                   padding: '2px 8px',
                   borderRadius: 6,
-                  background: task.completed ? '#dcfce7' : isGoogle ? '#eff6ff' : '#fef2f2',
-                  color: task.completed ? '#15803d' : isGoogle ? '#1d4ed8' : '#7f1d1d',
+                  background: task.completed ? 'var(--dk-bg-dcfce7, #dcfce7)' : isGoogle ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-fef2f2, #fef2f2)',
+                  color: task.completed ? 'var(--dk-tx-15803d, #15803d)' : isGoogle ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--dk-tx-7f1d1d, #7f1d1d)',
                 }}
               >
                 <Clock size={11} /> {task.horario || '--:--'}
               </span>
               {isGoogle && (
-                <span style={{ fontSize: 10.5, fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '2px 7px', borderRadius: 6 }}>
+                <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-2563eb, #2563eb)', background: 'var(--dk-bg-eff6ff, #eff6ff)', padding: '2px 7px', borderRadius: 6 }}>
                   Google
                 </span>
               )}
               {grupoEmp && (
                 <span
                   title={`Grupo vinculado: ${grupoEmp.groupName}`}
-                  style={{ fontSize: 10.5, fontWeight: 700, color: '#15803d', background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '1px 7px', borderRadius: 6 }}
+                  style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)', background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', padding: '1px 7px', borderRadius: 6 }}
                 >
                   Grupo WPP
                 </span>
@@ -1232,7 +1232,7 @@ export default function AgendaPage() {
                   title="Dossiê Pré-Reunião com IA (Caixa, Vencidos, NFS-e, Certificado)"
                   disabled={carregandoDossieTaskId === task.id}
                   onClick={() => abrirDossiePreReuniao(task)}
-                  style={{ color: '#600000', opacity: carregandoDossieTaskId === task.id ? 0.45 : 1 }}
+                  style={{ color: 'var(--dk-tx-600000, #600000)', opacity: carregandoDossieTaskId === task.id ? 0.45 : 1 }}
                 >
                   <Sparkles size={14} />
                 </button>
@@ -1244,7 +1244,7 @@ export default function AgendaPage() {
                     setAtaTopicos('');
                     setAtaEnviarGrupo(Boolean(grupoEmp?.groupJid));
                   }}
-                  style={{ color: '#2563eb' }}
+                  style={{ color: 'var(--dk-tx-2563eb, #2563eb)' }}
                 >
                   <FileText size={14} />
                 </button>
@@ -1255,7 +1255,7 @@ export default function AgendaPage() {
               title={grupoEmp ? `Enviar no grupo "${grupoEmp.groupName}"` : 'Enviar no WhatsApp (via 46 99980-0010)'}
               disabled={enviandoWppTaskId === task.id}
               onClick={() => enviarCompromissoWhatsApp(task, dataBrCurta)}
-              style={{ color: '#15803d', opacity: enviandoWppTaskId === task.id ? 0.45 : 1 }}
+              style={{ color: 'var(--dk-tx-15803d, #15803d)', opacity: enviandoWppTaskId === task.id ? 0.45 : 1 }}
             >
               <MessageSquare size={14} />
             </button>
@@ -1269,11 +1269,11 @@ export default function AgendaPage() {
               className="agenda-icon-btn"
               title={task.completed ? 'Marcar como pendente' : 'Concluir compromisso'}
               onClick={() => handleToggleComplete(task)}
-              style={{ color: task.completed ? '#16a34a' : undefined }}
+              style={{ color: task.completed ? 'var(--dk-tx-16a34a, #16a34a)' : undefined }}
             >
               <Check size={14} />
             </button>
-            <button className="agenda-icon-btn" title="Excluir" onClick={() => handleDelete(task)} style={{ color: '#dc2626' }}>
+            <button className="agenda-icon-btn" title="Excluir" onClick={() => handleDelete(task)} style={{ color: 'var(--dk-tx-dc2626, #dc2626)' }}>
               <Trash2 size={14} />
             </button>
           </div>
@@ -1370,14 +1370,14 @@ export default function AgendaPage() {
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <div className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Calendar size={22} style={{ color: '#600000' }} />
+            <Calendar size={22} style={{ color: 'var(--dk-tx-600000, #600000)' }} />
             Agenda Executiva
           </div>
           <div className="page-subtitle">Compromissos da consultoria com sincronização Google Calendar e avisos automáticos nos grupos dos clientes.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {googleConectado ? (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: (googlePermanentSupported && googleHasRefreshToken) ? '#f0fdf4' : '#fffbeb', border: `1px solid ${(googlePermanentSupported && googleHasRefreshToken) ? '#bbf7d0' : '#fde68a'}`, borderRadius: 10, padding: '4px 10px' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: (googlePermanentSupported && googleHasRefreshToken) ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-fffbeb, #fffbeb)', border: `1px solid ${(googlePermanentSupported && googleHasRefreshToken) ? '#bbf7d0' : '#fde68a'}`, borderRadius: 10, padding: '4px 10px' }}>
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: (googlePermanentSupported && googleHasRefreshToken) ? '#16a34a' : '#d97706' }} />
               <span
                 title={
@@ -1387,7 +1387,7 @@ export default function AgendaPage() {
                       ? 'Conectado sem refresh_token — clique em Sair e conecte novamente para ativar o modo permanente'
                       : 'Modo temporário (1h) — adicione GOOGLE_CLIENT_SECRET nas variáveis do servidor'
                 }
-                style={{ fontSize: 12, fontWeight: 700, color: (googlePermanentSupported && googleHasRefreshToken) ? '#15803d' : '#b45309' }}
+                style={{ fontSize: 12, fontWeight: 700, color: (googlePermanentSupported && googleHasRefreshToken) ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)' }}
               >
                 {googlePermanentSupported && googleHasRefreshToken ? 'Google Permanente' : 'Google (1h)'}
               </span>
@@ -1396,7 +1396,7 @@ export default function AgendaPage() {
                 onClick={sincronizarAgora}
                 disabled={sincronizando}
                 title="Sincronizar Google Calendar agora"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 600, padding: '2px 4px' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-15803d, #15803d)', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 600, padding: '2px 4px' }}
               >
                 <RefreshCw size={12} className={sincronizando ? 'animate-spin' : ''} />
                 {sincronizando ? 'Sincronizando...' : 'Sincronizar'}
@@ -1405,13 +1405,13 @@ export default function AgendaPage() {
                 type="button"
                 onClick={desconectarGoogle}
                 title="Desconectar conta Google"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: 11, padding: '2px 4px' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-64748b, #64748b)', fontSize: 11, padding: '2px 4px' }}
               >
                 Sair
               </button>
             </div>
           ) : (
-            <button className="btn btn-secondary btn-sm" onClick={() => loginGoogle()} style={{ background: '#fff', border: '1px solid #d1d5db', color: '#374151' }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => loginGoogle()} style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-d1d5db, #d1d5db)', color: 'var(--dk-tx-374151, #374151)' }}>
               <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="" style={{ width: 14, height: 14, marginRight: 6, verticalAlign: -2 }} />
               Conectar Google
             </button>
@@ -1445,7 +1445,7 @@ export default function AgendaPage() {
               setShowGruposModal(true);
               carregarVinculosGrupos(true);
             }}
-            style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', fontWeight: 600 }}
+            style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}
           >
             <Users size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
             Grupos ({Object.keys(vinculosGrupos).length})
@@ -1473,11 +1473,11 @@ export default function AgendaPage() {
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>Hoje</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.2, marginTop: 2 }}>{resumoKpis.hojeTotal}</div>
-              <div style={{ fontSize: 11.5, color: resumoKpis.hojePendentes > 0 ? '#600000' : '#16a34a', fontWeight: 600 }}>
+              <div style={{ fontSize: 11.5, color: resumoKpis.hojePendentes > 0 ? 'var(--dk-tx-600000, #600000)' : 'var(--dk-tx-16a34a, #16a34a)', fontWeight: 600 }}>
                 {resumoKpis.hojePendentes > 0 ? `${resumoKpis.hojePendentes} pendente(s)` : 'Dia em dia'}
               </div>
             </div>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#fef2f2', color: '#600000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-600000, #600000)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Clock size={18} />
             </div>
           </div>
@@ -1494,7 +1494,7 @@ export default function AgendaPage() {
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.2, marginTop: 2 }}>{resumoKpis.prox7Dias}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Pendentes na semana</div>
             </div>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-2563eb, #2563eb)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Calendar size={18} />
             </div>
           </div>
@@ -1508,11 +1508,11 @@ export default function AgendaPage() {
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.2, marginTop: 2 }}>
                 {resumoKpis.mesPendentes + resumoKpis.mesConcluidos}
               </div>
-              <div style={{ fontSize: 11.5, color: '#16a34a', fontWeight: 600 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-16a34a, #16a34a)', fontWeight: 600 }}>
                 {resumoKpis.mesConcluidos} concluído(s)
               </div>
             </div>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', color: 'var(--dk-tx-16a34a, #16a34a)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <CheckCircle2 size={18} />
             </div>
           </div>
@@ -1527,9 +1527,9 @@ export default function AgendaPage() {
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>Grupos WhatsApp</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.2, marginTop: 2 }}>{Object.keys(vinculosGrupos).length}</div>
-              <div style={{ fontSize: 11.5, color: '#15803d', fontWeight: 600 }}>Lembretes 1d / 1h ativos</div>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}>Lembretes 1d / 1h ativos</div>
             </div>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#f0fdf4', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', color: 'var(--dk-tx-15803d, #15803d)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Users size={18} />
             </div>
           </div>
@@ -1592,7 +1592,7 @@ export default function AgendaPage() {
                     background: view === v.id ? 'var(--bg-card)' : 'transparent',
                     boxShadow: view === v.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                     fontWeight: view === v.id ? 700 : 500,
-                    color: view === v.id ? '#600000' : 'var(--text-muted)',
+                    color: view === v.id ? 'var(--dk-tx-600000, #600000)' : 'var(--text-muted)',
                   }}
                 >
                   {v.icon} {v.label}
@@ -1677,7 +1677,7 @@ export default function AgendaPage() {
                   setFiltroConsultorId('');
                   setFiltroStatus('todos');
                 }}
-                style={{ fontSize: 12, color: '#dc2626' }}
+                style={{ fontSize: 12, color: 'var(--dk-tx-dc2626, #dc2626)' }}
               >
                 Limpar
               </button>
@@ -1723,11 +1723,11 @@ export default function AgendaPage() {
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span style={{ fontSize: 13.5, fontWeight: 800, color: iso === hojeStr ? '#600000' : 'var(--text-primary)' }}>
+                              <span style={{ fontSize: 13.5, fontWeight: 800, color: iso === hojeStr ? 'var(--dk-tx-600000, #600000)' : 'var(--text-primary)' }}>
                                 {DIAS_SEMANA[dt.getDay()]} · {diaNum} de {MESES[mes - 1]}
                               </span>
                               {badgeDia && (
-                                <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: iso === hojeStr ? '#600000' : '#eff6ff', color: iso === hojeStr ? '#fff' : '#2563eb' }}>
+                                <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: iso === hojeStr ? '#600000' : 'var(--dk-bg-eff6ff, #eff6ff)', color: iso === hojeStr ? '#fff' : 'var(--dk-tx-2563eb, #2563eb)' }}>
                                   {badgeDia}
                                 </span>
                               )}
@@ -1736,7 +1736,7 @@ export default function AgendaPage() {
                               type="button"
                               className="btn btn-ghost btn-sm"
                               onClick={() => abrirNovo(iso)}
-                              style={{ fontSize: 11.5, color: '#600000' }}
+                              style={{ fontSize: 11.5, color: 'var(--dk-tx-600000, #600000)' }}
                             >
                               + Adicionar
                             </button>
@@ -1803,7 +1803,7 @@ export default function AgendaPage() {
                               fontSize: 12.5,
                               fontWeight: dia.isHoje || isSelected ? 800 : 600,
                               background: dia.isHoje ? '#600000' : isSelected ? 'rgba(96,0,0,0.12)' : 'transparent',
-                              color: dia.isHoje ? '#fff' : isSelected ? '#600000' : 'var(--text-primary)',
+                              color: dia.isHoje ? '#fff' : isSelected ? 'var(--dk-tx-600000, #600000)' : 'var(--text-primary)',
                             }}
                           >
                             {dia.date.getDate()}
@@ -1824,7 +1824,7 @@ export default function AgendaPage() {
                                     : isGoogle
                                       ? 'rgba(37,99,235,0.11)'
                                       : 'rgba(96,0,0,0.1)',
-                                  color: t.completed ? '#15803d' : isGoogle ? '#1d4ed8' : '#7f1d1d',
+                                  color: t.completed ? 'var(--dk-tx-15803d, #15803d)' : isGoogle ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--dk-tx-7f1d1d, #7f1d1d)',
                                   textDecoration: t.completed ? 'line-through' : 'none',
                                   opacity: t.completed ? 0.65 : 1,
                                 }}
@@ -1835,7 +1835,7 @@ export default function AgendaPage() {
                             );
                           })}
                           {resto > 0 && (
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#600000', padding: '1px 5px' }}>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-600000, #600000)', padding: '1px 5px' }}>
                               +{resto} mais
                             </div>
                           )}
@@ -1862,7 +1862,7 @@ export default function AgendaPage() {
               }}
             >
               <div>
-                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: selectedDayIso === hojeStr ? '#600000' : 'var(--text-muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: selectedDayIso === hojeStr ? 'var(--dk-tx-600000, #600000)' : 'var(--text-muted)' }}>
                   {DIAS_SEMANA[dataSelecionadaObj.getDay()]} {selectedDayIso === hojeStr ? '• HOJE' : selectedDayIso === amanhaStr ? '• AMANHÃ' : ''}
                 </div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>
@@ -1963,9 +1963,9 @@ export default function AgendaPage() {
               </div>
 
               {/* Google Calendar Invite + Google Meet */}
-              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe' }}>
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-eff6ff, #eff6ff)', border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-                  <label className="form-label" style={{ fontWeight: 700, fontSize: 12, color: '#1e40af', margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <label className="form-label" style={{ fontWeight: 700, fontSize: 12, color: 'var(--dk-tx-1e40af, #1e40af)', margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Mail size={13} /> Invite no Google Calendar (e-mails convidados)
                   </label>
                   <button
@@ -1983,7 +1983,7 @@ export default function AgendaPage() {
                       }
                       setConvidadosEmails(Array.from(lista).join(', '));
                     }}
-                    style={{ background: '#fff', border: '1px solid #93c5fd', borderRadius: 6, padding: '2px 8px', fontSize: 11, fontWeight: 600, color: '#1d4ed8', cursor: 'pointer' }}
+                    style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-93c5fd, #93c5fd)', borderRadius: 6, padding: '2px 8px', fontSize: 11, fontWeight: 600, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', cursor: 'pointer' }}
                   >
                     + Puxar e-mails
                   </button>
@@ -1994,9 +1994,9 @@ export default function AgendaPage() {
                   placeholder="cliente@empresa.com.br, consultor@privilege..."
                   value={convidadosEmails}
                   onChange={e => setConvidadosEmails(e.target.value)}
-                  style={{ background: '#fff', fontSize: 12.5 }}
+                  style={{ background: 'var(--dk-bg-ffffff, #fff)', fontSize: 12.5 }}
                 />
-                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#1e3a8a', marginTop: 8, cursor: 'pointer' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: 'var(--dk-tx-1e3a8a, #1e3a8a)', marginTop: 8, cursor: 'pointer' }}>
                   <input
                     type="checkbox"
                     checked={gerarGoogleMeet}
@@ -2074,8 +2074,8 @@ export default function AgendaPage() {
               </div>
 
               {newTask.empresaId && vinculosGrupos[newTask.empresaId] && (
-                <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', cursor: 'pointer' }}>
                     <input
                       type="checkbox"
                       checked={avisarGrupoAoSalvar}
@@ -2086,13 +2086,13 @@ export default function AgendaPage() {
                       <strong>{vinculosGrupos[newTask.empresaId].groupName}</strong>
                     </span>
                   </label>
-                  <div style={{ fontSize: 11, color: '#166534', marginTop: 4 }}>
+                  <div style={{ fontSize: 11, color: 'var(--dk-tx-166534, #166534)', marginTop: 4 }}>
                     Lembretes automáticos de <strong>1 dia antes</strong> e <strong>1 hora antes</strong> serão disparados 24h pelo servidor.
                   </div>
                 </div>
               )}
 
-              <div style={{ padding: '10px 12px', borderRadius: 10, background: enviarWppAgenda ? '#f0fdf4' : 'var(--bg-base)', border: `1px solid ${enviarWppAgenda ? '#bbf7d0' : 'var(--border)'}` }}>
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: enviarWppAgenda ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--bg-base)', border: `1px solid ${enviarWppAgenda ? '#bbf7d0' : 'var(--border)'}` }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -2135,7 +2135,7 @@ export default function AgendaPage() {
               <X size={18} />
             </button>
             <h3 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Sparkles size={18} style={{ color: '#600000' }} /> Dossiê Pré-Reunião — {dossieModal.dados.empresa}
+              <Sparkles size={18} style={{ color: 'var(--dk-tx-600000, #600000)' }} /> Dossiê Pré-Reunião — {dossieModal.dados.empresa}
             </h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 16px' }}>
               Pauta: <strong>{dossieModal.titulo}</strong> • Dados financeiros e fiscais em tempo real
@@ -2143,7 +2143,7 @@ export default function AgendaPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 16 }}>
               <div style={{ padding: 10, borderRadius: 10, background: 'var(--bg-base)' }}>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Saldo em Caixa</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: dossieModal.dados.saldoCaixa < 0 ? '#dc2626' : '#15803d' }}>
+                <div style={{ fontSize: 16, fontWeight: 800, color: dossieModal.dados.saldoCaixa < 0 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-15803d, #15803d)' }}>
                   {Number(dossieModal.dados.saldoCaixa || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </div>
               </div>
@@ -2155,20 +2155,20 @@ export default function AgendaPage() {
               </div>
               <div style={{ padding: 10, borderRadius: 10, background: 'var(--bg-base)' }}>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Contas a Pagar Vencidas</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: dossieModal.dados.pagarVencido > 0 ? '#dc2626' : 'var(--text-primary)' }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: dossieModal.dados.pagarVencido > 0 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--text-primary)' }}>
                   {Number(dossieModal.dados.pagarVencido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </div>
               </div>
               <div style={{ padding: 10, borderRadius: 10, background: 'var(--bg-base)' }}>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Certificado Digital A1</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: dossieModal.dados.certAlerta ? '#dc2626' : '#15803d' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: dossieModal.dados.certAlerta ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-15803d, #15803d)' }}>
                   {dossieModal.dados.certStatus}
                 </div>
               </div>
             </div>
-            <div style={{ padding: 14, borderRadius: 12, background: '#fef2f2', border: '1px solid #fecaca', marginBottom: 12 }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#600000', marginBottom: 8 }}>Pontos de Atenção &amp; Pauta (IA)</div>
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#1e293b', lineHeight: 1.55 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', marginBottom: 12 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--dk-tx-600000, #600000)', marginBottom: 8 }}>Pontos de Atenção &amp; Pauta (IA)</div>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--dk-tx-1e293b, #1e293b)', lineHeight: 1.55 }}>
                 {dossieModal.pontosIA.map((p, idx) => <li key={idx} style={{ marginBottom: 4 }}>{p}</li>)}
               </ul>
             </div>
@@ -2194,7 +2194,7 @@ export default function AgendaPage() {
               <X size={18} />
             </button>
             <h3 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <FileText size={18} style={{ color: '#2563eb' }} /> Ata Pós-Reunião com IA
+              <FileText size={18} style={{ color: 'var(--dk-tx-2563eb, #2563eb)' }} /> Ata Pós-Reunião com IA
             </h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>
               Anote os tópicos principais de <strong>{ataModalTask.title}</strong>. A IA gera a ata executiva, salva no histórico da empresa e envia no grupo do cliente.
@@ -2208,7 +2208,7 @@ export default function AgendaPage() {
               autoFocus
             />
             {ataModalTask.empresaId && vinculosGrupos[ataModalTask.empresaId] && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={ataEnviarGrupo} onChange={e => setAtaEnviarGrupo(e.target.checked)} />
                 <span>Enviar ata resumida no grupo <strong>{vinculosGrupos[ataModalTask.empresaId].groupName}</strong></span>
               </label>
@@ -2242,7 +2242,7 @@ export default function AgendaPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingRight: 28, marginBottom: 14 }}>
               <div>
                 <h3 style={{ fontSize: 18, fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <History size={18} style={{ color: '#600000' }} /> Histórico de Disparos WhatsApp
+                  <History size={18} style={{ color: 'var(--dk-tx-600000, #600000)' }} /> Histórico de Disparos WhatsApp
                 </h3>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>
                   Últimos 50 envios automáticos e manuais (Agenda, Lembretes 1d/1h, Resumo 07h30, Certificados e Relatórios).
@@ -2285,7 +2285,7 @@ export default function AgendaPage() {
                         padding: '10px 12px',
                         borderRadius: 10,
                         border: `1px solid ${ok ? 'var(--border-light)' : '#fecaca'}`,
-                        background: ok ? 'var(--bg-base)' : '#fef2f2',
+                        background: ok ? 'var(--bg-base)' : 'var(--dk-bg-fef2f2, #fef2f2)',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
@@ -2294,10 +2294,10 @@ export default function AgendaPage() {
                     >
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 3 }}>
-                          <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 99, background: ok ? '#dcfce7' : '#fee2e2', color: ok ? '#15803d' : '#b91c1c' }}>
+                          <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 99, background: ok ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-fee2e2, #fee2e2)', color: ok ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                             {ok ? 'Entregue' : 'Falhou'}
                           </span>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: '#600000' }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-600000, #600000)' }}>
                             {labels[log.categoria] || log.categoria}
                           </span>
                           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>• {horaFmt}</span>
@@ -2309,7 +2309,7 @@ export default function AgendaPage() {
                           {log.mensagem.replace(/\n+/g, ' ')}
                         </div>
                         {log.erro && (
-                          <div style={{ fontSize: 11, color: '#b91c1c', marginTop: 3 }}>
+                          <div style={{ fontSize: 11, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 3 }}>
                             Motivo: {log.erro}
                           </div>
                         )}
@@ -2350,7 +2350,7 @@ export default function AgendaPage() {
             </p>
 
             {!sessaoGruposOk && !carregandoGrupos && (
-              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12.5, marginBottom: 14 }}>
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 12.5, marginBottom: 14 }}>
                 A sessão do WhatsApp <strong>(46) 99980-0010</strong> não está conectada no momento. Conecte em WhatsApp &amp; Bot IA para carregar a lista de grupos.
               </div>
             )}
@@ -2421,12 +2421,12 @@ export default function AgendaPage() {
                     >
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 700 }}>{emp?.nomeFantasia || emp?.razaoSocial || v.empresaId}</div>
-                        <div style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>👥 {v.groupName}</div>
+                        <div style={{ fontSize: 12, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}>👥 {v.groupName}</div>
                       </div>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                        style={{ color: 'var(--dk-tx-dc2626, #dc2626)', borderColor: 'var(--dk-bd-fecaca, #fecaca)' }}
                         onClick={() => removerVinculoGrupo(v.empresaId)}
                       >
                         Remover

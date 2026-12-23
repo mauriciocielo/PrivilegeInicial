@@ -359,7 +359,7 @@ export default function PainelSituacaoFiscal() {
         </div>
       </div>
 
-      <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', fontSize: 14.5, color: '#78350f', lineHeight: 1.5 }}>
+      <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', borderRadius: 10, padding: '10px 14px', fontSize: 14.5, color: 'var(--dk-tx-78350f, #78350f)', lineHeight: 1.5 }}>
         <strong>O relatório SITFIS não é uma certidão.</strong> Ele mostra as pendências, mas a CND vale só se emitida no portal oficial — a federal na Receita e a estadual na SEFAZ. O sistema abre o portal certo e guarda o PDF que você anexa, acompanhando a validade.
       </div>
 
@@ -498,7 +498,7 @@ export default function PainelSituacaoFiscal() {
                       {e.federal ? (
                         <>
                           <div>{dataDaConsulta(e.federal).toLocaleDateString('pt-BR')}</div>
-                          <div style={{ fontSize: 13.5, color: antiga ? '#b45309' : 'var(--text-muted)' }}>{textoIdade(e.federal)}{antiga ? ': consulte de novo' : ''}</div>
+                          <div style={{ fontSize: 13.5, color: antiga ? 'var(--dk-tx-b45309, #b45309)' : 'var(--text-muted)' }}>{textoIdade(e.federal)}{antiga ? ': consulte de novo' : ''}</div>
                         </>
                       ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
                     </td>
@@ -668,7 +668,7 @@ export default function PainelSituacaoFiscal() {
               <h2 className="modal-title">Rotina mensal</h2>
               <button type="button" className="modal-close" onClick={() => setModalRotina(false)}>✕</button>
             </div>
-            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 14px', fontSize: 14.5, color: '#78350f', marginBottom: 14 }}>
+            <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', borderRadius: 8, padding: '10px 14px', fontSize: 14.5, color: 'var(--dk-tx-78350f, #78350f)', marginBottom: 14 }}>
               <strong>A rotina ainda não está agendada:</strong> nada roda sozinho no último dia do mês. Por enquanto, use &quot;Consultar esta lista&quot;. Estas opções só passam a valer quando o agendamento for ativado.
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 15, marginBottom: 14 }}>
@@ -728,7 +728,7 @@ export default function PainelSituacaoFiscal() {
                         </a>
                       )}
                       {anexo && (
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => removerAnexo(h.id)} aria-label="Remover certidão" title="Remover certidão" style={{ ...linkStyle, color: '#b91c1c' }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => removerAnexo(h.id)} aria-label="Remover certidão" title="Remover certidão" style={{ ...linkStyle, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                           <Trash2 size={12} />
                         </button>
                       )}

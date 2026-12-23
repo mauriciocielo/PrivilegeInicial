@@ -498,7 +498,9 @@ export default function RelatoriosPage() {
       if (!element) return;
       const html2canvas = (await import('html2canvas')).default;
       const { jsPDF } = await import('jspdf');
-      const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, width: 794, windowWidth: 794 });
+      const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, width: 794, windowWidth: 794,
+        // O PDF sai sempre no tema claro, mesmo com a tela no escuro.
+        onclone: (doc: Document) => doc.documentElement.setAttribute('data-theme', 'light') });
       const imgData = canvas.toDataURL('image/png');
       const pdf = new jsPDF('p', 'mm', 'a4');
       const pdfWidth = pdf.internal.pageSize.getWidth();

@@ -210,7 +210,7 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
     >
       <div
         style={{
-          background: '#fff',
+          background: 'var(--dk-bg-ffffff, #fff)',
           borderRadius: 16,
           width: '100%',
           maxWidth: 680,
@@ -222,47 +222,47 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
         }}
         onClick={e => e.stopPropagation()}
       >
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(22, 163, 74, 0.12)', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(22, 163, 74, 0.12)', color: 'var(--dk-tx-15803d, #15803d)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Wallet size={18} />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#111827' }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>
                 Importar para Contas a Pagar ({nota.origem === 'nfe' ? 'NF-e' : 'NFS-e'} nº {nota.numero})
               </h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 Cadastra o fornecedor automaticamente e cria o título para controle financeiro
               </p>
             </div>
           </div>
-          <button type="button" onClick={onFechar} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280', padding: 4 }}>
+          <button type="button" onClick={onFechar} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)', padding: 4 }}>
             <X size={20} />
           </button>
         </div>
 
         <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
           {jaLancada && (
-            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e', fontSize: 13.5, fontWeight: 600 }}>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-fef3c7, #fef3c7)', border: '1px solid #fcd34d', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 13.5, fontWeight: 600 }}>
               Esta nota fiscal já possui lançamento no Contas a Pagar desta empresa.
             </div>
           )}
 
           {/* Fornecedor */}
-          <div style={{ padding: 12, borderRadius: 10, background: '#f9fafb', border: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ padding: 12, borderRadius: 10, background: 'var(--dk-bg-f9fafb, #f9fafb)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Building2 size={18} color="#374151" />
               <div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: '#111827' }}>{nota.fornecedor.nome}</div>
-                <div style={{ fontSize: 12.5, color: '#6b7280' }}>{formatarCpfCnpj(nota.fornecedor.cpfCnpj)}</div>
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>{nota.fornecedor.nome}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{formatarCpfCnpj(nota.fornecedor.cpfCnpj)}</div>
               </div>
             </div>
             {fornecedorExistente ? (
-              <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 99, background: '#dcfce7', color: '#166534', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 99, background: 'var(--dk-bg-dcfce7, #dcfce7)', color: 'var(--dk-tx-166534, #166534)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <CheckCircle2 size={13} /> Fornecedor já cadastrado
               </span>
             ) : (
-              <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 99, background: '#eff6ff', color: '#1d4ed8' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 99, background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>
                 + Será cadastrado em Fornecedores
               </span>
             )}
@@ -270,13 +270,13 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
 
           {/* Descrição e Classificação */}
           <div>
-            <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Descrição no Contas a Pagar</label>
+            <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Descrição no Contas a Pagar</label>
             <input className="form-control" value={descricao} onChange={e => setDescricao(e.target.value)} />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Categoria (Plano de Contas)</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Categoria (Plano de Contas)</label>
               <select className="form-control" value={planoContaId} onChange={e => setPlanoContaId(e.target.value)}>
                 <option value="">-- Selecionar depois --</option>
                 {planoContas.map(p => (
@@ -285,7 +285,7 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
               </select>
             </div>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Conta / Portador Previsto</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Conta / Portador Previsto</label>
               <select className="form-control" value={portadorId} onChange={e => setPortadorId(e.target.value)}>
                 <option value="">-- Selecionar depois --</option>
                 {portadores.map(p => (
@@ -294,7 +294,7 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
               </select>
             </div>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Forma de Pagamento</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Forma de Pagamento</label>
               <select className="form-control" value={formaPagamento} onChange={e => setFormaPagamento(e.target.value)}>
                 <option value="Boleto">Boleto</option>
                 <option value="Pix">Pix</option>
@@ -308,8 +308,8 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
           {/* Parcelas / Vencimentos */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Calendar size={15} /> Parcelas / Vencimentos {carregandoXml && <span style={{ fontSize: 12, color: '#6b7280', fontWeight: 400 }}>(lendo duplicatas do XML...)</span>}
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Calendar size={15} /> Parcelas / Vencimentos {carregandoXml && <span style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 400 }}>(lendo duplicatas do XML...)</span>}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {[1, 2, 3].map(n => (
@@ -317,7 +317,7 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
                     key={n}
                     type="button"
                     onClick={() => dividirIgual(n)}
-                    style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer', color: '#374151' }}
+                    style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, border: '1px solid var(--dk-bd-d1d5db, #d1d5db)', background: 'var(--dk-bg-ffffff, #fff)', cursor: 'pointer', color: 'var(--dk-tx-374151, #374151)' }}
                   >
                     {n}x
                   </button>
@@ -325,7 +325,7 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
                 <button
                   type="button"
                   onClick={adicionarParcela}
-                  style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, border: '1px solid #600000', background: '#fff', cursor: 'pointer', color: '#600000', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                  style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, border: '1px solid #600000', background: 'var(--dk-bg-ffffff, #fff)', cursor: 'pointer', color: 'var(--dk-tx-600000, #600000)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}
                 >
                   <Plus size={12} /> Parcela
                 </button>
@@ -358,20 +358,20 @@ export default function ImportarNotaPagarModal({ nota, onFechar, onImportado }: 
                     type="button"
                     disabled={parcelas.length <= 1}
                     onClick={() => setParcelas(prev => prev.filter((_, i) => i !== idx))}
-                    style={{ background: 'transparent', border: '1px solid #fecaca', borderRadius: 6, padding: 6, cursor: parcelas.length <= 1 ? 'not-allowed' : 'pointer', color: '#b91c1c', opacity: parcelas.length <= 1 ? 0.4 : 1 }}
+                    style={{ background: 'transparent', border: '1px solid var(--dk-bd-fecaca, #fecaca)', borderRadius: 6, padding: 6, cursor: parcelas.length <= 1 ? 'not-allowed' : 'pointer', color: 'var(--dk-tx-b91c1c, #b91c1c)', opacity: parcelas.length <= 1 ? 0.4 : 1 }}
                   >
                     <Trash2 size={14} />
                   </button>
                 </div>
               ))}
             </div>
-            <div style={{ fontSize: 12.5, color: '#6b7280', marginTop: 6, textAlign: 'right' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 6, textAlign: 'right' }}>
               Valor da nota: <strong>{fmt.currency(nota.valorTotal)}</strong> · Soma das parcelas: <strong>{fmt.currency(somaParcelas)}</strong>
             </div>
           </div>
         </div>
 
-        <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', background: '#f9fafb', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div style={{ padding: '14px 20px', borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', background: 'var(--dk-bg-f9fafb, #f9fafb)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button type="button" onClick={onFechar} className="btn btn-secondary">Cancelar</button>
           <button
             type="button"

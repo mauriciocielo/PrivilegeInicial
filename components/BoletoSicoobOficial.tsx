@@ -277,7 +277,7 @@ export default function BoletoSicoobOficial({
           <div>CNPJ: {beneficiarioCnpj}</div>
           <div>{beneficiarioEndereco}</div>
         </div>
-        <div style={{ textAlign: 'right', fontSize: '10px', color: '#000033' }}>
+        <div style={{ textAlign: 'right', fontSize: '10px', color: 'var(--dk-tx-000033, #000033)' }}>
           <strong>Recibo do Pagador</strong>
           <div>Cooperativa {agencia || '4342'} · Conta {conta}</div>
         </div>
@@ -529,11 +529,11 @@ export default function BoletoSicoobOficial({
                       textAlign: 'center',
                       border: '1px solid #000033',
                       padding: '3px 5px',
-                      background: '#fff',
+                      background: 'var(--dk-bg-ffffff, #fff)',
                       marginTop: 2,
                     }}
                   >
-                    <div style={{ fontSize: '7.5px', fontWeight: 700, color: '#000033', marginBottom: 2 }}>
+                    <div style={{ fontSize: '7.5px', fontWeight: 700, color: 'var(--dk-tx-000033, #000033)', marginBottom: 2 }}>
                       PAGUE COM PIX
                     </div>
                     <img src={qrCodeUrl} alt="QR Code Pix Sicoob" width={82} height={82} style={{ display: 'block' }} />
@@ -589,7 +589,7 @@ export default function BoletoSicoobOficial({
               </div>
             </td>
             <td colSpan={2} className="noborder" style={{ paddingTop: 3 }}>
-              <div className="conteudo noborder rtl" style={{ fontSize: '8.5px', fontWeight: 400, color: '#000033' }}>
+              <div className="conteudo noborder rtl" style={{ fontSize: '8.5px', fontWeight: 400, color: 'var(--dk-tx-000033, #000033)' }}>
                 Autenticação mecânica - Ficha de Compensação
               </div>
             </td>

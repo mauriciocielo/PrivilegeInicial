@@ -289,11 +289,11 @@ export default function FinanceiroFluxogramaPage() {
           </div>
           <div className="kpi-card">
             <div className="kpi-label">Concluídas</div>
-            <div className="kpi-value" style={{ color: '#16a34a' }}>{stats.done}</div>
+            <div className="kpi-value" style={{ color: 'var(--dk-tx-16a34a, #16a34a)' }}>{stats.done}</div>
           </div>
           <div className="kpi-card">
             <div className="kpi-label">Em Andamento</div>
-            <div className="kpi-value" style={{ color: '#eab308' }}>{stats.doing}</div>
+            <div className="kpi-value" style={{ color: 'var(--dk-tx-eab308, #eab308)' }}>{stats.doing}</div>
           </div>
           <div className="kpi-card">
             <div className="kpi-label">Rotina Mensal (Semanas)</div>
@@ -391,7 +391,7 @@ export default function FinanceiroFluxogramaPage() {
                           type="button"
                           onClick={() => setMilestones((prev) => prev.filter((x) => x.id !== m.id))}
                           className="btn btn-secondary"
-                          style={{ padding: '4px 8px', color: '#dc2626' }}
+                          style={{ padding: '4px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                           title="Excluir"
                         >
                           <Trash2 size={13} />

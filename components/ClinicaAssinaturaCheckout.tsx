@@ -351,7 +351,7 @@ export default function ClinicaAssinaturaCheckout({
             <img
               src={pixCobranca.qrCodeUrl}
               alt="QR Code Pix Sicoob"
-              style={{ width: 200, height: 200, margin: '0 auto 12px', borderRadius: 10, border: '1px solid #e2dfd7', background: '#fff' }}
+              style={{ width: 200, height: 200, margin: '0 auto 12px', borderRadius: 10, border: '1px solid var(--dk-bd-e2dfd7, #e2dfd7)', background: 'var(--dk-bg-ffffff, #fff)' }}
             />
           )}
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>

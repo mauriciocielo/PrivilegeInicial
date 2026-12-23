@@ -578,21 +578,21 @@ export default function UsuariosPage() {
         <div className="header-actions" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             className="btn btn-secondary"
-            style={{ borderColor: '#b45309', color: '#b45309', fontWeight: 600 }}
+            style={{ borderColor: '#b45309', color: 'var(--dk-tx-b45309, #b45309)', fontWeight: 600 }}
             onClick={() => openNew('obras')}
           >
             🧱 Novo Usuário Obras
           </button>
           <button
             className="btn btn-secondary"
-            style={{ borderColor: '#15803d', color: '#15803d', fontWeight: 600 }}
+            style={{ borderColor: '#15803d', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}
             onClick={() => openNew('agro')}
           >
             🌱 Novo Usuário Agro
           </button>
           <button
             className="btn btn-secondary"
-            style={{ borderColor: '#600000', color: '#600000', fontWeight: 600 }}
+            style={{ borderColor: '#600000', color: 'var(--dk-tx-600000, #600000)', fontWeight: 600 }}
             onClick={() => openNew('clinica')}
           >
             🩺 Novo Usuário Clínica
@@ -868,7 +868,7 @@ export default function UsuariosPage() {
                       background: modoCliente === 'obras' ? 'rgba(180,83,9,0.08)' : 'var(--bg-card2)',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'obras' ? '#b45309' : 'var(--text-main)' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'obras' ? 'var(--dk-tx-b45309, #b45309)' : 'var(--text-main)' }}>
                       🧱 Somente Controle de Obras
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
@@ -894,7 +894,7 @@ export default function UsuariosPage() {
                       background: modoCliente === 'agro' ? 'rgba(21,128,61,0.08)' : 'var(--bg-card2)',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'agro' ? '#15803d' : 'var(--text-main)' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'agro' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--text-main)' }}>
                       🌱 Somente Controle Agro &amp; LCDPR
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
@@ -920,7 +920,7 @@ export default function UsuariosPage() {
                       background: modoCliente === 'clinica' ? 'rgba(96,0,0,0.06)' : 'var(--bg-card2)',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'clinica' ? '#600000' : 'var(--text-main)' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'clinica' ? 'var(--dk-tx-600000, #600000)' : 'var(--text-main)' }}>
                       🩺 Clínica (Pacientes, WhatsApp &amp; NFS-e)
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
@@ -946,7 +946,7 @@ export default function UsuariosPage() {
                       background: modoCliente === 'consorcio' ? 'rgba(168,137,72,0.10)' : 'var(--bg-card2)',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'consorcio' ? '#8f6f2d' : 'var(--text-main)' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'consorcio' ? 'var(--dk-tx-8f6f2d, #8f6f2d)' : 'var(--text-main)' }}>
                       🏦 Assessor de Consórcios (Carteira, WhatsApp &amp; NFS-e)
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
@@ -972,7 +972,7 @@ export default function UsuariosPage() {
                       background: modoCliente === 'obras_agro' ? 'rgba(96,0,0,0.06)' : 'var(--bg-card2)',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'obras_agro' ? '#600000' : 'var(--text-main)' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: modoCliente === 'obras_agro' ? 'var(--dk-tx-600000, #600000)' : 'var(--text-main)' }}>
                       🧱🌱 Obras + Agro
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
@@ -1065,7 +1065,7 @@ export default function UsuariosPage() {
                   background: 'rgba(96, 0, 0, 0.04)',
                 }}
               >
-                <div style={{ fontWeight: 700, fontSize: 14, color: '#600000', marginBottom: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--dk-tx-600000, #600000)', marginBottom: 8 }}>
                   💳 Assinatura &amp; Cobrança desta Clínica (Pix Sicoob / Cartão InfinitePay)
                 </div>
                 <div className="form-row">
@@ -1279,7 +1279,7 @@ export default function UsuariosPage() {
                 </div>
 
                 {emissoresEstado === 'erro' && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', marginBottom: 10, borderRadius: 8, background: 'rgba(245,158,11,0.14)', color: '#f59e0b', fontSize: 14, fontWeight: 600 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', marginBottom: 10, borderRadius: 8, background: 'rgba(245,158,11,0.14)', color: 'var(--dk-tx-f59e0b, #f59e0b)', fontSize: 14, fontWeight: 600 }}>
                     Não foi possível carregar as empresas com procuração. A lista abaixo está incompleta.
                     <button type="button" className="btn btn-secondary btn-sm" style={{ fontSize: 13, padding: '3px 8px' }} onClick={carregarEmissores}>
                       Tentar de novo
@@ -1350,12 +1350,12 @@ export default function UsuariosPage() {
                   })}
                 </div>
                 {form.role === 'cliente' && modoCliente === 'nfse' && emissoresEstado === 'ok' && selecionadasSemEmissao.length > 0 && (
-                  <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.14)', color: '#f59e0b', fontSize: 14, fontWeight: 600 }}>
+                  <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.14)', color: 'var(--dk-tx-f59e0b, #f59e0b)', fontSize: 14, fontWeight: 600 }}>
                     Sem procuração ativa: {selecionadasSemEmissao.map(e => e.nomeFantasia || e.razaoSocial).join(', ')}. O cliente só emite por essas empresas depois que a procuração for confirmada.
                   </div>
                 )}
                 {form.role === 'cliente' && modoCliente === 'bpo' && emissoresEstado === 'ok' && selecionadasComEmissao.length > 0 && (
-                  <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.14)', color: '#f59e0b', fontSize: 14, fontWeight: 600 }}>
+                  <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.14)', color: 'var(--dk-tx-f59e0b, #f59e0b)', fontSize: 14, fontWeight: 600 }}>
                     ⚠️ {selecionadasComEmissao.map(e => e.nomeFantasia || e.razaoSocial).join(', ')} tem procuração ativa: com esse vínculo, o cliente entra só na emissão de NFS-e e não vê as telas do Portal BPO.
                   </div>
                 )}
@@ -1406,7 +1406,7 @@ export default function UsuariosPage() {
                     borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
                     border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ? '#16a34a' : 'var(--border-light)'}`,
                     background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ? 'rgba(22, 163, 74, 0.12)' : 'transparent',
-                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ? '#15803d' : 'var(--text-secondary)',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_WHATSAPP) ? 'var(--dk-tx-15803d, #15803d)' : 'var(--text-secondary)',
                   }}
                 >
                   <input
@@ -1435,7 +1435,7 @@ export default function UsuariosPage() {
                     borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
                     border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? '#b45309' : 'var(--border-light)'}`,
                     background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? 'rgba(180, 83, 9, 0.1)' : 'transparent',
-                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? '#b45309' : 'var(--text-secondary)',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_OBRAS) ? 'var(--dk-tx-b45309, #b45309)' : 'var(--text-secondary)',
                   }}
                 >
                   <input
@@ -1461,7 +1461,7 @@ export default function UsuariosPage() {
                     borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
                     border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? '#15803d' : 'var(--border-light)'}`,
                     background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? 'rgba(21, 128, 61, 0.1)' : 'transparent',
-                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? '#15803d' : 'var(--text-secondary)',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_AGRO) ? 'var(--dk-tx-15803d, #15803d)' : 'var(--text-secondary)',
                   }}
                 >
                   <input
@@ -1487,7 +1487,7 @@ export default function UsuariosPage() {
                     borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
                     border: `1px solid ${(form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? '#600000' : 'var(--border-light)'}`,
                     background: (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? 'rgba(96, 0, 0, 0.08)' : 'transparent',
-                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? '#600000' : 'var(--text-secondary)',
+                    color: (form.allowedRoutes || []).includes(ROTA_SOMENTE_CLINICA) ? 'var(--dk-tx-600000, #600000)' : 'var(--text-secondary)',
                   }}
                 >
                   <input

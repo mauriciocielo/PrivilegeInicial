@@ -798,16 +798,16 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
           {/* KPIs */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
             <div style={{ background: 'rgba(220, 38, 38, 0.06)', border: '1px solid rgba(220, 38, 38, 0.22)', borderRadius: 10, padding: '12px 14px' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#b91c1c' }}>Sem retorno (+2h)</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#b91c1c', marginTop: 2 }}>{radarResumo.criticos}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>Sem retorno (+2h)</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 2 }}>{radarResumo.criticos}</div>
             </div>
             <div style={{ background: 'rgba(217, 119, 6, 0.07)', border: '1px solid rgba(217, 119, 6, 0.22)', borderRadius: 10, padding: '12px 14px' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#b45309' }}>Aguardando retorno</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#b45309', marginTop: 2 }}>{radarResumo.aguardando}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-b45309, #b45309)' }}>Aguardando retorno</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 2 }}>{radarResumo.aguardando}</div>
             </div>
             <div style={{ background: 'rgba(22, 163, 74, 0.06)', border: '1px solid rgba(22, 163, 74, 0.22)', borderRadius: 10, padding: '12px 14px' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#15803d' }}>Grupos em dia</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d', marginTop: 2 }}>{radarResumo.emDia}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-15803d, #15803d)' }}>Grupos em dia</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 2 }}>{radarResumo.emDia}</div>
             </div>
             <div style={{ background: 'var(--bg-card2)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px' }}>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)' }}>
@@ -923,7 +923,7 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                                 fontSize: 11.5,
                                 fontWeight: 600,
                                 background: 'rgba(22, 163, 74, 0.1)',
-                                color: '#15803d',
+                                color: 'var(--dk-tx-15803d, #15803d)',
                               }}
                             >
                               ✓ Mês enviado ({g.envioMes.qtdNotas} NF · {g.envioMes.qtdBoletos} boleto)
@@ -1039,7 +1039,7 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                                   fontSize: 12.5,
                                 }}
                               >
-                                <div style={{ fontSize: 11, fontWeight: 700, color: m.fromMe ? '#15803d' : 'var(--accent)' }}>
+                                <div style={{ fontSize: 11, fontWeight: 700, color: m.fromMe ? 'var(--dk-tx-15803d, #15803d)' : 'var(--accent)' }}>
                                   {m.fromMe ? 'Equipe' : m.senderName}
                                 </div>
                                 <div style={{ color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>{m.text}</div>
@@ -1120,7 +1120,7 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                   fontSize: 12,
                   fontWeight: 600,
                   background: sessaoConectada ? 'rgba(22, 163, 74, 0.1)' : 'rgba(217, 119, 6, 0.1)',
-                  color: sessaoConectada ? '#15803d' : '#b45309',
+                  color: sessaoConectada ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)',
                   border: `1px solid ${sessaoConectada ? 'rgba(22, 163, 74, 0.25)' : 'rgba(217, 119, 6, 0.25)'}`,
                 }}
               >
@@ -1254,7 +1254,7 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  <FileText size={15} style={{ color: '#1d4ed8' }} />
+                  <FileText size={15} style={{ color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }} />
                   NFS-e emitidas no sistema ({formatarCompetenciaBr(competencia)}) — anexa o PDF DANFSe automaticamente
                 </div>
                 {carregandoNfseMes && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Buscando notas...</span>}
@@ -1395,12 +1395,12 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                   <strong style={{ color: 'var(--text-primary)' }}>{itens.length} arquivo(s)</strong>
                   <span style={{ color: 'var(--text-muted)' }}>· {formatarTamanho(contadores.bytes)}</span>
                   {contadores.notas > 0 && (
-                    <span style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8', fontWeight: 600, fontSize: 11.5 }}>
+                    <span style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(37, 99, 235, 0.1)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 600, fontSize: 11.5 }}>
                       {contadores.notas} Nota(s)
                     </span>
                   )}
                   {contadores.boletos > 0 && (
-                    <span style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(217, 119, 6, 0.12)', color: '#b45309', fontWeight: 600, fontSize: 11.5 }}>
+                    <span style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(217, 119, 6, 0.12)', color: 'var(--dk-tx-b45309, #b45309)', fontWeight: 600, fontSize: 11.5 }}>
                       {contadores.boletos} Boleto(s)
                     </span>
                   )}
@@ -1492,7 +1492,7 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                           {formatarTamanho(item.tamanho)}
-                          {item.erro && <span style={{ color: '#dc2626', marginLeft: 8 }}>{item.erro}</span>}
+                          {item.erro && <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)', marginLeft: 8 }}>{item.erro}</span>}
                         </div>
                       </div>
 
@@ -1519,19 +1519,19 @@ export default function AdminEnvioLoteGrupo({ empresas }: { empresas: Empresa[] 
                           </span>
                         )}
                         {item.status === 'enviado' && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#15803d' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--dk-tx-15803d, #15803d)' }}>
                             <CheckCircle2 size={14} />
                             Enviado
                           </span>
                         )}
                         {item.status === 'enfileirado' && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0369a1' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--dk-tx-0369a1, #0369a1)' }}>
                             <CheckCircle2 size={14} />
                             Na fila WA
                           </span>
                         )}
                         {item.status === 'erro' && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#dc2626' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--dk-tx-dc2626, #dc2626)' }}>
                             <XCircle size={14} />
                             Erro
                           </span>

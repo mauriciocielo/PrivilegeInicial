@@ -115,7 +115,7 @@ export default function TwoFactorModal({ open, enabled, onClose, onChanged }: Tw
         </div>
 
         {error && (
-          <div className="alert alert-danger" style={{ marginBottom: 16, color: '#dc2626', background: '#fef2f2', padding: 12, borderRadius: 8, fontSize: 14.5 }}>
+          <div className="alert alert-danger" style={{ marginBottom: 16, color: 'var(--dk-tx-dc2626, #dc2626)', background: 'var(--dk-bg-fef2f2, #fef2f2)', padding: 12, borderRadius: 8, fontSize: 14.5 }}>
             ⚠️ {error}
           </div>
         )}
@@ -160,7 +160,7 @@ export default function TwoFactorModal({ open, enabled, onClose, onChanged }: Tw
               1. Escaneie o QR code com o Google Authenticator, Authy ou similar.
             </p>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
-              {qrCodeDataUrl && <img src={qrCodeDataUrl} alt="QR Code 2FA" style={{ width: 180, height: 180, background: '#fff', padding: 8, borderRadius: 8 }} />}
+              {qrCodeDataUrl && <img src={qrCodeDataUrl} alt="QR Code 2FA" style={{ width: 180, height: 180, background: 'var(--dk-bg-ffffff, #fff)', padding: 8, borderRadius: 8 }} />}
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 20, wordBreak: 'break-all' }}>
               Não consegue escanear? Digite manualmente: <strong>{secret}</strong>

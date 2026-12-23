@@ -666,7 +666,7 @@ export default function OpenFinancePage() {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 20 }}>
             <div style={{ maxWidth: 680 }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(34,197,94,0.18)', color: '#4ade80', padding: '4px 12px', borderRadius: 99, fontSize: 14, fontWeight: 700, marginBottom: 10 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(34,197,94,0.18)', color: 'var(--dk-tx-4ade80, #4ade80)', padding: '4px 12px', borderRadius: 99, fontSize: 14, fontWeight: 700, marginBottom: 10 }}>
                 ✓ Zero Mensalidade de Agregadores · Conexão Direta mTLS + OpenBanking-Brasil/openapi
               </div>
               <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 8, color: '#fff' }}>
@@ -695,7 +695,7 @@ export default function OpenFinancePage() {
               </div>
               {certStatus.possuiCertificadoA1 ? (
                 <>
-                  <div style={{ fontSize: 15.5, fontWeight: 700, color: '#4ade80', marginBottom: 4 }}>
+                  <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--dk-tx-4ade80, #4ade80)', marginBottom: 4 }}>
                     ● Certificado A1 Pronto para Uso
                   </div>
                   <div style={{ fontSize: 14, color: '#cbd5e1' }}>
@@ -709,7 +709,7 @@ export default function OpenFinancePage() {
                 </>
               ) : (
                 <>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#fbbf24', marginBottom: 4 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--dk-tx-fbbf24, #fbbf24)', marginBottom: 4 }}>
                     ● Certificado A1 não detectado no cofre
                   </div>
                   <div style={{ fontSize: 14, color: '#cbd5e1', lineHeight: 1.45 }}>
@@ -782,9 +782,9 @@ export default function OpenFinancePage() {
             {previewAviso && (
               <div
                 style={{
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  color: '#1e3a8a',
+                  background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                  border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
+                  color: 'var(--dk-tx-1e3a8a, #1e3a8a)',
                   padding: '10px 14px',
                   borderRadius: 10,
                   fontSize: 14,
@@ -865,7 +865,7 @@ export default function OpenFinancePage() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontSize: 15,
-                        color: b.color === '#eab308' ? '#111' : '#fff',
+                        color: b.color === '#eab308' ? 'var(--dk-tx-111111, #111)' : '#fff',
                         fontWeight: 900,
                       }}
                     >
@@ -892,7 +892,7 @@ export default function OpenFinancePage() {
                             padding: '3px 8px',
                             borderRadius: 20,
                             background: cfg.ambiente === 'producao' ? 'var(--green-bg)' : 'rgba(59,130,246,0.15)',
-                            color: cfg.ambiente === 'producao' ? 'var(--green)' : '#3b82f6',
+                            color: cfg.ambiente === 'producao' ? 'var(--green)' : 'var(--dk-tx-3b82f6, #3b82f6)',
                           }}
                         >
                           {cfg.ambiente === 'producao' ? 'PRODUÇÃO mTLS' : 'SIMULADOR ATIVO'}
@@ -927,7 +927,7 @@ export default function OpenFinancePage() {
                       style={{
                         flex: 1,
                         background: b.color,
-                        color: b.color === '#eab308' ? '#111' : '#fff',
+                        color: b.color === '#eab308' ? 'var(--dk-tx-111111, #111)' : '#fff',
                         border: 'none',
                         fontSize: 14,
                       }}
@@ -943,7 +943,7 @@ export default function OpenFinancePage() {
                       style={{
                         width: '100%',
                         background: 'rgba(0, 168, 89, 0.1)',
-                        color: '#008a49',
+                        color: 'var(--dk-tx-008a49, #008a49)',
                         border: '1px solid rgba(0, 168, 89, 0.35)',
                         fontWeight: 700,
                         fontSize: 14,
@@ -975,7 +975,7 @@ export default function OpenFinancePage() {
                     height: 42,
                     borderRadius: 10,
                     background: selectedBank.color,
-                    color: selectedBank.color === '#eab308' ? '#111' : '#fff',
+                    color: selectedBank.color === '#eab308' ? 'var(--dk-tx-111111, #111)' : '#fff',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1502,11 +1502,11 @@ export default function OpenFinancePage() {
                 {/* Aviso / Status do Registro do Código de Barras na CIP */}
                 <div className="no-print" style={{ marginBottom: 14 }}>
                   {cobResult.boletoRegistradoOnline ? (
-                    <div style={{ background: '#ecfdf5', border: '1px solid #10b981', borderRadius: 8, padding: '10px 12px', fontSize: 14, color: '#065f46' }}>
+                    <div style={{ background: 'var(--dk-bg-ecfdf5, #ecfdf5)', border: '1px solid #10b981', borderRadius: 8, padding: '10px 12px', fontSize: 14, color: 'var(--dk-tx-065f46, #065f46)' }}>
                       <strong>Código de Barras + QR Code Pix Registrados Online no Sicoob (CIP/Nuclea)!</strong>
                     </div>
                   ) : (
-                    <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', borderRadius: 8, padding: '10px 12px', fontSize: 14, color: '#92400e', lineHeight: 1.45 }}>
+                    <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid #f59e0b', borderRadius: 8, padding: '10px 12px', fontSize: 14, color: 'var(--dk-tx-92400e, #92400e)', lineHeight: 1.45 }}>
                       <div>
                         <strong>QR Code Pix Oficial: REGISTRADO E ATIVO IMEDIATAMENTE</strong> (TXID: {cobResult.txid}).
                       </div>

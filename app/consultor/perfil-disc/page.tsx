@@ -310,7 +310,7 @@ export default function PerfilDiscPage() {
                                   type="button"
                                   className="btn btn-secondary btn-sm"
                                   disabled={enviandoWppId === a.id}
-                                  style={{ color: '#15803d', borderColor: '#bbf7d0' }}
+                                  style={{ color: 'var(--dk-tx-15803d, #15803d)', borderColor: 'var(--dk-bd-bbf7d0, #bbf7d0)' }}
                                   onClick={() => enviarConviteWhatsAppDireto(a.id, a.token!, a.nomeRespondente)}
                                 >
                                   {enviandoWppId === a.id ? 'Enviando...' : 'WhatsApp'}
@@ -354,7 +354,7 @@ export default function PerfilDiscPage() {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         disabled={enviandoWppId === c.id}
-                        style={{ color: '#15803d', borderColor: '#bbf7d0' }}
+                        style={{ color: 'var(--dk-tx-15803d, #15803d)', borderColor: 'var(--dk-bd-bbf7d0, #bbf7d0)' }}
                         onClick={() => enviarConviteWhatsAppDireto(c.id, c.token, c.nomeRespondente, form.whatsappRespondente)}
                       >
                         {enviandoWppId === c.id ? 'Enviando...' : 'WhatsApp'}

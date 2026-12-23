@@ -187,8 +187,8 @@ export function ScoreESugestoesIaBar({
       {/* Score de Saúde Financeira + Previsão de Fim de Mês */}
       <div
         style={{
-          background: '#ffffff',
-          border: '1px solid var(--border, #e6e4de)',
+          background: 'var(--dk-bg-ffffff, #ffffff)',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
           borderRadius: 16,
           padding: '18px 20px',
           display: 'flex',
@@ -199,14 +199,14 @@ export function ScoreESugestoesIaBar({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-muted, #6e6c66)' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
               Score de Saúde Financeira
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
               <span style={{ fontSize: 32, fontWeight: 900, color: scoreInfo.cor, lineHeight: 1 }}>
                 {scoreInfo.score}
               </span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>/ 100</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>/ 100</span>
               <span
                 style={{
                   fontSize: 12,
@@ -222,25 +222,25 @@ export function ScoreESugestoesIaBar({
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>Previsão Fim do Mês</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontWeight: 600 }}>Previsão Fim do Mês</div>
             <div
               style={{
                 fontSize: 19,
                 fontWeight: 900,
-                color: scoreInfo.previsaoFimMes >= 0 ? '#15803d' : '#b91c1c',
+                color: scoreInfo.previsaoFimMes >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)',
                 marginTop: 2,
               }}
             >
               {fmt.currency(scoreInfo.previsaoFimMes)}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
               Taxa de poupança: <strong>{scoreInfo.taxaPoupancaPct}%</strong>
             </div>
           </div>
         </div>
 
         {/* Barra de progresso do Score */}
-        <div style={{ height: 8, borderRadius: 99, background: 'var(--bg-secondary, #efede8)', overflow: 'hidden' }}>
+        <div style={{ height: 8, borderRadius: 99, background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', overflow: 'hidden' }}>
           <div
             style={{
               width: `${scoreInfo.score}%`,
@@ -252,14 +252,14 @@ export function ScoreESugestoesIaBar({
           />
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted, #6e6c66)', flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', flexWrap: 'wrap', gap: 6 }}>
           <span>
             Fixas pendentes: <strong>{fmt.currency(scoreInfo.despesasFixasPendentes)}</strong>
           </span>
           <button
             type="button"
             onClick={onIrParaPremium}
-            style={{ background: 'transparent', border: 'none', color: '#600000', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-600000, #600000)', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
           >
             Gerenciar Fixas, Sonhos & Regras →
           </button>
@@ -277,13 +277,13 @@ export function ScoreESugestoesIaBar({
           <span className="saas-icon-box burgundy">
             <Sparkles size={15} />
           </span>
-          <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+          <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
             Leitura Financeira do Momento
           </span>
         </div>
 
         {sugestoesTempoReal.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', lineHeight: 1.5 }}>
             <CheckCircle2 size={14} color="#15803d" style={{ verticalAlign: 'middle', marginRight: 5 }} />
             Suas finanças estão equilibradas neste momento. Continue registrando seus gastos pelo WhatsApp para receber alertas proativos!
           </div>
@@ -293,7 +293,7 @@ export function ScoreESugestoesIaBar({
               <div
                 key={s.id}
                 style={{
-                  background: '#ffffff',
+                  background: 'var(--dk-bg-ffffff, #ffffff)',
                   border: `1px solid ${
                     s.severidade === 'alerta'
                       ? '#fecaca'
@@ -311,10 +311,10 @@ export function ScoreESugestoesIaBar({
                     fontWeight: 800,
                     color:
                       s.severidade === 'alerta'
-                        ? '#b91c1c'
+                        ? 'var(--dk-tx-b91c1c, #b91c1c)'
                         : s.severidade === 'sucesso'
-                        ? '#15803d'
-                        : 'var(--text-primary, #141413)',
+                        ? 'var(--dk-tx-15803d, #15803d)'
+                        : 'var(--text-primary, var(--dk-tx-141413, #141413))',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 5,
@@ -329,7 +329,7 @@ export function ScoreESugestoesIaBar({
                   )}
                   {s.titulo}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary, #4a4945)', marginTop: 2, lineHeight: 1.45 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', marginTop: 2, lineHeight: 1.45 }}>
                   {s.mensagem}
                 </div>
               </div>
@@ -813,8 +813,8 @@ export function FinancasPessoaisPremiumTab({
       {/* 1. Resumo Matinal no WhatsApp */}
       <div
         style={{
-          background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
-          border: '1px solid #fde68a',
+          background: 'linear-gradient(135deg, var(--dk-bg-fffbeb, #fffbeb) 0%, var(--dk-bg-fef3c7, #fef3c7) 100%)',
+          border: '1px solid var(--dk-bd-fde68a, #fde68a)',
           borderRadius: 16,
           padding: '16px 20px',
           display: 'flex',
@@ -827,10 +827,10 @@ export function FinancasPessoaisPremiumTab({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Sun size={22} color="#b45309" />
           <div>
-            <div style={{ fontWeight: 800, fontSize: 15, color: '#78350f' }}>
+            <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--dk-tx-78350f, #78350f)' }}>
               Resumo Matinal Automático no WhatsApp
             </div>
-            <div style={{ fontSize: 12.5, color: '#92400e' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--dk-tx-92400e, #92400e)' }}>
               Receba toda manhã sua agenda do dia, contas fixas que vencem e saldo atualizado do mês.
             </div>
           </div>
@@ -840,7 +840,7 @@ export function FinancasPessoaisPremiumTab({
             className="form-control"
             value={matinalHora}
             onChange={(e) => handleSalvarMatinal(matinalAtivo, Number(e.target.value))}
-            style={{ width: 95, background: '#fff' }}
+            style={{ width: 95, background: 'var(--dk-bg-ffffff, #fff)' }}
           >
             {[6, 7, 8, 9, 10].map((h) => (
               <option key={h} value={h}>
@@ -868,11 +868,11 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 1.5 Minhas Contas Correntes (Conta Cresol, Conta Sicredi, Sicoob, Itaú, Bradesco...) */}
-      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Landmark size={18} color="#600000" /> Minhas Contas Correntes (Conta Cresol, Conta Sicredi, Sicoob, Itaú...)
         </h3>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
           Cadastre mais de uma conta corrente para separar o saldo de cada banco. No WhatsApp você pode mandar: <em>&quot;Paguei 180 de luz pela Conta Cresol&quot;</em> ou <em>&quot;Recebi 3000 na Conta Sicredi&quot;</em>.
         </p>
 
@@ -885,9 +885,9 @@ export function FinancasPessoaisPremiumTab({
               style={{
                 padding: '4px 10px',
                 borderRadius: 99,
-                border: '1px solid var(--border-dark, #d3d0c8)',
-                background: contaNome === preset ? 'var(--accent, #600000)' : 'var(--bg-card2, #f3f2ee)',
-                color: contaNome === preset ? '#fff' : 'var(--text-primary, #141413)',
+                border: '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
+                background: contaNome === preset ? 'var(--accent, #600000)' : 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+                color: contaNome === preset ? '#fff' : 'var(--text-primary, var(--dk-tx-141413, #141413))',
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -918,7 +918,7 @@ export function FinancasPessoaisPremiumTab({
         </form>
 
         {(premium?.contasBancarias || []).length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
             Nenhuma conta cadastrada ainda. Clique em um dos atalhos acima (<strong>+ Conta Cresol</strong>, <strong>+ Conta Sicredi</strong>...) ou cadastre pelo WhatsApp!
           </div>
         ) : (
@@ -927,25 +927,25 @@ export function FinancasPessoaisPremiumTab({
               <div
                 key={cb.id}
                 style={{
-                  border: '1px solid var(--border, #e6e4de)',
+                  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                   borderRadius: 12,
                   padding: '12px 14px',
-                  background: 'var(--bg-card2, #f3f2ee)',
+                  background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary, #141413)' }}>🏦 {cb.nome}</div>
-                  <div style={{ fontSize: 16, fontWeight: 900, color: cb.saldoAtual >= 0 ? '#15803d' : '#b91c1c', marginTop: 2 }}>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>🏦 {cb.nome}</div>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: cb.saldoAtual >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 2 }}>
                     {fmt.currency(cb.saldoAtual)}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                     Inicial: {fmt.currency(cb.saldoInicial)} · +{fmt.currency(cb.entradasMes || 0)} / -{fmt.currency(cb.saidasMes || 0)}
                   </div>
                   {cb.ultimaConciliacao && (
-                    <div style={{ fontSize: 10.5, color: '#047857', fontWeight: 700, marginTop: 2 }}>
+                    <div style={{ fontSize: 10.5, color: 'var(--dk-tx-047857, #047857)', fontWeight: 700, marginTop: 2 }}>
                       ✓ {cb.ultimaConciliacao.nomeArquivo.slice(0, 22)} ({cb.ultimaConciliacao.createdAt.slice(0, 10)})
                     </div>
                   )}
@@ -953,7 +953,7 @@ export function FinancasPessoaisPremiumTab({
                 <button
                   type="button"
                   onClick={() => handleExcluir('conta_bancaria', cb.id)}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer' }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', cursor: 'pointer' }}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -967,14 +967,14 @@ export function FinancasPessoaisPremiumTab({
           style={{
             marginTop: 14,
             paddingTop: 14,
-            borderTop: '1px dashed var(--border-dark, #d3d0c8)',
+            borderTop: '1px dashed var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
             gap: 8,
             alignItems: 'center',
           }}
         >
-          <div style={{ gridColumn: '1 / -1', fontSize: 13, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
+          <div style={{ gridColumn: '1 / -1', fontSize: 13, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
             🔄 Transferir entre Contas (sem alterar despesas do mês)
           </div>
           <input
@@ -1021,8 +1021,8 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 2. Metas de Sonhos / Caixinhas */}
-      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Target size={18} color="#600000" /> Metas de Sonhos & Caixinhas (Reserva, Viagem, Imóvel)
         </h3>
         <form onSubmit={handleAddSonho} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 14 }}>
@@ -1036,32 +1036,32 @@ export function FinancasPessoaisPremiumTab({
         </form>
 
         {(premium?.sonhos || []).length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', padding: '12px 0' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', padding: '12px 0' }}>
             Nenhuma meta de sonho criada ainda. Crie sua Reserva de Emergência ou próximo objetivo acima!
           </div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12 }}>
             {(premium?.sonhos || []).map((s) => (
-              <div key={s.id} style={{ border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14, background: 'var(--bg-card2, #f3f2ee)' }}>
+              <div key={s.id} style={{ border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 14, background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, #141413)' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                     {s.emoji} {s.titulo}
                   </div>
                   <button
                     type="button"
                     onClick={() => handleExcluir('sonho', s.id)}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer' }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', cursor: 'pointer' }}
                   >
                     <Trash2 size={14} />
                   </button>
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)', marginTop: 4 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', marginTop: 4 }}>
                   <strong>{fmt.currency(s.valorAtual)}</strong> de {fmt.currency(s.valorAlvo)} ({s.percentual}%)
                 </div>
-                <div style={{ height: 8, background: 'var(--border, #e6e4de)', borderRadius: 99, overflow: 'hidden', margin: '8px 0' }}>
+                <div style={{ height: 8, background: 'var(--border, var(--dk-bg-e6e4de, #e6e4de))', borderRadius: 99, overflow: 'hidden', margin: '8px 0' }}>
                   <div style={{ width: `${s.percentual}%`, height: '100%', background: s.percentual >= 100 ? '#15803d' : '#600000' }} />
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                   <span>
                     {s.aporteMensalNecessario > 0
                       ? `Guardar ${fmt.currency(s.aporteMensalNecessario)}/mês`
@@ -1084,9 +1084,9 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 3. Contas Fixas & Recorrentes */}
-      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
             <Repeat size={18} color="#600000" /> Contas Fixas & Receitas Recorrentes (Lançamento Automático)
           </h3>
           <button
@@ -1094,7 +1094,7 @@ export function FinancasPessoaisPremiumTab({
             disabled={sincronizandoGcal}
             onClick={handleSincronizarGoogleAgenda}
             className="btn btn-secondary"
-            style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent, #600000)', color: 'var(--accent, #600000)' }}
+            style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent, #600000)', color: 'var(--accent, var(--dk-tx-600000, #600000))' }}
           >
             <Calendar size={14} /> {sincronizandoGcal ? 'Sincronizando...' : 'Colocar Vencimentos no Google Agenda'}
           </button>
@@ -1141,7 +1141,7 @@ export function FinancasPessoaisPremiumTab({
         </form>
 
         {(premium?.recorrencias || []).length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
             Nenhuma conta fixa cadastrada. Você também pode mandar no WhatsApp: <em>&quot;Todo dia 5 tem 1200 de aluguel&quot;</em>.
           </div>
         ) : (
@@ -1161,7 +1161,7 @@ export function FinancasPessoaisPremiumTab({
                 {(premium?.recorrencias || []).map((r) => (
                   <tr key={r.id}>
                     <td style={{ fontWeight: 700, fontSize: 13.5 }}>{r.descricao}</td>
-                    <td style={{ fontSize: 12.5, color: 'var(--text-secondary, #4a4945)' }}>
+                    <td style={{ fontSize: 12.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
                       {r.formaPagamento || 'PIX'}
                       {r.contaOuCartao ? ` · ${r.contaOuCartao}` : ''}
                     </td>
@@ -1169,22 +1169,22 @@ export function FinancasPessoaisPremiumTab({
                     <td style={{ fontSize: 13 }}>
                       Todo dia {r.diaVencimento}
                       {Number(r.parcelasRestantes || 0) > 0 && (
-                        <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#b45309' }}>
+                        <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-b45309, #b45309)' }}>
                           · faltam {r.parcelasRestantes}x
                         </span>
                       )}
                       {r.noGoogleAgenda && (
-                        <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#15803d' }}>· 📅 Google Agenda</span>
+                        <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)' }}>· 📅 Google Agenda</span>
                       )}
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 800, color: r.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: r.tipo === 'receita' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                       {r.tipo === 'receita' ? '+' : '-'}{fmt.currency(r.valor)}
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <button
                         type="button"
                         onClick={() => handleExcluir('recorrencia', r.id)}
-                        style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -1198,11 +1198,11 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 4. Regras Personalizadas da IA ("Ensinar Categorias") */}
-      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
           <Brain size={18} color="#600000" /> Ensinar Categorias para a IA
         </h3>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
           Diga palavras-chave que a IA deve classificar sempre na mesma categoria (também funciona no WhatsApp: <em>&quot;Guincho é sempre Transporte&quot;</em>).
         </p>
         <form onSubmit={handleAddRegra} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 12 }}>
@@ -1226,20 +1226,20 @@ export function FinancasPessoaisPremiumTab({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  background: 'var(--bg-secondary, #efede8)',
-                  border: '1px solid var(--border-dark, #d3d0c8)',
+                  background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))',
+                  border: '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
                   borderRadius: 99,
                   padding: '5px 12px',
                   fontSize: 12.5,
                   fontWeight: 700,
-                  color: 'var(--text-primary, #141413)',
+                  color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
                 }}
               >
-                &quot;{rg.termo}&quot; → <span style={{ color: '#600000' }}>{rg.categoria}</span>
+                &quot;{rg.termo}&quot; → <span style={{ color: 'var(--dk-tx-600000, #600000)' }}>{rg.categoria}</span>
                 <button
                   type="button"
                   onClick={() => handleExcluir('regra', rg.id)}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -1250,13 +1250,13 @@ export function FinancasPessoaisPremiumTab({
       </div>
 
       {/* 5. Modo Pequeno Empresário / MEI (Caixa PJ Separado, "Quem me deve", Retirada de Sócio e Orçamento/Recibo PDF) */}
-      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
               <Briefcase size={18} color="#600000" /> Modo Pequeno Empresário &amp; MEI (PF + PJ no mesmo WhatsApp)
             </h3>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
               Para quem trabalha sozinho: separe o caixa da empresa do pessoal, acompanhe o Termômetro do Teto MEI (2026 + Próximo Ano Super MEI já ajustado), gere Pix Copia e Cola e feche o mês para a contabilidade em 1 clique.
             </p>
           </div>
@@ -1286,8 +1286,8 @@ export function FinancasPessoaisPremiumTab({
         {/* Termômetro do Limite MEI (2026: R$ 81.000/ano + Próximo Ano Super MEI: R$ 144.913,41/ano ajustado) */}
         <div
           style={{
-            background: 'var(--bg-card2, #f3f2ee)',
-            border: '1px solid var(--border, #e6e4de)',
+            background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+            border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
             borderRadius: 14,
             padding: '14px 16px',
             marginBottom: 16,
@@ -1295,13 +1295,13 @@ export function FinancasPessoaisPremiumTab({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, #141413)' }}>
+              <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                 📊 Termômetro Anual do Limite MEI — Faturado no Ano:{' '}
-                <span style={{ color: 'var(--accent, #600000)' }}>
+                <span style={{ color: 'var(--accent, var(--dk-tx-600000, #600000))' }}>
                   {fmt.currency(premium?.empresaInfo?.faturamentoAcumuladoAnoPj || 0)}
                 </span>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary, #4a4945)', marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', marginTop: 2 }}>
                 Teto Vigente: <strong>{fmt.currency(premium?.empresaInfo?.tetoMeiVigente || 81000)}/ano</strong> ({premium?.empresaInfo?.percentualMeiVigente || 0}% usado) ·{' '}
                 Próximo Ano Ajustado (Super MEI): <strong>{fmt.currency(premium?.empresaInfo?.tetoMeiProximoAno || 144913.41)}/ano</strong> ({premium?.empresaInfo?.percentualMeiProximoAno || 0}%)
               </div>
@@ -1314,12 +1314,12 @@ export function FinancasPessoaisPremiumTab({
                 borderRadius: 99,
                 background:
                   (premium?.empresaInfo?.percentualMeiVigente || 0) >= 75
-                    ? '#fecaca'
-                    : '#dcfce7',
+                    ? 'var(--dk-bg-fecaca, #fecaca)'
+                    : 'var(--dk-bg-dcfce7, #dcfce7)',
                 color:
                   (premium?.empresaInfo?.percentualMeiVigente || 0) >= 75
-                    ? '#b91c1c'
-                    : '#15803d',
+                    ? 'var(--dk-tx-b91c1c, #b91c1c)'
+                    : 'var(--dk-tx-15803d, #15803d)',
               }}
             >
               {(premium?.empresaInfo?.percentualMeiVigente || 0) >= 75
@@ -1328,7 +1328,7 @@ export function FinancasPessoaisPremiumTab({
             </span>
           </div>
 
-          <div style={{ height: 9, background: 'var(--border, #e6e4de)', borderRadius: 99, overflow: 'hidden', marginBottom: 10 }}>
+          <div style={{ height: 9, background: 'var(--border, var(--dk-bg-e6e4de, #e6e4de))', borderRadius: 99, overflow: 'hidden', marginBottom: 10 }}>
             <div
               style={{
                 width: `${Math.min(100, premium?.empresaInfo?.percentualMeiVigente || 0)}%`,
@@ -1365,33 +1365,33 @@ export function FinancasPessoaisPremiumTab({
 
         {/* KPIs Caixa da Empresa (PJ) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10, marginBottom: 18 }}>
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Faturamento PJ (Mês)</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: '#15803d', marginTop: 2 }}>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Faturamento PJ (Mês)</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 2 }}>
               {fmt.currency(premium?.empresaInfo?.faturamentoPj || 0)}
             </div>
           </div>
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Custos/Despesas PJ</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: '#b91c1c', marginTop: 2 }}>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Custos/Despesas PJ</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 2 }}>
               {fmt.currency(premium?.empresaInfo?.despesasPj || 0)}
             </div>
           </div>
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Lucro Operacional PJ</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent, #600000)', marginTop: 2 }}>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Lucro Operacional PJ</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent, var(--dk-tx-600000, #600000))', marginTop: 2 }}>
               {fmt.currency(premium?.empresaInfo?.lucroOperacionalPj || 0)}
             </div>
           </div>
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Retiradas p/ Pessoal (PF)</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 2 }}>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Retiradas p/ Pessoal (PF)</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginTop: 2 }}>
               {fmt.currency(premium?.empresaInfo?.retiradasSocioPj || 0)}
             </div>
           </div>
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 12 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Falta Receber (Clientes)</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: '#b45309', marginTop: 2 }}>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Falta Receber (Clientes)</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 2 }}>
               {fmt.currency(premium?.empresaInfo?.faltaReceberPj || 0)}
             </div>
           </div>
@@ -1401,12 +1401,12 @@ export function FinancasPessoaisPremiumTab({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14, marginBottom: 18 }}>
           <form
             onSubmit={handleRetiradaSocio}
-            style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}
+            style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 14 }}
           >
-            <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, #141413)', marginBottom: 4 }}>
+            <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginBottom: 4 }}>
               🔀 Retirada de Sócio / Pró-labore (PJ → PF)
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginBottom: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginBottom: 10 }}>
               Lança automaticamente a saída na Empresa (PJ) e a entrada no seu Pessoal (PF). No WhatsApp: <em>&quot;Tirei 3000 da empresa pra minha conta pessoal&quot;</em>.
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
@@ -1431,12 +1431,12 @@ export function FinancasPessoaisPremiumTab({
 
           <form
             onSubmit={handleGerarDocPdfPj}
-            style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}
+            style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 14 }}
           >
-            <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, #141413)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
               <FileText size={15} color="#600000" /> Gerador de Orçamento &amp; Recibo em PDF
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', marginBottom: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginBottom: 10 }}>
               No WhatsApp basta mandar: <em>&quot;Gera um orçamento para Maria Silva de instalação no valor de 1450&quot;</em>.
             </div>
             <div className="fp-doc-pj-grid" style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr) 100px', gap: 6, marginBottom: 6 }}>
@@ -1474,7 +1474,7 @@ export function FinancasPessoaisPremiumTab({
         </div>
 
         {/* Bloco 2: "Quem me deve" / Contas a Receber de Clientes com Mensagem de Cobrança */}
-        <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, #141413)', marginBottom: 8 }}>
+        <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginBottom: 8 }}>
           🤝 Quem tem para me pagar (Contas a Receber de Clientes)
         </div>
         <form onSubmit={handleAddRecebivelPj} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 12 }}>
@@ -1488,7 +1488,7 @@ export function FinancasPessoaisPremiumTab({
         </form>
 
         {(premium?.recebiveisPj || []).length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
             Nenhum cliente pendente. No WhatsApp você pode mandar: <em>&quot;Vendi 850 pro Marcos pra receber dia 15&quot;</em> e perguntar <em>&quot;Quem me deve?&quot;</em>.
           </div>
         ) : (
@@ -1510,7 +1510,7 @@ export function FinancasPessoaisPremiumTab({
                     <td style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{rec.dataVencimento}</td>
                     <td style={{ fontWeight: 800, fontSize: 13.5 }}>{rec.clienteNome}</td>
                     <td style={{ fontSize: 13 }}>{rec.descricao}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#15803d' }}>{fmt.currency(rec.valor)}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)' }}>{fmt.currency(rec.valor)}</td>
                     <td>
                       <span
                         style={{
@@ -1518,8 +1518,8 @@ export function FinancasPessoaisPremiumTab({
                           fontWeight: 800,
                           padding: '2px 8px',
                           borderRadius: 99,
-                          background: rec.status === 'recebido' ? '#dcfce7' : '#fef3c7',
-                          color: rec.status === 'recebido' ? '#15803d' : '#b45309',
+                          background: rec.status === 'recebido' ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-fef3c7, #fef3c7)',
+                          color: rec.status === 'recebido' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)',
                         }}
                       >
                         {rec.status === 'recebido' ? 'Recebido ✅' : 'Pendente ⏳'}
@@ -1544,7 +1544,7 @@ export function FinancasPessoaisPremiumTab({
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--accent, #600000)', fontWeight: 700 }}
+                                style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--accent, var(--dk-tx-600000, #600000))', fontWeight: 700 }}
                                 onClick={() => {
                                   navigator.clipboard.writeText(rec.pixCopiaECola || '');
                                   toast.success(`Código Pix Copia e Cola de ${fmt.currency(rec.valor)} copiado!`);
@@ -1556,7 +1556,7 @@ export function FinancasPessoaisPremiumTab({
                             <button
                               type="button"
                               className="btn btn-secondary"
-                              style={{ fontSize: 11.5, padding: '4px 8px', color: '#15803d', fontWeight: 700 }}
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700 }}
                               onClick={() => handleBaixarRecebivelPj(rec.id, rec.clienteNome)}
                             >
                               Já Recebi ✅
@@ -1566,7 +1566,7 @@ export function FinancasPessoaisPremiumTab({
                         <button
                           type="button"
                           onClick={() => handleExcluir('recebivel_pj', rec.id)}
-                          style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer' }}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-b91c1c, #b91c1c)', cursor: 'pointer' }}
                         >
                           <Trash2 size={14} />
                         </button>

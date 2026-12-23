@@ -657,7 +657,7 @@ export default function TarefasPainel({ modo }: Props) {
             : maisDe5Dias
               ? 'rgba(220,38,38,0.12)'
               : 'rgba(100,116,139,0.12)',
-          color: info.concluida ? '#15803d' : maisDe5Dias ? '#dc2626' : 'var(--text-secondary)',
+          color: info.concluida ? 'var(--dk-tx-15803d, #15803d)' : maisDe5Dias ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--text-secondary)',
           whiteSpace: 'nowrap',
         }}
       >
@@ -707,7 +707,7 @@ export default function TarefasPainel({ modo }: Props) {
             )}
           </div>
           {t.recorrente && (
-            <span title={`Recorrente mensal (todo dia ${t.recorrenciaDia || '--'})`} style={{ color: '#2563eb', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700 }}>
+            <span title={`Recorrente mensal (todo dia ${t.recorrenciaDia || '--'})`} style={{ color: 'var(--dk-tx-2563eb, #2563eb)', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700 }}>
               <Repeat size={12} /> Mensal
             </span>
           )}
@@ -759,7 +759,7 @@ export default function TarefasPainel({ modo }: Props) {
               gap: 4,
               fontSize: 11,
               fontWeight: 700,
-              color: atrasada ? '#dc2626' : venceHoje ? '#d97706' : 'var(--text-muted)',
+              color: atrasada ? 'var(--dk-tx-dc2626, #dc2626)' : venceHoje ? 'var(--dk-tx-d97706, #d97706)' : 'var(--text-muted)',
             }}
           >
             {atrasada ? <AlertTriangle size={12} /> : <Calendar size={12} />}
@@ -789,7 +789,7 @@ export default function TarefasPainel({ modo }: Props) {
                 style={{
                   border: 'none',
                   background: 'rgba(22,163,74,0.12)',
-                  color: '#15803d',
+                  color: 'var(--dk-tx-15803d, #15803d)',
                   borderRadius: 6,
                   padding: '3px 6px',
                   cursor: 'pointer',
@@ -840,8 +840,8 @@ export default function TarefasPainel({ modo }: Props) {
             <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>{kpis.abertas}</div>
           </div>
           <div className="card" style={{ padding: '14px 16px' }}>
-            <div style={{ fontSize: 11.5, color: '#2563eb', fontWeight: 600 }}>Em Andamento</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>{kpis.andamento}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--dk-tx-2563eb, #2563eb)', fontWeight: 600 }}>Em Andamento</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-2563eb, #2563eb)', marginTop: 4 }}>{kpis.andamento}</div>
           </div>
           <div
             className="card"
@@ -852,14 +852,14 @@ export default function TarefasPainel({ modo }: Props) {
               borderColor: kpis.atrasadas > 0 ? 'rgba(220,38,38,0.4)' : undefined,
             }}
           >
-            <div style={{ fontSize: 11.5, color: '#dc2626', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--dk-tx-dc2626, #dc2626)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
               <AlertTriangle size={13} /> Atrasadas
             </div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#dc2626', marginTop: 4 }}>{kpis.atrasadas}</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-dc2626, #dc2626)', marginTop: 4 }}>{kpis.atrasadas}</div>
           </div>
           <div className="card" style={{ padding: '14px 16px' }}>
-            <div style={{ fontSize: 11.5, color: '#16a34a', fontWeight: 600 }}>Concluídas</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#16a34a', marginTop: 4 }}>{kpis.concluidas}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--dk-tx-16a34a, #16a34a)', fontWeight: 600 }}>Concluídas</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-16a34a, #16a34a)', marginTop: 4 }}>{kpis.concluidas}</div>
           </div>
           <div className="card" style={{ padding: '14px 16px' }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -1078,7 +1078,7 @@ export default function TarefasPainel({ modo }: Props) {
                         <td style={{ padding: '11px 14px' }}>
                           <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                             {t.titulo}
-                            {t.recorrente && <Repeat size={13} style={{ color: '#2563eb' }} />}
+                            {t.recorrente && <Repeat size={13} style={{ color: 'var(--dk-tx-2563eb, #2563eb)' }} />}
                           </div>
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', gap: 10, marginTop: 3 }}>
                             {t.categoria && <span>{t.categoria}</span>}
@@ -1099,7 +1099,7 @@ export default function TarefasPainel({ modo }: Props) {
                           </span>
                         </td>
                         <td style={{ padding: '11px 14px' }}>{renderBadgeTempo(t)}</td>
-                        <td style={{ padding: '11px 14px', fontSize: 12.5, fontWeight: atrasada ? 700 : 500, color: atrasada ? '#dc2626' : 'var(--text-primary)' }}>
+                        <td style={{ padding: '11px 14px', fontSize: 12.5, fontWeight: atrasada ? 700 : 500, color: atrasada ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--text-primary)' }}>
                           {fmtDataBr(t.prazo)}
                         </td>
                         <td style={{ padding: '11px 14px' }} onClick={(e) => e.stopPropagation()}>
@@ -1131,7 +1131,7 @@ export default function TarefasPainel({ modo }: Props) {
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                style={{ padding: '5px 8px', fontSize: 12, color: '#dc2626' }}
+                                style={{ padding: '5px 8px', fontSize: 12, color: 'var(--dk-tx-dc2626, #dc2626)' }}
                                 onClick={() => excluirTarefa(t.id)}
                                 title="Excluir tarefa"
                               >
@@ -1355,7 +1355,7 @@ export default function TarefasPainel({ modo }: Props) {
                           onClick={() => toggleSubtarefa(sub.id)}
                           style={{ border: 'none', background: 'transparent', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', color: sub.concluida ? 'var(--text-muted)' : 'var(--text-primary)', textDecoration: sub.concluida ? 'line-through' : 'none', fontSize: 13, textAlign: 'left', flex: 1 }}
                         >
-                          {sub.concluida ? <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} /> : <Circle size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
+                          {sub.concluida ? <CheckCircle2 size={16} style={{ color: 'var(--dk-tx-16a34a, #16a34a)', flexShrink: 0 }} /> : <Circle size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
                           <span>{sub.titulo}</span>
                         </button>
                         {isConsultor && (
@@ -1430,7 +1430,7 @@ export default function TarefasPainel({ modo }: Props) {
                                   if (tarefaAtiva && a.id) removerAnexoExistente(a.id);
                                   else setAnexosPendentes((prev) => prev.filter((_, i) => i !== idx));
                                 }}
-                                style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer' }}
+                                style={{ border: 'none', background: 'transparent', color: 'var(--dk-tx-dc2626, #dc2626)', cursor: 'pointer' }}
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -1557,7 +1557,7 @@ export default function TarefasPainel({ modo }: Props) {
 
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px 2px' }}>
                       <input type="checkbox" checked={visivelClienteForm} onChange={(e) => setVisivelClienteForm(e.target.checked)} style={{ accentColor: 'var(--accent)', width: 15, height: 15 }} />
-                      {visivelClienteForm ? <Eye size={14} style={{ color: '#16a34a' }} /> : <EyeOff size={14} />}
+                      {visivelClienteForm ? <Eye size={14} style={{ color: 'var(--dk-tx-16a34a, #16a34a)' }} /> : <EyeOff size={14} />}
                       Visível no Portal do Cliente
                     </label>
                   </div>
@@ -1673,7 +1673,7 @@ export default function TarefasPainel({ modo }: Props) {
                   <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', cursor: 'pointer' }}>
                       <input type="checkbox" checked={recorrenteForm} onChange={(e) => setRecorrenteForm(e.target.checked)} style={{ accentColor: '#2563eb', width: 15, height: 15 }} />
-                      <Repeat size={14} style={{ color: '#2563eb' }} /> Recorrência mensal automática
+                      <Repeat size={14} style={{ color: 'var(--dk-tx-2563eb, #2563eb)' }} /> Recorrência mensal automática
                     </label>
                     {recorrenteForm && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -1705,7 +1705,7 @@ export default function TarefasPainel({ modo }: Props) {
                       gap: 8,
                       fontSize: 12.5,
                       fontWeight: 700,
-                      color: '#15803d',
+                      color: 'var(--dk-tx-15803d, #15803d)',
                       cursor: 'pointer',
                     }}
                   >
@@ -1738,7 +1738,7 @@ export default function TarefasPainel({ modo }: Props) {
                       className="btn btn-secondary"
                       disabled={enviandoWppId === tarefaAtiva.id}
                       onClick={() => dispararWhatsApp(tarefaAtiva.id, 'lembrete')}
-                      style={{ color: '#15803d' }}
+                      style={{ color: 'var(--dk-tx-15803d, #15803d)' }}
                     >
                       <Bell size={14} /> {enviandoWppId === tarefaAtiva.id ? 'Enviando...' : 'Cobrar / Avisar no WhatsApp'}
                     </button>
@@ -1746,7 +1746,7 @@ export default function TarefasPainel({ modo }: Props) {
                       type="button"
                       className="btn btn-secondary"
                       onClick={() => excluirTarefa(tarefaAtiva.id)}
-                      style={{ color: '#dc2626' }}
+                      style={{ color: 'var(--dk-tx-dc2626, #dc2626)' }}
                     >
                       <Trash2 size={14} /> Excluir
                     </button>
