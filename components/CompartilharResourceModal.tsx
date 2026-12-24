@@ -300,9 +300,9 @@ export default function CompartilharResourceModal({
           maxWidth: 680,
           maxHeight: '90vh',
           overflowY: 'auto',
-          background: '#f6f5f2',
+          background: 'var(--dk-bg-f6f5f2, #f6f5f2)',
           borderRadius: 18,
-          border: '1px solid #e6e4de',
+          border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
           boxShadow: '0 24px 60px rgba(0,0,0,0.25)',
           padding: 20,
           display: 'flex',
@@ -313,7 +313,7 @@ export default function CompartilharResourceModal({
         {/* Cabeçalho */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Share2 size={18} color="#600000" />
               Compartilhar{' '}
               {tipo === 'agenda'
@@ -324,12 +324,12 @@ export default function CompartilharResourceModal({
                     ? 'Plano / Equipe da Clínica'
                     : 'Orçamento de Produtos Agro'}
             </h3>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6e6c66' }}>{subtitulo}</p>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>{subtitulo}</p>
           </div>
           <button
             type="button"
             onClick={onFechar}
-            style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 10, padding: 6, cursor: 'pointer', color: '#4a4945' }}
+            style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 10, padding: 6, cursor: 'pointer', color: 'var(--dk-tx-4a4945, #4a4945)' }}
           >
             <X size={16} />
           </button>
@@ -337,8 +337,8 @@ export default function CompartilharResourceModal({
 
         {/* 1. Link Público com Escopo (Sem login para Cliente ou Cônjuge) */}
         {!ocultarLinkPublico && (
-        <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 16 }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
             <Link2 size={16} color="#600000" />
             Gerar Link Direto (Cliente / Cônjuge visualiza sem precisar de senha)
           </div>
@@ -346,7 +346,7 @@ export default function CompartilharResourceModal({
           <form onSubmit={handleGerarLink} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 8 }}>
               <div>
-                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 3 }}>Quem vai acessar?</label>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block', marginBottom: 3 }}>Quem vai acessar?</label>
                 <select
                   className="form-control"
                   value={alvoTipo}
@@ -358,7 +358,7 @@ export default function CompartilharResourceModal({
                 </select>
               </div>
               <div>
-                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 3 }}>Nome do destinatário</label>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block', marginBottom: 3 }}>Nome do destinatário</label>
                 <input
                   className="form-control"
                   placeholder="Ex.: Ana / Marcos Silva"
@@ -367,7 +367,7 @@ export default function CompartilharResourceModal({
                 />
               </div>
               <div>
-                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 3 }}>WhatsApp com DDD</label>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block', marginBottom: 3 }}>WhatsApp com DDD</label>
                 <input
                   className="form-control"
                   placeholder="Ex.: 46 99999-8888"
@@ -379,7 +379,7 @@ export default function CompartilharResourceModal({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8, alignItems: 'end' }}>
               <div>
-                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', display: 'block', marginBottom: 3 }}>Título exibido no link</label>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'block', marginBottom: 3 }}>Título exibido no link</label>
                 <input
                   className="form-control"
                   required
@@ -398,13 +398,13 @@ export default function CompartilharResourceModal({
             </div>
 
             {tipo === 'orcamento_agro' && alvoTipo !== 'cliente' && (
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#600000', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-600000, #600000)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={incluirFinancasLink} onChange={(e) => setIncluirFinancasLink(e.target.checked)} />
                 Incluir resumo financeiro do Agro &amp; Finanças do Casal/Família neste link
               </label>
             )}
             {destTelefone.trim() && (
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={enviarWhatsLink} onChange={(e) => setEnviarWhatsLink(e.target.checked)} />
                 Enviar automaticamente pelo WhatsApp do Privilege Léo
               </label>
@@ -412,11 +412,11 @@ export default function CompartilharResourceModal({
           </form>
 
           {ultimoLinkCriado && (
-            <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#f0fdf4', border: '1px solid #86efac', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-86efac, #86efac)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--dk-tx-166534, #166534)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CheckCircle2 size={15} /> Link pronto para compartilhar!
               </div>
-              <div style={{ fontSize: 12, wordBreak: 'break-all', color: '#14532d', background: '#fff', padding: '6px 10px', borderRadius: 8, border: '1px solid #bbf7d0' }}>
+              <div style={{ fontSize: 12, wordBreak: 'break-all', color: 'var(--dk-tx-14532d, #14532d)', background: 'var(--dk-bg-ffffff, #fff)', padding: '6px 10px', borderRadius: 8, border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
                 {ultimoLinkCriado.url}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -455,7 +455,7 @@ export default function CompartilharResourceModal({
 
           {linksFiltrados.length > 0 && (
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#6e6c66', textTransform: 'uppercase' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-6e6c66, #6e6c66)', textTransform: 'uppercase' }}>
                 Links Ativos ({linksFiltrados.length})
               </div>
               {linksFiltrados.map((l) => {
@@ -467,8 +467,8 @@ export default function CompartilharResourceModal({
                     style={{
                       padding: '8px 10px',
                       borderRadius: 10,
-                      background: '#f6f5f2',
-                      border: '1px solid #e6e4de',
+                      background: 'var(--dk-bg-f6f5f2, #f6f5f2)',
+                      border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -477,11 +477,11 @@ export default function CompartilharResourceModal({
                     }}
                   >
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#141413' }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-141413, #141413)' }}>
                         {l.titulo}
                         {l.destinatarioNome ? ` · ${l.destinatarioNome}` : ''}
                       </div>
-                      <div style={{ fontSize: 11.5, color: '#6e6c66', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <span>Perfil: {l.alvoTipo}</span>
                         <span>· {l.visualizacoes} acessos</span>
                         {tipo !== 'agenda' && (
@@ -490,10 +490,10 @@ export default function CompartilharResourceModal({
                               fontWeight: 700,
                               color:
                                 l.aprovadoStatus === 'aprovado'
-                                  ? '#15803d'
+                                  ? 'var(--dk-tx-15803d, #15803d)'
                                   : l.aprovadoStatus === 'revisao'
-                                  ? '#b45309'
-                                  : '#6e6c66',
+                                  ? 'var(--dk-tx-b45309, #b45309)'
+                                  : 'var(--dk-tx-6e6c66, #6e6c66)',
                             }}
                           >
                             · {l.aprovadoStatus === 'aprovado' ? `Aprovado${l.aprovadoPor ? ` por ${l.aprovadoPor}` : ''}` : l.aprovadoStatus === 'revisao' ? 'Revisão solicitada' : 'Aguardando retorno'}
@@ -516,7 +516,7 @@ export default function CompartilharResourceModal({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '4px 8px', fontSize: 11.5, color: '#b91c1c' }}
+                        style={{ padding: '4px 8px', fontSize: 11.5, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                         onClick={async () => {
                           await fetch(`/api/financas-pessoais/compartilhamentos?tipo=link&id=${encodeURIComponent(l.id)}`, {
                             method: 'DELETE',
@@ -537,12 +537,12 @@ export default function CompartilharResourceModal({
         )}
 
         {/* 2. Compartilhamento Contínuo via WhatsApp do Léo (Lembretes & Painel Compartilhado) */}
-        <div style={{ background: '#fff', border: '1px solid #e6e4de', borderRadius: 14, padding: 16 }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: '#141413', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             <Users size={16} color="#a88948" />
             Convidar no WhatsApp do Léo (Notificações & Acesso Contínuo)
           </div>
-          <p style={{ margin: '0 0 10px', fontSize: 12, color: '#6e6c66' }}>
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
             O convidado recebe um convite no WhatsApp e confirma respondendo <strong>ACEITO COMPARTILHAR</strong>. Finanças pessoais ficam protegidas quando você escolhe apenas Agenda, Obras ou Agro.
           </p>
 
@@ -580,7 +580,7 @@ export default function CompartilharResourceModal({
           </form>
 
           {carregando ? (
-            <div style={{ fontSize: 12, color: '#6e6c66', marginTop: 10 }}>Carregando compartilhamentos...</div>
+            <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', marginTop: 10 }}>Carregando compartilhamentos...</div>
           ) : (
             compartilhamentosFiltrados.length > 0 && (
               <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -590,8 +590,8 @@ export default function CompartilharResourceModal({
                     style={{
                       padding: '8px 10px',
                       borderRadius: 10,
-                      background: '#f6f5f2',
-                      border: '1px solid #e6e4de',
+                      background: 'var(--dk-bg-f6f5f2, #f6f5f2)',
+                      border: '1px solid var(--dk-bd-e6e4de, #e6e4de)',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -599,11 +599,11 @@ export default function CompartilharResourceModal({
                     }}
                   >
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#141413' }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-141413, #141413)' }}>
                         {c.souDono ? c.membroNome || c.membroPhone : c.donoNome} ·{' '}
-                        <span style={{ color: '#600000' }}>{NOME_ESCOPO_UI[c.escopo] || c.escopo}</span>
+                        <span style={{ color: 'var(--dk-tx-600000, #600000)' }}>{NOME_ESCOPO_UI[c.escopo] || c.escopo}</span>
                       </div>
-                      <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
+                      <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                         Status: <strong>{c.status === 'ativo' ? 'Ativo' : 'Aguardando aceite'}</strong>
                         {c.souDono && c.membroPhone ? ` · ${c.membroPhone}` : ' · Você participa'}
                       </div>
@@ -611,7 +611,7 @@ export default function CompartilharResourceModal({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      style={{ padding: '4px 8px', color: '#b91c1c', fontSize: 11.5 }}
+                      style={{ padding: '4px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)', fontSize: 11.5 }}
                       onClick={async () => {
                         await fetch(`/api/financas-pessoais/compartilhamentos?tipo=convite&id=${encodeURIComponent(c.id)}`, {
                           method: 'DELETE',

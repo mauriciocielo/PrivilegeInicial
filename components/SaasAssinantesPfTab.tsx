@@ -333,19 +333,19 @@ export default function SaasAssinantesPfTab() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
         <div className="card" style={{ padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>MRR Privilege Léo</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#15803d', marginTop: 4 }}>{fmt.currency(kpis.mrr)}</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>{fmt.currency(kpis.mrr)}</div>
         </div>
         <div className="card" style={{ padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>Assinantes Ativos</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', marginTop: 4 }}>{kpis.ativos}</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--dk-tx-0f172a, #0f172a)', marginTop: 4 }}>{kpis.ativos}</div>
         </div>
         <div className="card" style={{ padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>Em Teste (Trial 7d)</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#1d4ed8', marginTop: 4 }}>{kpis.emTrial}</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', marginTop: 4 }}>{kpis.emTrial}</div>
         </div>
         <div className="card" style={{ padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>Expirados / Suspensos</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#b91c1c', marginTop: 4 }}>{kpis.expirados}</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 4 }}>{kpis.expirados}</div>
         </div>
       </div>
 
@@ -375,7 +375,7 @@ export default function SaasAssinantesPfTab() {
               <Plus size={15} /> {salvando ? 'Criando...' : 'Liberar Acesso PF'}
             </button>
           </div>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#166534', cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-166534, #166534)', cursor: 'pointer' }}>
             <input type="checkbox" checked={enviarWhatsapp} onChange={(e) => setEnviarWhatsapp(e.target.checked)} />
             Enviar automaticamente o link, login, senha e tutorial no WhatsApp do cliente
           </label>
@@ -487,8 +487,8 @@ export default function SaasAssinantesPfTab() {
                           borderRadius: 99,
                           fontSize: 11.5,
                           fontWeight: 700,
-                          background: c.ativo ? '#dcfce7' : '#f1f5f9',
-                          color: c.ativo ? '#166534' : '#64748b',
+                          background: c.ativo ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-f1f5f9, #f1f5f9)',
+                          color: c.ativo ? 'var(--dk-tx-166534, #166534)' : 'var(--dk-tx-64748b, #64748b)',
                         }}
                       >
                         {c.ativo ? 'Ativo' : 'Pausado'}
@@ -515,7 +515,7 @@ export default function SaasAssinantesPfTab() {
                         <button
                           type="button"
                           className="btn btn-secondary"
-                          style={{ fontSize: 11.5, padding: '4px 8px', color: '#b91c1c' }}
+                          style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                           onClick={() => handleExcluirCupom(c)}
                         >
                           <Trash2 size={12} />
@@ -559,12 +559,12 @@ export default function SaasAssinantesPfTab() {
             ].map((etapa, i) => {
               const pct = funil.cadastrados ? Math.round((etapa.valor / funil.cadastrados) * 100) : 0;
               return (
-                <div key={etapa.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                <div key={etapa.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)' }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>
                     {i + 1}. {etapa.rotulo}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: i === 0 ? '#0f172a' : pct >= 70 ? '#15803d' : pct >= 40 ? '#b45309' : '#b91c1c' }}>
-                    {etapa.valor} <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>({pct}%)</span>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: i === 0 ? 'var(--dk-tx-0f172a, #0f172a)' : pct >= 70 ? 'var(--dk-tx-15803d, #15803d)' : pct >= 40 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
+                    {etapa.valor} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--dk-tx-64748b, #64748b)' }}>({pct}%)</span>
                   </div>
                 </div>
               );
@@ -575,23 +575,23 @@ export default function SaasAssinantesPfTab() {
         {/* Retenção: NPS e por que os clientes saem */}
         {!carregando && retencao && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8, marginBottom: 14 }}>
-            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>NPS (nota de 0 a 10 no WhatsApp)</div>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)' }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>NPS (nota de 0 a 10 no WhatsApp)</div>
               {retencao.npsRespostas === 0 ? (
-                <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Ainda sem respostas. O Léo pergunta depois do 15º lançamento.</div>
+                <div style={{ fontSize: 13, color: 'var(--dk-tx-64748b, #64748b)', marginTop: 4 }}>Ainda sem respostas. O Léo pergunta depois do 15º lançamento.</div>
               ) : (
-                <div style={{ fontSize: 20, fontWeight: 800, color: (retencao.nps ?? 0) >= 50 ? '#15803d' : (retencao.nps ?? 0) >= 0 ? '#b45309' : '#b91c1c' }}>
+                <div style={{ fontSize: 20, fontWeight: 800, color: (retencao.nps ?? 0) >= 50 ? 'var(--dk-tx-15803d, #15803d)' : (retencao.nps ?? 0) >= 0 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                   {retencao.nps}{' '}
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--dk-tx-64748b, #64748b)' }}>
                     média {retencao.npsMedia} · {retencao.npsRespostas} resposta(s)
                   </span>
                 </div>
               )}
             </div>
-            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Motivos de saída</div>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)' }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Motivos de saída</div>
               {retencao.motivos.length === 0 ? (
-                <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Nenhum cancelamento com motivo registrado.</div>
+                <div style={{ fontSize: 13, color: 'var(--dk-tx-64748b, #64748b)', marginTop: 4 }}>Nenhum cancelamento com motivo registrado.</div>
               ) : (
                 <div style={{ fontSize: 13, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {retencao.motivos.map((m) => (
@@ -603,8 +603,8 @@ export default function SaasAssinantesPfTab() {
               )}
             </div>
             {retencao.pedidosCancelamento.length > 0 && (
-              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fca5a5' }}>
-                <div style={{ fontSize: 11.5, color: '#b91c1c', fontWeight: 700 }}>
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fca5a5, #fca5a5)' }}>
+                <div style={{ fontSize: 11.5, color: 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 700 }}>
                   Pediram para cancelar pelo WhatsApp ({retencao.pedidosCancelamento.length})
                 </div>
                 <div style={{ fontSize: 13, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -621,9 +621,9 @@ export default function SaasAssinantesPfTab() {
         )}
 
         {carregando ? (
-          <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Carregando assinantes...</div>
+          <div style={{ padding: 24, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)' }}>Carregando assinantes...</div>
         ) : assinantes.length === 0 ? (
-          <div style={{ padding: 28, textAlign: 'center', color: '#64748b', fontSize: 13.5 }}>
+          <div style={{ padding: 28, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)', fontSize: 13.5 }}>
             Nenhum assinante PF cadastrado ainda. Use o formulário acima ou compartilhe o link <strong>/financas-pessoais</strong>!
           </div>
         ) : (
@@ -652,7 +652,7 @@ export default function SaasAssinantesPfTab() {
                     <tr key={a.id}>
                       <td>
                         <div style={{ fontWeight: 700 }}>{a.nome}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{a.email}</div>
+                        <div style={{ fontSize: 12, color: 'var(--dk-tx-64748b, #64748b)' }}>{a.email}</div>
                         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
                           {[
                             { ok: a.termoAceito, txt: a.termoAceito ? 'Termo aceito' : 'Termo pendente' },
@@ -667,8 +667,8 @@ export default function SaasAssinantesPfTab() {
                                 borderRadius: 99,
                                 fontSize: 10.5,
                                 fontWeight: 700,
-                                background: b.ok ? '#dcfce7' : '#fef3c7',
-                                color: b.ok ? '#166534' : '#92400e',
+                                background: b.ok ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-fef3c7, #fef3c7)',
+                                color: b.ok ? 'var(--dk-tx-166534, #166534)' : 'var(--dk-tx-92400e, #92400e)',
                               }}
                             >
                               {b.txt}
@@ -679,7 +679,7 @@ export default function SaasAssinantesPfTab() {
                       <td style={{ fontSize: 13 }}>{a.phone || '—'}</td>
                       <td>
                         <div style={{ fontWeight: 700, fontSize: 13 }}>{a.planoNome}</div>
-                        <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                        <div style={{ fontSize: 11.5, color: 'var(--dk-tx-64748b, #64748b)' }}>
                           {a.valorMensal > 0 ? `${fmt.currency(a.valorMensal)}/mês` : 'Sem cobrança'} · {a.origem}
                         </div>
                       </td>
@@ -712,7 +712,7 @@ export default function SaasAssinantesPfTab() {
                             type="button"
                             className="btn btn-secondary"
                             title="Renovar / Ativar por +30 dias"
-                            style={{ fontSize: 11.5, padding: '4px 8px', color: '#15803d' }}
+                            style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-15803d, #15803d)' }}
                             onClick={() => handleAcao(a.id, { acao: 'renovar_30d' }, 'Assinatura renovada por +30 dias!')}
                           >
                             <CheckCircle2 size={12} /> +30d
@@ -721,7 +721,7 @@ export default function SaasAssinantesPfTab() {
                             type="button"
                             className="btn btn-secondary"
                             title="Reenviar acesso no WhatsApp"
-                            style={{ fontSize: 11.5, padding: '4px 8px', color: '#16a34a' }}
+                            style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-16a34a, #16a34a)' }}
                             onClick={() => handleAcao(a.id, { acao: 'reenviar_whatsapp' }, 'Mensagem de acesso enviada no WhatsApp!')}
                           >
                             <MessageSquare size={12} />
@@ -731,7 +731,7 @@ export default function SaasAssinantesPfTab() {
                               type="button"
                               className="btn btn-secondary"
                               title="Suspender acesso"
-                              style={{ fontSize: 11.5, padding: '4px 8px', color: '#b45309' }}
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-b45309, #b45309)' }}
                               onClick={() => {
                                 const r = window.prompt(
                                   'Motivo da suspensão (vai para o painel de retenção):\n1 Preço · 2 Não usou / sem tempo · 3 Faltou função · 4 Erro ou problema · 5 Outro\n\nDeixe em branco se não souber.',
@@ -749,7 +749,7 @@ export default function SaasAssinantesPfTab() {
                             type="button"
                             className="btn btn-secondary"
                             title="Remover"
-                            style={{ fontSize: 11.5, padding: '4px 8px', color: '#b91c1c' }}
+                            style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                             onClick={() => handleExcluir(a)}
                           >
                             <Trash2 size={12} />

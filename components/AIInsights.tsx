@@ -28,13 +28,20 @@ export default function AIInsights({ empresaId, mesSelecionado }: { empresaId: s
     const dAnt = new Date(ano, mes - 2, 1);
     const mAntStr = `${dAnt.getFullYear()}-${String(dAnt.getMonth() + 1).padStart(2, '0')}`;
 
-    const lancs = store.getLancamentos(empresaId).filter(l => l.status === 'realizado');
-    
-    const recAtual = lancs.filter(l => l.tipo === 'receita' && l.data.startsWith(mAtualStr)).reduce((a, l) => a + l.valor, 0);
-    const despAtual = lancs.filter(l => l.tipo === 'despesa' && l.data.startsWith(mAtualStr)).reduce((a, l) => a + l.valor, 0);
-    
-    const recAnt = lancs.filter(l => l.tipo === 'receita' && l.data.startsWith(mAntStr)).reduce((a, l) => a + l.valor, 0);
-    const despAnt = lancs.filter(l => l.tipo === 'despesa' && l.data.startsWith(mAntStr)).reduce((a, l) => a + l.valor, 0);
+    const plans = new Map(store.getPlanoContas(empresaId).map(plan => [plan.id, plan]));
+    const lancs = store.getLancamentos(empresaId).filter(l =>
+      l.status === 'realizado' && l.planoContaId !== 'transf' && plans.get(l.planoContaId)?.tipo !== 'transferencia'
+    );
+    function total(month: string, type: 'receita' | 'despesa') {
+      return lancs.filter(l => l.tipo === type && l.data.startsWith(month)).reduce((sum, entry) => {
+        const deduction = type === 'receita' && plans.get(entry.planoContaId)?.descricao.trim().startsWith('( - )');
+        return sum + (deduction ? -entry.valor : entry.valor);
+      }, 0);
+    }
+    const recAtual = total(mAtualStr, 'receita');
+    const despAtual = total(mAtualStr, 'despesa');
+    const recAnt = total(mAntStr, 'receita');
+    const despAnt = total(mAntStr, 'despesa');
 
     const generated: { type: 'positive' | 'negative' | 'warning', title: string, desc: string, icon: LucideIcon }[] = [];
 
@@ -77,8 +84,8 @@ export default function AIInsights({ empresaId, mesSelecionado }: { empresaId: s
       generated.push({
         type: 'positive',
         icon: Wallet,
-        title: 'Alta Lucratividade',
-        desc: `Excelente operação! A cada R$100 captados, sua empresa reteve livre R$${margemAtual.toFixed(0)} no caixa.`
+        title: 'Margem do período',
+        desc: `A cada R$ 100 de receitas realizadas, o resultado foi de R$ ${margemAtual.toFixed(2).replace('.', ',')}.`
       });
     } else if (margemAtual < 0) {
       generated.push({
@@ -104,8 +111,8 @@ export default function AIInsights({ empresaId, mesSelecionado }: { empresaId: s
        generated.push({
          type: 'positive',
          icon: BrainCircuit,
-         title: 'Inteligência Financeira Ativa',
-         desc: 'A inteligência artificial precisa de mais volume de dados nos últimos 2 meses para gerar insights absolutos para o seu negócio.'
+         title: 'Comparação mensal',
+         desc: 'Não há alertas nos indicadores analisados. Confira se os lançamentos dos dois meses estão completos.'
        });
     }
 

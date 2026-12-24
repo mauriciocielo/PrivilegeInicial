@@ -415,7 +415,7 @@ export default function IntegracaoC6Page() {
               ) : (
                 logs.map((log, i) => (
                   <div key={i} style={{ marginBottom: 6, display: 'flex', gap: 8 }}>
-                    <span style={{ color: '#565f89' }}>[{log.time}]</span>
+                    <span style={{ color: 'var(--dk-tx-565f89, #565f89)' }}>[{log.time}]</span>
                     <span style={{ 
                       color: log.type === 'success' ? '#9ece6a' : log.type === 'error' ? '#f7768e' : '#7aa2f7',
                       fontWeight: log.type !== 'info' ? 'bold' : 'normal'

@@ -51,9 +51,9 @@ export default function TermoLeoAceite() {
           gap: 6,
           padding: '6px 10px',
           borderRadius: 999,
-          background: 'var(--bg-card, #fff)',
-          border: '1px solid var(--border, #e6e4de)',
-          color: 'var(--text-secondary, #4a4945)',
+          background: 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+          color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
           fontSize: 12,
           textDecoration: 'none',
           boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
@@ -82,14 +82,14 @@ export default function TermoLeoAceite() {
             style={{
               width: '100%',
               maxWidth: 520,
-              background: 'var(--bg-card, #fff)',
-              color: 'var(--text-primary, #141413)',
+              background: 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
+              color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
               borderRadius: 16,
               padding: 24,
               boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#600000', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--dk-tx-600000, #600000)', marginBottom: 8 }}>
               <ShieldCheck size={20} />
               <strong id="titulo-termo-leo" style={{ fontSize: 17 }}>
                 Sua privacidade no Privilege Léo
@@ -110,7 +110,7 @@ export default function TermoLeoAceite() {
               />
               <span>
                 Li e aceito o{' '}
-                <a href="/financas-pessoais/termos" target="_blank" rel="noopener noreferrer" style={{ color: '#600000', fontWeight: 700 }}>
+                <a href="/financas-pessoais/termos" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--dk-tx-600000, #600000)', fontWeight: 700 }}>
                   Termo de Uso e a Política de Privacidade
                 </a>
                 .

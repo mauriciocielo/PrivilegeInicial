@@ -86,7 +86,7 @@ export default function ContabilidadeAgronegocioPage() {
 
       {/* Header Institucional */}
       <header style={{ borderBottom: '1px solid #e5e5e5', background: '#fff', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 'var(--site-shell)', margin: '0 auto', padding: '18px var(--site-gutter)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <Link href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
             <Image src="/privilege-logo-colorida.svg" alt="Privilege Contabilidade e Consultoria" width={170} height={42} priority />
           </Link>
@@ -132,8 +132,8 @@ export default function ContabilidadeAgronegocioPage() {
       </header>
 
       {/* Breadcrumb */}
-      <nav style={{ background: '#f5f5f7', borderBottom: '1px solid #eaeaea', padding: '12px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373' }}>
+      <nav style={{ background: '#f5f5f7', borderBottom: '1px solid #eaeaea', padding: '12px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373', flexWrap: 'wrap' }}>
           <Link href="/" style={{ color: '#525252', textDecoration: 'none' }}>Início</Link>
           <ChevronRight size={14} />
           <span style={{ color: '#600000', fontWeight: 600 }}>Contabilidade para o Agronegócio (LCDPR)</span>
@@ -141,7 +141,7 @@ export default function ContabilidadeAgronegocioPage() {
       </nav>
 
       {/* Hero do Serviço */}
-      <main style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '48px 24px 80px', flex: 1 }}>
+      <main className="privilege-article" style={{ maxWidth: 'var(--site-shell)', width: '100%', margin: '0 auto', padding: '48px var(--site-gutter) 80px', flex: 1 }}>
         <div style={{ textAlign: 'center', maxWidth: '820px', margin: '0 auto 48px' }}>
           <span style={{ color: '#600000', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '12px' }}>
             Agronegócio & Produtores Rurais
@@ -150,10 +150,10 @@ export default function ContabilidadeAgronegocioPage() {
             Contabilidade para o Agronegócio e LCDPR
           </h1>
           <p style={{ fontSize: '22px', fontWeight: 600, lineHeight: 1.4, color: '#600000', margin: '0 0 18px 0' }}>
-            Segurança fiscal e planejamento sucessório para o produtor rural no Paraná.
+            Organize as contas da propriedade e planeje a sucessão familiar.
           </p>
           <p style={{ fontSize: '18px', lineHeight: 1.6, color: '#525252', margin: '0 0 32px 0' }}>
-            Do Livro Caixa Digital do Produtor Rural (LCDPR) ao planejamento tributário e sucessório da família do campo. A Privilege Contabilidade alia tecnologia e rigor contábil para proteger suas terras e otimizar seus resultados na safra e pecuária.
+            Acompanhamos as receitas e despesas da lavoura e da pecuária, preparamos o Livro Caixa Digital do Produtor Rural (LCDPR) e orientamos sua família sobre impostos e sucessão.
           </p>
           <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
@@ -215,7 +215,7 @@ export default function ContabilidadeAgronegocioPage() {
           <h2 style={{ fontSize: '28px', fontWeight: 700, margin: '0 0 28px 0', color: '#111', textAlign: 'center' }}>
             Soluções completas para produtores e agroindústrias
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px' }}>
             {[
               {
                 icon: <Tractor size={28} color="#600000" />,
@@ -329,8 +329,8 @@ export default function ContabilidadeAgronegocioPage() {
       </main>
 
       {/* Footer com NAP Text e Telefone Clicável */}
-      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <strong style={{ color: '#fff' }}>Privilege Contabilidade e Consultoria</strong> · Privilege Consultoria Ltda (CNPJ 58.033.979/0001-84)<br />
             Rua Pará, 127, Sala 03 – Centro, Francisco Beltrão – PR, CEP 85601-290 · Telefone:{' '}

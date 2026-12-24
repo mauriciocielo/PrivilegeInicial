@@ -2291,7 +2291,7 @@ export default function WhatsAppPage() {
                     fontWeight: 700,
                     background: 'rgba(96, 0, 0, 0.08)',
                     border: '1px solid rgba(96, 0, 0, 0.25)',
-                    color: '#600000',
+                    color: 'var(--dk-tx-600000, #600000)',
                   }}
                 >
                   🩺 WhatsApp Próprio da Clínica (Théo)
@@ -2758,9 +2758,9 @@ export default function WhatsAppPage() {
                           width: '100%',
                           padding: '8px 12px',
                           borderRadius: 10,
-                          border: '1px solid var(--border, #e5e5e5)',
-                          background: 'var(--bg-card, #ffffff)',
-                          color: '#600000',
+                          border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+                          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+                          color: 'var(--dk-tx-600000, #600000)',
                           fontSize: 14,
                           fontWeight: 600,
                           cursor: 'pointer',
@@ -3220,8 +3220,8 @@ export default function WhatsAppPage() {
                                         padding: '4px 10px',
                                         borderRadius: 5,
                                         border: 'none',
-                                        background: '#ffffff',
-                                        color: '#111827',
+                                        background: 'var(--dk-bg-ffffff, #ffffff)',
+                                        color: 'var(--dk-tx-111827, #111827)',
                                         fontSize: 13,
                                         fontWeight: 700,
                                         cursor: 'pointer',
@@ -6056,10 +6056,10 @@ export default function WhatsAppPage() {
                     📊 <strong>{uniqueDigits.length}</strong> número(s) válido(s)
                     {dupInside > 0 ? ` (${dupInside} repetido(s) na lista removidos)` : ''}
                     {' · '}
-                    <strong style={{ color: '#b45309' }}>{alreadyCount}</strong> já enviado(s) anteriormente
+                    <strong style={{ color: 'var(--dk-tx-b45309, #b45309)' }}>{alreadyCount}</strong> já enviado(s) anteriormente
                     {campSkipAlreadySent && alreadyCount > 0 ? ' (serão pulados)' : ''}
                     {' · '}
-                    <strong style={{ color: '#15803d' }}>{newCount}</strong> novo(s) para disparo
+                    <strong style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>{newCount}</strong> novo(s) para disparo
                   </div>
                 );
               })()}
@@ -6452,7 +6452,7 @@ export default function WhatsAppPage() {
                             <span>
                               Enviados: <strong>{camp.sent_count}</strong> de <strong>{camp.total_count}</strong>
                               {' · '}
-                              <span style={{ color: '#2563eb', fontWeight: 600 }}>
+                              <span style={{ color: 'var(--dk-tx-2563eb, #2563eb)', fontWeight: 600 }}>
                                 Visualizados: {camp.read_count ?? (Array.isArray(camp.recipients) ? camp.recipients.filter((r: any) => r.deliveryStatus === 'visualizado').length : 0)}
                               </span>
                               {camp.failed_count > 0 ? ` · ${camp.failed_count} falhas` : ''}
@@ -6592,7 +6592,7 @@ export default function WhatsAppPage() {
                                       style={{
                                         fontWeight: 700,
                                         color: isRead
-                                          ? '#2563eb'
+                                          ? 'var(--dk-tx-2563eb, #2563eb)'
                                           : isDelivered || isSent
                                             ? 'var(--green)'
                                             : isFail

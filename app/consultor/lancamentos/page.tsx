@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { store, type Lancamento, type PlanoConta, type Portador, type Empresa, type CentroCusto, uid } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
+import { installmentDate } from '../../../lib/portal-finance';
 import GeminiQuickEntry from '../../../components/GeminiQuickEntry';
 import DateRangeFilter from '../../../components/DateRangeFilter';
 import LancamentosInsights from '../../../components/LancamentosInsights';
@@ -128,6 +129,41 @@ export default function LancamentosPage() {
   const [form, setForm] = useState<Partial<Lancamento> & { tipoTransacao?: 'receita' | 'despesa' | 'transferencia', portadorDestinoId?: string, _valorDisplay?: string, isRecorrente?: boolean, parcelas?: number }>({});
   const [contaSearch, setContaSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    company: string; user: string; versions: Map<string, string | undefined>;
+  } | null>(null);
+  const [draft, setDraft] = useState<typeof form | null>(null);
+  const [savedFilter, setSavedFilter] = useState<typeof filtros | null>(null);
+  const [filterKey, setFilterKey] = useState('');
+  useEffect(() => {
+    const uid = store.getCurrentUser()?.id;
+    const key = uid && empresaId ? 'privilege:filter:' + JSON.stringify([uid, empresaId]) : '';
+    setFilterKey(key);
+    setSavedFilter(null);
+    try {
+      const saved = key && sessionStorage.getItem(key);
+      if (saved) {
+        const value = JSON.parse(saved);
+        if (value && typeof value.search === 'string' && typeof value.dataIni === 'string' &&
+            typeof value.dataFim === 'string' && typeof value.semPlano === 'boolean') setSavedFilter(value);
+      }
+    } catch { /* A sessão pode bloquear armazenamento. */ }
+  }, [empresaId]);
+
+  useEffect(() => {
+    if (!showModal || editItem || form.empresaId !== empresaId) return;
+    if (form.descricao?.trim() || form.valor || form.observacao) setDraft(form);
+    else setDraft(null);
+  }, [showModal, editItem, form, empresaId]);
+
+  function saveFilter() {
+    setSavedFilter(filtros);
+    try {
+      if (!filterKey) throw new Error();
+      sessionStorage.setItem(filterKey, JSON.stringify(filtros));
+      toast.success('Filtro salvo nesta aba para a empresa atual.');
+    } catch { toast.info('Filtro disponível enquanto esta tela estiver aberta.'); }
+  }
 
   // Estados e funções de apoio para Edição Inline (Rápida)
   const [inlineEditRowId, setInlineEditRowId] = useState<string | null>(null);
@@ -282,7 +318,23 @@ export default function LancamentosPage() {
   useEffect(() => {
     const saved = sessionStorage.getItem('cf_empresa_sel');
     load(store.getSafeEmpresaId(saved));
-    const handler = (e: Event) => load(store.getSafeEmpresaId((e as CustomEvent).detail));
+    const handler = (e: Event) => {
+      setShowModal(false);
+      setEditItem(null);
+      setDraft(null);
+      setPendingDelete(null);
+      setForm({});
+      setSelectedIds([]);
+      setShowReclassModal(false);
+      setShowC6BoletoModal(false);
+      setShowCardImportModal(false);
+      setCardImportRows([]);
+      setCardPortadorId('');
+      setContaSearch('');
+      cancelInlineEdit();
+      setFiltros(f => ({ ...f, search: '', planoContaId: '', portadorId: '', centroCustoId: '' }));
+      load(store.getSafeEmpresaId((e as CustomEvent).detail));
+    };
     const dataChangeHandler = () => {
       const current = store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel'));
       setPlanoContas(store.getPlanoContas(current).filter(p => p.nivel === 3 && p.ativo));
@@ -314,6 +366,7 @@ export default function LancamentosPage() {
 
   const filtered = useMemo(() => {
     return lancamentos.filter(l => {
+      if (pendingDelete?.versions.has(l.id)) return false;
       if (filtros.tipo && l.tipo !== filtros.tipo) return false;
       if (filtros.status && l.status !== filtros.status) return false;
       if (filtros.portadorId && l.portadorId !== filtros.portadorId) return false;
@@ -342,7 +395,7 @@ export default function LancamentosPage() {
       }
       return true;
     }).sort((a, b) => b.data.localeCompare(a.data));
-  }, [lancamentos, filtros, planoContas]);
+  }, [lancamentos, filtros, planoContas, pendingDelete]);
 
   // Paginação — evita renderizar milhares de linhas de uma vez (lento e desnecessário).
   useEffect(() => { setPage(1); }, [filtros, pageSize]);
@@ -436,18 +489,41 @@ export default function LancamentosPage() {
     setShowModal(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
+    if (saving) return;
+    if (!empresaId || empresaId !== store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel')) ||
+        (form.empresaId && form.empresaId !== empresaId)) {
+      toast.error('A empresa mudou. Abra novamente o lançamento.');
+      return;
+    }
+    if (editItem && !store.getLancamentos(empresaId).some(item => item.id === editItem.id && item.updatedAt === editItem.updatedAt)) {
+      toast.error('O lançamento foi alterado ou removido. Reabra o registro antes de salvar.');
+      return;
+    }
+    const amount = parseMoney(form.valor);
+    if (!Number.isFinite(amount) || amount <= 0 || !form.descricao?.trim()) {
+      toast.error('Informe uma descrição e um valor maior que zero.');
+      return;
+    }
+    if (!form.data || store.isPeriodLocked(empresaId, form.data)) {
+      toast.error('Informe uma data em um período aberto.');
+      return;
+    }
+    if (!editItem && form.isRecorrente && (!Number.isInteger(form.parcelas) || !form.parcelas || form.parcelas < 2 || form.parcelas > 360)) {
+      toast.error('Informe de 2 a 360 parcelas.');
+      return;
+    }
     if (form.tipoTransacao === 'transferencia') {
       if (!form.descricao || !form.valor || !form.portadorId || !form.portadorDestinoId || !form.data) {
         toast.error('Preencha todos os campos da transferência.');
         return;
       }
       if (form.portadorId === form.portadorDestinoId) {
-        toast.success('Os portadores de origem e destino devem ser diferentes.');
+        toast.error('Os portadores de origem e destino devem ser diferentes.');
         return;
       }
       setSaving(true);
-      await new Promise(r => setTimeout(r, 300));
+
 
       try {
         if (editItem) {
@@ -483,7 +559,9 @@ export default function LancamentosPage() {
         });
 
         setLancamentos(store.getLancamentos(empresaId));
+        if (!editItem) setDraft(null);
         setShowModal(false);
+        toast.success('Lançamento salvo.');
       } catch (e) {
         toast.error((e as Error).message);
       } finally {
@@ -496,7 +574,7 @@ export default function LancamentosPage() {
         return;
       }
       setSaving(true);
-      await new Promise(r => setTimeout(r, 300));
+
 
       try {
         const isEditTransf = editItem && (editItem.planoContaId === 'transf' || (() => {
@@ -513,14 +591,11 @@ export default function LancamentosPage() {
           }
         }
 
-        const baseDate = new Date(form.data! + 'T12:00:00');
         const count = form.isRecorrente ? Math.max(2, form.parcelas || 2) : 1;
         const nowIso = editItem?.createdAt || new Date().toISOString();
 
         for (let i = 0; i < count; i++) {
-          const dt = new Date(baseDate);
-          dt.setMonth(dt.getMonth() + i);
-          const dataIso = dt.toISOString().split('T')[0];
+          const dataIso = installmentDate(form.data, i);
           
           let desc = form.descricao!;
           if (count > 1) desc = `${desc} (${i + 1}/${count})`;
@@ -550,7 +625,9 @@ export default function LancamentosPage() {
         }
 
         setLancamentos(store.getLancamentos(empresaId));
+        if (!editItem) setDraft(null);
         setShowModal(false);
+        toast.success('Lançamento salvo.');
       } catch (e) {
         toast.error((e as Error).message);
       } finally {
@@ -559,27 +636,54 @@ export default function LancamentosPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirmAsync('Deseja excluir este lançamento?'))) return;
-    try {
-      store.deleteLancamento(id);
-      setLancamentos(store.getLancamentos(empresaId));
-      setSelectedIds(prev => prev.filter(x => x !== id));
-    } catch (e) {
-      toast.error((e as Error).message);
+  const queueDelete = async (ids: string[]) => {
+    if (pendingDelete) {
+      toast.info('Conclua ou desfaça a exclusão anterior.');
+      return;
     }
+    const user = store.getCurrentUser()?.id;
+    if (!user || !empresaId || !ids.length) return;
+    const selected = new Set(ids);
+    const entries = filtered.filter(entry => selected.has(entry.id) && entry.empresaId === empresaId);
+    if (entries.length !== selected.size || entries.some(entry => store.isPeriodLocked(empresaId, entry.data))) {
+      toast.error('Revise a seleção. Há itens ocultos, indisponíveis ou de períodos fechados.');
+      return;
+    }
+    const versions = new Map(entries.map(entry => [entry.id, entry.updatedAt]));
+    const label = entries.length === 1 ? 'este lançamento' : entries.length + ' lançamentos';
+    if (!await confirmAsync('Excluir ' + label + '? Você terá 8 segundos para desfazer. Sair da tela nesse intervalo cancela a exclusão.')) return;
+    if (store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel')) !== empresaId) return;
+    setSelectedIds([]);
+    setPendingDelete({ company: empresaId, user, versions });
   };
 
-  const handleBulkDelete = async () => {
-    if (!(await confirmAsync(`Deseja excluir os ${selectedIds.length} lançamentos selecionados?`))) return;
-    try {
-      selectedIds.forEach(id => store.deleteLancamento(id));
-      setLancamentos(store.getLancamentos(empresaId));
-      setSelectedIds([]);
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
+  useEffect(() => {
+    if (!pendingDelete || pendingDelete.company !== empresaId) return;
+    const { user, versions } = pendingDelete;
+    const timer = window.setTimeout(() => {
+      setPendingDelete(null);
+      if (store.getCurrentUser()?.id !== user || store.getSafeEmpresaId(sessionStorage.getItem('cf_empresa_sel')) !== empresaId) return;
+      try {
+        const current = store.getLancamentos(empresaId).filter(entry => versions.has(entry.id));
+        if (current.length !== versions.size || current.some(entry =>
+          entry.empresaId !== empresaId || entry.updatedAt !== versions.get(entry.id) || store.isPeriodLocked(empresaId, entry.data)
+        )) {
+          toast.error('Os registros mudaram. A exclusão foi cancelada.');
+          return;
+        }
+        for (const entry of current) store.deleteLancamento(entry.id);
+        toast.success('Exclusão registrada localmente.');
+      } catch (e) {
+        toast.error((e as Error).message);
+      } finally {
+        setLancamentos(store.getLancamentos(empresaId));
+      }
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [pendingDelete, empresaId]);
+
+  const handleDelete = (id: string) => queueDelete([id]);
+  const handleBulkDelete = () => queueDelete(selectedIds);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -1095,7 +1199,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
       </div>
 
       <div className="page-body">
-        <GeminiQuickEntry empresaId={empresaId} onSuccess={() => load(empresaId)} />
+        <GeminiQuickEntry key={empresaId} empresaId={empresaId} onSuccess={() => load(empresaId)} />
 
         <LancamentosInsights lancamentos={filtered} planoContas={planoContas} onSelectMissing={selectMissing} />
 
@@ -1150,6 +1254,19 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
           </div>
         </div>
 
+        {pendingDelete && (
+          <div className="portal-tools portal-undo no-print" role="status">
+            Exclusão pendente ({pendingDelete.versions.size})
+            <button type="button" onClick={() => setPendingDelete(null)}>Desfazer</button>
+          </div>
+        )}
+        {draft && !showModal && draft.empresaId === empresaId && (
+          <div className="portal-tools no-print" role="status">
+            Rascunho nesta tela
+            <button type="button" onClick={() => { setForm(draft); setEditItem(null); setContaSearch(''); setShowModal(true); }}>Retomar</button>
+            <button type="button" onClick={() => setDraft(null)}>Descartar</button>
+          </div>
+        )}
         {/* Filters */}
         <div className="card card-sm" style={{ marginBottom: 20 }}>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -1224,6 +1341,14 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                 <AlertTriangle size={12} color="var(--yellow)" /> Ver Sem Plano ({filtered.filter(l => l.planoContaId !== 'transf' && (!l.planoContaId || !planoContas.some(pc => pc.id === l.planoContaId))).length})
               </label>
             </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={saveFilter}>Salvar filtro</button>
+            {savedFilter && <>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFiltros(savedFilter)}>Usar filtro salvo</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
+                setSavedFilter(null);
+                try { sessionStorage.removeItem(filterKey); } catch { /* Memória local */ }
+              }}>Excluir filtro salvo</button>
+            </>}
             {(filtros.tipo || filtros.status || filtros.portadorId || filtros.search || filtros.mes || filtros.semPlano || filtros.planoContaId || filtros.dataIni || filtros.dataFim) && (
               <button className="btn btn-ghost btn-sm" style={{ marginBottom: 4 }} onClick={() => setFiltros({ tipo: '', status: '', portadorId: '', search: '', mes: '', semPlano: false, centroCustoId: '', planoContaId: '', dataIni: '', dataFim: '' })}>
                 <X size={13} /> Limpar Restrições
@@ -1704,7 +1829,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
             </div>
 
             <div className="form-actions" style={{ marginTop: 24 }}>
-              <button className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
+              <button className="btn btn-secondary" onClick={() => { if (!editItem) setDraft(null); setShowModal(false); }}>Cancelar</button>
               <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Salvando...' : 'Salvar'}</button>
             </div>
           </div>
@@ -1897,8 +2022,8 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
               const desp = cardImportRows.filter(r => r.tipo === 'despesa');
               return (
                 <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12, fontSize: 14, fontWeight: 600 }}>
-                  <span style={{ color: 'var(--green, #16a34a)' }}>↑ {rec.length} receita(s): {fmt.currency(soma(rec))}</span>
-                  <span style={{ color: 'var(--red, #dc2626)' }}>↓ {desp.length} despesa(s): {fmt.currency(soma(desp))}</span>
+                  <span style={{ color: 'var(--green, var(--dk-tx-16a34a, #16a34a))' }}>↑ {rec.length} receita(s): {fmt.currency(soma(rec))}</span>
+                  <span style={{ color: 'var(--red, var(--dk-tx-dc2626, #dc2626))' }}>↓ {desp.length} despesa(s): {fmt.currency(soma(desp))}</span>
                   <span style={{ color: 'var(--text-muted)' }}>Clique no tipo de cada linha para corrigir, se preciso.</span>
                 </div>
               );
@@ -1931,14 +2056,14 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                           title="Clique para alternar entre Receita e Despesa"
                           style={{
                             fontSize: 13, fontWeight: 700, padding: '3px 9px', borderRadius: 6, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
-                            background: row.tipo === 'receita' ? 'var(--green-bg, #dcfce7)' : 'var(--red-bg, #fee2e2)',
-                            color: row.tipo === 'receita' ? 'var(--green, #16a34a)' : 'var(--red, #dc2626)',
+                            background: row.tipo === 'receita' ? 'var(--green-bg, var(--dk-bg-dcfce7, #dcfce7))' : 'var(--red-bg, var(--dk-bg-fee2e2, #fee2e2))',
+                            color: row.tipo === 'receita' ? 'var(--green, var(--dk-tx-16a34a, #16a34a))' : 'var(--red, var(--dk-tx-dc2626, #dc2626))',
                           }}
                         >
                           {row.tipo === 'receita' ? '↑ Receita' : '↓ Despesa'}
                         </button>
                       </td>
-                      <td style={{ textAlign: 'right', fontWeight: 600, color: row.tipo === 'receita' ? 'var(--green, #16a34a)' : 'var(--red, #dc2626)' }}>
+                      <td style={{ textAlign: 'right', fontWeight: 600, color: row.tipo === 'receita' ? 'var(--green, var(--dk-tx-16a34a, #16a34a))' : 'var(--red, var(--dk-tx-dc2626, #dc2626))' }}>
                         {row.tipo === 'receita' ? '+' : '-'}{fmt.currency(row.valor)}
                       </td>
                       <td>
@@ -1972,7 +2097,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
       {/* C6 Bank Boleto Modal */}
       {showC6BoletoModal && c6BoletoLanc && (
         <div className="modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={e => e.target === e.currentTarget && setShowC6BoletoModal(false)}>
-          <div className="modal c6-boleto-modal-container" style={{ maxWidth: 800, padding: 24, background: '#fff', color: '#000', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
+          <div className="modal c6-boleto-modal-container" style={{ maxWidth: 800, padding: 24, background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-000000, #000)', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
             <style dangerouslySetInnerHTML={{
               __html: `
               @media print {
@@ -2010,7 +2135,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
             </div>
 
             {/* Simulated Boleto layout sheet */}
-            <div className="boleto-sheet" style={{ border: '2px solid #000', padding: 15, background: '#fff' }}>
+            <div className="boleto-sheet" style={{ border: '2px solid #000', padding: 15, background: 'var(--dk-bg-ffffff, #fff)' }}>
               {/* Top Header */}
               <div style={{ display: 'flex', borderBottom: '2px solid #000', paddingBottom: 8, alignItems: 'center' }}>
                 <div style={{ fontSize: 22, fontWeight: 900, marginRight: 15, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2114,7 +2239,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                     • APÓS O VENCIMENTO COBRAR MORA DE R$ 1,50 AO DIA E MULTA DE 2,0%.<br />
                     • SAC CONSTITUINTE: 0800 666 2000 — C6 BANK.<br />
                     <br />
-                    <strong style={{ color: '#000' }}>PAGUE UTILIZANDO O QR CODE PIX DO C6 BANK AO LADO.</strong>
+                    <strong style={{ color: 'var(--dk-tx-000000, #000)' }}>PAGUE UTILIZANDO O QR CODE PIX DO C6 BANK AO LADO.</strong>
                   </div>
                 </div>
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -2173,7 +2298,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                 <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                   <div style={{ fontSize: 11, fontWeight: 'bold' }}>PIX C6 BANK:</div>
                   {/* Pix QR Code simulation */}
-                  <div style={{ width: 80, height: 80, border: '2px solid #000', padding: 3, display: 'flex', flexWrap: 'wrap', background: '#fff' }}>
+                  <div style={{ width: 80, height: 80, border: '2px solid #000', padding: 3, display: 'flex', flexWrap: 'wrap', background: 'var(--dk-bg-ffffff, #fff)' }}>
                     {Array.from({ length: 64 }).map((_, idx) => {
                       const fill = (idx * 5) % 3 === 0 || idx < 8 || idx % 8 === 0 || (idx > 50 && idx % 2 === 0);
                       return (
@@ -2188,7 +2313,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                       );
                     })}
                   </div>
-                  <div style={{ fontSize: 11, fontWeight: 'bold', color: '#000' }}>PIX COBRANÇA</div>
+                  <div style={{ fontSize: 11, fontWeight: 'bold', color: 'var(--dk-tx-000000, #000)' }}>PIX COBRANÇA</div>
                 </div>
               </div>
             </div>
@@ -2199,7 +2324,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
       {/* Layout de Impressão de Lançamentos Duvidosos (oculto na tela, visível no papel) */}
       {showPrintDuvidosos && (
         <div className="print-only-layout-duvidosos" style={{ display: 'none' }}>
-          <div style={{ padding: '30px', fontFamily: 'Arial, sans-serif', color: '#000', background: '#fff' }}>
+          <div style={{ padding: '30px', fontFamily: 'Arial, sans-serif', color: 'var(--dk-tx-000000, #000)', background: 'var(--dk-bg-ffffff, #fff)' }}>
             <style dangerouslySetInnerHTML={{
               __html: `
               @media print {
@@ -2228,7 +2353,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
               <p style={{ fontSize: '14.5px', margin: 0, fontWeight: 600 }}>
                 {activeCompany?.razaoSocial} • CNPJ {activeCompany?.cnpj}
               </p>
-              <p style={{ fontSize: '13px', color: '#666', margin: '4px 0 0 0' }}>
+              <p style={{ fontSize: '13px', color: 'var(--dk-tx-666666, #666)', margin: '4px 0 0 0' }}>
                 Gerado em: {new Date().toLocaleDateString('pt-BR')} • Privilege Consultoria Financeira
               </p>
             </div>
@@ -2247,14 +2372,14 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
                 {duvidososList.map(l => {
                   const port = portadores.find(p => p.id === l.portadorId)?.nome || '-';
                   return (
-                    <tr key={l.id} style={{ borderBottom: '1px solid #ddd' }}>
+                    <tr key={l.id} style={{ borderBottom: '1px solid var(--dk-bd-dddddd, #ddd)' }}>
                       <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{fmt.date(l.data)}</td>
                       <td style={{ padding: '8px', fontWeight: 500 }}>
                         {l.descricao}
-                        {l.observacao && <div style={{ fontSize: '12.5px', color: '#555', marginTop: '2px' }}>{l.observacao}</div>}
+                        {l.observacao && <div style={{ fontSize: '12.5px', color: 'var(--dk-tx-555555, #555)', marginTop: '2px' }}>{l.observacao}</div>}
                       </td>
                       <td style={{ padding: '8px' }}>{port}</td>
-                      <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: l.tipo === 'receita' ? '#10b981' : '#ef4444' }}>
+                      <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: l.tipo === 'receita' ? 'var(--dk-tx-10b981, #10b981)' : '#ef4444' }}>
                         {l.tipo === 'receita' ? '+' : '-'}{fmt.currency(l.valor)}
                       </td>
                       <td style={{ padding: '8px', borderBottom: '1px solid #000' }}></td>
@@ -2264,7 +2389,7 @@ Apenas retorne transações com valor maior que 0. Valores numéricos devem ser 
               </tbody>
             </table>
 
-            <div style={{ marginTop: '50px', fontSize: '13px', color: '#555', borderTop: '1px dashed #ccc', paddingTop: '15px' }}>
+            <div style={{ marginTop: '50px', fontSize: '13px', color: 'var(--dk-tx-555555, #555)', borderTop: '1px dashed var(--dk-bd-cccccc, #ccc)', paddingTop: '15px' }}>
               <strong>Instruções para o Cliente:</strong> Por favor, verifique as transações acima listadas e preencha a última coluna indicando a finalidade de cada lançamento (Ex: "Fornecedor X", "Recebimento Cliente Y", "Aluguel", etc.) para que possamos realizar a classificação contábil adequada no sistema.
             </div>
           </div>

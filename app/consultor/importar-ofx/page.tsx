@@ -590,12 +590,12 @@ export default function ImportarOFXPage() {
                             const pessoa = contaMatch.tipo === 'receber' ? contaMatch.conta.sacado?.nome : contaMatch.conta.fornecedor?.nome;
                             return (
                               <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                                <span style={{ fontSize: 12.5, padding: '2px 6px', background: 'rgba(37,99,235,0.08)', color: '#2563eb', borderRadius: 4, fontWeight: 600 }}>Título ERP</span>
+                                <span style={{ fontSize: 12.5, padding: '2px 6px', background: 'rgba(37,99,235,0.08)', color: 'var(--dk-tx-2563eb, #2563eb)', borderRadius: 4, fontWeight: 600 }}>Título ERP</span>
                                 <button
                                   onClick={() => handleReconcileContaFinanceira(t, contaMatch.conta, contaMatch.tipo)}
                                   disabled={baixandoContaId === contaMatch.conta.id}
                                   className="btn btn-ghost btn-sm"
-                                  style={{ padding: '2px 6px', fontSize: 12.5, border: '1px solid #2563eb', color: '#2563eb', cursor: 'pointer', borderRadius: 4 }}
+                                  style={{ padding: '2px 6px', fontSize: 12.5, border: '1px solid #2563eb', color: 'var(--dk-tx-2563eb, #2563eb)', cursor: 'pointer', borderRadius: 4 }}
                                 >
                                   {baixandoContaId === contaMatch.conta.id ? 'Baixando...' : `💵 Importar e baixar título: "${pessoa || '—'}"`}
                                 </button>

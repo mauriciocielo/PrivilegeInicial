@@ -39,14 +39,14 @@ export default function NfeIntegracaoModal({ empresaId, empresaNome, cnpj, onClo
       <div className="modal" style={{ maxWidth: 740, width: '95%', maxHeight: '90vh', overflowY: 'auto' }}>
         <div className="modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ padding: 8, background: '#f5f3ff', color: '#7c3aed', borderRadius: 8 }}>
+            <span style={{ padding: 8, background: 'var(--dk-bg-f5f3ff, #f5f3ff)', color: 'var(--dk-tx-7c3aed, #7c3aed)', borderRadius: 8 }}>
               <Globe size={20} />
             </span>
             <div>
               <h2 className="modal-title" style={{ margin: 0, fontSize: 18 }}>
                 API de Integração de NF-e
               </h2>
-              <span style={{ fontSize: 14, color: '#6b7280' }}>
+              <span style={{ fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 {empresaNome} • Compartilhamento de notas (consulta e download de XMLs/PDFs) com outros sistemas
               </span>
             </div>
@@ -54,14 +54,14 @@ export default function NfeIntegracaoModal({ empresaId, empresaNome, cnpj, onClo
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
 
-        <div style={{ margin: '16px 0', fontSize: 14.5, color: '#4b5563', lineHeight: 1.5 }}>
+        <div style={{ margin: '16px 0', fontSize: 14.5, color: 'var(--dk-tx-4b5563, #4b5563)', lineHeight: 1.5 }}>
           Esta API permite que qualquer sistema externo (ERP, sistema contábil, PowerBI ou script de automação) consulte e faça o download automático dos XMLs e DANFEs das notas fiscais destinadas e emitidas.
         </div>
 
         {/* Card 1: Consulta em JSON */}
-        <div style={{ background: '#f9fafb', borderRadius: 8, padding: 14, border: '1px solid #e5e7eb', marginBottom: 14 }}>
+        <div style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 8, padding: 14, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14.5, color: '#111827' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14.5, color: 'var(--dk-tx-111827, #111827)' }}>
               <FileText size={15} color="#2563eb" /> 1. Consulta de Notas (JSON)
             </div>
             <button
@@ -76,15 +76,15 @@ export default function NfeIntegracaoModal({ empresaId, empresaNome, cnpj, onClo
           <div style={{ background: '#1e293b', color: '#f8fafc', padding: '8px 12px', borderRadius: 6, fontSize: 13.5, fontFamily: 'monospace', overflowX: 'auto' }}>
             GET {urlConsultaJson}
           </div>
-          <div style={{ fontSize: 13.5, color: '#6b7280', marginTop: 6 }}>
+          <div style={{ fontSize: 13.5, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 6 }}>
             Parâmetros opcionais: <code>papel=recebidas|emitidas|todas</code>, <code>mes=AAAA-MM</code>, <code>de=AAAA-MM-DD</code>, <code>ate=AAAA-MM-DD</code>, <code>situacao=autorizada|cancelada</code>.
           </div>
         </div>
 
         {/* Card 2: Download em Lote (ZIP) */}
-        <div style={{ background: '#f9fafb', borderRadius: 8, padding: 14, border: '1px solid #e5e7eb', marginBottom: 14 }}>
+        <div style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 8, padding: 14, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14.5, color: '#111827' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14.5, color: 'var(--dk-tx-111827, #111827)' }}>
               <Download size={15} color="#16a34a" /> 2. Download do Pacote Completo (ZIP com XMLs e PDFs)
             </div>
             <button
@@ -102,8 +102,8 @@ export default function NfeIntegracaoModal({ empresaId, empresaNome, cnpj, onClo
         </div>
 
         {/* Card 3: Download de Nota Específica (XML ou PDF) */}
-        <div style={{ background: '#f9fafb', borderRadius: 8, padding: 14, border: '1px solid #e5e7eb', marginBottom: 14 }}>
-          <div style={{ fontWeight: 600, fontSize: 14.5, color: '#111827', marginBottom: 6 }}>
+        <div style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 8, padding: 14, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', marginBottom: 14 }}>
+          <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--dk-tx-111827, #111827)', marginBottom: 6 }}>
             3. Download Direto por Chave de Acesso (XML e PDF)
           </div>
           <div style={{ display: 'grid', gap: 8 }}>
@@ -129,7 +129,7 @@ export default function NfeIntegracaoModal({ empresaId, empresaNome, cnpj, onClo
               Copiar cURL
             </button>
           </div>
-          <pre style={{ margin: 0, fontSize: 14, color: '#38bdf8', overflowX: 'auto' }}>
+          <pre style={{ margin: 0, fontSize: 14, color: 'var(--dk-tx-38bdf8, #38bdf8)', overflowX: 'auto' }}>
             {curlExemplo}
           </pre>
         </div>

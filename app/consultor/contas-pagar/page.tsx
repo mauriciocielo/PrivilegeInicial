@@ -300,9 +300,9 @@ export default function ContasPagarPage() {
             <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{pendentes.length} conta(s)</div>
           </div>
           <div className="stat-card" style={{ borderLeft: '3px solid #f59e0b' }}>
-            <div className="stat-icon" style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}><IcoAlertTriangle size={20} strokeWidth={2} aria-hidden /></div>
+            <div className="stat-icon" style={{ background: 'rgba(245,158,11,0.12)', color: 'var(--dk-tx-f59e0b, #f59e0b)' }}><IcoAlertTriangle size={20} strokeWidth={2} aria-hidden /></div>
             <div className="stat-label">Vencidas</div>
-            <div className="stat-value" style={{ fontSize: 18, color: '#f59e0b' }}>{fmt.currency(vencidos.reduce((a, l) => a + l.valor, 0))}</div>
+            <div className="stat-value" style={{ fontSize: 18, color: 'var(--dk-tx-f59e0b, #f59e0b)' }}>{fmt.currency(vencidos.reduce((a, l) => a + l.valor, 0))}</div>
             <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{vencidos.length} conta(s)</div>
           </div>
           <div className="stat-card blue">

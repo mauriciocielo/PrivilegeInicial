@@ -856,7 +856,7 @@ export default function AdministrativoPage() {
             <div style={{ minWidth: 320 }}>
               <select 
                 className="form-control" 
-                style={{ fontSize: 15, fontWeight: 700, padding: '12px 16px', background: '#fff', border: '2px solid var(--border)', borderRadius: 10, cursor: 'pointer', height: 'auto' }}
+                style={{ fontSize: 15, fontWeight: 700, padding: '12px 16px', background: 'var(--dk-bg-ffffff, #fff)', border: '2px solid var(--border)', borderRadius: 10, cursor: 'pointer', height: 'auto' }}
                 value={typeof window !== 'undefined' ? (sessionStorage.getItem('cf_empresa_sel') || '') : ''}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -942,7 +942,7 @@ export default function AdministrativoPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(260px, 1fr)', gap: 20 }}>
+        <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(260px, 1fr)', gap: 20 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div className="card" style={{ display: activeTab === 'visao-geral' ? undefined : 'none', borderLeft: empresasAtencao.length > 0 ? '3px solid var(--yellow)' : undefined }}>
               <h3 style={{ fontSize: 15, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1274,7 +1274,7 @@ export default function AdministrativoPage() {
                     boxShadow: '0 10px 40px rgba(0,0,0,0.08)', background: 'var(--bg-card)',
                     position: 'relative'
                   }}>
-                    <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-light)', zIndex: 10, position: 'relative', background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(10px)' }}>
+                    <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-light)', zIndex: 10, position: 'relative', background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.9))', backdropFilter: 'blur(10px)' }}>
                        <h3 style={{ fontSize: 17, margin: 0, fontWeight: 800, color: 'var(--text-primary)' }}>
                           Radar Global de Operações
                        </h3>
@@ -1284,7 +1284,7 @@ export default function AdministrativoPage() {
                        </div>
                     </div>
                     {/* O Mapa ocupa a largura total */}
-                    <div id="admin-map" style={{ width: '100%', height: '550px', background: '#e2e8f0', zIndex: 1 }}></div>
+                    <div id="admin-map" style={{ width: '100%', height: '550px', background: 'var(--dk-bg-e2e8f0, #e2e8f0)', zIndex: 1 }}></div>
                   </div>
 
                   {/* Bandeja de Atividades - Horizontal Scroll */}
@@ -1368,7 +1368,7 @@ export default function AdministrativoPage() {
               </div>
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Endividamento global em aberto</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#b45309', marginTop: 4 }}>{fmt.currency(data.dividaTotal)}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 4 }}>{fmt.currency(data.dividaTotal)}</div>
               </div>
             </div>
 

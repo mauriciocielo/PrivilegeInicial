@@ -2,12 +2,8 @@ import { NextResponse } from 'next/server';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { listCampaigns } from '../../../../lib/campaign-manager';
-import {
-  ID_ESCRITORIO_PADRAO,
-  idsEmpresasDeTerceiros,
-  idsEmpresasDoEscritorio,
-  obterEscritorioDoUsuario,
-} from '../../../../lib/nfse/escritorios-terceiros';
+import { resolverEscopoPortal } from '../../../../lib/portal-scope';
+import { ID_ESCRITORIO_PADRAO } from '../../../../lib/nfse/escritorios-terceiros';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,69 +17,6 @@ export interface NotificacaoSistema {
   count?: number;
 }
 
-/**
- * Resolve estritamente quais empresaIds este usuário pode enxergar na Central de Notificações:
- * - Administrador global: todas (null = sem restrição, ou a empresaId selecionada).
- * - Contador terceiro (Contador A, Contador B...): SOMENTE empresas vinculadas ao escritório dele.
- * - Cliente / Cliente avulso: SOMENTE user.empresaIds.
- * - Consultor Privilege: SOMENTE user.empresaIds (excluindo empresas de contadores terceiros).
- */
-async function resolverEscopoNotificacoes(userId: string, role: string, empresaIdQuery: string) {
-  const isAdmin = role === 'administrador';
-  const isCliente = role === 'cliente';
-  const vinculoTerceiro = !isAdmin && !isCliente ? await obterEscritorioDoUsuario(userId) : null;
-  const ehContadorTerceiro = Boolean(vinculoTerceiro);
-
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { empresaIds: true, allowedRoutes: true },
-  });
-  const allowedRoutes = Array.isArray(user?.allowedRoutes) ? user!.allowedRoutes : [];
-  const userEmpresaIds = Array.isArray(user?.empresaIds) ? user!.empresaIds : [];
-
-  let empresaIdsPermitidos: string[] | null = null; // null = admin global sem filtro
-
-  if (isAdmin) {
-    empresaIdsPermitidos = null;
-  } else if (vinculoTerceiro) {
-    empresaIdsPermitidos = await idsEmpresasDoEscritorio(vinculoTerceiro.escritorioId);
-  } else if (isCliente) {
-    empresaIdsPermitidos = userEmpresaIds;
-  } else {
-    // Consultor interno Privilege: apenas suas empresas, nunca de contadores terceiros
-    const terceiros = new Set(await idsEmpresasDeTerceiros());
-    empresaIdsPermitidos = userEmpresaIds.filter(id => !terceiros.has(id));
-  }
-
-  const temEmpresaEspecifica = Boolean(empresaIdQuery && !empresaIdQuery.startsWith('grupo:'));
-  let empresaAlvo: string | null = null;
-  if (temEmpresaEspecifica) {
-    if (empresaIdsPermitidos === null || empresaIdsPermitidos.includes(empresaIdQuery)) {
-      empresaAlvo = empresaIdQuery;
-    }
-  }
-
-  // Filtro Prisma pronto para consultas por empresaId
-  const filtroEmpresas: { empresaId?: string | { in: string[] } } | null =
-    empresaAlvo
-      ? { empresaId: empresaAlvo }
-      : empresaIdsPermitidos === null
-        ? {}
-        : empresaIdsPermitidos.length > 0
-          ? { empresaId: { in: empresaIdsPermitidos } }
-          : null; // null = usuário sem nenhuma empresa vinculada (não deve consultar nada!)
-
-  return {
-    isAdmin,
-    isCliente,
-    ehContadorTerceiro,
-    vinculoTerceiro,
-    allowedRoutes,
-    empresaAlvo,
-    filtroEmpresas,
-  };
-}
-
 export async function GET(request: Request) {
   try {
     const auth = await requireAuth(request);
@@ -92,7 +25,9 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const empresaIdQuery = (searchParams.get('empresaId') || '').trim();
     const role = (auth.session.role || '').toLowerCase();
-    const escopo = await resolverEscopoNotificacoes(auth.session.userId, role, empresaIdQuery);
+    const escopo = await resolverEscopoPortal(auth.session.userId, role, empresaIdQuery);
+    if (!escopo) return NextResponse.json({ error: 'Empresa indisponível.' }, { status: 403 });
+    let parcial = false;
     const prefixo = escopo.isCliente ? '/cliente' : '/consultor';
 
     const itens: NotificacaoSistema[] = [];
@@ -132,7 +67,7 @@ export async function GET(request: Request) {
           });
         }
       } catch {
-        // tabela opcional
+        parcial = true;
       }
     }
 
@@ -171,7 +106,7 @@ export async function GET(request: Request) {
           });
         }
       } catch {
-        // tabela email_queue ainda não criada
+        parcial = true;
       }
     }
 
@@ -228,7 +163,7 @@ export async function GET(request: Request) {
         }
       }
     } catch {
-      // ignora erro pontual
+      parcial = true;
     }
 
     // 4. Notas Fiscais (NFS-e) com erro de rejeição no Sefin — SOMENTE das empresas permitidas deste usuário
@@ -253,7 +188,7 @@ export async function GET(request: Request) {
           });
         }
       } catch {
-        // ignora
+        parcial = true;
       }
     }
 
@@ -299,7 +234,7 @@ export async function GET(request: Request) {
           });
         }
       } catch {
-        // ignora
+        parcial = true;
       }
     }
 
@@ -308,7 +243,7 @@ export async function GET(request: Request) {
     const ativos24h = itens.filter(i => i.tipo === 'ativo').length;
 
     return NextResponse.json({
-      itens,
+      itens, parcial,
       resumo: {
         criticos,
         alertas,
@@ -319,9 +254,6 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error('Erro em GET /api/system/notificacoes:', error);
-    return NextResponse.json({
-      itens: [],
-      resumo: { criticos: 0, alertas: 0, ativos24h: 0, total: 0 },
-    });
+    return NextResponse.json({ error: 'Avisos indisponíveis.' }, { status: 503 });
   }
 }

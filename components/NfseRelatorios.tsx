@@ -104,7 +104,7 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
   });
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: aberto ? '18px 20px' : '10px 18px', marginBottom: 14 }}>
+    <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: aberto ? '18px 20px' : '10px 18px', marginBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <button
           type="button"
@@ -115,8 +115,8 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
         >
           {aberto ? <ChevronDown size={20} color="#6b7280" /> : <ChevronRight size={20} color="#6b7280" />}
           <span>
-            <span style={{ display: 'block', fontSize: aberto ? 19 : 16.5, fontWeight: 700, color: '#111827' }}>Relatórios das notas emitidas</span>
-            <span style={{ display: 'block', fontSize: 13.5, color: '#6b7280', marginTop: 2 }}>
+            <span style={{ display: 'block', fontSize: aberto ? 19 : 16.5, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>Relatórios das notas emitidas</span>
+            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 2 }}>
               {aberto
                 ? `${sufixo}. Só notas autorizadas: rascunhos e canceladas ficam de fora.`
                 : `${emitidas.length} nota(s) · ${fmt.currency(total.servicos)} — clique para ver os relatórios`}
@@ -134,7 +134,7 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
           </>}
           <button
             type="button"
-            style={{ ...botao(false), color: '#6b7280' }}
+            style={{ ...botao(false), color: 'var(--dk-tx-6b7280, #6b7280)' }}
             onClick={onAlternarAnaliseIa}
             title="A análise automática com IA fica escondida até você pedir"
           >
@@ -146,15 +146,15 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
       {aberto && <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, margin: '16px 0' }}>
         {kpis.map(k => (
-          <div key={k.label} style={{ background: '#f9fafb', border: '1px solid #f3f4f6', borderRadius: 10, padding: '10px 12px' }}>
-            <div style={{ fontSize: 12.5, color: '#6b7280', fontWeight: 600 }}>{k.label}</div>
-            <div style={{ fontSize: 17, fontWeight: 700, color: '#111827', marginTop: 2 }}>{k.value}</div>
+          <div key={k.label} style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', border: '1px solid var(--dk-bd-f3f4f6, #f3f4f6)', borderRadius: 10, padding: '10px 12px' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600 }}>{k.label}</div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginTop: 2 }}>{k.value}</div>
           </div>
         ))}
       </div>
 
       {emitidas.length === 0 ? (
-        <div style={{ fontSize: 14, color: '#6b7280' }}>Nenhuma nota emitida no período.</div>
+        <div style={{ fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>Nenhuma nota emitida no período.</div>
       ) : relatorio === 'notas' ? (
         <ComercialExportBar
           title={`Relatório de notas emitidas — ${sufixo}`}
@@ -188,7 +188,7 @@ export default function NfseRelatorios({ notas, empresa, ambiente, periodo, anal
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 14, color: '#374151', fontWeight: 600 }}>Agrupar por</span>
+            <span style={{ fontSize: 14, color: 'var(--dk-tx-374151, #374151)', fontWeight: 600 }}>Agrupar por</span>
             <button type="button" style={botao(agrupamento === 'mes')} onClick={() => setAgrupamento('mes')}>Mês de competência</button>
             <button type="button" style={botao(agrupamento === 'cliente')} onClick={() => setAgrupamento('cliente')}>Cliente (tomador)</button>
           </div>

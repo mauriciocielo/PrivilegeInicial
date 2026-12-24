@@ -87,7 +87,7 @@ export default function AberturaEmpresaPage() {
 
       {/* Header Institucional */}
       <header style={{ borderBottom: '1px solid #e5e5e5', background: '#fff', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 'var(--site-shell)', margin: '0 auto', padding: '18px var(--site-gutter)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <Link href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
             <Image src="/privilege-logo-colorida.svg" alt="Privilege Contabilidade e Consultoria" width={170} height={42} priority />
           </Link>
@@ -133,8 +133,8 @@ export default function AberturaEmpresaPage() {
       </header>
 
       {/* Breadcrumb */}
-      <nav style={{ background: '#f5f5f7', borderBottom: '1px solid #eaeaea', padding: '12px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373' }}>
+      <nav style={{ background: '#f5f5f7', borderBottom: '1px solid #eaeaea', padding: '12px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', color: '#737373', flexWrap: 'wrap' }}>
           <Link href="/" style={{ color: '#525252', textDecoration: 'none' }}>Início</Link>
           <ChevronRight size={14} />
           <span style={{ color: '#600000', fontWeight: 600 }}>Abertura de Empresa em Francisco Beltrão</span>
@@ -142,7 +142,7 @@ export default function AberturaEmpresaPage() {
       </nav>
 
       {/* Hero do Serviço */}
-      <main style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '48px 24px 80px', flex: 1 }}>
+      <main className="privilege-article" style={{ maxWidth: 'var(--site-shell)', width: '100%', margin: '0 auto', padding: '48px var(--site-gutter) 80px', flex: 1 }}>
         <div style={{ textAlign: 'center', maxWidth: '820px', margin: '0 auto 48px' }}>
           <span style={{ color: '#600000', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '12px' }}>
             Legalização Societária & Novos Negócios
@@ -151,10 +151,10 @@ export default function AberturaEmpresaPage() {
             Abertura de Empresa em Francisco Beltrão
           </h1>
           <p style={{ fontSize: '22px', fontWeight: 600, lineHeight: 1.4, color: '#600000', margin: '0 0 18px 0' }}>
-            Do contrato social ao CNPJ ativo e alvarás liberados sem complicações.
+            Abra sua empresa em Francisco Beltrão com orientação em cada etapa.
           </p>
           <p style={{ fontSize: '18px', lineHeight: 1.6, color: '#525252', margin: '0 0 32px 0' }}>
-            Empreender exige foco e velocidade. A Privilege cuida de toda a burocracia na Junta Comercial (JUCEPAR), Receita Federal e Prefeitura de Francisco Beltrão. Mais do que emitir um CNPJ, planejamos a melhor estrutura tributária para o seu negócio pagar menos imposto desde o primeiro dia.
+            Ajudamos você a escolher a estrutura da empresa e a avaliar o regime tributário. Preparamos o contrato social e acompanhamos os registros na Junta Comercial do Paraná, na Receita Federal e na prefeitura.
           </p>
           <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
@@ -216,7 +216,7 @@ export default function AberturaEmpresaPage() {
           <h2 style={{ fontSize: '28px', fontWeight: 700, margin: '0 0 28px 0', color: '#111', textAlign: 'center' }}>
             O que entregamos no processo de abertura em Francisco Beltrão
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px' }}>
             {[
               {
                 icon: <Building2 size={28} color="#600000" />,
@@ -333,8 +333,8 @@ export default function AberturaEmpresaPage() {
       </main>
 
       {/* Footer com NAP Text e Telefone Clicável */}
-      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px 24px', fontSize: '14.5px' }}>
-        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <footer style={{ borderTop: '1px solid #e5e5e5', background: '#111', color: '#a3a3a3', padding: '36px var(--site-gutter)', fontSize: '14.5px' }}>
+        <div style={{ maxWidth: 'var(--site-content)', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <strong style={{ color: '#fff' }}>Privilege Contabilidade e Consultoria</strong> · Privilege Consultoria Ltda (CNPJ 58.033.979/0001-84)<br />
             Rua Pará, 127, Sala 03 – Centro, Francisco Beltrão – PR, CEP 85601-290 · Telefone:{' '}

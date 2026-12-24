@@ -23,21 +23,30 @@ export default function NotificationCenter({
 }: NotificationCenterProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [priorityOnly, setPriorityOnly] = useState(false);
+  const pending = useRef<AbortController | null>(null);
   const [itensApi, setItensApi] = useState<NotificacaoSistema[]>([]);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const carregar = useCallback(async () => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     setLoading(true);
     try {
       const qs = empresaId ? `?empresaId=${encodeURIComponent(empresaId)}` : '';
-      const res = await fetch(`/api/system/notificacoes${qs}`);
-      if (!res.ok) return;
+      const res = await fetch(`/api/system/notificacoes${qs}`, { signal: controller.signal, cache: 'no-store' });
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      if (Array.isArray(data.itens)) setItensApi(data.itens);
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(data.itens)) throw new Error();
+      setItensApi(data.itens);
+      setFailed(Boolean(data.parcial));
     } catch {
-      // silencioso
+      if (!controller.signal.aborted) setFailed(true);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [empresaId]);
 
@@ -47,7 +56,12 @@ export default function NotificationCenter({
       if (typeof document !== 'undefined' && document.hidden) return;
       carregar();
     }, 60_000);
-    return () => clearInterval(timer);
+    window.addEventListener('online', carregar);
+    return () => {
+      pending.current?.abort();
+      clearInterval(timer);
+      window.removeEventListener('online', carregar);
+    };
   }, [carregar]);
 
   useEffect(() => {
@@ -57,8 +71,18 @@ export default function NotificationCenter({
         setOpen(false);
       }
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        popoverRef.current?.querySelector('button')?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
   }, [open]);
 
   const itens: NotificacaoSistema[] = [
@@ -80,6 +104,9 @@ export default function NotificationCenter({
   const alertas = itens.filter(i => i.tipo === 'alerta').length;
   const ativos = itens.filter(i => i.tipo === 'ativo').length;
   const totalBadge = criticos + alertas;
+  const weight = { erro: 0, alerta: 1, info: 2, ativo: 3 };
+  const visible = itens.filter(item => !priorityOnly || weight[item.tipo] < 2)
+    .sort((a, b) => weight[a.tipo] - weight[b.tipo]);
 
   const corBadge = criticos > 0 ? '#dc2626' : alertas > 0 ? '#d97706' : ativos > 0 ? '#16a34a' : '#737373';
   const bgBotao = criticos > 0
@@ -124,7 +151,9 @@ export default function NotificationCenter({
           setOpen(next);
           if (next) carregar();
         }}
-        title="Central de Notificações e Status 24h"
+        title="Central de notificações"
+        aria-expanded={open}
+        aria-label={failed ? 'Notificações desatualizadas' : `Notificações, ${totalBadge} prioridades`}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -152,7 +181,7 @@ export default function NotificationCenter({
 
       {open && (
         <div
-          className="dropdown-anim-up"
+          className="dropdown-anim-up portal-alerts"
           style={{
             position: 'absolute',
             top: '100%',
@@ -160,9 +189,9 @@ export default function NotificationCenter({
             marginTop: 8,
             width: 360,
             maxWidth: 'calc(100vw - 24px)',
-            background: 'var(--bg-card, #ffffff)',
-            color: 'var(--text-primary, #171717)',
-            border: '1px solid var(--border, #e5e5e5)',
+            background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+            color: 'var(--text-primary, var(--dk-tx-171717, #171717))',
+            border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
             borderRadius: 16,
             boxShadow: '0 20px 44px rgba(0, 0, 0, 0.14)',
             zIndex: 1005,
@@ -175,13 +204,13 @@ export default function NotificationCenter({
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '12px 14px',
-              borderBottom: '1px solid var(--border, #ececec)',
+              borderBottom: '1px solid var(--border, var(--dk-bd-ececec, #ececec))',
             }}
           >
             <div>
-              <div style={{ fontSize: 14.5, fontWeight: 700 }}>Central de Alertas &amp; 24h</div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted, #737373)' }}>
-                {itens.length === 0 ? 'Tudo operando normalmente' : `${itens.length} aviso${itens.length > 1 ? 's' : ''} ativo${itens.length > 1 ? 's' : ''}`}
+              <div style={{ fontSize: 14.5, fontWeight: 700 }}>Central de notificações</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-737373, #737373))' }}>
+                {loading ? 'Atualizando…' : failed ? 'Dados desatualizados' : `Críticos · ${criticos}   Alertas · ${alertas}`}
               </div>
             </div>
             <button
@@ -190,12 +219,12 @@ export default function NotificationCenter({
               disabled={loading}
               title="Atualizar agora"
               style={{
-                background: 'var(--bg-base, #f4f4f5)',
+                background: 'var(--bg-base, var(--dk-bg-f4f4f5, #f4f4f5))',
                 border: 'none',
                 borderRadius: 8,
                 padding: 6,
                 cursor: 'pointer',
-                color: 'var(--text-muted, #525252)',
+                color: 'var(--text-muted, var(--dk-tx-525252, #525252))',
                 display: 'flex',
               }}
             >
@@ -203,15 +232,19 @@ export default function NotificationCenter({
             </button>
           </div>
 
-          <div style={{ maxHeight: 380, overflowY: 'auto', padding: 8 }}>
-            {itens.length === 0 ? (
-              <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted, #737373)' }}>
-                <CheckCircle2 size={24} style={{ color: '#16a34a', marginBottom: 6 }} />
-                <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text-primary, #171717)' }}>Nenhuma pendência crítica</div>
-                <div style={{ fontSize: 13.5, marginTop: 3 }}>Certificados, notas fiscais e robôs 24h estão em dia.</div>
+          <div className="portal-tools">
+            <button type="button" aria-pressed={!priorityOnly} onClick={() => setPriorityOnly(false)}>Todos ({itens.length})</button>
+            <button type="button" aria-pressed={priorityOnly} onClick={() => setPriorityOnly(true)}>Prioridades ({totalBadge})</button>
+          </div>
+          <div style={{ maxHeight: 'min(380px, 50dvh)', overflowY: 'auto', padding: 8 }}>
+            {failed && <p role="alert">Alguns avisos podem estar indisponíveis. Tente novamente.</p>}
+            {visible.length === 0 ? (failed || loading ? null :
+              <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-737373, #737373))' }}>
+                <CheckCircle2 size={24} style={{ color: 'var(--dk-tx-16a34a, #16a34a)', marginBottom: 6 }} />
+                <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text-primary, var(--dk-tx-171717, #171717))' }}>{priorityOnly ? 'Nenhuma prioridade' : 'Sem avisos no momento'}</div>
               </div>
             ) : (
-              itens.map(item => {
+              visible.map(item => {
                 const st = estiloTipo(item.tipo);
                 return (
                   <button
@@ -257,7 +290,7 @@ export default function NotificationCenter({
                       <span style={{ display: 'block', fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>
                         {item.titulo}
                       </span>
-                      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-muted, #737373)', marginTop: 2, lineHeight: 1.35 }}>
+                      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-muted, var(--dk-tx-737373, #737373))', marginTop: 2, lineHeight: 1.35 }}>
                         {item.descricao}
                       </span>
                     </span>

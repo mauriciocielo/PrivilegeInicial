@@ -30,7 +30,7 @@ export default function NfseRegrasRetencao({ regras, mei, simples, onChange }: P
         A regra preenche as retenções ao criar a nota, e você pode ajustar nota a nota. A regra de um serviço específico tem prioridade sobre a geral. Sem regra aplicável, a nota sai sem retenção.
       </div>
       {mei && <div style={{ fontSize: 14, color: 'var(--red)', marginBottom: 10 }}>MEI não pode informar tributos federais nem sofrer retenção de ISS: regras não se aplicam.</div>}
-      {simples && !mei && <div style={{ fontSize: 14, color: '#f59e0b', marginBottom: 10 }}>Em empresa do Simples, confirme com a contabilidade quais retenções federais valem antes de ativar uma regra.</div>}
+      {simples && !mei && <div style={{ fontSize: 14, color: 'var(--dk-tx-f59e0b, #f59e0b)', marginBottom: 10 }}>Em empresa do Simples, confirme com a contabilidade quais retenções federais valem antes de ativar uma regra.</div>}
 
       {regras.map(r => (
         <div key={r.id} style={{ border: '1px solid var(--border-light)', borderRadius: 8, padding: 12, marginBottom: 10 }}>

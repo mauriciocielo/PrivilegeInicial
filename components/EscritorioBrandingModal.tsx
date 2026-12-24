@@ -152,7 +152,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
     >
       <div
         style={{
-          background: '#fff',
+          background: 'var(--dk-bg-ffffff, #fff)',
           borderRadius: 16,
           width: '100%',
           maxWidth: 620,
@@ -164,27 +164,27 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
         }}
         onClick={e => e.stopPropagation()}
       >
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ width: 34, height: 34, borderRadius: 10, background: `${corPrimaria}1f`, color: corPrimaria, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Palette size={18} />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#111827' }}>Personalizar Painel do Escritório</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>Personalizar Painel do Escritório</h2>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 A logo e as cores definidas aqui aparecem no seu painel e para todos os seus clientes
               </p>
             </div>
           </div>
-          <button type="button" onClick={onFechar} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280', padding: 4 }}>
+          <button type="button" onClick={onFechar} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)', padding: 4 }}>
             <X size={20} />
           </button>
         </div>
 
         <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Prévia ao vivo */}
-          <div style={{ borderRadius: 12, border: '1px solid #e5e7eb', overflow: 'hidden' }}>
-            <div style={{ padding: '10px 16px', background: '#ffffff', borderBottom: `3px solid ${corPrimaria}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ borderRadius: 12, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', overflow: 'hidden' }}>
+            <div style={{ padding: '10px 16px', background: 'var(--dk-bg-ffffff, #ffffff)', borderBottom: `3px solid ${corPrimaria}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {logoData ? (
                   <img src={logoData} alt="Logo" style={{ height: 34, maxWidth: 140, objectFit: 'contain' }} />
@@ -196,7 +196,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
                 Botão Principal
               </span>
             </div>
-            <div style={{ padding: '8px 16px', background: '#f9fafb', fontSize: 12, color: '#6b7280' }}>
+            <div style={{ padding: '8px 16px', background: 'var(--dk-bg-f9fafb, #f9fafb)', fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
               Pré-visualização do cabeçalho exibido para os seus clientes
             </div>
           </div>
@@ -204,7 +204,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
           {/* Nome e WhatsApp de Alertas */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Nome de Exibição do Escritório</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Nome de Exibição do Escritório</label>
               <input
                 className="form-control"
                 value={nome}
@@ -213,7 +213,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
               />
             </div>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>WhatsApp para Alertas de Certificados A1</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>WhatsApp para Alertas de Certificados A1</label>
               <input
                 className="form-control"
                 value={telefone}
@@ -224,7 +224,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
           </div>
 
           <div>
-            <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>
+            <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>
               E-mail de Resposta (Reply-To e cópia das NFS-es emitidas/canceladas)
             </label>
             <input
@@ -238,7 +238,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
 
           {/* Logo */}
           <div>
-            <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>Logo do Escritório (PNG, JPG ou SVG)</label>
+            <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 6 }}>Logo do Escritório (PNG, JPG ou SVG)</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <label
                 style={{
@@ -247,12 +247,12 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
                   gap: 6,
                   padding: '8px 14px',
                   borderRadius: 8,
-                  border: '1px solid #d1d5db',
-                  background: '#fff',
+                  border: '1px solid var(--dk-bd-d1d5db, #d1d5db)',
+                  background: 'var(--dk-bg-ffffff, #fff)',
                   cursor: 'pointer',
                   fontSize: 13.5,
                   fontWeight: 600,
-                  color: '#111827',
+                  color: 'var(--dk-tx-111827, #111827)',
                 }}
               >
                 <Upload size={14} /> Enviar Logo
@@ -268,11 +268,11 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
                     gap: 5,
                     padding: '8px 12px',
                     borderRadius: 8,
-                    border: '1px solid #fecaca',
-                    background: '#fff',
+                    border: '1px solid var(--dk-bd-fecaca, #fecaca)',
+                    background: 'var(--dk-bg-ffffff, #fff)',
                     cursor: 'pointer',
                     fontSize: 13,
-                    color: '#b91c1c',
+                    color: 'var(--dk-tx-b91c1c, #b91c1c)',
                   }}
                 >
                   <Trash2 size={14} /> Remover Logo
@@ -283,7 +283,7 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
 
           {/* Paletas prontas */}
           <div>
-            <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>Paletas Prontas</label>
+            <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 6 }}>Paletas Prontas</label>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {PALETAS_PRONTAS.map(p => {
                 const selecionada = corPrimaria.toLowerCase() === p.primaria.toLowerCase();
@@ -299,11 +299,11 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
                       padding: '5px 10px',
                       borderRadius: 99,
                       border: `2px solid ${selecionada ? p.primaria : '#e5e7eb'}`,
-                      background: '#fff',
+                      background: 'var(--dk-bg-ffffff, #fff)',
                       cursor: 'pointer',
                       fontSize: 12.5,
                       fontWeight: 600,
-                      color: '#111827',
+                      color: 'var(--dk-tx-111827, #111827)',
                     }}
                   >
                     <span style={{ width: 14, height: 14, borderRadius: '50%', background: p.primaria, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
@@ -319,23 +319,23 @@ export default function EscritorioBrandingModal({ brandingAtual, onFechar, onSal
           {/* Seletores manuais de cor */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Cor Primária</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Cor Primária</label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="color" value={corPrimaria} onChange={e => setCorPrimaria(e.target.value)} style={{ width: 42, height: 36, border: '1px solid #d1d5db', borderRadius: 6, cursor: 'pointer', padding: 2 }} />
+                <input type="color" value={corPrimaria} onChange={e => setCorPrimaria(e.target.value)} style={{ width: 42, height: 36, border: '1px solid var(--dk-bd-d1d5db, #d1d5db)', borderRadius: 6, cursor: 'pointer', padding: 2 }} />
                 <input className="form-control" value={corPrimaria} onChange={e => setCorPrimaria(e.target.value)} />
               </div>
             </div>
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Cor Secundária</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Cor Secundária</label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="color" value={corSecundaria} onChange={e => setCorSecundaria(e.target.value)} style={{ width: 42, height: 36, border: '1px solid #d1d5db', borderRadius: 6, cursor: 'pointer', padding: 2 }} />
+                <input type="color" value={corSecundaria} onChange={e => setCorSecundaria(e.target.value)} style={{ width: 42, height: 36, border: '1px solid var(--dk-bd-d1d5db, #d1d5db)', borderRadius: 6, cursor: 'pointer', padding: 2 }} />
                 <input className="form-control" value={corSecundaria} onChange={e => setCorSecundaria(e.target.value)} />
               </div>
             </div>
           </div>
         </div>
 
-        <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', background: '#f9fafb', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div style={{ padding: '14px 20px', borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', background: 'var(--dk-bg-f9fafb, #f9fafb)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button type="button" onClick={onFechar} className="btn btn-secondary">Cancelar</button>
           <button
             type="button"

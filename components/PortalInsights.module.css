@@ -1,0 +1,25 @@
+.panel { border: 1px solid var(--border); border-radius: 16px; padding: 0 18px; margin-bottom: 18px; background: var(--bg-card); color: var(--text-primary); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.panel summary { cursor: pointer; padding: 16px 0; font-size: 15px; font-weight: 650; }
+.panel summary svg { color: var(--accent); vertical-align: middle; margin-right: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(270px,100%),1fr)); gap: 22px; margin-block: 16px; }
+.grid[data-reverse=true] > :last-child { order: -1; }
+.grid strong { font-size: clamp(21px,2vw,30px); letter-spacing: -.03em; }
+.grid p, .panel small { color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
+.row, .buttons { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.row { justify-content: space-between; }
+.track { margin: 6px 0 12px; background: var(--bg-base); border-radius: 4px; }
+.track i { display: block; height: 8px; border-radius: inherit; background: var(--green); }
+.grid > div > div:last-child .track i { background: var(--accent); }
+.buttons { padding: 10px 0 16px; }
+.buttons button { border: 1px solid var(--border); background: transparent; color: inherit; border-radius: 10px; padding: 8px 12px; min-height: 44px; font: inherit; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.buttons button[aria-pressed=true] { background: #600000; color: white; }
+.buttons button:hover { border-color: var(--accent); }
+@media (prefers-reduced-motion:no-preference) {
+  .panel[open] .track i { transform-origin: left; animation: grow .38s ease-out; transition: width .3s; }
+}
+@keyframes grow { from { transform: scaleX(0); } }
+.ask { border-top: 1px solid var(--border); padding-block: 14px; }
+.ask label { font-weight: 600; display: block; }
+.ask input { display: block; box-sizing: border-box; width: 100%; padding: 12px; margin: 8px 0; border: 1px solid var(--border-dark); border-radius: 10px; background: var(--bg-card); font-size: 16px; color: inherit; }
+.ask p { white-space: pre-line; line-height: 1.6; }
+.ask button:disabled { opacity: .6; cursor: default; }

@@ -212,7 +212,7 @@ Documento gerado em caráter contingencial.`);
 
       <div className="page-body">
         {/* Layout de duas colunas (Esquerda: Abas e Editor | Direita: IA Generativa) */}
-        <div className="grid-21 no-print" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1.2fr)', gap: 20 }}>
+        <div className="grid-21 no-print grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1.2fr)', gap: 20 }}>
           
           {/* Coluna Esquerda: Abas e Editor */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -359,7 +359,7 @@ Documento gerado em caráter contingencial.`);
 
         {/* Layout para Impressão (Focado exclusivamente no Papel/Visualização limpa) */}
         <div className="print-only-layout" style={{ display: 'none' }}>
-          <div style={{ padding: '40px', maxWidth: '800px', margin: '0 auto', fontFamily: 'var(--font-sans)', color: '#000', background: '#fff' }}>
+          <div style={{ padding: '40px', maxWidth: '800px', margin: '0 auto', fontFamily: 'var(--font-sans)', color: 'var(--dk-tx-000000, #000)', background: 'var(--dk-bg-ffffff, #fff)' }}>
             
             {/* Cabeçalho do Documento */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: 20, marginBottom: 30 }}>
@@ -376,7 +376,7 @@ Documento gerado em caráter contingencial.`);
               <p style={{ fontSize: '14px', margin: 0, textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>
                 {activeCompany?.razaoSocial} • CNPJ {activeCompany?.cnpj}
               </p>
-              <p style={{ fontSize: '13px', color: '#666', margin: '4px 0 0 0' }}>
+              <p style={{ fontSize: '13px', color: 'var(--dk-tx-666666, #666)', margin: '4px 0 0 0' }}>
                 Emitido em: {new Date().toLocaleDateString('pt-BR')} • Privilege Consultoria Financeira
               </p>
             </div>
@@ -387,7 +387,7 @@ Documento gerado em caráter contingencial.`);
                 fontSize: '14.5px', 
                 lineHeight: '1.7', 
                 whiteSpace: 'pre-wrap', 
-                color: '#000',
+                color: 'var(--dk-tx-000000, #000)',
                 fontFamily: 'Times New Roman, serif'
               }}
             >
@@ -395,16 +395,16 @@ Documento gerado em caráter contingencial.`);
             </div>
 
             {/* Assinaturas */}
-            <div style={{ marginTop: 60, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, paddingTop: 30, borderTop: '1px dashed #ccc' }}>
+            <div style={{ marginTop: 60, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, paddingTop: 30, borderTop: '1px dashed var(--dk-bd-cccccc, #ccc)' }}>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ borderTop: '1px solid #000', width: '200px', margin: '0 auto', marginTop: 30 }}></div>
                 <p style={{ fontSize: '13px', fontWeight: 600, margin: '6px 0 0 0' }}>{activeCompany?.responsavel || 'Responsável Legal'}</p>
-                <p style={{ fontSize: '12.5px', color: '#666', margin: 0 }}>Representante Corporativo</p>
+                <p style={{ fontSize: '12.5px', color: 'var(--dk-tx-666666, #666)', margin: 0 }}>Representante Corporativo</p>
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ borderTop: '1px solid #000', width: '200px', margin: '0 auto', marginTop: 30 }}></div>
                 <p style={{ fontSize: '13px', fontWeight: 600, margin: '6px 0 0 0' }}>Privilege Consultoria</p>
-                <p style={{ fontSize: '12.5px', color: '#666', margin: 0 }}>Assessor Financeiro / CFO Adjunto</p>
+                <p style={{ fontSize: '12.5px', color: 'var(--dk-tx-666666, #666)', margin: 0 }}>Assessor Financeiro / CFO Adjunto</p>
               </div>
             </div>
 

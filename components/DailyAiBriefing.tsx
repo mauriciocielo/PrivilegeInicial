@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles, RefreshCw, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
-import { store } from '../lib/store';
 import type { BriefingDiaPayload, PrioridadeBriefing } from '../app/api/ai/briefing-dia/route';
 
 interface DailyAiBriefingProps {
@@ -23,60 +22,49 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
   const [loading, setLoading] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
 
-  const hojeKey = typeof window !== 'undefined' ? new Date().toISOString().slice(0, 10) : '';
-  const uid = typeof window !== 'undefined' ? store.getCurrentUser()?.id || 'u' : 'u';
-  const cacheKey = `cf_briefing_dia_${uid}_${empresaId || 'all'}_${hojeKey}`;
-  const collapseKey = `cf_briefing_collapsed_${uid}_${hojeKey}`;
-
-  const carregar = useCallback(async (forcar = false) => {
-    if (!forcar && typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          setData(JSON.parse(cached));
-          return;
-        }
-      } catch {
-        // ignora
-      }
-    }
-
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const carregar = useCallback(async () => {
+    if (!empresaId) return;
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
     setLoading(true);
+    setFailed(false);
     try {
-      const qs = empresaId ? `?empresaId=${encodeURIComponent(empresaId)}` : '';
-      const res = await fetch(`/api/ai/briefing-dia${qs}`);
-      if (!res.ok) return;
-      const json: BriefingDiaPayload = await res.json();
-      setData(json);
-      if (typeof window !== 'undefined') {
-        try { localStorage.setItem(cacheKey, JSON.stringify(json)); } catch {}
-      }
+      const res = await fetch('/api/ai/briefing-dia?empresaId=' + encodeURIComponent(empresaId), {
+        signal: request.signal, cache: 'no-store',
+      });
+      if (!res.ok) throw new Error();
+      const payload: BriefingDiaPayload = await res.json();
+      if (!request.signal.aborted) setData(payload);
     } catch {
-      // silencioso
+      if (!request.signal.aborted) { setData(null); setFailed(true); }
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  }, [cacheKey, empresaId]);
+  }, [empresaId]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const pref = localStorage.getItem(collapseKey);
-      setCollapsed(pref !== '0');
-    }
-    carregar(false);
-  }, [carregar, collapseKey]);
+    setData(null);
+    setFailed(false);
+    setCollapsed(true);
+    setLoading(false);
+    return () => pending.current?.abort();
+  }, [empresaId]);
 
-  const toggleCollapsed = () => {
-    const next = !collapsed;
-    setCollapsed(next);
-    if (typeof window !== 'undefined') {
-      try { localStorage.setItem(collapseKey, next ? '1' : '0'); } catch {}
-    }
-  };
-
-  if (!data && !loading) return null;
-
-  if (collapsed && data) {
+  function toggleCollapsed() {
+    if (collapsed && !data && !loading) void carregar();
+    setCollapsed(!collapsed);
+  }
+  if (!empresaId) return null;
+  if (failed) return (
+    <div role="status" className="portal-tools">
+      Resumo indisponível.
+      <button type="button" onClick={() => void carregar()}>Tentar novamente</button>
+    </div>
+  );
+  if (collapsed) {
     return (
       <div style={{ marginBottom: 16 }}>
         <button
@@ -88,17 +76,17 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
             gap: 8,
             padding: '7px 14px',
             borderRadius: 99,
-            border: '1px solid #e2dfd7',
-            background: '#ffffff',
-            color: '#4a4945',
+            border: '1px solid var(--dk-bd-e2dfd7, #e2dfd7)',
+            background: 'var(--dk-bg-ffffff, #ffffff)',
+            color: 'var(--dk-tx-4a4945, #4a4945)',
             fontSize: 13.5,
             fontWeight: 600,
             cursor: 'pointer',
             boxShadow: '0 1px 2px rgba(20,20,19,0.03)',
           }}
         >
-          <Sparkles size={13} style={{ color: '#a88948' }} />
-          <span>Resumo Executivo do Dia ({data.prioridades.length} leitura{data.prioridades.length > 1 ? 's' : ''})</span>
+          <Sparkles size={13} style={{ color: 'var(--dk-tx-a88948, #a88948)' }} />
+          <span>{data ? 'Resumo do dia (' + data.prioridades.length + ')' : 'Ver resumo do dia'}</span>
           <ChevronDown size={14} />
         </button>
       </div>
@@ -133,7 +121,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
           </span>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 15, color: 'var(--text-primary, #141413)' }}>
+              <strong style={{ fontSize: 15, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                 {data?.saudacao || 'Briefing do Dia'}
               </strong>
               <span
@@ -142,9 +130,9 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
                   fontWeight: 700,
                   padding: '2px 8px',
                   borderRadius: 99,
-                  background: '#fbf8f1',
-                  border: '1px solid #e4d7b7',
-                  color: '#846522',
+                  background: 'var(--dk-bg-fbf8f1, #fbf8f1)',
+                  border: '1px solid var(--dk-bd-e4d7b7, #e4d7b7)',
+                  color: 'var(--dk-tx-846522, #846522)',
                   textTransform: 'uppercase',
                   letterSpacing: '0.05em',
                 }}
@@ -158,7 +146,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            onClick={() => carregar(true)}
+            onClick={() => carregar()}
             disabled={loading}
             title="Atualizar insights do dia"
             style={{
@@ -167,9 +155,9 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
               gap: 4,
               padding: '5px 9px',
               borderRadius: 8,
-              border: '1px solid var(--border, #e5e5e5)',
-              background: 'var(--bg-card, #ffffff)',
-              color: 'var(--text-muted, #525252)',
+              border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+              background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+              color: 'var(--text-muted, var(--dk-tx-525252, #525252))',
               fontSize: 13.5,
               fontWeight: 600,
               cursor: 'pointer',
@@ -187,9 +175,9 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
               alignItems: 'center',
               padding: '5px 7px',
               borderRadius: 8,
-              border: '1px solid var(--border, #e5e5e5)',
-              background: 'var(--bg-card, #ffffff)',
-              color: 'var(--text-muted, #525252)',
+              border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+              background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+              color: 'var(--text-muted, var(--dk-tx-525252, #525252))',
               cursor: 'pointer',
             }}
           >
@@ -202,7 +190,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
         <div style={{ fontSize: 14.5, color: 'var(--text-muted)' }}>Gerando seus insights executivos do dia...</div>
       ) : data && (
         <>
-          <p style={{ fontSize: 15, color: 'var(--text-primary, #262626)', margin: '0 0 12px', lineHeight: 1.45 }}>
+          <p style={{ fontSize: 15, color: 'var(--text-primary, var(--dk-tx-262626, #262626))', margin: '0 0 12px', lineHeight: 1.45 }}>
             {data.resumoExecutivo}
           </p>
 
@@ -233,7 +221,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
                 >
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: st.color }}>{p.titulo}</div>
-                    <div style={{ fontSize: 13.5, color: '#3f3f46', marginTop: 3, lineHeight: 1.35 }}>{p.detalhe}</div>
+                    <div style={{ fontSize: 13.5, color: 'var(--dk-tx-3f3f46, #3f3f46)', marginTop: 3, lineHeight: 1.35 }}>{p.detalhe}</div>
                   </div>
                   <button
                     type="button"
@@ -243,7 +231,7 @@ export default function DailyAiBriefing({ empresaId = '' }: DailyAiBriefingProps
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 4,
-                      background: '#ffffff',
+                      background: 'var(--dk-bg-ffffff, #ffffff)',
                       color: st.color,
                       border: `1px solid ${st.border}`,
                       borderRadius: 8,

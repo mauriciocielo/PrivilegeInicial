@@ -1355,7 +1355,7 @@ export default function CondominioHubPage() {
       {/* Boleto Modal */}
       {showBoletoModal && boletoLanc && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowBoletoModal(false)}>
-          <div className="modal boleto-modal-container" style={{ maxWidth: 800, padding: 24, background: '#fff', color: '#000', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
+          <div className="modal boleto-modal-container" style={{ maxWidth: 800, padding: 24, background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-000000, #000)', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
             <style dangerouslySetInnerHTML={{
               __html: `
               @media print {
@@ -1391,7 +1391,7 @@ export default function CondominioHubPage() {
             </div>
 
             {/* Simulated Boleto layout sheet */}
-            <div className="boleto-sheet" style={{ border: '2px solid #000', padding: 15, background: '#fff' }}>
+            <div className="boleto-sheet" style={{ border: '2px solid #000', padding: 15, background: 'var(--dk-bg-ffffff, #fff)' }}>
               {/* Top Header */}
               <div style={{ display: 'flex', borderBottom: '2px solid #000', paddingBottom: 8, alignItems: 'center' }}>
                 <div style={{ fontSize: 22, fontWeight: 900, marginRight: 15, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1559,7 +1559,7 @@ export default function CondominioHubPage() {
                 <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                   <div style={{ fontSize: 11, fontWeight: 'bold' }}>PAGAR VIA PIX:</div>
                   {/* Pix QR Code simulation */}
-                  <div style={{ width: 80, height: 80, border: '2px solid #000', padding: 3, display: 'flex', flexWrap: 'wrap', background: '#fff' }}>
+                  <div style={{ width: 80, height: 80, border: '2px solid #000', padding: 3, display: 'flex', flexWrap: 'wrap', background: 'var(--dk-bg-ffffff, #fff)' }}>
                     {Array.from({ length: 64 }).map((_, idx) => {
                       const fill = (idx * 3) % 2 === 0 || idx < 8 || idx % 8 === 0 || (idx > 55 && idx % 2 === 0);
                       return (

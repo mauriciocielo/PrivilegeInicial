@@ -2163,13 +2163,13 @@ class DataStore {
   }
 
   deleteLancamento(id: string) {
-    this.addDeletedRecord(id, "cf_lancamentos");
     const list = this.getLancamentos();
     const l = list.find(item => item.id === id);
     if (l) {
       if (this.isPeriodLocked(l.empresaId, l.data)) {
         throw new Error(`Este período está fechado e conciliado. Não é possível excluir o lançamento.`);
       }
+      this.addDeletedRecord(id, 'cf_lancamentos');
       this.logAction(l.empresaId, 'Exclusão', `Excluiu lançamento "${l.descricao}" no valor de R$ ${l.valor.toFixed(2)} (Data: ${l.data})`);
       const newList = list.filter(item => item.id !== id);
       this.persistLancamentos(newList, true);

@@ -334,7 +334,7 @@ export default function NfseRecorrenciasModal({
     >
       <div
         style={{
-          background: '#ffffff',
+          background: 'var(--dk-bg-ffffff, #ffffff)',
           borderRadius: 16,
           width: '100%',
           maxWidth: 960,
@@ -349,7 +349,7 @@ export default function NfseRecorrenciasModal({
         <div
           style={{
             padding: '18px 22px',
-            borderBottom: '1px solid #e5e7eb',
+            borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -357,18 +357,18 @@ export default function NfseRecorrenciasModal({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(96,0,0,0.08)', color: '#600000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(96,0,0,0.08)', color: 'var(--dk-tx-600000, #600000)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <CalendarClock size={20} />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111827' }}>Contratos Mensais (Faturamento Recorrente)</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>{empresaNome} — gere todas as notas do mês em 1 clique com datas atualizadas</p>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>Contratos Mensais (Faturamento Recorrente)</h2>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{empresaNome} — gere todas as notas do mês em 1 clique com datas atualizadas</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onFechar}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 6, color: '#6b7280', borderRadius: 8 }}
+            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 6, color: 'var(--dk-tx-6b7280, #6b7280)', borderRadius: 8 }}
           >
             <X size={20} />
           </button>
@@ -376,9 +376,9 @@ export default function NfseRecorrenciasModal({
 
         <div style={{ padding: '16px 22px', overflowY: 'auto', flex: 1 }}>
           {/* Barra superior de ações */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, padding: 12, background: '#f9fafb', borderRadius: 12, border: '1px solid #e5e7eb' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, padding: 12, background: 'var(--dk-bg-f9fafb, #f9fafb)', borderRadius: 12, border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <label style={{ fontSize: 13.5, fontWeight: 600, color: '#374151' }}>Competência a gerar:</label>
+              <label style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)' }}>Competência a gerar:</label>
               <input
                 type="month"
                 className="form-control"
@@ -386,7 +386,7 @@ export default function NfseRecorrenciasModal({
                 onChange={e => setCompetenciaAlvo(e.target.value)}
                 style={{ width: 165, padding: '6px 10px', fontSize: 14 }}
               />
-              <span style={{ fontSize: 12.5, color: '#6b7280' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 Variáveis: <code>{'{{mes_anterior}}'}</code>, <code>{'{{mes_atual}}'}</code>, <code>{'{{ano}}'}</code>
               </span>
             </div>
@@ -399,9 +399,9 @@ export default function NfseRecorrenciasModal({
                   style={{
                     padding: '7px 12px',
                     borderRadius: 8,
-                    border: '1px solid #d1d5db',
-                    background: '#fff',
-                    color: '#111827',
+                    border: '1px solid var(--dk-bd-d1d5db, #d1d5db)',
+                    background: 'var(--dk-bg-ffffff, #fff)',
+                    color: 'var(--dk-tx-111827, #111827)',
                     fontSize: 13.5,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -436,47 +436,47 @@ export default function NfseRecorrenciasModal({
           </div>
 
           {mostrarNovo && (
-            <div style={{ marginBottom: 16, padding: 14, borderRadius: 12, border: '1px solid #d1d5db', background: '#fff' }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 10 }}>Cadastrar novo contrato mensal</div>
+            <div style={{ marginBottom: 16, padding: 14, borderRadius: 12, border: '1px solid var(--dk-bd-d1d5db, #d1d5db)', background: 'var(--dk-bg-ffffff, #fff)' }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginBottom: 10 }}>Cadastrar novo contrato mensal</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>CPF / CNPJ *</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>CPF / CNPJ *</label>
                   <input className="form-control" value={novo.tomadorDocumento} onChange={e => setNovo(n => ({ ...n, tomadorDocumento: e.target.value }))} placeholder="00.000.000/0001-00" />
                 </div>
                 <div style={{ gridColumn: 'span 2' }}>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Nome / Razão Social *</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Nome / Razão Social *</label>
                   <input className="form-control" value={novo.tomadorNome} onChange={e => setNovo(n => ({ ...n, tomadorNome: e.target.value }))} placeholder="Nome do cliente" />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Valor Mensal (R$) *</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Valor Mensal (R$) *</label>
                   <input className="form-control" value={novo.valorServicos} onChange={e => setNovo(n => ({ ...n, valorServicos: e.target.value }))} placeholder="1500.00" />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>WhatsApp</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>WhatsApp</label>
                   <input className="form-control" value={novo.tomadorTelefone} onChange={e => setNovo(n => ({ ...n, tomadorTelefone: e.target.value }))} placeholder="(46) 99999-9999" />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>E-mail</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>E-mail</label>
                   <input className="form-control" value={novo.tomadorEmail} onChange={e => setNovo(n => ({ ...n, tomadorEmail: e.target.value }))} placeholder="financeiro@cliente.com.br" />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Cód. Serviço (6 díg.)</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Cód. Serviço (6 díg.)</label>
                   <input className="form-control" value={novo.codigoServico} onChange={e => setNovo(n => ({ ...n, codigoServico: e.target.value }))} placeholder="171901" />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Dia Emissão</label>
+                  <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Dia Emissão</label>
                   <input type="number" min={1} max={28} className="form-control" value={novo.diaEmissao} onChange={e => setNovo(n => ({ ...n, diaEmissao: Number(e.target.value) || 5 }))} />
                 </div>
               </div>
               <div style={{ marginTop: 10 }}>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Descrição (com variáveis dinâmicas)</label>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)', display: 'block', marginBottom: 4 }}>Descrição (com variáveis dinâmicas)</label>
                 <textarea
                   className="form-control"
                   rows={2}
                   value={novo.descricaoTemplate}
                   onChange={e => setNovo(n => ({ ...n, descricaoTemplate: e.target.value }))}
                 />
-                <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 4 }}>
                   Prévia para {competenciaAlvo}: <em>{expandirDescricaoRecorrente(novo.descricaoTemplate, competenciaAlvo)}</em>
                 </div>
               </div>
@@ -490,19 +490,19 @@ export default function NfseRecorrenciasModal({
           )}
 
           {carregando ? (
-            <div style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>Carregando contratos...</div>
+            <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Carregando contratos...</div>
           ) : recorrencias.length === 0 ? (
-            <div style={{ padding: 36, textAlign: 'center', border: '1px dashed #d1d5db', borderRadius: 12 }}>
-              <p style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 600, color: '#111827' }}>Nenhum contrato mensal cadastrado ainda</p>
-              <p style={{ margin: '0 0 14px', fontSize: 13.5, color: '#6b7280' }}>
+            <div style={{ padding: 36, textAlign: 'center', border: '1px dashed var(--dk-bd-d1d5db, #d1d5db)', borderRadius: 12 }}>
+              <p style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 600, color: 'var(--dk-tx-111827, #111827)' }}>Nenhum contrato mensal cadastrado ainda</p>
+              <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 Clique em <strong>Importar das Notas Emitidas</strong> para criar automaticamente a lista de contratos mensais a partir das notas já emitidas desta empresa.
               </p>
             </div>
           ) : (
-            <div style={{ border: '1px solid #e5e7eb', borderRadius: 12, overflow: 'hidden' }}>
+            <div style={{ border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 12, overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
                 <thead>
-                  <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb', textAlign: 'left', color: '#4b5563' }}>
+                  <tr style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', textAlign: 'left', color: 'var(--dk-tx-4b5563, #4b5563)' }}>
                     <th style={{ padding: '10px 12px', width: 34 }}>
                       <input
                         type="checkbox"
@@ -524,7 +524,7 @@ export default function NfseRecorrenciasModal({
                   {recorrencias.map(r => {
                     const jaGeradoNesteMes = r.ultimaCompetenciaGerada === competenciaAlvo;
                     return (
-                      <tr key={r.id} style={{ borderBottom: '1px solid #f3f4f6', opacity: r.ativo ? 1 : 0.55 }}>
+                      <tr key={r.id} style={{ borderBottom: '1px solid var(--dk-bd-f3f4f6, #f3f4f6)', opacity: r.ativo ? 1 : 0.55 }}>
                         <td style={{ padding: '10px 12px' }}>
                           <input
                             type="checkbox"
@@ -541,21 +541,21 @@ export default function NfseRecorrenciasModal({
                           />
                         </td>
                         <td style={{ padding: '10px 12px' }}>
-                          <div style={{ fontWeight: 600, color: '#111827' }}>{r.tomadorNome}</div>
-                          <div style={{ fontSize: 12, color: '#6b7280' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--dk-tx-111827, #111827)' }}>{r.tomadorNome}</div>
+                          <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                             {formatarCpfCnpj(r.tomadorDocumento)}
                             {r.tomadorTelefone ? ` · WhatsApp: ${r.tomadorTelefone}` : ''}
                           </div>
                         </td>
                         <td style={{ padding: '10px 12px', maxWidth: 320 }}>
-                          <div style={{ color: '#374151', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={expandirDescricaoRecorrente(r.descricaoTemplate, competenciaAlvo)}>
+                          <div style={{ color: 'var(--dk-tx-374151, #374151)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={expandirDescricaoRecorrente(r.descricaoTemplate, competenciaAlvo)}>
                             {expandirDescricaoRecorrente(r.descricaoTemplate, competenciaAlvo)}
                           </div>
                           {jaGeradoNesteMes && (
-                            <span style={{ fontSize: 11.5, color: '#15803d', fontWeight: 600 }}>✓ Já gerado em {competenciaAlvo}</span>
+                            <span style={{ fontSize: 11.5, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600 }}>✓ Já gerado em {competenciaAlvo}</span>
                           )}
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: '#111827', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', whiteSpace: 'nowrap' }}>
                           {fmt.currency(r.valorServicos)}
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'center' }}>
@@ -565,8 +565,8 @@ export default function NfseRecorrenciasModal({
                               fontWeight: 700,
                               padding: '2px 8px',
                               borderRadius: 99,
-                              background: r.ativo ? '#dcfce7' : '#f3f4f6',
-                              color: r.ativo ? '#166534' : '#6b7280',
+                              background: r.ativo ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                              color: r.ativo ? 'var(--dk-tx-166534, #166534)' : 'var(--dk-tx-6b7280, #6b7280)',
                             }}
                           >
                             {r.ativo ? 'Ativo' : 'Pausado'}
@@ -577,7 +577,7 @@ export default function NfseRecorrenciasModal({
                             type="button"
                             onClick={() => alternarAtivo(r)}
                             title={r.ativo ? 'Pausar contrato' : 'Reativar contrato'}
-                            style={{ background: 'transparent', border: '1px solid #e5e7eb', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', marginRight: 6, color: '#374151' }}
+                            style={{ background: 'transparent', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', marginRight: 6, color: 'var(--dk-tx-374151, #374151)' }}
                           >
                             {r.ativo ? <Pause size={13} /> : <Play size={13} />}
                           </button>
@@ -585,7 +585,7 @@ export default function NfseRecorrenciasModal({
                             type="button"
                             onClick={() => excluir(r.id)}
                             title="Remover contrato"
-                            style={{ background: 'transparent', border: '1px solid #fecaca', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', color: '#b91c1c' }}
+                            style={{ background: 'transparent', border: '1px solid var(--dk-bd-fecaca, #fecaca)', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                           >
                             <Trash2 size={13} />
                           </button>
@@ -602,8 +602,8 @@ export default function NfseRecorrenciasModal({
         <div
           style={{
             padding: '14px 22px',
-            borderTop: '1px solid #e5e7eb',
-            background: '#f9fafb',
+            borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
+            background: 'var(--dk-bg-f9fafb, #f9fafb)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -611,7 +611,7 @@ export default function NfseRecorrenciasModal({
             gap: 10,
           }}
         >
-          <div style={{ fontSize: 14, color: '#374151' }}>
+          <div style={{ fontSize: 14, color: 'var(--dk-tx-374151, #374151)' }}>
             <strong>{selecionados.size}</strong> contrato(s) selecionado(s) · Total: <strong>{fmt.currency(totalSelecionado)}</strong>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>

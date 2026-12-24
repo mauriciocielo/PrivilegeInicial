@@ -148,7 +148,7 @@ export default function NfseImportarModal({ notas, notasHistorico, clientes, pad
                         <div style={{ fontWeight: 500 }}>{l.dados.tomadorRazaoSocial || '—'}</div>
                         <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{l.dados.tomadorCnpjCpf}</div>
                         {l.erros.length > 0 && <div style={{ fontSize: 13, color: 'var(--red)' }}>{l.erros.join('; ')}</div>}
-                        {l.erros.length === 0 && jaExiste(l) && <div style={{ fontSize: 13, color: '#f59e0b' }}>Já existe nota igual nesta competência</div>}
+                        {l.erros.length === 0 && jaExiste(l) && <div style={{ fontSize: 13, color: 'var(--dk-tx-f59e0b, #f59e0b)' }}>Já existe nota igual nesta competência</div>}
                       </td>
                       <td style={{ fontSize: 14 }}>{l.dados.dataCompetencia}</td>
                       <td style={{ textAlign: 'right', fontWeight: 600 }}>{fmt.currency(l.dados.valorServicos)}</td>

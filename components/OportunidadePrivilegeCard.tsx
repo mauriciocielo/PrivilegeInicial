@@ -167,14 +167,14 @@ export default function OportunidadePrivilegeCard({
               letterSpacing: '0.06em',
               padding: '3px 10px',
               borderRadius: 99,
-              background: '#fbf8f1',
-              border: '1px solid #e4d7b7',
-              color: '#846522',
+              background: 'var(--dk-bg-fbf8f1, #fbf8f1)',
+              border: '1px solid var(--dk-bd-e4d7b7, #e4d7b7)',
+              color: 'var(--dk-tx-846522, #846522)',
             }}
           >
             <Sparkles size={12} /> Recomendação Privilege
           </span>
-          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', fontWeight: 500 }}>{motivoGatilho}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontWeight: 500 }}>{motivoGatilho}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -204,7 +204,7 @@ export default function OportunidadePrivilegeCard({
             type="button"
             onClick={() => setDispensado(true)}
             title="Ocultar sugestão"
-            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer', padding: 4 }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', cursor: 'pointer', padding: 4 }}
           >
             <X size={16} />
           </button>
@@ -214,21 +214,21 @@ export default function OportunidadePrivilegeCard({
       {abaAtiva === 'capital_giro' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 700, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 16.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="saas-icon-box gold"><Landmark size={16} /></span>
               {origem === 'pj_bpo'
                 ? 'Fôlego de Caixa com Capital de Giro Estruturado'
                 : 'Alívio no Caixa e Troca de Dívidas Caras'}
             </h3>
-            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.55 }}>
+            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', lineHeight: 1.55 }}>
               {origem === 'pj_bpo'
                 ? 'A Privilege já estruturou mais de R$ 10 milhões em crédito e linhas de fomento com taxas abaixo do banco de varejo. Simule capital de giro com carência sob medida.'
                 : 'Evite pagar juros altos de cartão ou cheque especial. Nossa mesa de crédito busca linhas com juros reduzidos e prazo confortável.'}
             </p>
           </div>
 
-          <div style={{ background: 'var(--bg-base, #f6f5f2)', border: '1px solid var(--border, #e2dfd7)', borderRadius: 12, padding: 14 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary, #141413)', marginBottom: 8 }}>
+          <div style={{ background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))', border: '1px solid var(--border, var(--dk-bd-e2dfd7, #e2dfd7))', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginBottom: 8 }}>
               Qual valor de fôlego você gostaria de simular?
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -241,8 +241,8 @@ export default function OportunidadePrivilegeCard({
                     padding: '5px 10px',
                     borderRadius: 8,
                     border: `1.5px solid ${valorGiro === v ? 'var(--accent, #600000)' : 'var(--border-dark, #d3d0c8)'}`,
-                    background: valorGiro === v ? 'var(--accent, #600000)' : '#fff',
-                    color: valorGiro === v ? '#fff' : 'var(--text-primary, #141413)',
+                    background: valorGiro === v ? 'var(--accent, #600000)' : 'var(--dk-bg-ffffff, #fff)',
+                    color: valorGiro === v ? '#fff' : 'var(--text-primary, var(--dk-tx-141413, #141413))',
                     fontSize: 12,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -255,7 +255,7 @@ export default function OportunidadePrivilegeCard({
 
             {enviadoOk && enviadoOk.tipo === 'capital_giro' ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#166534', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--dk-tx-166534, #166534)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <CheckCircle2 size={15} /> Especialista avisado!
                 </span>
                 <a
@@ -285,11 +285,11 @@ export default function OportunidadePrivilegeCard({
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
               <Building2 size={18} color="#600000" />
               Alavancagem Patrimonial com Consórcio Estratégico
             </h3>
-            <p style={{ margin: '0 0 10px', fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', lineHeight: 1.55 }}>
+            <p style={{ margin: '0 0 10px', fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', lineHeight: 1.55 }}>
               Multiplique seu patrimônio (imóveis, frota ou expansão) <strong>sem pagar juros de financiamento bancário</strong>. Com planejamento de lance e carta contemplada, você transforma sobra mensal em patrimônio real.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -302,8 +302,8 @@ export default function OportunidadePrivilegeCard({
                     padding: '5px 11px',
                     borderRadius: 8,
                     border: `1.5px solid ${modalidadeIdx === idx ? '#600000' : 'var(--border-dark, #d3d0c8)'}`,
-                    background: modalidadeIdx === idx ? '#600000' : '#fff',
-                    color: modalidadeIdx === idx ? '#fff' : 'var(--text-secondary, #4a4945)',
+                    background: modalidadeIdx === idx ? '#600000' : 'var(--dk-bg-ffffff, #fff)',
+                    color: modalidadeIdx === idx ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                     fontSize: 12,
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -315,8 +315,8 @@ export default function OportunidadePrivilegeCard({
             </div>
           </div>
 
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary, #4a4945)', marginBottom: 6 }}>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', marginBottom: 6 }}>
               Simule sua Carta de Crédito ({simulacao.mod.label})
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
@@ -329,8 +329,8 @@ export default function OportunidadePrivilegeCard({
                     padding: '4px 9px',
                     borderRadius: 8,
                     border: `1.5px solid ${valorCarta === v ? '#600000' : 'var(--border-dark, #d3d0c8)'}`,
-                    background: valorCarta === v ? 'rgba(96, 0, 0, 0.08)' : '#fff',
-                    color: valorCarta === v ? '#600000' : 'var(--text-secondary, #4a4945)',
+                    background: valorCarta === v ? 'rgba(96, 0, 0, 0.08)' : 'var(--dk-bg-ffffff, #fff)',
+                    color: valorCarta === v ? 'var(--dk-tx-600000, #600000)' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                     fontSize: 12,
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -342,21 +342,21 @@ export default function OportunidadePrivilegeCard({
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
-              <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 9, padding: '8px 10px' }}>
-                <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>Consórcio (est.)</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#600000' }}>{fmtBRLDec(simulacao.parcelaConsorcio)}/mês</div>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 9, padding: '8px 10px' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontWeight: 600 }}>Consórcio (est.)</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--dk-tx-600000, #600000)' }}>{fmtBRLDec(simulacao.parcelaConsorcio)}/mês</div>
               </div>
-              <div style={{ background: '#ecfdf5', border: '1px solid #bbf7d0', borderRadius: 9, padding: '8px 10px' }}>
-                <div style={{ fontSize: 11, color: '#166534', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3 }}>
+              <div style={{ background: 'var(--dk-bg-ecfdf5, #ecfdf5)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 9, padding: '8px 10px' }}>
+                <div style={{ fontSize: 11, color: 'var(--dk-tx-166534, #166534)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3 }}>
                   <TrendingUp size={12} /> Economia vs. Banco
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 900, color: '#15803d' }}>~{fmtBRL(simulacao.economiaEstimada)}</div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--dk-tx-15803d, #15803d)' }}>~{fmtBRL(simulacao.economiaEstimada)}</div>
               </div>
             </div>
 
             {enviadoOk && enviadoOk.tipo === 'consorcio' ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#166534', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--dk-tx-166534, #166534)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <CheckCircle2 size={15} /> Proposta solicitada!
                 </span>
                 <a

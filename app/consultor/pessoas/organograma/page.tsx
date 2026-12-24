@@ -334,7 +334,7 @@ export default function PessoasOrganogramaPage() {
                       onClick={() => handleDeleteNode(node.id)}
                       title="Remover"
                       className="btn btn-secondary"
-                      style={{ padding: '3px 5px', minHeight: 'auto', color: '#dc2626' }}
+                      style={{ padding: '3px 5px', minHeight: 'auto', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -392,7 +392,7 @@ export default function PessoasOrganogramaPage() {
         <div className="header-actions">
           {saving && <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>Salvando...</span>}
           {!saving && lastSaved && (
-            <span style={{ fontSize: 14, color: '#16a34a', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 14, color: 'var(--dk-tx-16a34a, #16a34a)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <CheckCircle2 size={14} /> Salvo às {lastSaved}
             </span>
           )}
@@ -539,7 +539,7 @@ export default function PessoasOrganogramaPage() {
                       <button
                         onClick={() => handleDeleteDesc(selectedDesc.id)}
                         className="btn btn-secondary"
-                        style={{ color: '#dc2626' }}
+                        style={{ color: 'var(--dk-tx-dc2626, #dc2626)' }}
                       >
                         <Trash2 size={15} />
                       </button>
@@ -755,7 +755,7 @@ export default function PessoasOrganogramaPage() {
                 {editingDesc.requisitos.map((r, idx) => (
                   <span key={idx} className="badge badge-info" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     {r}
-                    <button type="button" onClick={() => setEditingDesc({ ...editingDesc, requisitos: editingDesc.requisitos.filter((_, i) => i !== idx) })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: 0 }}>×</button>
+                    <button type="button" onClick={() => setEditingDesc({ ...editingDesc, requisitos: editingDesc.requisitos.filter((_, i) => i !== idx) })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-dc2626, #dc2626)', padding: 0 }}>×</button>
                   </span>
                 ))}
               </div>
@@ -788,7 +788,7 @@ export default function PessoasOrganogramaPage() {
                 {editingDesc.atividades.map((a, idx) => (
                   <li key={idx} style={{ marginBottom: 4 }}>
                     {a}{' '}
-                    <button type="button" onClick={() => setEditingDesc({ ...editingDesc, atividades: editingDesc.atividades.filter((_, i) => i !== idx) })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', fontSize: 14 }}>[remover]</button>
+                    <button type="button" onClick={() => setEditingDesc({ ...editingDesc, atividades: editingDesc.atividades.filter((_, i) => i !== idx) })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-dc2626, #dc2626)', fontSize: 14 }}>[remover]</button>
                   </li>
                 ))}
               </ul>

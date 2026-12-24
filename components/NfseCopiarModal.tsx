@@ -155,7 +155,7 @@ export default function NfseCopiarModal({ notas, ambiente, portadores, planoCont
                     <td><input type="checkbox" checked={selecionadas.has(n.id)} onChange={() => alternar(n.id)} onClick={e => e.stopPropagation()} /></td>
                     <td>
                       <div style={{ fontWeight: 500 }}>{n.tomadorRazaoSocial}</div>
-                      {jaExiste(n) && <div style={{ fontSize: 13, color: '#f59e0b' }}>Já existe nota igual nesta competência</div>}
+                      {jaExiste(n) && <div style={{ fontSize: 13, color: 'var(--dk-tx-f59e0b, #f59e0b)' }}>Já existe nota igual nesta competência</div>}
                     </td>
                     <td style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 280, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {resolverDescricao(n)}

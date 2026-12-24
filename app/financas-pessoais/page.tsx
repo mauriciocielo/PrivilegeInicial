@@ -186,14 +186,18 @@ export default function VendasFinancasPessoaisPage() {
     }
   };
 
+  const [pendingGoogle, setPendingGoogle] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+
   const handleGooglePfSuccess = async (credentialResponse: any) => {
-    if (!credentialResponse?.credential) return;
+    if (enviando || (!pendingGoogle && !credentialResponse?.credential)) return;
     setEnviando(true);
     try {
-      const res = await fetch('/api/auth/google', {
+      if (!aceiteTermo) return;
+      const res = await fetch(pendingGoogle ? '/api/auth/2fa/verify' : '/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(pendingGoogle ? { twoFactorToken: pendingGoogle, code: verificationCode.trim() } : {
           credential: credentialResponse.credential,
           autoCreatePf: true,
           cupom: cupomAplicado?.codigo || '',
@@ -202,6 +206,11 @@ export default function VendasFinancasPessoaisPage() {
         }),
       });
       const d = await res.json().catch(() => ({}));
+      if (res.ok && d.requiresTwoFactor && d.twoFactorToken) {
+        setPendingGoogle(d.twoFactorToken);
+        setVerificationCode('');
+        return;
+      }
       if (!res.ok || !d.user) {
         toast.error(d.error || 'Não foi possível entrar com o Google.');
         return;
@@ -258,7 +267,7 @@ export default function VendasFinancasPessoaisPage() {
             font-size: 16px !important;
           }
           .pf-landing main {
-            padding: 20px 14px 48px !important;
+            padding: 20px var(--site-gutter) 48px !important;
           }
           .pf-landing form,
           .pf-landing form > * {
@@ -283,9 +292,9 @@ export default function VendasFinancasPessoaisPage() {
       >
         <div
           style={{
-            maxWidth: 1140,
+            maxWidth: 'var(--site-shell)',
             margin: '0 auto',
-            padding: '14px 20px',
+            padding: '14px var(--site-gutter)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -328,7 +337,7 @@ export default function VendasFinancasPessoaisPage() {
       </header>
 
       {/* Conteúdo Principal */}
-      <main style={{ maxWidth: 1140, width: '100%', margin: '0 auto', padding: '32px 20px 64px', flex: 1 }}>
+      <main style={{ maxWidth: 'var(--site-shell)', width: '100%', margin: '0 auto', padding: '32px var(--site-gutter) 64px', flex: 1 }}>
         <div className="pf-landing-grid">
           {/* Coluna Editorial / Proposta de Valor */}
           <div>
@@ -362,7 +371,7 @@ export default function VendasFinancasPessoaisPage() {
                 letterSpacing: '-0.01em',
               }}
             >
-              Controle seu dinheiro pelo <span style={{ color: 'var(--accent, #600000)', fontStyle: 'italic' }}>WhatsApp</span> com inteligência financeira de verdade.
+              Organize suas finanças pelo <span style={{ color: 'var(--accent, #600000)', fontStyle: 'italic' }}>WhatsApp</span>.
             </h1>
 
             <p
@@ -373,7 +382,7 @@ export default function VendasFinancasPessoaisPage() {
                 color: 'var(--text-secondary, #4a4945)',
               }}
             >
-              Envie um áudio, texto ou foto de cupom/PDF de recibo médico no WhatsApp. O sistema lança seus gastos, concilia seu extrato bancário com IA, controla cartões, investimentos, rendimentos e organiza sua <strong>Pasta do IRPF</strong> automaticamente.
+              Envie uma mensagem, um áudio ou a foto de um cupom para registrar uma despesa. O Léo confere os gastos com o extrato bancário e organiza os recibos médicos em PDF na sua <strong>Pasta do IRPF</strong>.
             </p>
 
             {/* Benefícios em Cards no padrão Privilege */}
@@ -617,7 +626,23 @@ export default function VendasFinancasPessoaisPage() {
 
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
                 {aceiteTermo ? (
-                  <GoogleLogin
+                  pendingGoogle ? (
+                    <div style={{ display: 'grid', gap: 12 }}>
+                      <label htmlFor="pf-otp">Código do aplicativo autenticador ou de recuperação</label>
+                      <input id="pf-otp" autoComplete="one-time-code" autoFocus value={verificationCode}
+                        onChange={event => setVerificationCode(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            if (verificationCode.trim() && !enviando) void handleGooglePfSuccess(null);
+                          }
+                        }} />
+                      <button type="button" className="btn btn-primary" disabled={enviando || !verificationCode.trim()}
+                        onClick={() => handleGooglePfSuccess(null)}>Confirmar código</button>
+                      <button type="button" className="btn btn-secondary" disabled={enviando}
+                        onClick={() => { setPendingGoogle(''); setVerificationCode(''); }}>Voltar</button>
+                    </div>
+                  ) : <GoogleLogin
                     onSuccess={handleGooglePfSuccess}
                     onError={() => toast.error('Não foi possível conectar com o Google.')}
                     theme="outline"

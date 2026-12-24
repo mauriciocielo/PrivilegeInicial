@@ -720,7 +720,7 @@ export default function ContasReceberPage() {
                                   })
                                 }
                                 className="btn btn-secondary btn-sm"
-                                style={{ fontSize: 13, padding: '4px 8px', background: 'rgba(37, 211, 102, 0.08)', color: '#25D366', borderColor: 'rgba(37, 211, 102, 0.25)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                style={{ fontSize: 13, padding: '4px 8px', background: 'rgba(37, 211, 102, 0.08)', color: 'var(--dk-tx-25d366, #25D366)', borderColor: 'rgba(37, 211, 102, 0.25)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                                 title="Enviar cobrança via WhatsApp"
                               >
                                 Cobrar
@@ -867,7 +867,7 @@ export default function ContasReceberPage() {
                   border: '1px solid rgba(16, 185, 129, 0.28)',
                 }}
               >
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14, fontWeight: 700, color: '#065f46' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14, fontWeight: 700, color: 'var(--dk-tx-065f46, #065f46)' }}>
                   <input
                     type="checkbox"
                     checked={emitirBoletoAoSalvar}
@@ -952,7 +952,7 @@ export default function ContasReceberPage() {
 
       {showC6BoletoModal && c6BoletoLanc && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowC6BoletoModal(false)}>
-          <div className="modal c6-boleto-modal-container" style={{ maxWidth: 820, padding: 24, background: '#fff', color: '#000', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+          <div className="modal c6-boleto-modal-container" style={{ maxWidth: 820, padding: 24, background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-000000, #000)', fontFamily: 'Courier New, monospace', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
             <style dangerouslySetInnerHTML={{ __html: `
               @media print {
                 body * { visibility: hidden !important; }
@@ -967,10 +967,10 @@ export default function ContasReceberPage() {
             ` }} />
 
             {/* Header — no-print */}
-            <div className="no-print" style={{ fontFamily: 'var(--font-sans)', borderBottom: '1px solid #e5e7eb', paddingBottom: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div className="no-print" style={{ fontFamily: 'var(--font-sans)', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingBottom: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#003641' }}>Boleto Híbrido Sicoob (756-0 + QR Code Pix Oficial)</h2>
-                <p style={{ margin: '4px 0 0', fontSize: 14, color: '#6b7280' }}>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--dk-tx-003641, #003641)' }}>Boleto Híbrido Sicoob (756-0 + QR Code Pix Oficial)</h2>
+                <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                   Ficha de Compensação com Linha Digitável, Código de Barras ITF e QR Code Pix registrado via API mTLS Sicoob
                 </p>
               </div>
@@ -990,7 +990,7 @@ export default function ContasReceberPage() {
                 {pixSicoobDados?.brcode && (
                   <button
                     className="btn btn-secondary btn-sm"
-                    style={{ fontFamily: 'var(--font-sans)', background: '#ecfdf5', color: '#065f46', borderColor: '#10b981' }}
+                    style={{ fontFamily: 'var(--font-sans)', background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-tx-065f46, #065f46)', borderColor: '#10b981' }}
                     onClick={() => {
                       navigator.clipboard.writeText(pixSicoobDados.brcode);
                       toast.success('Pix Copia e Cola Sicoob copiado!');
@@ -1058,8 +1058,8 @@ export default function ContasReceberPage() {
             </div>
 
             {/* Sacado form — no-print */}
-            <div className="no-print" style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, marginBottom: 20 }}>
-              <div style={{ fontFamily: 'var(--font-sans)', fontSize: 14.5, fontWeight: 600, marginBottom: 12, color: '#374151' }}>Dados do Pagador (Sacado)</div>
+            <div className="no-print" style={{ background: 'var(--dk-bg-f9fafb, #f9fafb)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 8, padding: 16, marginBottom: 20 }}>
+              <div style={{ fontFamily: 'var(--font-sans)', fontSize: 14.5, fontWeight: 600, marginBottom: 12, color: 'var(--dk-tx-374151, #374151)' }}>Dados do Pagador (Sacado)</div>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                 <div className="form-group" style={{ flex: 2, minWidth: 200, margin: 0 }}>
                   <label className="form-label" style={{ fontFamily: 'var(--font-sans)' }}>Nome / Razão Social</label>
@@ -1079,7 +1079,7 @@ export default function ContasReceberPage() {
             {/* Status do Registro Online Sicoob (Pix + Código de Barras CIP) — no-print */}
             <div className="no-print" style={{ marginBottom: 14, fontFamily: 'var(--font-sans)' }}>
               {pixSicoobDados?.boletoRegistradoOnline ? (
-                <div style={{ background: '#ecfdf5', border: '1px solid #10b981', borderRadius: 8, padding: '10px 14px', fontSize: 14, color: '#065f46', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ background: 'var(--dk-bg-ecfdf5, #ecfdf5)', border: '1px solid #10b981', borderRadius: 8, padding: '10px 14px', fontSize: 14, color: 'var(--dk-tx-065f46, #065f46)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <div>
                     <strong>Código de Barras + QR Code Pix Registrados Online no Sicoob (CIP/Nuclea)!</strong> Tanto o código de barras quanto o Pix já podem ser pagos imediatamente em qualquer banco.
                   </div>
@@ -1099,7 +1099,7 @@ export default function ContasReceberPage() {
                   )}
                 </div>
               ) : (
-                <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', borderRadius: 8, padding: '10px 14px', fontSize: 14, color: '#92400e', lineHeight: 1.45 }}>
+                <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid #f59e0b', borderRadius: 8, padding: '10px 14px', fontSize: 14, color: 'var(--dk-tx-92400e, #92400e)', lineHeight: 1.45 }}>
                   <div>
                     <strong>QR Code Pix Oficial Sicoob: REGISTRADO E ATIVO IMEDIATAMENTE</strong>{' '}
                     {pixSicoobDados?.txid ? `(TXID: ${pixSicoobDados.txid})` : ''}. O cliente já pode pagar pelo QR Code Pix ou Pix Copia e Cola deste boleto agora mesmo!
@@ -1139,7 +1139,7 @@ export default function ContasReceberPage() {
                 txidPix={pixSicoobDados?.txid}
               />
             ) : (
-              <div style={{ fontSize: 14, color: '#b91c1c', padding: 16 }}>
+              <div style={{ fontSize: 14, color: 'var(--dk-tx-b91c1c, #b91c1c)', padding: 16 }}>
                 Preencha os dados em “Cobrança Sicoob” (agência, conta e convênio) para gerar o boleto.
               </div>
             )}

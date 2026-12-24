@@ -399,7 +399,7 @@ export default function BalancoPatrimonialPage() {
             onChange={e => handleCompetenciaChange(e.target.value)}
             style={{ width: 170 }}
           />
-          <button className="btn btn-primary" style={{ backgroundColor: 'var(--amber)', color: '#000' }} onClick={handleAutoFill}>
+          <button className="btn btn-primary" style={{ backgroundColor: 'var(--amber)', color: 'var(--dk-tx-000000, #000)' }} onClick={handleAutoFill}>
              Auto-Preencher
           </button>
           <button className="btn btn-secondary" onClick={handleExportPdf} disabled={exportando || !empresaId}>

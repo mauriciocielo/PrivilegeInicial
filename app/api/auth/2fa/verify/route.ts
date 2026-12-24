@@ -41,7 +41,13 @@ export async function POST(request: Request) {
       usedBackupCode = true;
       const remaining = [...user.twoFactorBackupCodes];
       remaining.splice(idx, 1);
-      await db.user.update({ where: { id: user.id }, data: { twoFactorBackupCodes: remaining } });
+      const consumed = await db.user.updateMany({
+        where: { id: user.id, twoFactorEnabled: true, twoFactorBackupCodes: { equals: user.twoFactorBackupCodes } },
+        data: { twoFactorBackupCodes: remaining },
+      });
+      if (consumed.count !== 1) {
+        return NextResponse.json({ error: 'Código inválido ou já utilizado.' }, { status: 401 });
+      }
     }
 
     const token = createSessionToken({

@@ -85,7 +85,7 @@ export default function PedirWhatsAppPf() {
       <form
         onSubmit={salvar}
         style={{
-          background: '#fff',
+          background: 'var(--dk-bg-ffffff, #fff)',
           borderRadius: 16,
           borderTop: '4px solid var(--accent, #600000)',
           width: '100%',
@@ -96,11 +96,11 @@ export default function PedirWhatsAppPf() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <WhatsAppIcon size={22} />
-          <h2 id="pedir-whats-titulo" style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
+          <h2 id="pedir-whats-titulo" style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
             Qual é o seu WhatsApp?
           </h2>
         </div>
-        <p style={{ margin: '0 0 14px', fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary, #4a4945)' }}>
+        <p style={{ margin: '0 0 14px', fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
           O Léo funciona pelo WhatsApp: é por lá que você anota gastos, recebe lembretes das contas e guarda as notas do IRPF.
         </p>
         <input
@@ -141,7 +141,7 @@ export default function PedirWhatsAppPf() {
             marginTop: 8,
             background: 'none',
             border: 'none',
-            color: 'var(--text-muted, #6e6c66)',
+            color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))',
             fontSize: 13,
             cursor: 'pointer',
             padding: 8,

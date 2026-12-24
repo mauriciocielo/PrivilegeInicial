@@ -6,6 +6,8 @@ import { fmt } from '../../../lib/reports';
 import GeminiTips from '../../../components/GeminiTips';
 import AnimatedCounter, { useReducedMotion } from '../../../components/AnimatedCounter';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
+import PortalInsights from '../../../components/PortalInsights';
+import { weeklyPayments } from '../../../lib/portal-finance';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
 import OpenFinanceModal from '../../../components/OpenFinanceModal';
 import { TrendingUp, TrendingDown, Activity, Scale, Printer, Plus, LogOut, ShieldCheck, Landmark, Banknote, ShoppingBag, ArrowRight } from 'lucide-react';
@@ -25,7 +27,8 @@ export default function ConsultorDashboard() {
   };
 
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
-  const [empresaId, setEmpresaId] = useState('e1');
+  const [empresaId, setEmpresaId] = useState('');
+  const [contasSemana, setContasSemana] = useState({ qtd: 0, valor: 0 });
   const [resumo, setResumo] = useState<ReturnType<typeof store.getResumoMensal>>([]);
   const [totais, setTotais] = useState({ receitas: 0, despesas: 0, saldo: 0, portadores: 0 });
   const [totaisAnterior, setTotaisAnterior] = useState({ receitas: 0, despesas: 0 });
@@ -89,6 +92,7 @@ export default function ConsultorDashboard() {
       targetPlano = store.getPlanoContas(eId);
     }
 
+    setContasSemana(weeklyPayments(targetLancs, targetPlano));
     setEmpresa(activeEmp);
     setEmpresaId(eId);
 
@@ -223,11 +227,14 @@ export default function ConsultorDashboard() {
   // grupo econômico fica de fora: a rota é por empresa.
   useEffect(() => {
     if (!empresaId || empresaId.startsWith('grupo:')) { setTitulosErp({ receberAberto: 0, pagarAberto: 0, vencidos: 0 }); return; }
+    const controller = new AbortController();
+    setTitulosErp({ receberAberto: 0, pagarAberto: 0, vencidos: 0 });
     const hojeIso = new Date().toISOString().split('T')[0];
     Promise.all([
-      fetch(`/api/contas-financeiras?tipo=receber&status=aberto,parcial&empresaId=${empresaId}`).then(r => r.ok ? r.json() : { contas: [] }),
-      fetch(`/api/contas-financeiras?tipo=pagar&status=aberto,parcial&empresaId=${empresaId}`).then(r => r.ok ? r.json() : { contas: [] }),
+      fetch(`/api/contas-financeiras?tipo=receber&status=aberto,parcial&empresaId=${encodeURIComponent(empresaId)}`, { signal: controller.signal }).then(r => r.ok ? r.json() : { contas: [] }),
+      fetch(`/api/contas-financeiras?tipo=pagar&status=aberto,parcial&empresaId=${encodeURIComponent(empresaId)}`, { signal: controller.signal }).then(r => r.ok ? r.json() : { contas: [] }),
     ]).then(([rec, pag]) => {
+      if (controller.signal.aborted) return;
       const emAberto = (c: any) => c.valorLiquido - c.baixas.reduce((s: number, b: any) => s + b.valor, 0);
       const contasRec = rec.contas || [];
       const contasPag = pag.contas || [];
@@ -237,7 +244,8 @@ export default function ConsultorDashboard() {
         pagarAberto: contasPag.reduce((s: number, c: any) => s + emAberto(c), 0),
         vencidos,
       });
-    }).catch(() => setTitulosErp({ receberAberto: 0, pagarAberto: 0, vencidos: 0 }));
+    }).catch(() => { /* Sem dados disponíveis, o cartão permanece oculto. */ });
+    return () => controller.abort();
   }, [empresaId]);
 
   const [anoLabel, mesLabel] = mesSelecionado.split('-');
@@ -338,7 +346,11 @@ export default function ConsultorDashboard() {
           escopo="pj"
           empresaId={empresaId}
         />
-        <DailyAiBriefing empresaId={empresaId} />
+        {carregado && empresa && <>
+          <DailyAiBriefing key={empresaId} empresaId={empresaId} />
+          <PortalInsights key={empresaId + mesSelecionado} month={mesSelecionado} current={totais} previous={totaisAnterior}
+            company={empresa.nomeFantasia || empresa.razaoSocial} payments={contasSemana} />
+        </>}
         {/* Bento Destaque Superior: Caixa Consolidado + Valuation */}
         <div className="saas-bento-main" style={{ marginBottom: 20 }}>
           <div style={{
@@ -445,7 +457,7 @@ export default function ConsultorDashboard() {
           <div className="stat-card">
             <div className="stat-icon yellow"><Scale size={18} /></div>
             <div className="stat-label">Total Endividamento Ativo</div>
-            <div className="stat-value" style={{ color: '#b45309' }}><AnimatedCounter target={totalDivida} prefix="R$ " decimals={2} /></div>
+            <div className="stat-value" style={{ color: 'var(--dk-tx-b45309, #b45309)' }}><AnimatedCounter target={totalDivida} prefix="R$ " decimals={2} /></div>
           </div>
           )}
           {(titulosErp.receberAberto > 0 || titulosErp.pagarAberto > 0) && (
@@ -482,7 +494,7 @@ export default function ConsultorDashboard() {
                   <XAxis dataKey="mes" tick={{ fill: 'var(--text-muted)', fontSize: 12.5, fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 12.5 }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
                   <Tooltip
-                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }}
+                    contentStyle={{ background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }}
                     labelStyle={{ color: 'var(--text-primary)', fontWeight: 700 }}
                     formatter={(v: any) => fmt.currency(Number(v || 0))}
                   />
@@ -541,7 +553,7 @@ export default function ConsultorDashboard() {
                   </Pie>
                   <Tooltip 
                     formatter={(v: any) => fmt.currency(Number(v || 0))} 
-                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
+                    contentStyle={{ background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
                   />
                   <Legend wrapperStyle={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
                 </PieChart>

@@ -307,7 +307,7 @@ export default function PessoasCargosSalariosPage() {
         <div className="header-actions">
           {saving && <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>Salvando...</span>}
           {!saving && lastSaved && (
-            <span style={{ fontSize: 14, color: '#16a34a', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 14, color: 'var(--dk-tx-16a34a, #16a34a)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <CheckCircle2 size={14} /> Salvo às {lastSaved}
             </span>
           )}
@@ -461,7 +461,7 @@ export default function PessoasCargosSalariosPage() {
                             <button
                               onClick={() => handleDeleteItem(item.id)}
                               className="btn btn-secondary"
-                              style={{ padding: '4px 8px', color: '#dc2626' }}
+                              style={{ padding: '4px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                             >
                               <Trash2 size={13} />
                             </button>
@@ -541,9 +541,9 @@ export default function PessoasCargosSalariosPage() {
                     {comp.map((c) => <td key={c.nome} style={{ textAlign: 'right' }}>{fmtPct(c.impostoPj)} · {fmtBRL(c.base * c.impostoPj)}</td>)}
                   </tr>
                   <tr style={{ background: 'rgba(59, 130, 246, 0.12)', fontWeight: 800 }}>
-                    <td style={{ color: '#2563eb' }}>CUSTO TOTAL DO CONTRATANTE</td>
+                    <td style={{ color: 'var(--dk-tx-2563eb, #2563eb)' }}>CUSTO TOTAL DO CONTRATANTE</td>
                     {comp.map((c) => (
-                      <td key={c.nome} style={{ textAlign: 'right', color: '#2563eb' }}>
+                      <td key={c.nome} style={{ textAlign: 'right', color: 'var(--dk-tx-2563eb, #2563eb)' }}>
                         {fmtBRL(c.custoTotal)} <span style={{ fontSize: 13, fontWeight: 600 }}>(+{fmtPct(c.encargoPct)})</span>
                       </td>
                     ))}
@@ -570,9 +570,9 @@ export default function PessoasCargosSalariosPage() {
                     {comp.map((c) => <td key={c.nome} style={{ textAlign: 'right' }}>{fmtPct(c.irpfDesc)} · {fmtBRL(c.irpfDescVal)}</td>)}
                   </tr>
                   <tr style={{ background: 'rgba(22, 163, 74, 0.12)', fontWeight: 800 }}>
-                    <td style={{ color: '#15803d' }}>RECEBIMENTO LÍQUIDO DO CONTRATADO</td>
+                    <td style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>RECEBIMENTO LÍQUIDO DO CONTRATADO</td>
                     {comp.map((c) => (
-                      <td key={c.nome} style={{ textAlign: 'right', color: '#15803d' }}>
+                      <td key={c.nome} style={{ textAlign: 'right', color: 'var(--dk-tx-15803d, #15803d)' }}>
                         {fmtBRL(c.liquidoContratado)} <span style={{ fontSize: 13, fontWeight: 600 }}>(-{fmtPct(c.descPct)})</span>
                       </td>
                     ))}

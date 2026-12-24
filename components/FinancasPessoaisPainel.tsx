@@ -964,7 +964,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
   };
 
   return (
-    <div className="page-body fp-shell" style={{ padding: '24px 32px', background: 'var(--bg-base, #f6f5f2)', minHeight: '100%' }}>
+    <div className="page-body fp-shell" style={{ padding: '24px 32px', background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))', minHeight: '100%' }}>
       {/* LGPD: aceite obrigatório do termo + link sempre visível */}
       <TermoLeoAceite />
       <style jsx global>{`
@@ -1148,7 +1148,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             marginBottom: 16,
             padding: '12px 16px',
             borderRadius: 14,
-            background: assinaturaPf.status === 'trial' ? '#eff6ff' : '#fef2f2',
+            background: assinaturaPf.status === 'trial' ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-fef2f2, #fef2f2)',
             border: `1px solid ${assinaturaPf.status === 'trial' ? '#bfdbfe' : '#fecaca'}`,
             display: 'flex',
             alignItems: 'center',
@@ -1157,7 +1157,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             gap: 10,
           }}
         >
-          <div style={{ fontSize: 13.5, color: assinaturaPf.status === 'trial' ? '#1e3a8a' : '#991b1b', fontWeight: 600 }}>
+          <div style={{ fontSize: 13.5, color: assinaturaPf.status === 'trial' ? 'var(--dk-tx-1e3a8a, #1e3a8a)' : 'var(--dk-tx-991b1b, #991b1b)', fontWeight: 600 }}>
             {assinaturaPf.status === 'trial'
               ? `🎁 Você está no Teste Grátis de 7 dias (${Math.max(0, assinaturaPf.diasRestantes)} dia(s) restante(s) · até ${assinaturaPf.validoAte}). Garanta seu acesso por ${brl(valorMensalPf)}/mês ou ${brl(valorAnualPf / 12)}/mês no plano anual.`
               : `⚠️ Sua assinatura do Privilege Léo expirou em ${assinaturaPf.validoAte}. Renove por ${brl(valorMensalPf)}/mês (ou ${brl(valorAnualPf / 12)}/mês no anual) para continuar lançando pelo WhatsApp e painel.`}
@@ -1189,7 +1189,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Cabeçalho SaaS Clean */}
       <div className="fp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 20 }}>
         <div>
-          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--accent, #600000)' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--accent, var(--dk-tx-600000, #600000))' }}>
             {modoRestrito === 'obras'
               ? 'Módulo Exclusivo de Gestão de Obras'
               : modoRestrito === 'agro'
@@ -1200,7 +1200,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               ? 'Módulos Operacionais'
               : 'Seu assessor financeiro no WhatsApp'}
           </div>
-          <h1 style={{ margin: '4px 0 0', fontSize: 24, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.025em' }}>
+          <h1 style={{ margin: '4px 0 0', fontSize: 24, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', letterSpacing: '-0.025em' }}>
             {modoRestrito === 'obras'
               ? 'Controle de Obras & Orçamentos'
               : modoRestrito === 'agro'
@@ -1211,7 +1211,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               ? 'Gestão de Módulos'
               : 'Privilege Léo'}
           </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, #6e6c66)' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
             {modoRestrito
               ? 'Acesso dedicado ao módulo liberado para o seu usuário, sem mistura com finanças pessoais.'
               : 'Separe sua vida pessoal da empresa lançando gastos por texto, áudio ou foto no WhatsApp + pasta pronta para o IRPF'}
@@ -1268,8 +1268,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   top: 'calc(100% + 8px)',
                   right: 0,
                   zIndex: 120,
-                  background: '#ffffff',
-                  border: '1px solid var(--border, #e6e4de)',
+                  background: 'var(--dk-bg-ffffff, #ffffff)',
+                  border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                   borderRadius: 14,
                   padding: 8,
                   minWidth: 235,
@@ -1407,10 +1407,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               <ArrowUpCircle size={16} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--green, #15803d)' }}>
+          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--green, var(--dk-tx-15803d, #15803d))' }}>
             {fmt.currency(resumo.entrou)}
           </div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Receitas efetivadas</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Receitas efetivadas</div>
         </div>
 
         <div className="saas-bento-kpi-card">
@@ -1420,10 +1420,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               <ArrowDownCircle size={16} />
             </span>
           </div>
-          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--red, #b91c1c)' }}>
+          <div className="saas-bento-kpi-val fp-kpi-val" style={{ color: 'var(--red, var(--dk-tx-b91c1c, #b91c1c))' }}>
             {fmt.currency(resumo.saiu)}
           </div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Despesas liquidadas</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Despesas liquidadas</div>
         </div>
 
         <div className="saas-bento-kpi-card">
@@ -1436,7 +1436,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           <div className="saas-bento-kpi-val fp-kpi-val">
             {fmt.currency(resumo.totalDedutivelAno)}
           </div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>Saúde, Educação e Previdência</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Saúde, Educação e Previdência</div>
         </div>
       </div>
       )}
@@ -1459,8 +1459,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           <span className="saas-icon-box green">
             <MessageSquare size={16} />
           </span>
-          <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #4a4945)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <strong style={{ color: 'var(--text-primary, #141413)' }}>WhatsApp rápido:</strong>
+          <div style={{ fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>WhatsApp rápido:</strong>
             <span style={{ background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 99, padding: '2px 9px', fontSize: 12.5 }}>Gastei 85 no mercado</span>
             <span style={{ background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 99, padding: '2px 9px', fontSize: 12.5 }}>Recebi 5000 de pró-labore</span>
             <span style={{ background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 99, padding: '2px 9px', fontSize: 12.5 }}>Meta alimentação 1000</span>
@@ -1475,7 +1475,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Abas no celular */}
       {modoRestrito !== 'obras' && modoRestrito !== 'agro' && modoRestrito !== 'clinica' && (
       <label className="fp-tabs-mobile" style={{ display: 'none' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Seção
         </span>
         <select
@@ -1581,21 +1581,21 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             const saldoConsolidadoContas = Math.round(contas.reduce((acc, c) => acc + Number(c.saldoAtual || 0), 0) * 100) / 100;
 
             return (
-              <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18, marginBottom: 20 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18, marginBottom: 20 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 7 }}>
                       <Landmark size={18} color="#600000" /> Conciliação Bancária, Saldos & Extratos
                     </h3>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginTop: 2 }}>
                       {contas.length > 0 ? (
                         <>
                           Saldo consolidado em contas ({contas.length}):{' '}
-                          <strong style={{ color: saldoConsolidadoContas >= 0 ? '#15803d' : '#b91c1c', fontSize: 13.5 }}>
+                          <strong style={{ color: saldoConsolidadoContas >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)', fontSize: 13.5 }}>
                             {fmt.currency(saldoConsolidadoContas)}
                           </strong>
                           {filtroConta && (
-                            <span style={{ marginLeft: 8, color: '#1d4ed8', fontWeight: 700 }}>
+                            <span style={{ marginLeft: 8, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 700 }}>
                               · Filtrando extrato: {filtroConta}
                             </span>
                           )}
@@ -1656,8 +1656,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   <form
                     onSubmit={handleSalvarContaPainel}
                     style={{
-                      background: 'var(--bg-card2, #f3f2ee)',
-                      border: '1px solid var(--border, #e6e4de)',
+                      background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+                      border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                       borderRadius: 12,
                       padding: 12,
                       marginBottom: 14,
@@ -1675,9 +1675,9 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                           style={{
                             padding: '3px 9px',
                             borderRadius: 99,
-                            border: '1px solid var(--border-dark, #d3d0c8)',
-                            background: novaContaNome === preset ? 'var(--accent, #600000)' : '#fff',
-                            color: novaContaNome === preset ? '#fff' : 'var(--text-primary, #141413)',
+                            border: '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
+                            background: novaContaNome === preset ? 'var(--accent, #600000)' : 'var(--dk-bg-ffffff, #fff)',
+                            color: novaContaNome === preset ? '#fff' : 'var(--text-primary, var(--dk-tx-141413, #141413))',
                             fontSize: 11.5,
                             fontWeight: 700,
                             cursor: 'pointer',
@@ -1716,17 +1716,17 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                         <div
                           key={cb.id}
                           style={{
-                            border: ativa ? '1.5px solid var(--accent, #600000)' : '1px solid var(--border, #e2dfd7)',
+                            border: ativa ? '1.5px solid var(--accent, #600000)' : '1px solid var(--border, var(--dk-bd-e2dfd7, #e2dfd7))',
                             borderRadius: 12,
                             padding: '13px 15px',
-                            background: ativa ? 'rgba(96, 0, 0, 0.03)' : '#ffffff',
+                            background: ativa ? 'rgba(96, 0, 0, 0.03)' : 'var(--dk-bg-ffffff, #ffffff)',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 6,
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                            <strong style={{ fontSize: 14, color: 'var(--text-primary, #141413)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <strong style={{ fontSize: 14, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                               <Landmark size={14} color="#600000" /> {cb.nome}
                             </strong>
                             <button
@@ -1738,21 +1738,21 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 setNovaContaSaldo(String(cb.saldoInicial));
                                 setFormContaAberta(true);
                               }}
-                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, #6e6c66)', cursor: 'pointer', padding: 2 }}
+                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', cursor: 'pointer', padding: 2 }}
                             >
                               <Pencil size={13} />
                             </button>
                           </div>
-                          <div style={{ fontSize: 19, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: cb.saldoAtual >= 0 ? 'var(--green, #15803d)' : 'var(--red, #b91c1c)' }}>
+                          <div style={{ fontSize: 19, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: cb.saldoAtual >= 0 ? 'var(--green, var(--dk-tx-15803d, #15803d))' : 'var(--red, var(--dk-tx-b91c1c, #b91c1c))' }}>
                             {fmt.currency(cb.saldoAtual)}
                           </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', lineHeight: 1.4 }}>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', lineHeight: 1.4 }}>
                             Início {mes}: <strong>{fmt.currency(cb.saldoInicioMes ?? cb.saldoInicial)}</strong> ·{' '}
-                            <span style={{ color: '#15803d' }}>+{fmt.currency(cb.entradasMes || 0)}</span> /{' '}
-                            <span style={{ color: '#b91c1c' }}>-{fmt.currency(cb.saidasMes || 0)}</span>
+                            <span style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>+{fmt.currency(cb.entradasMes || 0)}</span> /{' '}
+                            <span style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>-{fmt.currency(cb.saidasMes || 0)}</span>
                           </div>
                           {cb.ultimaConciliacao && (
-                            <div style={{ fontSize: 11, color: '#047857', fontWeight: 700, background: '#ecfdf5', padding: '2px 7px', borderRadius: 6 }}>
+                            <div style={{ fontSize: 11, color: 'var(--dk-tx-047857, #047857)', fontWeight: 700, background: 'var(--dk-bg-ecfdf5, #ecfdf5)', padding: '2px 7px', borderRadius: 6 }}>
                               ✓ Conciliado: {cb.ultimaConciliacao.nomeArquivo.slice(0, 24)} ({cb.ultimaConciliacao.createdAt.slice(0, 10)})
                             </div>
                           )}
@@ -1761,7 +1761,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                               type="button"
                               className="btn btn-secondary"
                               onClick={() => setFiltroConta(ativa ? '' : cb.nome)}
-                              style={{ flex: 1, fontSize: 11.5, padding: '4px 8px', fontWeight: 700, color: ativa ? '#1d4ed8' : undefined }}
+                              style={{ flex: 1, fontSize: 11.5, padding: '4px 8px', fontWeight: 700, color: ativa ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : undefined }}
                             >
                               {ativa ? 'Extrato Ativo ✓' : 'Ver Extrato'}
                             </button>
@@ -1773,7 +1773,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 contaAlvoUploadRef.current = cb.nome;
                                 fileConciliacaoRef.current?.click();
                               }}
-                              style={{ flex: 1, fontSize: 11.5, padding: '4px 8px', fontWeight: 700, borderColor: '#cbd5e1' }}
+                              style={{ flex: 1, fontSize: 11.5, padding: '4px 8px', fontWeight: 700, borderColor: 'var(--dk-bd-cbd5e1, #cbd5e1)' }}
                             >
                               Conciliar
                             </button>
@@ -1785,8 +1785,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                 )}
 
                 {conciliacoes.length > 0 && (
-                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border-dark, #d3d0c8)' }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-secondary, #4a4945)', marginBottom: 6 }}>
+                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))' }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', marginBottom: 6 }}>
                       Últimos Extratos Conciliados
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -1795,17 +1795,17 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                           key={conc.id}
                           style={{
                             fontSize: 11.5,
-                            background: 'var(--bg-card2, #f3f2ee)',
-                            border: '1px solid var(--border, #e6e4de)',
+                            background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+                            border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                             borderRadius: 8,
                             padding: '5px 10px',
-                            color: 'var(--text-primary, #141413)',
+                            color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
                           }}
                         >
                           <strong>{conc.contaNome || 'Sem conta'}</strong> · {conc.nomeArquivo.slice(0, 26)} ({conc.createdAt.slice(0, 10)}) ·{' '}
-                          <span style={{ color: '#15803d', fontWeight: 700 }}>+{conc.novosImportados} novos</span>
+                          <span style={{ color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700 }}>+{conc.novosImportados} novos</span>
                           {conc.baixadosPendentes > 0 && (
-                            <span style={{ color: '#1d4ed8', fontWeight: 700 }}> · {conc.baixadosPendentes} baixas</span>
+                            <span style={{ color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 700 }}> · {conc.baixadosPendentes} baixas</span>
                           )}
                           {conc.contaNome && ` · Saldo: ${fmt.currency(conc.saldoContaApos)}`}
                         </div>
@@ -1853,14 +1853,14 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                       <Calendar size={16} />
                     </span>
                     <div>
-                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>
+                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                         Contas a Pagar ({mes}{proximoMesLabel ? ` e ${proximoMesLabel}` : ''})
                       </h3>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
-                        Este mês: <strong style={{ color: 'var(--red, #b91c1c)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(totalMesPagar)}</strong> ({pendentesMes.length})
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginTop: 2 }}>
+                        Este mês: <strong style={{ color: 'var(--red, var(--dk-tx-b91c1c, #b91c1c))', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(totalMesPagar)}</strong> ({pendentesMes.length})
                         {proximoMesLabel && (
                           <>
-                            {' '}· Próximo mês ({proximoMesLabel}): <strong style={{ color: 'var(--yellow, #b45309)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(totalProxPagar)}</strong> ({contasAPagarProximoMes.length})
+                            {' '}· Próximo mês ({proximoMesLabel}): <strong style={{ color: 'var(--yellow, var(--dk-tx-b45309, #b45309))', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(totalProxPagar)}</strong> ({contasAPagarProximoMes.length})
                           </>
                         )}
                       </div>
@@ -1887,7 +1887,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                 </div>
 
                 {todasPendentes.length === 0 ? (
-                  <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--bg-base, #f6f5f2)', border: '1px solid var(--border-light, #efede8)', fontSize: 13.5, color: 'var(--text-secondary, #4a4945)' }}>
+                  <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))', border: '1px solid var(--border-light, var(--dk-bd-efede8, #efede8))', fontSize: 13.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
                     Nenhuma conta a pagar agendada para <strong>{mes}</strong>{proximoMesLabel ? <> ou <strong>{proximoMesLabel}</strong></> : ''}. Clique em <strong>+ Conta neste mês</strong> ou <strong>+ Conta no próximo mês</strong>.
                   </div>
                 ) : (
@@ -1906,20 +1906,20 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             padding: '11px 14px',
                             borderRadius: 11,
                             border: `1px solid ${vencida ? '#ecc9c9' : 'var(--border, #e2dfd7)'}`,
-                            background: vencida ? '#fdf6f6' : '#ffffff',
+                            background: vencida ? 'var(--dk-bg-fdf6f6, #fdf6f6)' : 'var(--dk-bg-ffffff, #ffffff)',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                             <span className={`badge ${vencida ? 'badge-red' : c._grupo === 'proximo' ? 'badge-gray' : 'badge-gold'}`}>
                               {vencida ? 'Vencida' : c._grupo === 'proximo' ? 'Próximo mês' : 'Este mês'} · {c.data}
                             </span>
-                            <strong style={{ fontSize: 14, color: 'var(--text-primary, #141413)' }}>{c.descricao}</strong>
-                            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
+                            <strong style={{ fontSize: 14, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{c.descricao}</strong>
+                            <span style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                               {c.categoria} · {c.formaPagamento}{c.contaOuCartao ? ` (${c.contaOuCartao})` : ''}
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong style={{ fontSize: 14.5, color: 'var(--red, #b91c1c)', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(c.valor)}</strong>
+                            <strong style={{ fontSize: 14.5, color: 'var(--red, var(--dk-tx-b91c1c, #b91c1c))', fontVariantNumeric: 'tabular-nums' }}>{fmt.currency(c.valor)}</strong>
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -1935,7 +1935,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                               title="Excluir esta conta"
                               aria-label={`Excluir ${c.descricao}`}
                               onClick={() => handleExcluir(c)}
-                              style={{ padding: '4px 8px', color: 'var(--red, #b91c1c)' }}
+                              style={{ padding: '4px 8px', color: 'var(--red, var(--dk-tx-b91c1c, #b91c1c))' }}
                             >
                               <Trash2 size={12} />
                             </button>
@@ -1958,10 +1958,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
 
           {/* Gráfico por Categoria + Termômetro de Metas */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, marginBottom: 20 }}>
-            <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-              <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>Gastos por Categoria ({mes})</h3>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
+              <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>Gastos por Categoria ({mes})</h3>
               {porCategoria.length === 0 ? (
-                <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13.5 }}>
+                <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 13.5 }}>
                   Nenhuma despesa registrada neste mês ainda.
                 </div>
               ) : (
@@ -1981,11 +1981,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {porCategoria.slice(0, 6).map((c, idx) => (
                       <div key={c.categoria} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-secondary, #4a4945)', fontWeight: 600 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', fontWeight: 600 }}>
                           <span style={{ width: 10, height: 10, borderRadius: 99, background: CORES_PIZZA[idx % CORES_PIZZA.length] }} />
                           {c.categoria}
                         </span>
-                        <strong style={{ color: 'var(--text-primary, #141413)' }}>{fmt.currency(c.total)}</strong>
+                        <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{fmt.currency(c.total)}</strong>
                       </div>
                     ))}
                   </div>
@@ -1993,15 +1993,15 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               )}
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary, #141413)' }}>Termômetro de Metas</h3>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>Termômetro de Metas</h3>
                 <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setModalMeta(true)}>
                   + Meta
                 </button>
               </div>
               {metas.length === 0 ? (
-                <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13.5 }}>
+                <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 13.5 }}>
                   Nenhuma meta definida ainda. Clique em <strong>+ Meta</strong> ou mande no WhatsApp: <em>"Meta de alimentação 1000"</em>.
                 </div>
               ) : (
@@ -2011,12 +2011,12 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     return (
                       <div key={m.id}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-                          <strong style={{ color: 'var(--text-primary, #141413)' }}>{m.categoria}</strong>
+                          <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{m.categoria}</strong>
                           <span style={{ color: cor, fontWeight: 700 }}>
                             {fmt.currency(m.gastoAtual)} / {fmt.currency(m.limiteMensal)} ({m.percentual}%)
                           </span>
                         </div>
-                        <div style={{ height: 8, background: 'var(--bg-secondary, #efede8)', borderRadius: 99, overflow: 'hidden' }}>
+                        <div style={{ height: 8, background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', borderRadius: 99, overflow: 'hidden' }}>
                           <div style={{ height: '100%', width: `${Math.min(100, m.percentual)}%`, background: cor, borderRadius: 99 }} />
                         </div>
                       </div>
@@ -2073,25 +2073,25 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               .reduce((a, l) => a + l.valor, 0);
 
             return (
-              <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, overflow: 'hidden' }}>
-                <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, #e6e4de)', background: 'var(--bg-card2, #f3f2ee)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, overflow: 'hidden' }}>
+                <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary, #141413)' }}>
+                    <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                       Extrato & Lançamentos ({lancamentosFiltrados.length}{lancamentosFiltrados.length !== lancamentos.length ? ` de ${lancamentos.length}` : ''})
                     </div>
                     <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5 }}>
-                      <span>Entradas: <strong style={{ color: '#15803d' }}>+{fmt.currency(entFiltro)}</strong></span>
-                      <span>Saídas: <strong style={{ color: '#b91c1c' }}>-{fmt.currency(saiFiltro)}</strong></span>
+                      <span>Entradas: <strong style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>+{fmt.currency(entFiltro)}</strong></span>
+                      <span>Saídas: <strong style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>-{fmt.currency(saiFiltro)}</strong></span>
                       <span>
                         Saldo período:{' '}
-                        <strong style={{ color: entFiltro - saiFiltro >= 0 ? '#15803d' : '#b91c1c' }}>
+                        <strong style={{ color: entFiltro - saiFiltro >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                           {fmt.currency(entFiltro - saiFiltro)}
                         </strong>
                       </span>
                       {contaAtivaObj && (
                         <span>
                           Saldo Atual ({contaAtivaObj.nome}):{' '}
-                          <strong style={{ color: contaAtivaObj.saldoAtual >= 0 ? '#15803d' : '#b91c1c' }}>
+                          <strong style={{ color: contaAtivaObj.saldoAtual >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                             {fmt.currency(contaAtivaObj.saldoAtual)}
                           </strong>
                         </span>
@@ -2101,7 +2101,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <div style={{ position: 'relative', flex: '1 1 200px' }}>
-                      <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted, #6e6c66)' }} />
+                      <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }} />
                       <input
                         className="form-control"
                         style={{ paddingLeft: 30, fontSize: 13 }}
@@ -2146,7 +2146,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                 </div>
 
                 {lancamentosFiltrados.length === 0 ? (
-                  <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
+                  <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                     {lancamentos.length === 0
                       ? `Nenhum lançamento pessoal em ${mes}. Mande um áudio ou mensagem no WhatsApp ou clique em Novo Lançamento!`
                       : 'Nenhum lançamento encontrado com os filtros selecionados.'}
@@ -2171,16 +2171,16 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                           const saldoLinha = saldoMapa ? saldoMapa.get(l.id) : null;
                           return (
                       <tr key={l.id}>
-                        <td style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', whiteSpace: 'nowrap' }}>{l.data}</td>
+                        <td style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', whiteSpace: 'nowrap' }}>{l.data}</td>
                         <td>
-                          <div style={{ fontWeight: 700, color: 'var(--text-primary, #141413)', fontSize: 13.5 }}>{l.descricao}</div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontSize: 13.5 }}>{l.descricao}</div>
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
                             <span
                               style={{
                                 fontSize: 10.5,
                                 fontWeight: 800,
-                                background: l.status === 'pago' ? '#dcfce7' : '#fef3c7',
-                                color: l.status === 'pago' ? '#166534' : '#92400e',
+                                background: l.status === 'pago' ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-fef3c7, #fef3c7)',
+                                color: l.status === 'pago' ? 'var(--dk-tx-166534, #166534)' : 'var(--dk-tx-92400e, #92400e)',
                                 padding: '1px 7px',
                                 borderRadius: 99,
                               }}
@@ -2188,14 +2188,14 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                               {l.status === 'pago' ? 'Pago' : 'Pendente'}
                             </span>
                             {l.dedutivelIrpf && (
-                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#f0fdf4', color: '#15803d', padding: '1px 7px', borderRadius: 99 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', color: 'var(--dk-tx-15803d, #15803d)', padding: '1px 7px', borderRadius: 99 }}>
                                 Dedutível IRPF
                               </span>
                             )}
                           </div>
                         </td>
-                        <td style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary, #4a4945)' }}>{l.categoria}</td>
-                        <td style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
+                        <td style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>{l.categoria}</td>
+                        <td style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                           {l.formaPagamento}
                           {l.contaOuCartao && (
                             <span
@@ -2204,9 +2204,9 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 marginLeft: 6,
                                 fontSize: 11,
                                 fontWeight: 700,
-                                background: 'var(--bg-card2, #f3f2ee)',
-                                border: '1px solid var(--border, #e6e4de)',
-                                color: 'var(--text-primary, #141413)',
+                                background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+                                border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+                                color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
                                 padding: '1px 7px',
                                 borderRadius: 99,
                               }}
@@ -2241,11 +2241,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             return <span style={{ fontSize: 11.5, fontWeight: 700, color: corOrig }}>{labelOrig}</span>;
                           })()}
                         </td>
-                        <td style={{ fontWeight: 800, color: l.tipo === 'receita' ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>
+                        <td style={{ fontWeight: 800, color: l.tipo === 'receita' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)', whiteSpace: 'nowrap' }}>
                           {l.tipo === 'receita' ? '+' : '-'} {fmt.currency(l.valor)}
                         </td>
                         {mostrarSaldoLinha && (
-                          <td style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: 'nowrap', color: saldoLinha === null || saldoLinha === undefined ? '#94a3b8' : saldoLinha >= 0 ? '#15803d' : '#b91c1c' }}>
+                          <td style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: 'nowrap', color: saldoLinha === null || saldoLinha === undefined ? '#94a3b8' : saldoLinha >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                             {saldoLinha === null || saldoLinha === undefined ? 'Pendente' : fmt.currency(saldoLinha)}
                           </td>
                         )}
@@ -2256,7 +2256,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 href={`/api/financas-pessoais/comprovante?id=${encodeURIComponent(l.id)}`}
                                 className="btn btn-secondary"
                                 title={l.comprovanteNome || 'Baixar documento fiscal'}
-                                style={{ fontSize: 11.5, padding: '4px 8px', color: '#1d4ed8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                                style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
                               >
                                 <Download size={12} />
                               </a>
@@ -2265,7 +2265,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                               type="button"
                               className="btn btn-secondary"
                               title="Editar lançamento"
-                              style={{ fontSize: 11.5, padding: '4px 8px', color: '#1d4ed8' }}
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}
                               onClick={() => abrirModalEditar(l)}
                             >
                               <Pencil size={12} />
@@ -2273,7 +2273,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             <button
                               type="button"
                               className="btn btn-secondary"
-                              style={{ fontSize: 11.5, padding: '4px 8px', color: l.status === 'pago' ? '#15803d' : '#b45309' }}
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: l.status === 'pago' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)' }}
                               onClick={() => handleAlternarStatus(l)}
                             >
                               {l.status === 'pago' ? <CheckCircle2 size={12} /> : <Clock size={12} />}
@@ -2281,7 +2281,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             <button
                               type="button"
                               className="btn btn-secondary"
-                              style={{ fontSize: 11.5, padding: '4px 8px', color: '#b91c1c' }}
+                              style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                               onClick={() => handleExcluir(l)}
                             >
                               <Trash2 size={12} />
@@ -2362,13 +2362,13 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
         <FinancasPessoaisStartupTab />
       ) : (
         /* Pasta Dedutíveis IRPF */
-        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                 Pasta de Despesas Dedutíveis para o IRPF ({mes.slice(0, 4)})
               </h2>
-              <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, #6e6c66)' }}>
+              <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                 Todo recibo, nota ou PDF de <strong>Saúde, Educação ou Previdência</strong> enviado pelo WhatsApp ou anexado aqui fica guardado com o documento fiscal pronto para baixar na declaração do IRPF.
               </p>
             </div>
@@ -2383,7 +2383,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
           </div>
 
           {dedutiveisIrpf.length === 0 ? (
-            <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
+            <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
               Nenhum gasto dedutível registrado em {mes.slice(0, 4)} ainda. Envie um PDF ou foto de recibo médico/escolar no WhatsApp ou lance acima.
             </div>
           ) : (
@@ -2434,11 +2434,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 style={{
                                   fontSize: 11.5,
                                   fontWeight: 600,
-                                  color: 'var(--text-secondary, #4a4945)',
+                                  color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                                   cursor: 'pointer',
                                   padding: '4px 8px',
                                   borderRadius: 6,
-                                  border: '1px solid var(--border-dark, #d3d0c8)',
+                                  border: '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
                                 }}
                               >
                                 {enviandoDocId === d.id ? 'Salvando...' : 'Trocar'}
@@ -2463,8 +2463,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                                 gap: 5,
                                 fontSize: 12,
                                 fontWeight: 700,
-                                color: 'var(--text-primary, #141413)',
-                                background: 'var(--bg-card2, #f3f2ee)',
+                                color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
+                                background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
                                 border: '1px dashed var(--text-muted, #6e6c66)',
                                 borderRadius: 8,
                                 padding: '5px 10px',
@@ -2487,7 +2487,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                           )}
                         </div>
                       </td>
-                      <td style={{ textAlign: 'right', fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap' }}>{fmt.currency(d.valor)}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', whiteSpace: 'nowrap' }}>{fmt.currency(d.valor)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -2500,18 +2500,18 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Pagamento Pix Sicoob */}
       {modalPix && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setModalPix(false)}
         >
           <div
             className="fp-modal-card"
-            style={{ background: '#fff', borderRadius: 16, borderTop: '4px solid var(--accent, #600000)', width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }}
+            style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, borderTop: '4px solid var(--accent, #600000)', width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e6e4de', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e6e4de, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#141413' }}>Assinar via Pix (Sicoob)</h3>
-                <div style={{ fontSize: 12, color: '#6e6c66' }}>Liberação automática segundos após o pagamento</div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--dk-tx-141413, #141413)' }}>Assinar via Pix (Sicoob)</h3>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>Liberação automática segundos após o pagamento</div>
               </div>
               <button type="button" onClick={() => setModalPix(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
                 <X size={18} />
@@ -2531,21 +2531,21 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     padding: 12,
                     borderRadius: 12,
                     border: `2px solid ${pixPlano === 'mensal' ? 'var(--accent, #600000)' : '#e6e4de'}`,
-                    background: pixPlano === 'mensal' ? 'rgba(96, 0, 0, 0.05)' : '#fff',
+                    background: pixPlano === 'mensal' ? 'rgba(96, 0, 0, 0.05)' : 'var(--dk-bg-ffffff, #fff)',
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: mensalComCupom ? '#15803d' : '#6e6c66' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: mensalComCupom ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                     {mensalComCupom ? `Plano Mensal · Cupom ${assinaturaPf?.cupomCodigo || ''}` : 'Plano Mensal'}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, #600000)', marginTop: 2 }}>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, var(--dk-tx-600000, #600000))', marginTop: 2 }}>
                     {mensalComCupom && (
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#6e6c66', textDecoration: 'line-through', marginRight: 6 }}>R$ 39,90</span>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-6e6c66, #6e6c66)', textDecoration: 'line-through', marginRight: 6 }}>R$ 39,90</span>
                     )}
                     {brl(valorMensalPf)}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#6e6c66' }}>30 dias de acesso</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>30 dias de acesso</div>
                 </button>
                 <button
                   type="button"
@@ -2558,18 +2558,18 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     padding: 12,
                     borderRadius: 12,
                     border: `2px solid ${pixPlano === 'anual' ? 'var(--accent, #600000)' : '#e6e4de'}`,
-                    background: pixPlano === 'anual' ? 'rgba(96, 0, 0, 0.05)' : '#fff',
+                    background: pixPlano === 'anual' ? 'rgba(96, 0, 0, 0.05)' : 'var(--dk-bg-ffffff, #fff)',
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)' }}>
                     {assinaturaPf?.cupomCodigo && valorAnualPf < 358.8 ? `Plano Anual · Cupom ${assinaturaPf.cupomCodigo}` : 'Plano Anual · 25% OFF'}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, #600000)', marginTop: 2 }}>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent, var(--dk-tx-600000, #600000))', marginTop: 2 }}>
                     {brl(valorAnualPf)}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#6e6c66' }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6e6c66, #6e6c66)' }}>
                     {brl(valorAnualPf / 12)}/mês · 365 dias
                   </div>
                 </button>
@@ -2631,8 +2631,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   {cartaoPedido && (
                     <div
                       style={{
-                        background: 'var(--bg-card2, #f3f2ee)',
-                        border: '1px solid var(--border-dark, #d3d0c8)',
+                        background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+                        border: '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
                         borderRadius: 10,
                         padding: 12,
                         display: 'flex',
@@ -2640,7 +2640,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                         gap: 8,
                       }}
                     >
-                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #4a4945)', fontWeight: 600 }}>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', fontWeight: 600 }}>
                         Checkout InfinitePay gerado! Finalize o pagamento na aba aberta e clique abaixo para confirmar na hora:
                       </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -2671,17 +2671,17 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   <img
                     src={pixCobranca.qrCodeUrl}
                     alt="QR Code Pix Sicoob"
-                    style={{ width: 210, height: 210, borderRadius: 12, border: '1px solid #e6e4de', background: '#fff', padding: 6 }}
+                    style={{ width: 210, height: 210, borderRadius: 12, border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', background: 'var(--dk-bg-ffffff, #fff)', padding: 6 }}
                   />
                   <div style={{ width: '100%' }}>
-                    <label style={{ fontSize: 12, fontWeight: 700, color: '#4a4945', display: 'block', marginBottom: 4 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-4a4945, #4a4945)', display: 'block', marginBottom: 4 }}>
                       Pix Copia e Cola
                     </label>
                     <textarea
                       readOnly
                       rows={3}
                       value={pixCobranca.brcode}
-                      style={{ width: '100%', fontSize: 11.5, padding: 8, borderRadius: 8, border: '1px solid #d3d0c8', background: '#f6f5f2', boxSizing: 'border-box', fontFamily: 'monospace' }}
+                      style={{ width: '100%', fontSize: 11.5, padding: 8, borderRadius: 8, border: '1px solid var(--dk-bd-d3d0c8, #d3d0c8)', background: 'var(--dk-bg-f6f5f2, #f6f5f2)', boxSizing: 'border-box', fontFamily: 'monospace' }}
                     />
                   </div>
                   <div style={{ display: 'flex', gap: 8, width: '100%' }}>
@@ -2706,7 +2706,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                       {verificandoPix ? 'Verificando...' : 'Já paguei'}
                     </button>
                   </div>
-                  <div style={{ fontSize: 12, color: '#6e6c66', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: 'var(--dk-tx-6e6c66, #6e6c66)', textAlign: 'center' }}>
                     Aguardando confirmação automática do Sicoob... (também enviamos o código no seu WhatsApp)
                   </div>
                 </div>
@@ -2719,20 +2719,20 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Conciliação Inteligente de Extrato com IA */}
       {previewExtrato && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => !confirmandoExtrato && setPreviewExtrato(null)}
         >
           <div
             className="fp-modal-card"
-            style={{ background: '#fff', borderRadius: 18, width: '100%', maxWidth: 1020, maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+            style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 18, width: '100%', maxWidth: 1020, maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 22px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ padding: '16px 22px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Brain size={19} color="var(--accent, #600000)" /> Conciliação Inteligente de Extrato ({previewExtrato.nomeArquivo})
                 </h3>
-                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
+                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                   A IA comparou com o que você já lançou, aprendeu com o seu histórico e sugeriu a categoria e destino de cada item. Revise e confirme:
                 </p>
               </div>
@@ -2753,10 +2753,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                 itens: previewExtrato.itens,
               });
               return (
-                <div style={{ padding: '12px 22px', background: '#f8fafc', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ padding: '12px 22px', background: 'var(--dk-bg-f8fafc, #f8fafc)', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 280px' }}>
-                      <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                      <label style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--dk-tx-0f172a, #0f172a)', whiteSpace: 'nowrap' }}>
                         🏦 Conta Destino (Portador):
                       </label>
                       <select
@@ -2774,23 +2774,23 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                       </select>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))', gap: 8, flex: '1 1 240px', minWidth: 0 }}>
-                      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 10px' }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b' }}>Saldo Atual Conta</div>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: saldoContaAtual >= 0 ? '#0f172a' : '#b91c1c' }}>
+                      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-64748b, #64748b)' }}>Saldo Atual Conta</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: saldoContaAtual >= 0 ? 'var(--dk-tx-0f172a, #0f172a)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                           {contaAtualObj ? fmt.currency(saldoContaAtual) : '—'}
                         </div>
                       </div>
-                      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '6px 10px' }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#166534' }}>+ Créditos Extrato</div>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: '#15803d' }}>+{fmt.currency(resumoConc.totalCreditos)}</div>
+                      <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-166534, #166534)' }}>+ Créditos Extrato</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--dk-tx-15803d, #15803d)' }}>+{fmt.currency(resumoConc.totalCreditos)}</div>
                       </div>
-                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '6px 10px' }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#991b1b' }}>- Débitos Extrato</div>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: '#b91c1c' }}>-{fmt.currency(resumoConc.totalDebitos)}</div>
+                      <div style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-991b1b, #991b1b)' }}>- Débitos Extrato</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>-{fmt.currency(resumoConc.totalDebitos)}</div>
                       </div>
-                      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '6px 10px' }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1d4ed8' }}>Saldo Projetado</div>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: resumoConc.saldoProjetado >= 0 ? '#15803d' : '#b91c1c' }}>
+                      <div style={{ background: 'var(--dk-bg-eff6ff, #eff6ff)', border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)', borderRadius: 10, padding: '6px 10px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>Saldo Projetado</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: resumoConc.saldoProjetado >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                           {contaAtualObj ? fmt.currency(resumoConc.saldoProjetado) : fmt.currency(resumoConc.resultadoLiquido)}
                         </div>
                       </div>
@@ -2801,39 +2801,39 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             })()}
 
             {/* Resumo em Badges */}
-            <div style={{ padding: '10px 22px', background: 'var(--bg-card2, #f3f2ee)', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ padding: '10px 22px', background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--border, #e6e4de)', color: 'var(--text-primary, #141413)' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--border, var(--dk-bg-e6e4de, #e6e4de))', color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                   Total lido: {previewExtrato.resumo.totalLidas}
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#dcfce7', color: '#166534' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--dk-bg-dcfce7, #dcfce7)', color: 'var(--dk-tx-166534, #166534)' }}>
                   Novos / Baixas: {previewExtrato.resumo.novos}
                 </span>
                 {Number(previewExtrato.resumo.baixarPendentes || 0) > 0 && (
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#dbeafe', color: '#1d4ed8' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--dk-bg-dbeafe, #dbeafe)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>
                     Baixas de Contas a Pagar: {previewExtrato.resumo.baixarPendentes}
                   </span>
                 )}
-                <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--bg-secondary, #efede8)', color: 'var(--text-secondary, #4a4945)' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
                   Já lançados (ignorados): {previewExtrato.resumo.jaLancados}
                 </span>
                 {previewExtrato.resumo.classificadosPorHistorico > 0 && (
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#f3e8ff', color: '#6b21a8' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--dk-bg-f3e8ff, #f3e8ff)', color: 'var(--dk-tx-6b21a8, #6b21a8)' }}>
                     Pelo seu histórico: {previewExtrato.resumo.classificadosPorHistorico}
                   </span>
                 )}
                 {previewExtrato.resumo.classificadosPorIa > 0 && (
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#dbeafe', color: '#1d4ed8' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--dk-bg-dbeafe, #dbeafe)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>
                     Classificados pela IA: {previewExtrato.resumo.classificadosPorIa}
                   </span>
                 )}
                 {previewExtrato.resumo.rendimentosDetectados > 0 && (
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: '#ecfdf5', color: '#047857' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 99, background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-tx-047857, #047857)' }}>
                     Rendimentos detectados: {previewExtrato.resumo.rendimentosDetectados}
                   </span>
                 )}
               </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, #4a4945)', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', cursor: 'pointer' }}>
                 <input type="checkbox" checked={mostrarJaLancados} onChange={(e) => setMostrarJaLancados(e.target.checked)} />
                 Mostrar já lançados
               </label>
@@ -2843,7 +2843,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
             <div style={{ overflow: 'auto', flex: 1, padding: '0 14px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border, #e6e4de)', textAlign: 'left', color: 'var(--text-secondary, #4a4945)', fontSize: 12 }}>
+                  <tr style={{ borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', textAlign: 'left', color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', fontSize: 12 }}>
                     <th style={{ padding: '10px 6px' }}>Lançar</th>
                     <th style={{ padding: '10px 6px' }}>Data</th>
                     <th style={{ padding: '10px 6px' }}>Descrição & Inteligência</th>
@@ -2860,8 +2860,8 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                       <tr
                         key={it.idx}
                         style={{
-                          borderBottom: '1px solid var(--bg-secondary, #efede8)',
-                          background: it.jaLancado && !it.selecionado ? 'var(--bg-card2, #f3f2ee)' : '#fff',
+                          borderBottom: '1px solid var(--bg-secondary, var(--dk-bd-efede8, #efede8))',
+                          background: it.jaLancado && !it.selecionado ? 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))' : 'var(--dk-bg-ffffff, #fff)',
                           opacity: it.jaLancado && !it.selecionado ? 0.65 : 1,
                         }}
                       >
@@ -2872,36 +2872,36 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             onChange={(e) => atualizarItemPreview(it.idx, { selecionado: e.target.checked })}
                           />
                         </td>
-                        <td style={{ padding: '8px 6px', whiteSpace: 'nowrap', color: 'var(--text-secondary, #4a4945)' }}>{it.data}</td>
+                        <td style={{ padding: '8px 6px', whiteSpace: 'nowrap', color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>{it.data}</td>
                         <td style={{ padding: '8px 6px', minWidth: 220 }}>
-                          <div style={{ fontWeight: 700, color: 'var(--text-primary, #141413)' }}>{it.descricao}</div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{it.descricao}</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', marginTop: 3 }}>
                             {it.jaLancado && (
-                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--border, #e6e4de)', color: 'var(--text-secondary, #4a4945)', padding: '1px 7px', borderRadius: 99 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--border, var(--dk-bg-e6e4de, #e6e4de))', color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', padding: '1px 7px', borderRadius: 99 }}>
                                 Já lançado
                               </span>
                             )}
                             {it.acaoConciliacao === 'baixar_pendente' && (
-                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#dbeafe', color: '#1d4ed8', padding: '1px 7px', borderRadius: 99 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--dk-bg-dbeafe, #dbeafe)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', padding: '1px 7px', borderRadius: 99 }}>
                                 Baixar Pendente
                               </span>
                             )}
                             {it.categoria === 'Transferência entre Contas' && (
-                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#ccfbf1', color: '#0f766e', padding: '1px 7px', borderRadius: 99 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--dk-bg-ccfbf1, #ccfbf1)', color: 'var(--dk-tx-0f766e, #0f766e)', padding: '1px 7px', borderRadius: 99 }}>
                                 Transferência
                               </span>
                             )}
                             {it.origemClassificacao === 'historico' && it.acaoConciliacao !== 'baixar_pendente' && (
-                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#f3e8ff', color: '#6b21a8', padding: '1px 7px', borderRadius: 99 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--dk-bg-f3e8ff, #f3e8ff)', color: 'var(--dk-tx-6b21a8, #6b21a8)', padding: '1px 7px', borderRadius: 99 }}>
                                 Histórico
                               </span>
                             )}
                             {it.origemClassificacao === 'ia' && (
-                              <span style={{ fontSize: 10.5, fontWeight: 800, background: '#dbeafe', color: '#1d4ed8', padding: '1px 7px', borderRadius: 99 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 800, background: 'var(--dk-bg-dbeafe, #dbeafe)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', padding: '1px 7px', borderRadius: 99 }}>
                                 IA
                               </span>
                             )}
-                            <span style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)' }}>{it.motivoClassificacao}</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{it.motivoClassificacao}</span>
                           </div>
                         </td>
                         <td style={{ padding: '8px 6px' }}>
@@ -2927,7 +2927,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                               {it.destino === 'rendimento_investimento' && (
                                 <select
                                   className="form-control"
-                                  style={{ fontSize: 11.5, padding: '3px 6px', minWidth: 140, borderColor: '#86efac' }}
+                                  style={{ fontSize: 11.5, padding: '3px 6px', minWidth: 140, borderColor: 'var(--dk-bd-86efac, #86efac)' }}
                                   value={it.patrimonioId || ''}
                                   onChange={(e) => atualizarItemPreview(it.idx, { patrimonioId: e.target.value })}
                                 >
@@ -2943,7 +2943,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                               )}
                             </div>
                           ) : (
-                            <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>Caixa Normal</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Caixa Normal</span>
                           )}
                         </td>
                         <td style={{ padding: '8px 6px' }}>
@@ -2970,7 +2970,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                             <span style={{ color: 'var(--border-dark, #d3d0c8)' }}>—</span>
                           )}
                         </td>
-                        <td style={{ padding: '8px 6px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 800, color: it.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
+                        <td style={{ padding: '8px 6px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 800, color: it.tipo === 'receita' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                           {it.tipo === 'receita' ? '+' : '-'} {fmt.currency(it.valor)}
                         </td>
                       </tr>
@@ -2979,10 +2979,10 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               </table>
             </div>
 
-            <div style={{ padding: '14px 22px', borderTop: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: 'var(--bg-card2, #f3f2ee)' }}>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary, #4a4945)' }}>
+            <div style={{ padding: '14px 22px', borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
                 Selecionados para lançar:{' '}
-                <strong style={{ color: 'var(--text-primary, #141413)' }}>{previewExtrato.itens.filter((i) => i.selecionado).length}</strong> de {previewExtrato.itens.length}
+                <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{previewExtrato.itens.filter((i) => i.selecionado).length}</strong> de {previewExtrato.itens.length}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn btn-secondary" disabled={confirmandoExtrato} onClick={() => setPreviewExtrato(null)}>
@@ -3008,11 +3008,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Novo Lançamento */}
       {modalNovo && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setModalNovo(false)}
         >
-          <div className="fp-modal-card" style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="fp-modal-card" style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
                 {editandoLancamentoId
                   ? 'Editar Lançamento Pessoal'
@@ -3029,14 +3029,14 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                 <button
                   type="button"
                   onClick={() => setTipo('despesa')}
-                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'despesa' ? '#b91c1c' : 'var(--bg-secondary, #efede8)', color: tipo === 'despesa' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'despesa' ? '#b91c1c' : 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', color: tipo === 'despesa' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}
                 >
                   Despesa (Saída)
                 </button>
                 <button
                   type="button"
                   onClick={() => setTipo('receita')}
-                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'receita' ? '#15803d' : 'var(--bg-secondary, #efede8)', color: tipo === 'receita' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                  style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'receita' ? '#15803d' : 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', color: tipo === 'receita' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}
                 >
                   Receita (Entrada)
                 </button>
@@ -3048,7 +3048,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                       setStatusLancamento('pago');
                       setRepetirMeses(1);
                     }}
-                    style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'transferencia' ? '#1d4ed8' : 'var(--bg-secondary, #efede8)', color: tipo === 'transferencia' ? '#fff' : 'var(--text-secondary, #4a4945)' }}
+                    style={{ padding: 10, borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', background: tipo === 'transferencia' ? '#1d4ed8' : 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', color: tipo === 'transferencia' ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}
                   >
                     🔄 Transferência
                   </button>
@@ -3062,12 +3062,12 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   style={{
                     padding: '8px 10px',
                     borderRadius: 10,
-                    border: statusLancamento === 'pago' ? '1.5px solid #15803d' : '1px solid var(--border, #e6e4de)',
+                    border: statusLancamento === 'pago' ? '1.5px solid #15803d' : '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                     fontWeight: 700,
                     fontSize: 12.5,
                     cursor: 'pointer',
-                    background: statusLancamento === 'pago' ? '#f0fdf4' : '#fff',
-                    color: statusLancamento === 'pago' ? '#166534' : 'var(--text-secondary, #4a4945)',
+                    background: statusLancamento === 'pago' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-ffffff, #fff)',
+                    color: statusLancamento === 'pago' ? 'var(--dk-tx-166534, #166534)' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                   }}
                 >
                   ✓ {tipo === 'receita' ? 'Já recebido' : 'Já pago'}
@@ -3078,12 +3078,12 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                   style={{
                     padding: '8px 10px',
                     borderRadius: 10,
-                    border: statusLancamento === 'pendente' ? '1.5px solid #d97706' : '1px solid var(--border, #e6e4de)',
+                    border: statusLancamento === 'pendente' ? '1.5px solid #d97706' : '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                     fontWeight: 700,
                     fontSize: 12.5,
                     cursor: 'pointer',
-                    background: statusLancamento === 'pendente' ? '#fffbeb' : '#fff',
-                    color: statusLancamento === 'pendente' ? '#92400e' : 'var(--text-secondary, #4a4945)',
+                    background: statusLancamento === 'pendente' ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--dk-bg-ffffff, #fff)',
+                    color: statusLancamento === 'pendente' ? 'var(--dk-tx-92400e, #92400e)' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                   }}
                 >
                   ⏳ {tipo === 'receita' ? 'A receber (Pendente)' : 'A pagar (Pendente)'}
@@ -3117,7 +3117,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     <button
                       type="button"
                       onClick={() => setData(dataComMesesAdd(0))}
-                      style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border, #e6e4de)', background: '#f8fafc', cursor: 'pointer', fontWeight: 600 }}
+                      style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', background: 'var(--dk-bg-f8fafc, #f8fafc)', cursor: 'pointer', fontWeight: 600 }}
                     >
                       Hoje
                     </button>
@@ -3127,7 +3127,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                         setData(dataComMesesAdd(1, 10));
                         setStatusLancamento('pendente');
                       }}
-                      style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e', cursor: 'pointer', fontWeight: 700 }}
+                      style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, border: '1px solid var(--dk-bd-fde68a, #fde68a)', background: 'var(--dk-bg-fffbeb, #fffbeb)', color: 'var(--dk-tx-92400e, #92400e)', cursor: 'pointer', fontWeight: 700 }}
                     >
                       Próximo mês
                     </button>
@@ -3192,9 +3192,9 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                         fontSize: 12,
                         padding: '4px 10px',
                         borderRadius: 8,
-                        border: repetirMeses === n ? '1.5px solid var(--accent, #600000)' : '1px solid var(--border, #e6e4de)',
-                        background: repetirMeses === n ? '#fef2f2' : '#fff',
-                        color: repetirMeses === n ? 'var(--accent, #600000)' : 'var(--text-secondary, #4a4945)',
+                        border: repetirMeses === n ? '1.5px solid var(--accent, #600000)' : '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+                        background: repetirMeses === n ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-ffffff, #fff)',
+                        color: repetirMeses === n ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                         fontWeight: 700,
                         cursor: 'pointer',
                       }}
@@ -3212,7 +3212,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     style={{ width: 68, padding: '4px 8px', fontSize: 12.5 }}
                     title="Quantidade de meses"
                   />
-                  <span style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                     {repetirMeses > 1 ? `Gera ${repetirMeses} parcelas (próximas como pendentes)` : 'Somente nesta data'}
                   </span>
                 </div>
@@ -3270,7 +3270,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
               </>
               )}
               {tipo === 'despesa' && (
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#166534', cursor: 'pointer' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-166534, #166534)', cursor: 'pointer' }}>
                   <input type="checkbox" checked={dedutivelIrpf || ['Saúde', 'Educação', 'Previdência'].includes(categoria)} onChange={(e) => setDedutivelIrpf(e.target.checked)} />
                   Guardar na Pasta de Dedutíveis do IRPF
                 </label>
@@ -3290,7 +3290,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                       padding: '7px 12px',
                       borderRadius: 8,
                       border: '1px dashed var(--text-muted, #6e6c66)',
-                      background: 'var(--bg-card2, #f3f2ee)',
+                      background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
                       cursor: 'pointer',
                     }}
                   >
@@ -3313,7 +3313,7 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
                     />
                   </label>
                   {comprovanteNome && (
-                    <span style={{ fontSize: 12, color: '#15803d', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
+                    <span style={{ fontSize: 12, color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
                       {comprovanteNome}
                     </span>
                   )}
@@ -3333,11 +3333,11 @@ export default function FinancasPessoaisPainel({ abaInicial = 'geral' }: { abaIn
       {/* Modal Meta */}
       {modalMeta && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setModalMeta(false)}
         >
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 400, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 400, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Definir Meta Mensal</h3>
               <button type="button" onClick={() => setModalMeta(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
             </div>

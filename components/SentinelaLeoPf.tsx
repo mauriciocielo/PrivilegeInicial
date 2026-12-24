@@ -87,7 +87,7 @@ export default function SentinelaLeoPf() {
           {visiveis.map((a) => {
             const r = ROTULO[a.tipo] || { texto: a.tipo, cor: '#475569' };
             return (
-              <div key={a.id} style={{ border: '1px solid var(--border, #e2e8f0)', borderRadius: 10, padding: 10, opacity: a.resolvido ? 0.6 : 1 }}>
+              <div key={a.id} style={{ border: '1px solid var(--border, var(--dk-bd-e2e8f0, #e2e8f0))', borderRadius: 10, padding: 10, opacity: a.resolvido ? 0.6 : 1 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 12.5 }}>
                   <span>
                     <strong style={{ color: r.cor }}>{r.texto}</strong> · {a.cliente} (final {a.final.slice(-4)}) ·{' '}

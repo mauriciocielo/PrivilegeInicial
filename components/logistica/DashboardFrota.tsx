@@ -45,13 +45,13 @@ export default function DashboardFrota() {
       </div>
 
       {r.cnhsAlerta.length > 0 && (
-        <div style={{ marginBottom: 20, padding: 14, borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 14 }}>
+        <div style={{ marginBottom: 20, padding: 14, borderRadius: 8, background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', color: 'var(--dk-tx-991b1b, #991b1b)', fontSize: 14 }}>
           <strong>Alerta CNH ({r.cnhsAlerta.length}):</strong>{' '}
           {r.cnhsAlerta.map((c) => `${c.nome} (${c.vencimentoCnh})`).join(' · ')}
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 20 }}>
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: 20 }}>
           <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>Resultado & Consumo por Veículo</h3>
           {r.porVeiculo.slice(0, 6).map((v) => (

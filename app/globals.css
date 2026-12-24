@@ -6,6 +6,9 @@
    ============================================================ */
 
 :root {
+  --site-content: 1320px;
+  --site-gutter: clamp(16px, 4vw, 56px);
+  --site-shell: calc(var(--site-content) + 2 * var(--site-gutter));
   /* Brand */
   --accent:        #600000;
   --accent-dark:   #3b0000;
@@ -1762,7 +1765,7 @@ tbody td {
 .stat-card .stat-value {
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
-  color: #000000;
+  color: var(--dk-tx-000000, #000000);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
@@ -3404,15 +3407,15 @@ textarea:focus-visible {
 
 /* Refinamento global das superfícies internas (.app-layout) no padrão Private Banking SaaS */
 .app-layout .saas-sidebar {
-  background: linear-gradient(180deg, #ffffff 0%, #fcfbf9 100%);
-  border-right: 1px solid #e3dfd7;
+  background: linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-fcfbf9, #fcfbf9) 100%);
+  border-right: 1px solid var(--dk-bd-e3dfd7, #e3dfd7);
 }
 
 .app-layout .saas-topbar {
   background: rgba(255, 255, 255, 0.88) !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
-  border-bottom: 1px solid #e3dfd7 !important;
+  border-bottom: 1px solid var(--dk-bd-e3dfd7, #e3dfd7) !important;
 }
 
 .app-layout .saas-nav-link.active {
@@ -3424,7 +3427,7 @@ textarea:focus-visible {
 
 .app-layout .page-header {
   background: transparent !important;
-  border-bottom: 1px solid #e6e2d9 !important;
+  border-bottom: 1px solid var(--dk-bd-e6e2d9, #e6e2d9) !important;
   padding: 24px 32px !important;
 }
 
@@ -3450,60 +3453,60 @@ textarea:focus-visible {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 99px;
-  border: 1px solid #e2dfd7;
-  background: #faf9f6;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
+  background: var(--dk-bg-faf9f6, #faf9f6);
   color: var(--text-secondary);
   letter-spacing: 0.01em;
 }
 
 .app-layout .badge-green {
-  background: #f5fbf7;
-  border-color: #cbe3d3;
-  color: #166534;
+  background: var(--dk-bg-f5fbf7, #f5fbf7);
+  border-color: var(--dk-bd-cbe3d3, #cbe3d3);
+  color: var(--dk-tx-166534, #166534);
 }
 
 .app-layout .badge-red {
-  background: #fdf6f6;
-  border-color: #ecc9c9;
-  color: #991b1b;
+  background: var(--dk-bg-fdf6f6, #fdf6f6);
+  border-color: var(--dk-bd-ecc9c9, #ecc9c9);
+  color: var(--dk-tx-991b1b, #991b1b);
 }
 
 .app-layout .badge-yellow,
 .app-layout .badge-amber,
 .app-layout .badge-gold {
-  background: #fbf8f1;
-  border-color: #e4d7b7;
-  color: #846522;
+  background: var(--dk-bg-fbf8f1, #fbf8f1);
+  border-color: var(--dk-bd-e4d7b7, #e4d7b7);
+  color: var(--dk-tx-846522, #846522);
 }
 
 .app-layout .badge-blue,
 .app-layout .badge-purple,
 .app-layout .badge-teal,
 .app-layout .badge-gray {
-  background: #f6f5f2;
-  border-color: #dedad1;
-  color: #4a4945;
+  background: var(--dk-bg-f6f5f2, #f6f5f2);
+  border-color: var(--dk-bd-dedad1, #dedad1);
+  color: var(--dk-tx-4a4945, #4a4945);
 }
 
 /* Formulários mais arejados */
 .app-layout .form-control,
 .app-layout .form-input {
-  background: #fcfbf9;
-  border-color: #dfdcd4;
+  background: var(--dk-bg-fcfbf9, #fcfbf9);
+  border-color: var(--dk-bd-dfdcd4, #dfdcd4);
   min-height: 38px;
 }
 
 .app-layout .form-control:hover:not(:focus),
 .app-layout .form-input:hover:not(:focus) {
-  border-color: #c5bfb2;
-  background: #ffffff;
+  border-color: var(--dk-bd-c5bfb2, #c5bfb2);
+  background: var(--dk-bg-ffffff, #ffffff);
 }
 
 /* Cartões e KPIs com profundidade sutil e toque dourado/vinho no hover */
 .app-layout .card,
 .app-layout .glass-card {
   background: var(--bg-card) !important;
-  border: 1px solid #e2dfd7 !important;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7) !important;
   border-radius: 14px !important;
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.035), 0 8px 20px -6px rgba(20, 20, 19, 0.04) !important;
   backdrop-filter: none !important;
@@ -3519,7 +3522,7 @@ textarea:focus-visible {
 .app-layout .stat-card,
 .app-layout .kpi-card {
   background: var(--bg-card) !important;
-  border: 1px solid #e2dfd7 !important;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7) !important;
   border-radius: 14px !important;
   padding: 18px 20px !important;
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03), 0 6px 16px -6px rgba(20, 20, 19, 0.035) !important;
@@ -3561,22 +3564,22 @@ textarea:focus-visible {
 }
 
 .app-layout .btn-secondary {
-  background: linear-gradient(180deg, #ffffff 0%, #faf9f6 100%) !important;
-  border: 1px solid #dcd8ce !important;
+  background: linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%) !important;
+  border: 1px solid var(--dk-bd-dcd8ce, #dcd8ce) !important;
   color: var(--text-primary) !important;
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.035) !important;
 }
 
 .app-layout .btn-secondary:hover:not(:disabled) {
-  background: #ffffff !important;
-  border-color: #c5bfb2 !important;
+  background: var(--dk-bg-ffffff, #ffffff) !important;
+  border-color: var(--dk-bd-c5bfb2, #c5bfb2) !important;
   box-shadow: 0 2px 6px rgba(20, 20, 19, 0.06) !important;
 }
 
 /* Todas as tabelas internas (NFS-e, NF-e, Léo, BPO) com acabamento Private Banking */
 .app-layout .table-wrap {
   border-radius: 14px;
-  border: 1px solid #e2dfd7;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
   background: var(--bg-card);
   box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
 }
@@ -3588,20 +3591,20 @@ textarea:focus-visible {
 }
 
 .app-layout .table-wrap thead th {
-  background: #faf9f6 !important;
+  background: var(--dk-bg-faf9f6, #faf9f6) !important;
   color: var(--text-muted) !important;
   font-size: 11.5px !important;
   font-weight: 700 !important;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 12px 16px !important;
-  border-bottom: 1px solid #e6e2d9 !important;
+  border-bottom: 1px solid var(--dk-bd-e6e2d9, #e6e2d9) !important;
   white-space: nowrap;
 }
 
 .app-layout .table-wrap tbody td {
   padding: 13px 16px !important;
-  border-bottom: 1px solid #f0ede6;
+  border-bottom: 1px solid var(--dk-bd-f0ede6, #f0ede6);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
@@ -3611,7 +3614,7 @@ textarea:focus-visible {
 }
 
 .app-layout .table-wrap tbody tr:hover {
-  background-color: #faf9f5;
+  background-color: var(--dk-bg-faf9f5, #faf9f5);
 }
 
 /* Modais com foco elegante */
@@ -3623,14 +3626,14 @@ textarea:focus-visible {
 
 .app-layout .modal {
   border-radius: 16px;
-  border: 1px solid #e2dfd7;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
   box-shadow: 0 24px 60px -12px rgba(20, 20, 19, 0.24);
 }
 
 /* Segmented Tabs clean nas telas internas */
 .app-layout .quick-tabs {
   background: var(--bg-secondary);
-  border: 1px solid #e2dfd7;
+  border: 1px solid var(--dk-bd-e2dfd7, #e2dfd7);
   border-radius: 12px;
   padding: 4px;
   gap: 4px;
@@ -4608,4 +4611,297 @@ dialog.portal-confirm {
 }
 @media (prefers-reduced-motion: reduce) {
   .portal-confirm, .portal-confirm::backdrop, [data-sonner-toast], .skeleton { animation: none !important; transition: none !important; }
+}
+
+@media screen {
+  .portal-skip {
+    position: fixed;
+    inset: 12px auto auto 12px;
+    z-index: 10000;
+    padding: 12px 20px;
+    background: var(--accent);
+    color: white;
+    border-radius: 10px;
+    transform: translateY(-160%);
+  }
+  .portal-skip:focus { transform: none; }
+  :where(a,button,input,textarea,select,summary,[tabindex="0"]):focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px white;
+  }
+  .app-layout .page-header {
+    background-image: linear-gradient(90deg, var(--gold), var(--gold-light) 60%, transparent);
+    background-repeat: no-repeat;
+    background-size: 144px 2px;
+    background-position: var(--portal-gutter, 16px) bottom;
+  }
+  .app-layout .saas-nav-link.active {
+    background: linear-gradient(115deg, var(--accent-dark), var(--accent) 68%, #791b21);
+    box-shadow: inset 3px 0 var(--gold-light), 0 3px 8px #43000020;
+  }
+  .app-layout .table-wrap { scroll-padding-block: 48px; }
+  .app-layout .table-wrap tbody tr:focus-within {
+    outline: 2px solid var(--gold);
+    outline-offset: -2px;
+  }
+  .app-layout .table-wrap thead th { font-weight: 600; letter-spacing: .025em; }
+  .app-layout :is(.stat-value,.kpi-value,.saas-bento-kpi-val) {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+  }
+  .app-layout .btn-primary:not(:disabled) {
+    box-shadow: inset 0 1px 0 #ffffff26, 0 3px 7px #4300001a;
+  }
+}
+@media screen and (pointer: coarse) {
+  .app-layout :is(.saas-nav-link,.modal-close,.btn:not(.btn-sm)) { min-height: 44px; }
+  .app-layout .modal-close { min-width: 44px; }
+}
+@media screen and (max-width: 600px) {
+  .app-layout .page-header { background-position: 12px bottom; }
+  .app-layout .page-header .btn { white-space: normal; overflow-wrap: anywhere; }
+  .app-layout .modal-footer { flex-wrap: wrap; }
+  .page .tabs-container { display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; }
+  .page .tabs-container .tab-btn { padding: 10px 6px; font-size: 14px; border-radius: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page .marquee-container { overflow-x: auto; }
+  .page .marquee-track { animation: none; }
+  .page :is(.hub-card,.hero-btn,.faq-item svg,.tab-btn) { transition: none !important; }
+  .page .hub-card:hover { transform: none; }
+}
+@media screen {
+  .privilege-article { overflow-wrap: anywhere; }
+  .privilege-article h1 {
+    text-wrap: balance;
+    letter-spacing: -.035em;
+    font-size: clamp(30px, 4vw, 44px) !important;
+  }
+  .privilege-article h1::before {
+    content: "";
+    display: block;
+    width: 56px;
+    height: 3px;
+    margin-bottom: 20px;
+    background: linear-gradient(90deg, var(--accent) 70%, var(--gold) 70%);
+  }
+  :is(#inicio.page,.privilege-article,.pf-landing main,.public-copy) p {
+    text-align: justify;
+    text-align-last: start;
+    text-wrap: pretty;
+    hyphens: auto;
+    hyphenate-limit-chars: 7 3 3;
+    overflow-wrap: anywhere;
+  }
+  :is(#inicio.page,.privilege-article,.pf-landing main,.public-copy) p :is(a,strong) {
+    hyphens: manual;
+  }
+  .privilege-article h2 { scroll-margin-top: 24px; text-wrap: balance; }
+}
+
+/* Preferences and priority filters */
+.portal-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.portal-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  border: 1px solid var(--border-dark);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 11px;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+.portal-tools button:hover { border-color: var(--accent); }
+.portal-tools button[aria-pressed="true"] { background: #600000; color: white; border-color: #600000; }
+.app-layout .mobile-bottom-tab span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media screen {
+  .app-layout .mobile-drawer-panel[data-night="true"],
+  .app-layout .saas-sidebar[data-night="true"],
+  .app-layout .mobile-bottom-bar[data-night="true"] {
+    --menu-highlight: #f6d392;
+    --bg-card: #211b1d;
+    --bg-base: #30282b;
+    --bg-hover: #432f34;
+    --text-primary: #fffafa;
+    --text-secondary: #f7eeee;
+    --text-muted: #d8c6c6;
+    --border: #534547;
+    --border-light: #48393d;
+    --portal-line: #534547;
+    background: var(--bg-card) !important;
+    color: var(--text-primary);
+    color-scheme: dark;
+  }
+  .saas-sidebar[data-night="true"] .saas-sidebar-header { background: #fffaf6; color-scheme: light; --text-primary: #2f1717; --text-muted: #605452; }
+  .app-layout .saas-sidebar[data-night="true"] .saas-search-trigger { background: #35282c; color: #fff; border-color: #77575a; }
+  .app-layout .saas-sidebar[data-night="true"] .saas-search-kbd { background: #211b1d; color: #ead5aa; }
+  .app-layout .saas-sidebar[data-night="true"] .saas-nav-link.active,
+  .app-layout .mobile-bottom-bar[data-night="true"] .mobile-bottom-tab.active { background: #85222d; color: white; }
+  .app-layout .saas-sidebar[data-night="true"] .saas-nav-group-btn { color: #e6cc9b; }
+  .app-layout [data-night="true"] :focus-visible { outline: 2px solid #e6cc9b; outline-offset: -3px; }
+}
+@media (pointer: coarse) { .portal-tools button { min-height: 44px; } }
+.portal-undo {
+  position: fixed;
+  z-index: 2000;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  border-radius: 16px;
+  background: #380408;
+  color: white;
+  box-shadow: 0 6px 26px #2d000038;
+  overflow: hidden;
+}
+.portal-undo::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #f4d595;
+  transform-origin: left;
+  animation: undoRemaining 8s linear forwards;
+}
+@keyframes undoRemaining { to { transform: scaleX(0); } }
+@media (max-width: 768px) {
+  .portal-undo { bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 640px) {
+  .app-layout .portal-alerts { position: fixed !important; top: 56px !important; right: 12px !important; }
+}
+.receipt-review { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%),1fr)); gap: 14px; margin-bottom: 18px; }
+.receipt-review label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
+.receipt-review :is(input,select) { width: 100%; min-width: 0; font-size: 16px; min-height: 44px; }
+.gemini-entrada { flex-wrap: wrap; }
+.gemini-entrada > div:first-child { min-width: min(240px,100%); }
+@media (hover:hover) and (pointer:fine) { .gemini-entrada .receipt-camera { display: none; } }
+@media (max-width:480px) { .gemini-entrada > button { flex: 1 1 auto; min-height: 44px; } }
+
+/* Troca de empresa: faixa que desce do topo com o nome da empresa selecionada. */
+.portal-troca-empresa {
+  position: fixed; top: 14px; left: 50%; z-index: 10050; translate: -50% 0;
+  display: flex; align-items: center; gap: 8px; max-width: min(92vw, 460px);
+  padding: 10px 16px; border-radius: 999px; pointer-events: none;
+  background: #600000; color: #fff; font-size: 14px;
+  box-shadow: 0 10px 30px #3000002e;
+  animation: troca-empresa 1.8s var(--portal-ease, ease) both;
+}
+.portal-troca-empresa span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-troca-empresa strong { color: #f3d9a4; font-weight: 600; }
+@keyframes troca-empresa {
+  0% { opacity: 0; translate: -50% -16px; scale: .96; }
+  14%, 80% { opacity: 1; translate: -50% 0; scale: 1; }
+  100% { opacity: 0; translate: -50% -8px; }
+}
+/* Confirmação de salvar: o ícone do aviso de sucesso entra com um pequeno "check" elástico. */
+[data-sonner-toast][data-type="success"] [data-icon] { animation: confirmar-check .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes confirmar-check { from { scale: 0; rotate: -25deg; } to { scale: 1; rotate: 0deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .portal-troca-empresa { animation-duration: 1.8s; animation-name: troca-empresa-suave; }
+  [data-sonner-toast][data-type="success"] [data-icon] { animation: none; }
+}
+@keyframes troca-empresa-suave { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
+
+/* Assistente da empresa: gráfico com os números do sistema e rodapé com as fontes. */
+.assistente-resposta { display: grid; gap: 10px; }
+.assistente-grafico { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-base); }
+.assistente-grafico figcaption { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
+.assistente-grafico figcaption span { color: var(--text-muted); font-weight: 500; }
+.assistente-grafico ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.assistente-grafico li { display: grid; grid-template-columns: minmax(0, 38%) 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; }
+.assistente-grafico .rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary, var(--text-muted)); }
+.assistente-grafico .trilho { height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 8%, transparent); overflow: hidden; }
+.assistente-grafico .barra { display: block; height: 100%; border-radius: inherit; background: #15803d; transform-origin: left; animation: assistente-barra .6s var(--portal-ease, ease) both; }
+.assistente-grafico .barra.ruim { background: #b91c1c; }
+[data-theme="dark"] .assistente-grafico .barra { background: #4ade80; }
+[data-theme="dark"] .assistente-grafico .barra.ruim { background: #f87171; }
+.assistente-grafico .valor { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.assistente-grafico-vazio { font-size: 13px; color: var(--text-muted); margin: 0; }
+@keyframes assistente-barra { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .assistente-grafico .barra { animation: none; } }
+.assistente-rodape { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border-light, var(--border)); padding-top: 8px; font-size: 12.5px; }
+.assistente-rodape details { color: var(--text-muted); min-width: 0; }
+.assistente-rodape summary { cursor: pointer; }
+.assistente-rodape ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
+.assistente-rodape button { flex-shrink: 0; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); border-radius: 8px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
+
+/* Tema escuro: transparências brancas da camada visual do portal. */
+[data-theme="dark"] .app-layout .saas-topbar { background: color-mix(in srgb, var(--bg-card) 90%, transparent) !important; }
+[data-theme="dark"] .app-layout .quick-tabs .btn-secondary:hover { background: rgba(255, 255, 255, 0.06) !important; }
+
+/* Padronização das tabelas sem classe própria: mesmo acabamento das tabelas em .table-wrap.
+   :where() mantém a prioridade mínima — estilos escritos na tela e classes próprias continuam valendo. */
+@media screen {
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) thead th {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 12px 16px;
+    color: var(--text-muted);
+    background: var(--dk-bg-faf9f6, #faf9f6);
+    border-bottom: 1px solid var(--dk-bd-e6e2d9, #e6e2d9);
+  }
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) tbody td {
+    padding: 12px 16px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) tbody tr { border-bottom-color: var(--dk-bd-f0ede6, #f0ede6); }
+  :where(#portal-conteudo table:not([class]):not(.table-wrap table)) tbody tr:hover { background: var(--dk-bg-faf9f5, #faf9f5); }
+}
+
+/* Variantes de botão usadas nas telas e que não tinham estilo (apareciam com o cinza do navegador). */
+.btn-warning {
+  background: var(--bg-card);
+  color: var(--yellow);
+  border-color: color-mix(in srgb, var(--yellow) 40%, transparent);
+}
+.btn-warning:hover:not(:disabled) { background: var(--yellow); color: #fff; border-color: var(--yellow); }
+[data-theme="dark"] .btn-warning { color: #f5c46b; border-color: #f5c46b66; }
+[data-theme="dark"] .btn-warning:hover:not(:disabled) { background: #b45309; color: #fff; }
+.btn-outline {
+  background: transparent;
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+.btn-outline:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); color: var(--accent); }
+
+/* ===== Revisão para celular ===== */
+/* Layouts de duas colunas fixas (marcados com .grade-responsiva) viram uma coluna. */
+@media (max-width: 900px) {
+  .grade-responsiva { grid-template-columns: minmax(0, 1fr) !important; }
+}
+/* Abas em pílula: rolam dentro da própria largura em vez de empurrar a página. */
+.tabs { max-width: 100%; }
+@media (max-width: 768px) {
+  /* Campos com letra menor que 16px fazem o iPhone dar zoom ao tocar. */
+  #portal-conteudo :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
+@media (pointer: coarse) {
+  /* Alvos de toque: botões pequenos e de ícone com pelo menos 36px. */
+  #portal-conteudo :is(.btn-sm, .btn-icon) { min-height: 36px; }
+  #portal-conteudo .btn-icon { min-width: 36px; }
+  #portal-conteudo :is(input[type="checkbox"], input[type="radio"]) { width: 20px; height: 20px; }
+}
+@media (pointer: coarse) {
+  #portal-conteudo :is(.tab, [class*="icon-btn"]) { min-height: 36px; }
+  #portal-conteudo [class*="icon-btn"] { min-width: 36px; }
 }

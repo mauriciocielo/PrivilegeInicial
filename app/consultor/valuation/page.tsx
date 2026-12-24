@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Calculator, TrendingUp, AlertTriangle, ShieldCheck, Sliders } from 'lucide-react';
+import { TrendingUp, AlertTriangle, ShieldCheck, Sliders } from 'lucide-react';
 import { store, Empresa } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 
@@ -43,20 +43,16 @@ export default function ValuationPage() {
   if (!empresa) return <div style={{ padding: 40 }}>Carregando dados da empresa...</div>;
 
   return (
-    <div style={{ padding: 32 }}>
-      <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Calculator size={24} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0, color: 'var(--text-primary)' }}>Valuation & Market Value</h1>
-            <p style={{ fontSize: 15.5, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>Análise de Valor de Mercado: {empresa.nomeFantasia}</p>
-          </div>
+    <div>
+      <div className="page-header">
+        <div>
+          <div className="page-title">Valuation & Market Value</div>
+          <div className="page-subtitle">Análise de Valor de Mercado: {empresa.nomeFantasia}</div>
         </div>
       </div>
+      <div className="page-body">
       
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 350px', gap: 32 }}>
+      <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: '1fr 350px', gap: 32 }}>
         {/* Painel de Variáveis */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div className="glass-card" style={{ padding: 32 }}>
@@ -93,7 +89,7 @@ export default function ValuationPage() {
           </div>
 
           {/* Dados Fiscais de Entrada */}
-          <div className="glass-card" style={{ padding: 24, background: 'rgba(255,255,255,0.4)' }}>
+          <div className="glass-card" style={{ padding: 24, background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.4))' }}>
              <h4 style={{ fontSize: 15.5, textTransform: 'uppercase', color: 'var(--text-secondary)', fontWeight: 800, marginBottom: 16 }}>Dados Alimentadores (Realizado)</h4>
              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 12, marginBottom: 12 }}>
                 <span style={{ fontWeight: 600 }}>Geração de Caixa (Anualizada)</span>
@@ -110,7 +106,7 @@ export default function ValuationPage() {
             <div style={{ fontSize: 14.5, textTransform: 'uppercase', letterSpacing: 2, color: '#9ca3af', fontWeight: 700, marginBottom: 8 }}>Avaliação Relativa</div>
             <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px 0' }}>Método de Múltiplos</h2>
             
-            <div style={{ fontSize: 36, fontWeight: 900, color: '#10b981', letterSpacing: '-1px' }}>
+            <div style={{ fontSize: 36, fontWeight: 900, color: 'var(--dk-tx-10b981, #10b981)', letterSpacing: '-1px' }}>
               {valMultiple > 0 ? fmt.currency(valMultiple) : 'INVÁLIDO'}
             </div>
             
@@ -121,7 +117,7 @@ export default function ValuationPage() {
           </div>
 
           {/* Método 2 */}
-          <div className="glass-card" style={{ padding: 32, border: '1px solid var(--border)', background: '#fff' }}>
+          <div className="glass-card" style={{ padding: 32, border: '1px solid var(--border)', background: 'var(--dk-bg-ffffff, #fff)' }}>
             <div style={{ fontSize: 14.5, textTransform: 'uppercase', letterSpacing: 2, color: 'var(--text-muted)', fontWeight: 700, marginBottom: 8 }}>Avaliação Intrínseca</div>
             <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px 0', color: 'var(--accent)' }}>Fluxo de Caixa Descontado (DCF)</h2>
             
@@ -139,6 +135,7 @@ export default function ValuationPage() {
             Gerar Laudo Oficial em PDF
           </button>
         </div>
+      </div>
       </div>
     </div>
   );

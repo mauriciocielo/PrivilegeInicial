@@ -69,14 +69,14 @@ export default function NfeImportarXmlModal({ empresaId, empresaNome, onClose, o
       <div className="modal" style={{ maxWidth: 540, width: '95%' }}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ padding: 8, background: '#eff6ff', color: '#2563eb', borderRadius: 8 }}>
+            <span style={{ padding: 8, background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-2563eb, #2563eb)', borderRadius: 8 }}>
               <UploadCloud size={20} />
             </span>
             <div>
               <h2 className="modal-title" style={{ margin: 0, fontSize: 18 }}>
                 Importar XMLs de NF-e
               </h2>
-              <span style={{ fontSize: 14, color: '#6b7280' }}>
+              <span style={{ fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 {empresaNome} • Importe notas emitidas ou recebidas via arquivo XML
               </span>
             </div>
@@ -93,15 +93,15 @@ export default function NfeImportarXmlModal({ empresaId, empresaNome, onClose, o
               handleArquivos(e.dataTransfer.files);
             }}
             style={{
-              border: '2px dashed #cbd5e1', borderRadius: 10, padding: 24, textAlign: 'center',
-              background: '#f8fafc', cursor: 'pointer', transition: 'border-color .15s',
+              border: '2px dashed var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 10, padding: 24, textAlign: 'center',
+              background: 'var(--dk-bg-f8fafc, #f8fafc)', cursor: 'pointer', transition: 'border-color .15s',
             }}
           >
             <UploadCloud size={36} color="#64748b" style={{ margin: '0 auto 8px' }} />
-            <div style={{ fontSize: 15.5, fontWeight: 500, color: '#1e293b' }}>
+            <div style={{ fontSize: 15.5, fontWeight: 500, color: 'var(--dk-tx-1e293b, #1e293b)' }}>
               Clique para selecionar ou arraste arquivos .xml aqui
             </div>
-            <div style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>
+            <div style={{ fontSize: 14, color: 'var(--dk-tx-64748b, #64748b)', marginTop: 4 }}>
               Suporta notas fiscais emitidas (vendas) ou recebidas (compras)
             </div>
             <input
@@ -115,8 +115,8 @@ export default function NfeImportarXmlModal({ empresaId, empresaNome, onClose, o
           </div>
 
           {arquivos.length > 0 && (
-            <div style={{ marginTop: 14, maxHeight: 180, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, padding: 8 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#334155', marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
+            <div style={{ marginTop: 14, maxHeight: 180, overflowY: 'auto', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 8, padding: 8 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--dk-tx-334155, #334155)', marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
                 <span>{arquivos.length} arquivo(s) selecionado(s):</span>
                 <button
                   type="button"
@@ -127,7 +127,7 @@ export default function NfeImportarXmlModal({ empresaId, empresaNome, onClose, o
                 </button>
               </div>
               {arquivos.map((a, idx) => (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 6px', fontSize: 14, color: '#475569', borderBottom: '1px solid #f1f5f9' }}>
+                <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 6px', fontSize: 14, color: 'var(--dk-tx-475569, #475569)', borderBottom: '1px solid var(--dk-bd-f1f5f9, #f1f5f9)' }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     <FileCode size={13} color="#2563eb" /> {a.name}
                   </span>

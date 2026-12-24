@@ -558,7 +558,7 @@ INSTRUÇÕES DE COMPORTAMENTO:
         </div>
 
         {activeTab === 'geral' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 20 }}>
+          <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 20 }}>
             {/* Gráfico de Projeção */}
             <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -665,7 +665,7 @@ INSTRUÇÕES DE COMPORTAMENTO:
                     <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Média baseada nas despesas fixas</span>
                   </div>
                 </div>
-                <div style={{ fontSize: 28, fontWeight: 800, color: runway.mesesRunway >= 3 ? 'var(--green)' : '#d97706', margin: '8px 0' }}>
+                <div style={{ fontSize: 28, fontWeight: 800, color: runway.mesesRunway >= 3 ? 'var(--green)' : 'var(--dk-tx-d97706, #d97706)', margin: '8px 0' }}>
                   {runway.mesesRunway === Infinity ? 'Sem custos fixos' : runway.mesesRunway.toFixed(1) + ' meses'}
                 </div>
                 <div style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: '1.4' }}>
@@ -883,11 +883,11 @@ INSTRUÇÕES DE COMPORTAMENTO:
               <div>
                 <h4 style={{ fontSize: 14.5, marginBottom: 12 }}>Diagnóstico do Consultor:</h4>
                 {prazosOriginais.ncg > 0 ? (
-                  <div style={{ padding: 12, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, fontSize: 14, color: '#b91c1c', lineHeight: '1.5' }}>
+                  <div style={{ padding: 12, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, fontSize: 14, color: 'var(--dk-tx-b91c1c, #b91c1c)', lineHeight: '1.5' }}>
                     ⚠️ <strong>Atenção:</strong> Seu ciclo financeiro é positivo. A empresa precisa adiantar <strong>{prazosOriginais.pmr - prazosOriginais.pmp} dias</strong> de recursos antes do recebimento. Recomenda-se negociar prazos maiores com fornecedores ou acelerar o recebimento de clientes (ex: PIX/Antecipações).
                   </div>
                 ) : (
-                  <div style={{ padding: 12, background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)', borderRadius: 8, fontSize: 14, color: '#15803d', lineHeight: '1.5' }}>
+                  <div style={{ padding: 12, background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)', borderRadius: 8, fontSize: 14, color: 'var(--dk-tx-15803d, #15803d)', lineHeight: '1.5' }}>
                     ✓ <strong>Excelente:</strong> Ciclo financeiro negativo. Os fornecedores estão financiando a sua operação em <strong>{Math.abs(prazosOriginais.pmr - prazosOriginais.pmp)} dias</strong>. O faturamento entra em caixa antes do vencimento médio dos pagamentos.
                   </div>
                 )}
@@ -897,7 +897,7 @@ INSTRUÇÕES DE COMPORTAMENTO:
         )}
 
         {activeTab === 'chat' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)', gap: 20 }}>
+          <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)', gap: 20 }}>
             {/* Chat Container */}
             <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '620px', padding: 0, overflow: 'hidden', border: '1px solid var(--border-light)', background: 'var(--bg-card)' }}>
               
@@ -1057,7 +1057,7 @@ INSTRUÇÕES DE COMPORTAMENTO:
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Runway:</span>
-                    <strong style={{ color: runway.mesesRunway >= 3 ? 'var(--green)' : '#d97706' }}>
+                    <strong style={{ color: runway.mesesRunway >= 3 ? 'var(--green)' : 'var(--dk-tx-d97706, #d97706)' }}>
                       {runway.mesesRunway === Infinity ? 'Sem custos' : runway.mesesRunway.toFixed(1) + ' meses'}
                     </strong>
                   </div>

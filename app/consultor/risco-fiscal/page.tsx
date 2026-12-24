@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { AlertTriangle, Fingerprint, ShieldAlert, BadgeInfo } from 'lucide-react';
+import { ShieldAlert, BadgeInfo } from 'lucide-react';
 import { store, Empresa, Lancamento } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 
@@ -32,18 +32,14 @@ export default function RiscoFiscalPage() {
   const riscoTotal = infracoes.reduce((a,b) => a + b.valor, 0);
 
   return (
-    <div style={{ padding: 32 }}>
-      <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <AlertTriangle size={24} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0, color: 'var(--text-primary)' }}>Malha Fina & Auditoria de Risco</h1>
-            <p style={{ fontSize: 15.5, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>Motor de detecção de fraudes contábeis e passivos invisíveis de {empresa.nomeFantasia}</p>
-          </div>
+    <div>
+      <div className="page-header">
+        <div>
+          <div className="page-title">Malha Fina & Auditoria de Risco</div>
+          <div className="page-subtitle">Motor de detecção de fraudes contábeis e passivos invisíveis de {empresa.nomeFantasia}</div>
         </div>
       </div>
+      <div className="page-body">
       
       <div className="glass-card" style={{ padding: 32, marginBottom: 32, background: infracoes.length > 0 ? 'linear-gradient(135deg, rgba(82, 8, 13, 0.9) 0%, rgba(140, 26, 34, 0.9) 100%)' : 'var(--bg-card)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -87,6 +83,7 @@ export default function RiscoFiscalPage() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

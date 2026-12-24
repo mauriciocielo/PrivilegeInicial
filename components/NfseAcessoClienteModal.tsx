@@ -230,7 +230,7 @@ export default function NfseAcessoClienteModal({ empresa, onFechar, onAtualizado
           <div>2. O cliente acessa a tela normal de login (<code>/login</code>) com esse e-mail e senha (ou pelo botão do Google com o mesmo e-mail).</div>
           <div>3. Ele entra <strong>direto e exclusivamente na tela de NFS-e</strong> desta empresa — sem acesso às telas financeiras internas do BPO.</div>
           {empresa.procuracaoStatus !== 'ativa' && (
-            <div style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'rgba(245,158,11,0.14)', color: '#f59e0b', fontWeight: 600 }}>
+            <div style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'rgba(245,158,11,0.14)', color: 'var(--dk-tx-f59e0b, #f59e0b)', fontWeight: 600 }}>
               Atenção: lembre-se de verificar a procuração desta empresa em &quot;Emissores por Procuração&quot; para que o cliente consiga transmitir notas.
             </div>
           )}

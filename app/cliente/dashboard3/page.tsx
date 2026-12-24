@@ -102,7 +102,7 @@ export default function ClienteDashboard3FinancasPfPage() {
               fontWeight: 800,
               textTransform: 'uppercase',
               letterSpacing: '0.08em',
-              color: 'var(--accent, #600000)',
+              color: 'var(--accent, var(--dk-tx-600000, #600000))',
             }}
           >
             Dashboard 3 · Finanças Pessoais (PF)
@@ -112,13 +112,13 @@ export default function ClienteDashboard3FinancasPfPage() {
               margin: '4px 0 0',
               fontSize: 26,
               fontWeight: 800,
-              color: 'var(--text-primary, #141413)',
+              color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
               letterSpacing: '-0.02em',
             }}
           >
             Visão Geral das suas Finanças
           </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, #6e6c66)' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
             Resumo executivo do seu mês, evolução patrimonial, metas, sonhos e recomendações da IA em tempo real
           </p>
         </div>
@@ -243,17 +243,17 @@ export default function ClienteDashboard3FinancasPfPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
           gap: 16,
           marginBottom: 20,
         }}
       >
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 6 }}>
             <TrendingUp size={16} color="var(--accent, #600000)" /> Evolução dos Últimos 6 Meses
           </h3>
           {(wealthData?.evolucao6Meses || []).length === 0 ? (
-            <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13 }}>
+            <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 13 }}>
               Sem histórico suficiente nos últimos 6 meses.
             </div>
           ) : (
@@ -271,12 +271,12 @@ export default function ClienteDashboard3FinancasPfPage() {
           )}
         </div>
 
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
+        <div style={{ background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
             Distribuição de Gastos ({mes})
           </h3>
           {porCategoria.length === 0 ? (
-            <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13 }}>
+            <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 13 }}>
               Nenhuma despesa lançada neste mês ainda.
             </div>
           ) : (
@@ -296,11 +296,11 @@ export default function ClienteDashboard3FinancasPfPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {porCategoria.slice(0, 6).map((c, idx) => (
                   <div key={c.categoria} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary, #4a4945)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
                       <span style={{ width: 9, height: 9, borderRadius: 99, background: CORES_PIZZA[idx % CORES_PIZZA.length] }} />
                       {c.categoria}
                     </span>
-                    <strong style={{ color: 'var(--text-primary, #141413)' }}>{fmt.currency(c.total)}</strong>
+                    <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{fmt.currency(c.total)}</strong>
                   </div>
                 ))}
               </div>
@@ -313,22 +313,22 @@ export default function ClienteDashboard3FinancasPfPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
           gap: 16,
           marginBottom: 20,
         }}
       >
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <div style={{ background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>
+            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
               Últimos Lançamentos
             </h3>
-            <Link href="/cliente/financas-pessoais" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent, #600000)', textDecoration: 'none' }}>
+            <Link href="/cliente/financas-pessoais" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent, var(--dk-tx-600000, #600000))', textDecoration: 'none' }}>
               Ver todos →
             </Link>
           </div>
           {ultimosLancs.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', padding: '16px 0' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', padding: '16px 0' }}>
               Mande um áudio ou texto no WhatsApp (ex.: &quot;Gastei 65 no mercado&quot;) para começar!
             </div>
           ) : (
@@ -342,17 +342,17 @@ export default function ClienteDashboard3FinancasPfPage() {
                     alignItems: 'center',
                     padding: '8px 10px',
                     borderRadius: 10,
-                    background: 'var(--bg-card2, #f3f2ee)',
+                    background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
                     fontSize: 13,
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, color: 'var(--text-primary, #141413)' }}>{l.descricao}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                    <div style={{ fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{l.descricao}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                       {l.data} · {l.categoria}
                     </div>
                   </div>
-                  <strong style={{ color: l.tipo === 'receita' ? '#15803d' : '#b91c1c' }}>
+                  <strong style={{ color: l.tipo === 'receita' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                     {l.tipo === 'receita' ? '+' : '-'}{fmt.currency(l.valor)}
                   </strong>
                 </div>
@@ -361,17 +361,17 @@ export default function ClienteDashboard3FinancasPfPage() {
           )}
         </div>
 
-        <div style={{ background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+        <div style={{ background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Target size={16} color="var(--accent, #600000)" /> Metas & Sonhos
             </h3>
-            <Link href="/cliente/financas-pessoais" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent, #600000)', textDecoration: 'none' }}>
+            <Link href="/cliente/financas-pessoais" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent, var(--dk-tx-600000, #600000))', textDecoration: 'none' }}>
               Gerenciar →
             </Link>
           </div>
           {metas.length === 0 && (premiumData?.sonhos || []).length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--text-muted, #6e6c66)', padding: '16px 0' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', padding: '16px 0' }}>
               Defina tetos de gasto por categoria ou crie metas de sonhos (Reserva, Viagem, Imóvel) no painel completo.
             </div>
           ) : (
@@ -379,12 +379,12 @@ export default function ClienteDashboard3FinancasPfPage() {
               {metas.slice(0, 3).map((m) => (
                 <div key={m.id}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                    <strong style={{ color: 'var(--text-primary, #141413)' }}>{m.categoria}</strong>
-                    <span style={{ color: m.percentual >= 100 ? '#b91c1c' : 'var(--text-muted, #6e6c66)' }}>
+                    <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{m.categoria}</strong>
+                    <span style={{ color: m.percentual >= 100 ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                       {fmt.currency(m.gastoAtual)} / {fmt.currency(m.limiteMensal)} ({m.percentual}%)
                     </span>
                   </div>
-                  <div style={{ height: 7, background: 'var(--bg-secondary, #efede8)', borderRadius: 99, overflow: 'hidden' }}>
+                  <div style={{ height: 7, background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', borderRadius: 99, overflow: 'hidden' }}>
                     <div
                       style={{
                         width: `${Math.min(100, m.percentual)}%`,
@@ -398,14 +398,14 @@ export default function ClienteDashboard3FinancasPfPage() {
               {(premiumData?.sonhos || []).slice(0, 2).map((s) => (
                 <div key={s.id}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                    <strong style={{ color: 'var(--text-primary, #141413)' }}>
+                    <strong style={{ color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                       {s.emoji} {s.titulo}
                     </strong>
-                    <span style={{ color: 'var(--text-muted, #6e6c66)' }}>
+                    <span style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                       {fmt.currency(s.valorAtual)} / {fmt.currency(s.valorAlvo)} ({s.percentual}%)
                     </span>
                   </div>
-                  <div style={{ height: 7, background: 'var(--bg-secondary, #efede8)', borderRadius: 99, overflow: 'hidden' }}>
+                  <div style={{ height: 7, background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', borderRadius: 99, overflow: 'hidden' }}>
                     <div style={{ width: `${s.percentual}%`, height: '100%', background: 'var(--accent, #600000)' }} />
                   </div>
                 </div>
@@ -429,8 +429,8 @@ export default function ClienteDashboard3FinancasPfPage() {
               key={item.title}
               href={item.href}
               style={{
-                background: 'var(--bg-card, #ffffff)',
-                border: '1px solid var(--border, #e6e4de)',
+                background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
+                border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 borderRadius: 14,
                 padding: '14px 16px',
                 textDecoration: 'none',
@@ -445,7 +445,7 @@ export default function ClienteDashboard3FinancasPfPage() {
                   height: 36,
                   borderRadius: 10,
                   background: 'rgba(96, 0, 0, 0.07)',
-                  color: 'var(--accent, #600000)',
+                  color: 'var(--accent, var(--dk-tx-600000, #600000))',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -455,8 +455,8 @@ export default function ClienteDashboard3FinancasPfPage() {
                 <Icon size={17} />
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-primary, #141413)' }}>{item.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>{item.sub}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{item.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{item.sub}</div>
               </div>
             </Link>
           );

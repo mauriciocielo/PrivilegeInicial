@@ -82,7 +82,7 @@ function Bloco({ bloco }: { bloco: ApiDocBloco }) {
     <div style={{ fontSize: 14, lineHeight: 2 }}>
       {bloco.itens.map(it => (
         <div key={it.codigo}>
-          <code style={{ color: '#dc2626', fontWeight: 700 }}>{it.codigo}</code> — <Inline texto={it.desc} />
+          <code style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontWeight: 700 }}>{it.codigo}</code> — <Inline texto={it.desc} />
         </div>
       ))}
     </div>

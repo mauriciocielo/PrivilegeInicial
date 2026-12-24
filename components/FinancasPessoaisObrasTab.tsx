@@ -620,13 +620,13 @@ export default function FinancasPessoaisObrasTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Header + Resumo Geral do Construtor */}
-      <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--text-primary, #141413)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', display: 'flex', alignItems: 'center', gap: 8 }}>
               <HardHat size={21} color="#b45309" /> Controle de Obras, Fornecedores & Cotações
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
               Acompanhe orçamento × realizado por etapa, cote preços no WhatsApp com seus fornecedores e aprove compras já lançando no Contas a Pagar.
             </p>
           </div>
@@ -641,7 +641,7 @@ export default function FinancasPessoaisObrasTab({
                   destinatarioNome: obras[0]?.clienteNome || '',
                 })
               }
-              style={{ fontWeight: 700, borderColor: '#600000', color: '#600000', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              style={{ fontWeight: 700, borderColor: '#600000', color: 'var(--dk-tx-600000, #600000)', background: 'var(--dk-bg-ffffff, #fff)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Share2 size={14} /> Compartilhar Obra / Equipe
             </button>
@@ -652,7 +652,7 @@ export default function FinancasPessoaisObrasTab({
                 setSubAba('cotacoes');
                 setLinksGerados([]);
               }}
-              style={{ fontWeight: 700, borderColor: '#bfdbfe', color: '#1d4ed8', background: '#eff6ff' }}
+              style={{ fontWeight: 700, borderColor: 'var(--dk-bd-bfdbfe, #bfdbfe)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)', background: 'var(--dk-bg-eff6ff, #eff6ff)' }}
             >
               <Send size={14} /> Nova Cotação
             </button>
@@ -676,40 +676,40 @@ export default function FinancasPessoaisObrasTab({
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 12 }}>
-          <div style={{ background: 'var(--bg-card2, #f3f2ee)', borderRadius: 12, padding: 12, border: '1px solid var(--border, #e6e4de)' }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, #6e6c66)' }}>Obras Ativas</div>
-            <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--text-primary, #141413)', marginTop: 4 }}>
-              {rg?.obrasAtivas || 0} <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted, #6e6c66)' }}>de {rg?.totalObras || 0}</span>
+          <div style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', borderRadius: 12, padding: 12, border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Obras Ativas</div>
+            <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginTop: 4 }}>
+              {rg?.obrasAtivas || 0} <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>de {rg?.totalObras || 0}</span>
             </div>
           </div>
-          <div style={{ background: '#eff6ff', borderRadius: 12, padding: 12, border: '1px solid #bfdbfe' }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#1d4ed8' }}>Orçamento Previsto</div>
-            <div style={{ fontSize: 19, fontWeight: 900, color: '#1e3a8a', marginTop: 4 }}>
+          <div style={{ background: 'var(--dk-bg-eff6ff, #eff6ff)', borderRadius: 12, padding: 12, border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>Orçamento Previsto</div>
+            <div style={{ fontSize: 19, fontWeight: 900, color: 'var(--dk-tx-1e3a8a, #1e3a8a)', marginTop: 4 }}>
               {fmt.currency(rg?.orcamentoTotalPrevisto || 0)}
             </div>
           </div>
-          <div style={{ background: '#fef2f2', borderRadius: 12, padding: 12, border: '1px solid #fecaca' }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>Realizado (Pago)</div>
-            <div style={{ fontSize: 19, fontWeight: 900, color: '#991b1b', marginTop: 4 }}>
+          <div style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', borderRadius: 12, padding: 12, border: '1px solid var(--dk-bd-fecaca, #fecaca)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>Realizado (Pago)</div>
+            <div style={{ fontSize: 19, fontWeight: 900, color: 'var(--dk-tx-991b1b, #991b1b)', marginTop: 4 }}>
               {fmt.currency(rg?.totalRealizadoPago || 0)}
             </div>
           </div>
-          <div style={{ background: '#fffbeb', borderRadius: 12, padding: 12, border: '1px solid #fde68a' }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#92400e' }}>A Pagar (Obras)</div>
-            <div style={{ fontSize: 19, fontWeight: 900, color: '#b45309', marginTop: 4 }}>
+          <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', borderRadius: 12, padding: 12, border: '1px solid var(--dk-bd-fde68a, #fde68a)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-92400e, #92400e)' }}>A Pagar (Obras)</div>
+            <div style={{ fontSize: 19, fontWeight: 900, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 4 }}>
               {fmt.currency(rg?.totalPendenteObras || 0)}
             </div>
           </div>
-          <div style={{ background: '#f0fdf4', borderRadius: 12, padding: 12, border: '1px solid #bbf7d0' }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>Cotações & Fornecedores</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: '#166534', marginTop: 4 }}>
+          <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', borderRadius: 12, padding: 12, border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)' }}>Cotações & Fornecedores</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--dk-tx-166534, #166534)', marginTop: 4 }}>
               {rg?.cotacoesAbertas || 0} abertas · {rg?.totalFornecedores || 0} forn.
             </div>
           </div>
         </div>
 
         {/* Sub-abas */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border, #e6e4de)' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))' }}>
           {[
             { id: 'obras', label: `🏗️ Minhas Obras (${obras.length})` },
             { id: 'cotacoes', label: `📋 Cotações & Comparativo (${cotacoes.length})` },
@@ -727,8 +727,8 @@ export default function FinancasPessoaisObrasTab({
                 cursor: 'pointer',
                 fontSize: 13,
                 fontWeight: 700,
-                background: subAba === t.id ? 'var(--text-primary, #141413)' : 'var(--bg-secondary, #efede8)',
-                color: subAba === t.id ? '#fff' : 'var(--text-secondary, #4a4945)',
+                background: subAba === t.id ? 'var(--text-primary, #141413)' : 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))',
+                color: subAba === t.id ? '#fff' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
               }}
             >
               {t.label}
@@ -738,7 +738,7 @@ export default function FinancasPessoaisObrasTab({
       </div>
 
       {/* Comandos WhatsApp para o Construtor */}
-      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 14, padding: '11px 16px', fontSize: 13, color: '#166534', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 14, padding: '11px 16px', fontSize: 13, color: 'var(--dk-tx-166534, #166534)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <MessageSquare size={18} color="#15803d" />
         <div>
           <strong>Pelo WhatsApp do Léo (da obra mesmo!):</strong>{' '}
@@ -750,7 +750,7 @@ export default function FinancasPessoaisObrasTab({
       </div>
 
       {carregando && !dados ? (
-        <div style={{ background: '#fff', borderRadius: 16, padding: 32, textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, padding: 32, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
           Carregando controle de obras...
         </div>
       ) : subAba === 'obras' ? (
@@ -758,7 +758,7 @@ export default function FinancasPessoaisObrasTab({
           {formObraAberto && (
             <form
               onSubmit={handleSalvarObra}
-              style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}
+              style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}
             >
               <div style={{ gridColumn: '1 / -1', fontWeight: 800, fontSize: 15 }}>
                 {editObraId ? 'Editar Obra' : 'Cadastrar Nova Obra (já cria etapas padrão: Fundação, Alvenaria, Elétrica...)'}
@@ -784,9 +784,9 @@ export default function FinancasPessoaisObrasTab({
           )}
 
           {obras.length === 0 ? (
-            <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 36, textAlign: 'center', color: 'var(--text-muted, #6e6c66)' }}>
+            <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 36, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
               <Hammer size={28} style={{ marginBottom: 8, opacity: 0.7 }} />
-              <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary, #141413)' }}>Nenhuma obra cadastrada ainda</div>
+              <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>Nenhuma obra cadastrada ainda</div>
               <p style={{ margin: '6px 0 14px', fontSize: 13 }}>
                 Clique em <strong>+ Nova Obra</strong> acima para controlar orçamento previsto × realizado, etapas e cotações com fornecedores.
               </p>
@@ -798,19 +798,19 @@ export default function FinancasPessoaisObrasTab({
               const barColor = o.resumo.estourouOrcamento ? '#dc2626' : o.resumo.alertaOrcamento ? '#d97706' : '#15803d';
 
               return (
-                <div key={o.id} style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+                <div key={o.id} style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary, #141413)' }}>🏗️ {o.nome}</h3>
+                        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>🏗️ {o.nome}</h3>
                         <span style={{ fontSize: 11.5, fontWeight: 800, padding: '2px 9px', borderRadius: 99, background: st.bg, color: st.cor }}>{st.label}</span>
                         {o.resumo.estourouOrcamento && (
-                          <span style={{ fontSize: 11.5, fontWeight: 800, padding: '2px 8px', borderRadius: 99, background: '#fef2f2', color: '#dc2626', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <span style={{ fontSize: 11.5, fontWeight: 800, padding: '2px 8px', borderRadius: 99, background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-tx-dc2626, #dc2626)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <AlertTriangle size={12} /> Acima do orçamento
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', marginTop: 3 }}>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginTop: 3 }}>
                         {o.clienteNome && <>Cliente: <strong>{o.clienteNome}</strong> · </>}
                         {o.endereco && <>{o.endereco} · </>}
                         Progresso físico: <strong>{o.progressoPct}%</strong>
@@ -821,7 +821,7 @@ export default function FinancasPessoaisObrasTab({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: '#fde68a', background: '#fffbeb', color: '#92400e' }}
+                        style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: 'var(--dk-bd-fde68a, #fde68a)', background: 'var(--dk-bg-fffbeb, #fffbeb)', color: 'var(--dk-tx-92400e, #92400e)' }}
                         onClick={() => {
                           setModalGastoObraId(o.id);
                           setGastoEtapaId(o.etapas[0]?.id || '');
@@ -832,7 +832,7 @@ export default function FinancasPessoaisObrasTab({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: '#bfdbfe', background: '#eff6ff', color: '#1d4ed8' }}
+                        style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: 'var(--dk-bd-bfdbfe, #bfdbfe)', background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}
                         onClick={() => {
                           setCotObraId(o.id);
                           setSubAba('cotacoes');
@@ -851,7 +851,7 @@ export default function FinancasPessoaisObrasTab({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '5px 8px', color: '#1d4ed8' }}
+                        style={{ padding: '5px 8px', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}
                         onClick={() => {
                           setEditObraId(o.id);
                           setObraNome(o.nome);
@@ -868,7 +868,7 @@ export default function FinancasPessoaisObrasTab({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '5px 8px', color: '#b91c1c' }}
+                        style={{ padding: '5px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                         onClick={() => handleExcluir('obra', o.id, o.nome)}
                       >
                         <Trash2 size={13} />
@@ -879,20 +879,20 @@ export default function FinancasPessoaisObrasTab({
                   {/* Orçamento x Realizado */}
                   <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
                     <div style={{ fontSize: 12.5 }}>
-                      <span style={{ color: 'var(--text-muted, #6e6c66)' }}>Previsto: </span>
+                      <span style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Previsto: </span>
                       <strong>{fmt.currency(o.orcamentoPrevisto)}</strong>
                     </div>
                     <div style={{ fontSize: 12.5 }}>
-                      <span style={{ color: 'var(--text-muted, #6e6c66)' }}>Realizado (Total): </span>
+                      <span style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Realizado (Total): </span>
                       <strong style={{ color: barColor }}>{fmt.currency(o.resumo.totalGasto)}</strong>
                     </div>
                     <div style={{ fontSize: 12.5 }}>
-                      <span style={{ color: 'var(--text-muted, #6e6c66)' }}>Material / Mão de Obra: </span>
+                      <span style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Material / Mão de Obra: </span>
                       <strong>{fmt.currency(o.resumo.totalMaterial)}</strong> / <strong>{fmt.currency(o.resumo.totalMaoDeObra)}</strong>
                     </div>
                     <div style={{ fontSize: 12.5 }}>
-                      <span style={{ color: 'var(--text-muted, #6e6c66)' }}>Saldo do Orçamento: </span>
-                      <strong style={{ color: o.resumo.saldoOrcamento >= 0 ? '#15803d' : '#b91c1c' }}>
+                      <span style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>Saldo do Orçamento: </span>
+                      <strong style={{ color: o.resumo.saldoOrcamento >= 0 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                         {fmt.currency(o.resumo.saldoOrcamento)}
                       </strong>
                     </div>
@@ -900,11 +900,11 @@ export default function FinancasPessoaisObrasTab({
 
                   {o.orcamentoPrevisto > 0 && (
                     <div style={{ marginTop: 8 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3, color: 'var(--text-muted, #6e6c66)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                         <span>Consumido do orçamento</span>
                         <strong style={{ color: barColor }}>{o.resumo.percentualConsumido}%</strong>
                       </div>
-                      <div style={{ height: 8, background: 'var(--bg-secondary, #efede8)', borderRadius: 99, overflow: 'hidden' }}>
+                      <div style={{ height: 8, background: 'var(--bg-secondary, var(--dk-bg-efede8, #efede8))', borderRadius: 99, overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${Math.min(100, o.resumo.percentualConsumido)}%`, background: barColor, borderRadius: 99 }} />
                       </div>
                     </div>
@@ -912,20 +912,20 @@ export default function FinancasPessoaisObrasTab({
 
                   {/* Etapas da Obra */}
                   {aberta && (
-                    <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px dashed var(--border-dark, #d3d0c8)' }}>
+                    <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px dashed var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))' }}>
                       <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 10 }}>Etapas & Progresso da Obra</div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 8 }}>
                         {o.etapas.map((et) => {
                           const gastoEt = o.resumo.gastoPorEtapa[et.id] || 0;
                           return (
-                            <div key={et.id} style={{ background: 'var(--bg-card2, #f3f2ee)', borderRadius: 10, padding: '10px 12px', border: '1px solid var(--border, #e6e4de)' }}>
+                            <div key={et.id} style={{ background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', borderRadius: 10, padding: '10px 12px', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                                 <strong style={{ fontSize: 13 }}>{et.nome}</strong>
-                                <span style={{ fontSize: 11.5, fontWeight: 800, color: et.progressoPct >= 100 ? '#15803d' : '#1d4ed8' }}>
+                                <span style={{ fontSize: 11.5, fontWeight: 800, color: et.progressoPct >= 100 ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-1d4ed8, #1d4ed8)' }}>
                                   {et.progressoPct}%
                                 </span>
                               </div>
-                              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', margin: '4px 0 6px' }}>
+                              <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', margin: '4px 0 6px' }}>
                                 Gasto na etapa: <strong>{fmt.currency(gastoEt)}</strong>
                               </div>
                               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -938,9 +938,9 @@ export default function FinancasPessoaisObrasTab({
                                       fontSize: 11,
                                       padding: '2px 7px',
                                       borderRadius: 6,
-                                      border: et.progressoPct === pct ? '1px solid #15803d' : '1px solid var(--border-dark, #d3d0c8)',
-                                      background: et.progressoPct === pct ? '#dcfce7' : '#fff',
-                                      color: et.progressoPct === pct ? '#166534' : 'var(--text-secondary, #4a4945)',
+                                      border: et.progressoPct === pct ? '1px solid #15803d' : '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
+                                      background: et.progressoPct === pct ? 'var(--dk-bg-dcfce7, #dcfce7)' : 'var(--dk-bg-ffffff, #fff)',
+                                      color: et.progressoPct === pct ? 'var(--dk-tx-166534, #166534)' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                                       fontWeight: 700,
                                       cursor: 'pointer',
                                     }}
@@ -982,7 +982,7 @@ export default function FinancasPessoaisObrasTab({
       ) : subAba === 'cotacoes' ? (
         <>
           {/* Criar & Disparar Nova Cotação em Lote */}
-          <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18 }}>
             <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 7 }}>
               <ClipboardList size={18} color="#1d4ed8" /> Pedir Cotação aos Fornecedores (em Lote via WhatsApp)
             </h3>
@@ -1059,9 +1059,9 @@ export default function FinancasPessoaisObrasTab({
               </div>
 
               {fornecedores.length === 0 ? (
-                <div style={{ padding: 12, borderRadius: 10, background: '#fffbeb', color: '#92400e', fontSize: 12.5 }}>
+                <div style={{ padding: 12, borderRadius: 10, background: 'var(--dk-bg-fffbeb, #fffbeb)', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 12.5 }}>
                   Você ainda não cadastrou fornecedores.{' '}
-                  <button type="button" onClick={() => setSubAba('fornecedores')} style={{ fontWeight: 800, textDecoration: 'underline', background: 'transparent', border: 'none', color: '#92400e', cursor: 'pointer' }}>
+                  <button type="button" onClick={() => setSubAba('fornecedores')} style={{ fontWeight: 800, textDecoration: 'underline', background: 'transparent', border: 'none', color: 'var(--dk-tx-92400e, #92400e)', cursor: 'pointer' }}>
                     Cadastrar fornecedores agora →
                   </button>
                 </div>
@@ -1079,9 +1079,9 @@ export default function FinancasPessoaisObrasTab({
                         style={{
                           padding: '5px 11px',
                           borderRadius: 99,
-                          border: sel ? '1.5px solid #1d4ed8' : '1px solid var(--border-dark, #d3d0c8)',
-                          background: sel ? '#eff6ff' : 'var(--bg-card2, #f3f2ee)',
-                          color: sel ? '#1d4ed8' : 'var(--text-primary, #141413)',
+                          border: sel ? '1.5px solid #1d4ed8' : '1px solid var(--border-dark, var(--dk-bd-d3d0c8, #d3d0c8))',
+                          background: sel ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+                          color: sel ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--text-primary, var(--dk-tx-141413, #141413))',
                           fontSize: 12,
                           fontWeight: 700,
                           cursor: 'pointer',
@@ -1117,7 +1117,7 @@ export default function FinancasPessoaisObrasTab({
             </div>
 
             {linksGerados.length > 0 && (
-              <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+              <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)' }}>
                 <div style={{ fontSize: 12.5, fontWeight: 800, marginBottom: 6 }}>Links prontos para envio pelo seu WhatsApp:</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {linksGerados.map((lg, i) =>
@@ -1128,7 +1128,7 @@ export default function FinancasPessoaisObrasTab({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn btn-secondary"
-                        style={{ fontSize: 12, textDecoration: 'none', borderColor: '#16a34a', color: '#15803d', fontWeight: 700 }}
+                        style={{ fontSize: 12, textDecoration: 'none', borderColor: '#16a34a', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 700 }}
                       >
                         <ExternalLink size={12} /> {lg.fornecedorNome} {lg.enviado ? '(Já enviado via Léo ✓)' : '(Abrir WhatsApp)'}
                       </a>
@@ -1146,7 +1146,7 @@ export default function FinancasPessoaisObrasTab({
             const melhorProp = comp.propostasOrdenadas.find((p) => p.ehMelhorPreco);
 
             return (
-              <div key={cot.id} style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+              <div key={cot.id} style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1157,15 +1157,15 @@ export default function FinancasPessoaisObrasTab({
                           fontWeight: 800,
                           padding: '2px 9px',
                           borderRadius: 99,
-                          background: cot.status === 'aprovada' ? '#dcfce7' : cot.status === 'em_analise' ? '#eff6ff' : '#fef3c7',
-                          color: cot.status === 'aprovada' ? '#166534' : cot.status === 'em_analise' ? '#1d4ed8' : '#92400e',
+                          background: cot.status === 'aprovada' ? 'var(--dk-bg-dcfce7, #dcfce7)' : cot.status === 'em_analise' ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-fef3c7, #fef3c7)',
+                          color: cot.status === 'aprovada' ? 'var(--dk-tx-166534, #166534)' : cot.status === 'em_analise' ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--dk-tx-92400e, #92400e)',
                         }}
                       >
                         {cot.status === 'aprovada' ? 'Compra Aprovada' : cot.status === 'em_analise' ? 'Comparando Preços' : 'Aguardando Retorno'}
                       </span>
-                      {obraObj && <span style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)', fontWeight: 600 }}>Obra: {obraObj.nome}</span>}
+                      {obraObj && <span style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontWeight: 600 }}>Obra: {obraObj.nome}</span>}
                     </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #4a4945)', marginTop: 6, whiteSpace: 'pre-line', background: 'var(--bg-card2, #f3f2ee)', padding: '8px 10px', borderRadius: 8 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', marginTop: 6, whiteSpace: 'pre-line', background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', padding: '8px 10px', borderRadius: 8 }}>
                       {cot.itensTexto}
                     </div>
                   </div>
@@ -1173,7 +1173,7 @@ export default function FinancasPessoaisObrasTab({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: '#600000', color: '#600000', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, borderColor: '#600000', color: 'var(--dk-tx-600000, #600000)', background: 'var(--dk-bg-ffffff, #fff)', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                       onClick={() =>
                         setModalShareObra({
                           recursoId: cot.id,
@@ -1194,7 +1194,7 @@ export default function FinancasPessoaisObrasTab({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, color: '#15803d' }}
+                        style={{ fontSize: 12, padding: '5px 10px', fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)' }}
                         onClick={() => handleDispararCotacao(cot.id, undefined, 'sistema')}
                       >
                         <Send size={12} /> Disparar p/ fornecedores
@@ -1203,7 +1203,7 @@ export default function FinancasPessoaisObrasTab({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      style={{ padding: '5px 8px', color: '#b91c1c' }}
+                      style={{ padding: '5px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                       onClick={() => handleExcluir('cotacao', cot.id, cot.titulo)}
                     >
                       <Trash2 size={13} />
@@ -1212,11 +1212,11 @@ export default function FinancasPessoaisObrasTab({
                 </div>
 
                 {/* Valor para o Cliente (repasse / orçamento fechado do cliente) */}
-                <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#f6f5f2', border: '1px solid #e6e4de', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <div style={{ fontSize: 12.5, color: '#4a4945' }}>
+                <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: 'var(--dk-bg-f6f5f2, #f6f5f2)', border: '1px solid var(--dk-bd-e6e4de, #e6e4de)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--dk-tx-4a4945, #4a4945)' }}>
                     <strong>Orçamento para o Cliente / Cônjuge:</strong>{' '}
                     {cot.valorOrcamentoCliente && cot.valorOrcamentoCliente > 0 ? (
-                      <span style={{ color: '#600000', fontWeight: 800 }}>{fmt.currency(cot.valorOrcamentoCliente)}</span>
+                      <span style={{ color: 'var(--dk-tx-600000, #600000)', fontWeight: 800 }}>{fmt.currency(cot.valorOrcamentoCliente)}</span>
                     ) : (
                       <span>Usa melhor cotação ({melhorProp ? fmt.currency(melhorProp.valorTotal) : 'a definir'})</span>
                     )}
@@ -1255,7 +1255,7 @@ export default function FinancasPessoaisObrasTab({
                 </div>
 
                 {melhorProp && (
-                  <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #86efac', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#166534' }}>
+                  <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-86efac, #86efac)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--dk-tx-166534, #166534)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Award size={16} color="#15803d" />
                       <strong>Melhor Preço: {melhorProp.fornecedorNome} — {fmt.currency(melhorProp.valorTotal)}</strong>
@@ -1293,13 +1293,13 @@ export default function FinancasPessoaisObrasTab({
                         const editandoEste = editPropId === p.id;
 
                         return (
-                          <tr key={p.id} style={{ background: p.ehMelhorPreco ? '#f0fdf4' : undefined }}>
+                          <tr key={p.id} style={{ background: p.ehMelhorPreco ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : undefined }}>
                             <td>
                               <div style={{ fontWeight: 700 }}>{p.fornecedorNome}</div>
-                              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>{p.fornecedorTelefone || 'Sem telefone'}</div>
+                              <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{p.fornecedorTelefone || 'Sem telefone'}</div>
                             </td>
                             <td>
-                              <span style={{ fontSize: 11.5, fontWeight: 700, color: p.status === 'aprovada' ? '#15803d' : p.status === 'respondida' ? '#1d4ed8' : 'var(--text-muted, #6e6c66)' }}>
+                              <span style={{ fontSize: 11.5, fontWeight: 700, color: p.status === 'aprovada' ? 'var(--dk-tx-15803d, #15803d)' : p.status === 'respondida' ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                                 {p.status === 'aprovada' ? '✅ Aprovada' : p.status === 'respondida' ? '💬 Respondida' : p.status === 'enviada' ? `📤 Enviada (${p.enviadoVia})` : '⏳ Pendente'}
                               </span>
                             </td>
@@ -1308,16 +1308,16 @@ export default function FinancasPessoaisObrasTab({
                                 <input className="form-control" style={{ maxWidth: 120, padding: '4px 6px', fontSize: 12.5 }} placeholder="Valor R$" value={propValor} onChange={(e) => setPropValor(e.target.value)} />
                               ) : p.valorTotal > 0 ? (
                                 <div>
-                                  <strong style={{ color: p.ehMelhorPreco ? '#15803d' : '#0f172a' }}>{fmt.currency(p.valorTotal)}</strong>
+                                  <strong style={{ color: p.ehMelhorPreco ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-0f172a, #0f172a)' }}>{fmt.currency(p.valorTotal)}</strong>
                                   {p.ehMelhorPreco && (
                                     <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, background: '#15803d', color: '#fff', padding: '1px 6px', borderRadius: 99 }}>🏆 Menor</span>
                                   )}
                                   {!p.ehMelhorPreco && p.diferencaParaMelhor > 0 && (
-                                    <div style={{ fontSize: 11, color: '#b91c1c' }}>+ {fmt.currency(p.diferencaParaMelhor)}</div>
+                                    <div style={{ fontSize: 11, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>+ {fmt.currency(p.diferencaParaMelhor)}</div>
                                   )}
                                 </div>
                               ) : (
-                                <span style={{ color: 'var(--text-muted, #6e6c66)', fontSize: 12 }}>Sem valor ainda</span>
+                                <span style={{ color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 12 }}>Sem valor ainda</span>
                               )}
                             </td>
                             <td>
@@ -1327,7 +1327,7 @@ export default function FinancasPessoaisObrasTab({
                                   <input className="form-control" style={{ maxWidth: 120, padding: '4px 6px', fontSize: 12 }} placeholder="Condição" value={propCondicao} onChange={(e) => setPropCondicao(e.target.value)} />
                                 </div>
                               ) : (
-                                <span style={{ fontSize: 12, color: 'var(--text-secondary, #4a4945)' }}>
+                                <span style={{ fontSize: 12, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>
                                   {[p.prazoEntrega, p.condicaoPagamento].filter(Boolean).join(' · ') || '—'}
                                 </span>
                               )}
@@ -1369,7 +1369,7 @@ export default function FinancasPessoaisObrasTab({
                                         rel="noopener noreferrer"
                                         className="btn btn-secondary"
                                         title="Abrir WhatsApp pronto para este fornecedor"
-                                        style={{ padding: '4px 8px', fontSize: 11.5, color: '#15803d', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                                        style={{ padding: '4px 8px', fontSize: 11.5, color: 'var(--dk-tx-15803d, #15803d)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
                                       >
                                         <ExternalLink size={12} /> WA
                                       </a>
@@ -1379,7 +1379,7 @@ export default function FinancasPessoaisObrasTab({
                                         type="button"
                                         className="btn btn-secondary"
                                         title="Enviar pelo WhatsApp do Léo"
-                                        style={{ padding: '4px 8px', fontSize: 11.5, color: '#1d4ed8' }}
+                                        style={{ padding: '4px 8px', fontSize: 11.5, color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}
                                         onClick={() => handleDispararCotacao(cot.id, p.id, 'sistema')}
                                       >
                                         <Send size={12} />
@@ -1414,7 +1414,7 @@ export default function FinancasPessoaisObrasTab({
           })}
         </>
       ) : subAba === 'fornecedores' ? (
-        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18 }}>
           <h3 style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 7 }}>
             <Truck size={18} color="#600000" /> {editFornId ? 'Editar Fornecedor' : 'Cadastrar Fornecedor de Obra'}
           </h3>
@@ -1461,7 +1461,7 @@ export default function FinancasPessoaisObrasTab({
           </div>
 
           {fornecedoresFiltrados.length === 0 ? (
-            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13 }}>
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 13 }}>
               Nenhum fornecedor encontrado. Cadastre lojas de material, depósitos, elétricas, empreiteiros...
             </div>
           ) : (
@@ -1482,20 +1482,20 @@ export default function FinancasPessoaisObrasTab({
                     return (
                       <tr key={f.id}>
                         <td><strong>{f.nome}</strong></td>
-                        <td><span style={{ fontSize: 12, fontWeight: 700, background: 'var(--bg-card2, #f3f2ee)', padding: '2px 8px', borderRadius: 99 }}>{f.categoria}</span></td>
+                        <td><span style={{ fontSize: 12, fontWeight: 700, background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', padding: '2px 8px', borderRadius: 99 }}>{f.categoria}</span></td>
                         <td style={{ fontSize: 13 }}>{f.telefone || '—'}</td>
-                        <td style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>{[f.cidade, f.contatoNome].filter(Boolean).join(' · ') || '—'}</td>
+                        <td style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{[f.cidade, f.contatoNome].filter(Boolean).join(' · ') || '—'}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             {wa && (
-                              <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ fontSize: 11.5, padding: '4px 8px', color: '#15803d', textDecoration: 'none' }}>
+                              <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ fontSize: 11.5, padding: '4px 8px', color: 'var(--dk-tx-15803d, #15803d)', textDecoration: 'none' }}>
                                 WhatsApp
                               </a>
                             )}
                             <button
                               type="button"
                               className="btn btn-secondary"
-                              style={{ padding: '4px 8px', color: '#1d4ed8' }}
+                              style={{ padding: '4px 8px', color: 'var(--dk-tx-1d4ed8, #1d4ed8)' }}
                               onClick={() => {
                                 setEditFornId(f.id);
                                 setFornNome(f.nome);
@@ -1508,7 +1508,7 @@ export default function FinancasPessoaisObrasTab({
                             >
                               <Pencil size={13} />
                             </button>
-                            <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', color: '#b91c1c' }} onClick={() => handleExcluir('fornecedor', f.id, f.nome)}>
+                            <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }} onClick={() => handleExcluir('fornecedor', f.id, f.nome)}>
                               <Trash2 size={13} />
                             </button>
                           </div>
@@ -1523,7 +1523,7 @@ export default function FinancasPessoaisObrasTab({
         </div>
       ) : (
         /* Gastos & Diárias das Obras */
-        <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 18 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
             <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800 }}>💸 Gastos & Diárias das Obras</h3>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1543,7 +1543,7 @@ export default function FinancasPessoaisObrasTab({
           </div>
 
           {gastosFiltrados.length === 0 ? (
-            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted, #6e6c66)', fontSize: 13 }}>
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontSize: 13 }}>
               Nenhum gasto registrado em obras ainda.
             </div>
           ) : (
@@ -1569,20 +1569,20 @@ export default function FinancasPessoaisObrasTab({
                         <td style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>{g.data}</td>
                         <td>
                           <div style={{ fontWeight: 700, fontSize: 13 }}>{obra?.nome || 'Obra'}</div>
-                          {etapa && <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>{etapa.nome}</div>}
+                          {etapa && <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>{etapa.nome}</div>}
                         </td>
                         <td style={{ fontWeight: 600 }}>{g.descricao}</td>
                         <td style={{ fontSize: 12 }}>{LABELS_TIPO_GASTO[g.tipo] || g.tipo}</td>
                         <td style={{ fontSize: 12 }}>
                           {g.formaPagamento} {g.contaOuCartao ? `· ${g.contaOuCartao}` : ''}
                         </td>
-                        <td style={{ fontWeight: 800, color: '#b91c1c', whiteSpace: 'nowrap' }}>{fmt.currency(g.valor)}</td>
+                        <td style={{ fontWeight: 800, color: 'var(--dk-tx-b91c1c, #b91c1c)', whiteSpace: 'nowrap' }}>{fmt.currency(g.valor)}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             <button
                               type="button"
                               className="btn btn-secondary"
-                              style={{ padding: '4px 8px', color: g.status === 'pago' ? '#15803d' : '#b45309' }}
+                              style={{ padding: '4px 8px', color: g.status === 'pago' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)' }}
                               onClick={async () => {
                                 await fetch('/api/financas-pessoais/obras', {
                                   method: 'PATCH',
@@ -1595,7 +1595,7 @@ export default function FinancasPessoaisObrasTab({
                             >
                               {g.status === 'pago' ? <CheckCircle2 size={13} /> : <Clock size={13} />}
                             </button>
-                            <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', color: '#b91c1c' }} onClick={() => handleExcluir('gasto', g.id, g.descricao)}>
+                            <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', color: 'var(--dk-tx-b91c1c, #b91c1c)' }} onClick={() => handleExcluir('gasto', g.id, g.descricao)}>
                               <Trash2 size={13} />
                             </button>
                           </div>
@@ -1612,9 +1612,9 @@ export default function FinancasPessoaisObrasTab({
 
       {/* Modal Lançar Gasto / Diária na Obra */}
       {modalGastoObraId && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalGastoObraId('')}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalGastoObraId('')}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 480, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800 }}>+ Gasto ou Diária na Obra</h3>
               <button type="button" onClick={() => setModalGastoObraId('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
             </div>
@@ -1677,14 +1677,14 @@ export default function FinancasPessoaisObrasTab({
 
       {/* Modal Aprovar & Comprar */}
       {modalAprovar && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalAprovar(null)}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, #e6e4de)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(20, 20, 19, 0.44)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setModalAprovar(null)}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', borderRadius: 16, width: '100%', maxWidth: 460, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800 }}>✅ Aprovar Compra — {modalAprovar.proposta.fornecedorNome}</h3>
               <button type="button" onClick={() => setModalAprovar(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
             </div>
             <form onSubmit={handleConfirmarCompra} style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 12.5, background: '#f8fafc', padding: 10, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 12.5, background: 'var(--dk-bg-f8fafc, #f8fafc)', padding: 10, borderRadius: 8, border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)' }}>
                 <strong>{modalAprovar.cotacao.titulo}</strong>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -1715,11 +1715,11 @@ export default function FinancasPessoaisObrasTab({
                   <option key={c.id} value={c.nome}>{c.nome}</option>
                 ))}
               </select>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: '#15803d', cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={aprovarEnviarWhats} onChange={(e) => setAprovarEnviarWhats(e.target.checked)} />
                 Enviar confirmação de pedido de compra no WhatsApp para {modalAprovar.proposta.fornecedorNome}
               </label>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                 Preview: <em>{montarMensagemPedidoCompraFornecedor({
                   fornecedorNome: modalAprovar.proposta.fornecedorNome,
                   itensTexto: modalAprovar.cotacao.itensTexto,

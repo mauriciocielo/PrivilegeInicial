@@ -374,7 +374,7 @@ export default function NfseResumoContador({
       className={embutido ? undefined : 'page-body'}
       style={{
         padding: embutido ? '0' : '16px 22px',
-        background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+        background: embutido ? 'transparent' : 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
         minHeight: embutido ? undefined : '100%',
         overflowX: 'clip',
       }}
@@ -397,15 +397,15 @@ export default function NfseResumoContador({
         {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
         <div
           style={{
-            background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
-            color: 'var(--text-primary, #141413)',
+            background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
+            color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
             padding: '11px 18px',
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 12,
-            borderBottom: '1px solid var(--border, #e6e4de)',
+            borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -417,7 +417,7 @@ export default function NfseResumoContador({
                   borderRadius: 8,
                   background: 'rgba(96, 0, 0, 0.08)',
                   border: '1px solid rgba(96, 0, 0, 0.18)',
-                  color: 'var(--accent, #600000)',
+                  color: 'var(--accent, var(--dk-tx-600000, #600000))',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -427,10 +427,10 @@ export default function NfseResumoContador({
                 <ReceiptText size={16} />
               </span>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
                   Resumo NFS-e · Painel Contábil
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                   Consulta fiscal, conferência de retenções, IBS/CBS e download em lote
                 </div>
               </div>
@@ -490,9 +490,9 @@ export default function NfseResumoContador({
                 padding: '0 10px',
                 fontSize: 12,
                 fontWeight: 600,
-                background: '#ffffff',
-                color: 'var(--text-primary, #141413)',
-                borderColor: 'var(--border, #e6e4de)',
+                background: 'var(--dk-bg-ffffff, #ffffff)',
+                color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
+                borderColor: 'var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 borderRadius: 8,
               }}
               value={empresaId}
@@ -820,7 +820,7 @@ export default function NfseResumoContador({
             <button type="button" onClick={exportarPlanilhaExcel} className="cli-icon-action" style={{ height: 30, padding: '0 13px', color: 'var(--green)', fontWeight: 600, background: 'var(--bg-card)' }}>
               <FileSpreadsheet size={13} /> Planilha
             </button>
-            <button type="button" onClick={abrirRelacaoImpressao} className="cli-icon-action" style={{ height: 30, padding: '0 13px', color: '#b91c1c', fontWeight: 600, background: 'var(--bg-card)' }}>
+            <button type="button" onClick={abrirRelacaoImpressao} className="cli-icon-action" style={{ height: 30, padding: '0 13px', color: 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 600, background: 'var(--bg-card)' }}>
               <Printer size={13} /> Relação
             </button>
             <button type="button" onClick={() => baixarPacoteLote('pdf_unico')} className="cli-icon-action" style={{ height: 30, padding: '0 13px', fontWeight: 600, background: 'var(--bg-card)' }}>
@@ -1066,7 +1066,7 @@ export default function NfseResumoContador({
               width: 450,
               maxWidth: '94vw',
               height: '100%',
-              background: 'var(--bg-card, #ffffff)',
+              background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
               boxShadow: '-12px 0 36px rgba(20, 20, 19, 0.16)',
               display: 'flex',
               flexDirection: 'column',
@@ -1077,7 +1077,7 @@ export default function NfseResumoContador({
             <div
               style={{
                 padding: '14px 18px',
-                background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+                background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
                 borderBottom: '1px solid var(--border)',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1098,16 +1098,16 @@ export default function NfseResumoContador({
                       borderRadius: 99,
                       background:
                         notaDetalhe.situacao === 'regular'
-                          ? '#f0fdf4'
+                          ? 'var(--dk-bg-f0fdf4, #f0fdf4)'
                           : notaDetalhe.situacao === 'cancelada'
-                            ? '#fef2f2'
-                            : '#eff6ff',
+                            ? 'var(--dk-bg-fef2f2, #fef2f2)'
+                            : 'var(--dk-bg-eff6ff, #eff6ff)',
                       color:
                         notaDetalhe.situacao === 'regular'
-                          ? '#15803d'
+                          ? 'var(--dk-tx-15803d, #15803d)'
                           : notaDetalhe.situacao === 'cancelada'
-                            ? '#b91c1c'
-                            : '#1d4ed8',
+                            ? 'var(--dk-tx-b91c1c, #b91c1c)'
+                            : 'var(--dk-tx-1d4ed8, #1d4ed8)',
                     }}
                   >
                     {notaDetalhe.situacao === 'regular' ? 'Regular' : notaDetalhe.situacao === 'cancelada' ? 'Cancelada' : 'Substituída'}

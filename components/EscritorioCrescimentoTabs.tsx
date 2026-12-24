@@ -113,13 +113,13 @@ export function RaioXProspectTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
         <div style={{ marginBottom: 16 }}>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={18} color="var(--accent, #600000)" />
             Raio-X Fiscal do Prospect (Máquina de Vendas)
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: '#6b7280' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
             Digite o CNPJ de um potencial cliente para gerar em segundos um diagnóstico tributário (Fator R 28%, teto MEI/Simples, Reforma Tributária) com a <strong>logo e cores do seu escritório</strong> para apresentar na reunião comercial.
           </p>
         </div>
@@ -181,16 +181,16 @@ export function RaioXProspectTab() {
       </div>
 
       {resultado && (
-        <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 22 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 22 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase' }}>
                 {resultado.prospect.cnpj} · {resultado.prospect.situacao} · {resultado.prospect.municipio}
               </div>
-              <h3 style={{ margin: '4px 0 2px', fontSize: 20, fontWeight: 800, color: '#111827' }}>
+              <h3 style={{ margin: '4px 0 2px', fontSize: 20, fontWeight: 800, color: 'var(--dk-tx-111827, #111827)' }}>
                 {resultado.prospect.nomeFantasia}
               </h3>
-              <div style={{ fontSize: 13, color: '#4b5563' }}>
+              <div style={{ fontSize: 13, color: 'var(--dk-tx-4b5563, #4b5563)' }}>
                 {resultado.prospect.razaoSocial} · <strong>{resultado.prospect.cnaePrincipal}</strong>
               </div>
             </div>
@@ -217,36 +217,36 @@ export function RaioXProspectTab() {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 18 }}>
-            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Faturamento Anual (Proj.)</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Faturamento Anual (Proj.)</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--dk-tx-0f172a, #0f172a)', marginTop: 4 }}>
                 {fmt.currency(resultado.simulacao.rbt12Projetado)}
               </div>
             </div>
-            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Pró-Labore Ideal (Fator R 28%)</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>Pró-Labore Ideal (Fator R 28%)</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--dk-tx-0f172a, #0f172a)', marginTop: 4 }}>
                 {fmt.currency(resultado.simulacao.folhaIdeal28)}/mês
               </div>
-              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Fator R atual: {resultado.simulacao.fatorRAtual}%</div>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-64748b, #64748b)', marginTop: 2 }}>Fator R atual: {resultado.simulacao.fatorRAtual}%</div>
             </div>
-            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#166534', fontWeight: 700 }}>Economia Estimada (Anexo V → III)</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+            <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-166534, #166534)', fontWeight: 700 }}>Economia Estimada (Anexo V → III)</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 4 }}>
                 {fmt.currency(resultado.simulacao.economiaAnualFatorR)}/ano
               </div>
-              <div style={{ fontSize: 11.5, color: '#166534', marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-166534, #166534)', marginTop: 2 }}>
                 ~{fmt.currency(resultado.simulacao.economiaMensalFatorR)}/mês
               </div>
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 14 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ borderTop: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingTop: 14 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
               <TrendingUp size={15} color="var(--accent, #600000)" />
               Argumentos Consultivos para a Reunião de Fechamento
             </div>
-            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5, color: '#374151', lineHeight: 1.5 }}>
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5, color: 'var(--dk-tx-374151, #374151)', lineHeight: 1.5 }}>
               {resultado.oportunidades.map((op, idx) => (
                 <li key={idx}>{op}</li>
               ))}
@@ -364,22 +364,22 @@ export function IndiqueContadorTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Banner + Link de Indicação */}
-      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
           <div style={{ maxWidth: 620 }}>
-            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--dk-tx-111827, #111827)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Gift size={20} color="var(--accent, #600000)" />
               Indique um Contador — Programa Mensalidade Zero
             </h2>
-            <p style={{ margin: '6px 0 0', fontSize: 13.5, color: '#4b5563', lineHeight: 1.5 }}>
+            <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--dk-tx-4b5563, #4b5563)', lineHeight: 1.5 }}>
               A cada escritório contábil parceiro indicado que ativar a assinatura, você ganha{' '}
               <strong>{fmt.currency(descontoPorIndicacao)}/mês de desconto recorrente</strong> (acumulativo até zerar sua mensalidade!).
             </p>
           </div>
-          <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 18px', textAlign: 'right' }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Seu Crédito Mensal Ativo</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#15803d' }}>{fmt.currency(resumo.descontoMensalTotal)}/mês</div>
-            <div style={{ fontSize: 12, color: '#166534' }}>{resumo.ativas} ativo(s) · {resumo.pendentes} em andamento</div>
+          <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 12, padding: '12px 18px', textAlign: 'right' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-166534, #166534)', textTransform: 'uppercase' }}>Seu Crédito Mensal Ativo</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)' }}>{fmt.currency(resumo.descontoMensalTotal)}/mês</div>
+            <div style={{ fontSize: 12, color: 'var(--dk-tx-166534, #166534)' }}>{resumo.ativas} ativo(s) · {resumo.pendentes} em andamento</div>
           </div>
         </div>
 
@@ -401,23 +401,23 @@ export function IndiqueContadorTab() {
 
       {/* Canal B2B2C: Indicar o Privilege Léo (Finanças Pessoais & MEI) para os clientes do escritório */}
       {privilegeLeo && (
-        <div style={{ background: '#fffdf7', border: '1px solid #e5d5a8', borderRadius: 16, padding: 20 }}>
+        <div style={{ background: 'var(--dk-bg-fffdf7, #fffdf7)', border: '1px solid var(--dk-bd-e5d5a8, #e5d5a8)', borderRadius: 16, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
             <div style={{ maxWidth: 620 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#600000', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--dk-tx-600000, #600000)', display: 'flex', alignItems: 'center', gap: 8 }}>
                 🤖 Indique o Privilege Léo (PF & MEI) para seus Clientes
               </h2>
-              <p style={{ margin: '6px 0 0', fontSize: 13.5, color: '#4b5563', lineHeight: 1.5 }}>
+              <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--dk-tx-4b5563, #4b5563)', lineHeight: 1.5 }}>
                 Seus clientes controlam finanças pessoais, Pasta IRPF (NFS-e), limite MEI e contas a pagar direto no WhatsApp — e você ganha{' '}
                 <strong>{fmt.currency(privilegeLeo.comissaoPorAtivo)}/mês recorrente</strong> por cada assinante ativo indicado pelo seu link!
               </p>
             </div>
-            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 18px', textAlign: 'right' }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Receita Recorrente Léo</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d' }}>
+            <div style={{ background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)', borderRadius: 12, padding: '12px 18px', textAlign: 'right' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--dk-tx-166534, #166534)', textTransform: 'uppercase' }}>Receita Recorrente Léo</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)' }}>
                 {fmt.currency(privilegeLeo.comissaoMensalEstimada)}/mês
               </div>
-              <div style={{ fontSize: 12, color: '#166534' }}>
+              <div style={{ fontSize: 12, color: 'var(--dk-tx-166534, #166534)' }}>
                 {privilegeLeo.totalAtivos} assinante(s) · {privilegeLeo.totalCadastros} cadastro(s)
               </div>
             </div>
@@ -428,7 +428,7 @@ export function IndiqueContadorTab() {
               className="form-control"
               readOnly
               value={privilegeLeo.linkPrivilegeLeo}
-              style={{ flex: '1 1 300px', fontFamily: 'monospace', fontSize: 12.5, background: '#fff' }}
+              style={{ flex: '1 1 300px', fontFamily: 'monospace', fontSize: 12.5, background: 'var(--dk-bg-ffffff, #fff)' }}
             />
             <button
               type="button"
@@ -457,8 +457,8 @@ export function IndiqueContadorTab() {
       )}
 
       {/* Formulário de Indicação Direta */}
-      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: '#111827' }}>Indicar um Colega Contador Agora</h3>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>Indicar um Colega Contador Agora</h3>
         <form onSubmit={handleIndicar} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, alignItems: 'end' }}>
           <div>
             <label style={{ fontSize: 12.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>Nome do Contador *</label>
@@ -488,7 +488,7 @@ export function IndiqueContadorTab() {
       </div>
 
       {/* Lista de Indicações */}
-      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
+      <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
             {ehAdminGeral ? 'Todas as Indicações de Parceiros' : 'Minhas Indicações'} ({indicacoes.length})
@@ -499,7 +499,7 @@ export function IndiqueContadorTab() {
         </div>
 
         {indicacoes.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center', color: '#6b7280', fontSize: 13.5 }}>
+          <div style={{ padding: 24, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)', fontSize: 13.5 }}>
             Nenhuma indicação registrada ainda. Indique seu primeiro colega acima!
           </div>
         ) : (
@@ -518,17 +518,17 @@ export function IndiqueContadorTab() {
               <tbody>
                 {indicacoes.map((ind) => (
                   <tr key={ind.id}>
-                    <td style={{ fontSize: 12.5, color: '#6b7280' }}>{new Date(ind.createdAt).toLocaleDateString('pt-BR')}</td>
+                    <td style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{new Date(ind.createdAt).toLocaleDateString('pt-BR')}</td>
                     {ehAdminGeral && <td style={{ fontWeight: 600, fontSize: 13 }}>{ind.escritorioNome}</td>}
                     <td>
                       <div style={{ fontWeight: 700, fontSize: 13.5 }}>{ind.indicadoNome}</div>
-                      {ind.indicadoEscritorio && <div style={{ fontSize: 12, color: '#6b7280' }}>{ind.indicadoEscritorio}</div>}
+                      {ind.indicadoEscritorio && <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{ind.indicadoEscritorio}</div>}
                     </td>
                     <td style={{ fontSize: 12.5 }}>
                       {ind.indicadoWhatsapp && <div>{ind.indicadoWhatsapp}</div>}
-                      {ind.indicadoEmail && <div style={{ color: '#6b7280' }}>{ind.indicadoEmail}</div>}
+                      {ind.indicadoEmail && <div style={{ color: 'var(--dk-tx-6b7280, #6b7280)' }}>{ind.indicadoEmail}</div>}
                     </td>
-                    <td style={{ fontWeight: 700, color: '#15803d' }}>{fmt.currency(ind.descontoMensal)}/mês</td>
+                    <td style={{ fontWeight: 700, color: 'var(--dk-tx-15803d, #15803d)' }}>{fmt.currency(ind.descontoMensal)}/mês</td>
                     <td>
                       {ehAdminGeral ? (
                         <select
@@ -549,8 +549,8 @@ export function IndiqueContadorTab() {
                             borderRadius: 99,
                             fontSize: 11.5,
                             fontWeight: 700,
-                            background: ind.status === 'ativo' ? '#f0fdf4' : '#fffbeb',
-                            color: ind.status === 'ativo' ? '#15803d' : '#b45309',
+                            background: ind.status === 'ativo' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-fffbeb, #fffbeb)',
+                            color: ind.status === 'ativo' ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)',
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4,

@@ -8,6 +8,8 @@ import AnimatedCounter, { useReducedMotion } from '../../../components/AnimatedC
 import AIInsights from '../../../components/AIInsights';
 import HealthScore from '../../../components/HealthScore';
 import ProjecaoCaixaResumo from '../../../components/ProjecaoCaixaResumo';
+import PortalInsights from '../../../components/PortalInsights';
+import { weeklyPayments } from '../../../lib/portal-finance';
 import DailyAiBriefing from '../../../components/DailyAiBriefing';
 import OportunidadePrivilegeCard from '../../../components/OportunidadePrivilegeCard';
 import { TrendingUp, TrendingDown, Activity, Percent, Scale, CalendarDays, ShieldCheck, ReceiptText, UploadCloud, MessageSquare, Clock, ArrowRight, Landmark, Banknote, ShoppingBag } from 'lucide-react';
@@ -80,19 +82,10 @@ export default function ClienteDashboard() {
     setTendencia(r);
 
     const todosLancs = store.getLancamentos(safeId);
-    const hojeIso = new Date().toISOString().slice(0, 10);
-    const em7DiasIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const pendentes7d = todosLancs.filter(
-      l => l.status === 'previsto' && l.data >= hojeIso && l.data <= em7DiasIso
-    );
-    setContasSemana({
-      qtd: pendentes7d.length,
-      valor: pendentes7d.reduce((acc, l) => acc + (Number(l.valor) || 0), 0),
-    });
-
+    const plano = store.getPlanoContas(safeId);
+    setContasSemana(weeklyPayments(todosLancs, plano));
     const lancs = todosLancs.filter(l => l.status === 'realizado');
     const lancsMs = lancs.filter(l => l.data.startsWith(mesSel));
-    const plano = store.getPlanoContas(safeId);
     const rec = lancsMs.filter(l => {
       if (l.planoContaId === 'transf') return false;
       const pc = plano.find(p => p.id === l.planoContaId);
@@ -113,7 +106,7 @@ export default function ClienteDashboard() {
     const [ano, mes] = mesSel.split('-').map(Number);
     const dataFimPeriodo = new Date(ano, mes, 0).toISOString().split('T')[0];
     const ports = store.getPortadores(eId);
-    const totalPort = ports.reduce((a, p) => a + store.getSaldoPortador(p.id, eId, dataFimPeriodo), 0);
+    const totalPort = ports.reduce((a, p) => a + store.getSaldoPortador(p.id, safeId, dataFimPeriodo), 0);
     setTotais({ receitas: rec, despesas: desp, saldo: rec - desp, portadores: totalPort });
     setPortadoresList(ports.map(p => ({ nome: p.nome, saldo: store.getSaldoPortador(p.id, eId, dataFimPeriodo), tipo: p.tipo })));
 
@@ -174,7 +167,7 @@ export default function ClienteDashboard() {
     const dtFim = new Date(hj); dtFim.setDate(hj.getDate() + 14);
     const sFim = `${dtFim.getFullYear()}-${String(dtFim.getMonth() + 1).padStart(2, '0')}-${String(dtFim.getDate()).padStart(2, '0')}`;
     const tarefas = store.getAgendaTasks()
-      .filter(t => t.empresaId === eId && t.dateStr >= sIni && t.dateStr <= sFim && !t.completed)
+      .filter(t => t.empresaId === safeId && t.dateStr >= sIni && t.dateStr <= sFim && !t.completed)
       .sort((a,b) => a.dateStr.localeCompare(b.dateStr) || (a.horario || '').localeCompare(b.horario || ''));
     setAgendasSemana(tarefas);
 
@@ -278,9 +271,9 @@ export default function ClienteDashboard() {
             onChange={e => setMesSelecionado(e.target.value)}
             style={{ 
               width: '185px', 
-              background: '#ffffff', 
+              background: 'var(--dk-bg-ffffff, #ffffff)', 
               borderRadius: '99px',
-              border: '1px solid #e5e5e5',
+              border: '1px solid var(--dk-bd-e5e5e5, #e5e5e5)',
               fontWeight: 500,
               padding: '8px 14px',
             }}
@@ -299,7 +292,11 @@ export default function ClienteDashboard() {
       </div>
 
       <div className="page-body">
-        <DailyAiBriefing empresaId={empresaId} />
+        {carregado && empresa && <>
+          <DailyAiBriefing key={empresaId} empresaId={empresaId} />
+          <PortalInsights key={empresaId + mesSelecionado} month={mesSelecionado} current={totais} previous={totaisAnterior}
+            company={empresa.nomeFantasia || empresa.razaoSocial} payments={contasSemana} />
+        </>}
         {/* Modo Executivo — Ações Rápidas em 1 toque (Mobile & Desktop) */}
         <div
           style={{
@@ -327,7 +324,7 @@ export default function ClienteDashboard() {
               href: '/cliente/lancamentos',
             },
             {
-              titulo: 'Contas da Semana',
+              titulo: 'Despesas dos próximos 7 dias',
               sub: contasSemana.qtd > 0 ? `${contasSemana.qtd} prevista(s) • ${fmt.currency(contasSemana.valor)}` : 'Nenhuma pendência em 7 dias',
               icon: Clock,
               bg: contasSemana.qtd > 0 ? '#fffbeb' : '#f0fdf4',
@@ -361,8 +358,8 @@ export default function ClienteDashboard() {
                   gap: 12,
                   padding: '14px 16px',
                   borderRadius: 16,
-                  border: '1px solid var(--border, #e5e5e5)',
-                  background: 'var(--bg-card, #ffffff)',
+                  border: '1px solid var(--border, var(--dk-bd-e5e5e5, #e5e5e5))',
+                  background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
                   cursor: 'pointer',
                   textAlign: 'left',
                   transition: 'border-color 0.15s, transform 0.15s',
@@ -384,14 +381,14 @@ export default function ClienteDashboard() {
                   <Icon size={18} />
                 </span>
                 <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #171717)' }}>
+                  <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-171717, #171717))' }}>
                     {card.titulo}
                   </span>
                   <span
                     style={{
                       display: 'block',
                       fontSize: 13.5,
-                      color: 'var(--text-muted, #737373)',
+                      color: 'var(--text-muted, var(--dk-tx-737373, #737373))',
                       marginTop: 2,
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -484,7 +481,7 @@ export default function ClienteDashboard() {
           marginBottom: 28, padding: '22px 28px',
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: agendasSemana.length > 0 ? 16 : 4, flexWrap: 'wrap', gap: 8 }}>
-            <h3 style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.02em', color: '#000000', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-000000, #000000)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
               <CalendarDays size={18} style={{ color: 'var(--accent)' }} /> Próximos Compromissos
             </h3>
             <a href="/cliente/agenda" style={{ fontSize: 14, color: 'var(--accent)', textDecoration: 'none', fontWeight: 600 }}>
@@ -503,22 +500,22 @@ export default function ClienteDashboard() {
                 const isHoje = rotulo === 'Hoje';
                 return (
                   <div key={ag.id} style={{
-                    padding: 16, borderRadius: 14, background: isHoje ? 'rgba(96,0,0,0.03)' : '#fafafa',
+                    padding: 16, borderRadius: 14, background: isHoje ? 'rgba(96,0,0,0.03)' : 'var(--dk-bg-fafafa, #fafafa)',
                     border: `1px solid ${isHoje ? 'rgba(96,0,0,0.2)' : '#e5e5e5'}`,
                   }}>
                     <div style={{ fontSize: 14, color: 'var(--accent)', fontWeight: 600, marginBottom: 4, textTransform: 'capitalize' }}>
                       {rotulo} às {ag.horario}
                     </div>
-                    <div style={{ fontSize: 15.5, fontWeight: 600, color: '#171717', marginBottom: 4 }}>{ag.title}</div>
-                    {ag.location && <div style={{ fontSize: 13.5, color: '#737373' }}>{ag.location}</div>}
+                    <div style={{ fontSize: 15.5, fontWeight: 600, color: 'var(--dk-tx-171717, #171717)', marginBottom: 4 }}>{ag.title}</div>
+                    {ag.location && <div style={{ fontSize: 13.5, color: 'var(--dk-tx-737373, #737373)' }}>{ag.location}</div>}
                   </div>
                 );
               })}
               {agendasSemana.length > 6 && (
                 <a href="/cliente/agenda" style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none',
-                  padding: 16, borderRadius: 14, background: '#fafafa', border: '1px dashed #d4d4d4',
-                  fontSize: 14.5, fontWeight: 600, color: '#525252',
+                  padding: 16, borderRadius: 14, background: 'var(--dk-bg-fafafa, #fafafa)', border: '1px dashed var(--dk-bd-d4d4d4, #d4d4d4)',
+                  fontSize: 14.5, fontWeight: 600, color: 'var(--dk-tx-525252, #525252)',
                 }}>
                   +{agendasSemana.length - 6} mais →
                 </a>
@@ -601,7 +598,7 @@ export default function ClienteDashboard() {
                   <XAxis dataKey="mes" tick={{ fill: 'var(--text-muted)', fontSize: 12.5, fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 12.5 }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
                   <Tooltip 
-                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
+                    contentStyle={{ background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
                     formatter={(v: any) => fmt.currency(Number(v || 0))} 
                   />
                   <Legend wrapperStyle={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }} />
@@ -627,7 +624,7 @@ export default function ClienteDashboard() {
                   </Pie>
                   <Tooltip 
                     formatter={(v: any) => fmt.currency(Number(v || 0))} 
-                    contentStyle={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
+                    contentStyle={{ background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.06)' }} 
                   />
                   <Legend wrapperStyle={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 10 }} />
                 </PieChart>

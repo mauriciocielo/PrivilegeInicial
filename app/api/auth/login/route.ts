@@ -34,6 +34,13 @@ export async function POST(request: Request) {
       finalUser = await db.user.update({ where: { id: user.id }, data: { password: hashPassword(password) } });
     }
 
+    if (finalUser.twoFactorEnabled) {
+      return NextResponse.json({
+        requiresTwoFactor: true,
+        twoFactorToken: createTwoFactorPendingToken(finalUser.id),
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const token = createSessionToken({
       userId: finalUser.id,
       email: finalUser.email,
@@ -43,19 +50,6 @@ export async function POST(request: Request) {
     });
 
     const { password: _password, twoFactorSecret: _tfs, twoFactorBackupCodes: _tfbc, ...userWithoutPassword } = finalUser;
-
-    if (finalUser.twoFactorEnabled) {
-      // 2FA tornou-se opcional: entregamos o cookie de sessão normalmente,
-      // mas sinalizamos a UI para exibir a tela de 2FA onde o usuário pode optar por pular.
-      const twoFactorToken = createTwoFactorPendingToken(finalUser.id);
-      const response = NextResponse.json({ 
-        requiresTwoFactor: true, 
-        twoFactorToken,
-        user: userWithoutPassword
-      });
-      response.headers.set('Set-Cookie', sessionCookieHeader(token));
-      return response;
-    }
 
     const response = NextResponse.json({ success: true, user: userWithoutPassword });
     response.headers.set('Set-Cookie', sessionCookieHeader(token));

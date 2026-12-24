@@ -135,9 +135,9 @@ export default function ConfiguracoesAvancadasPage() {
             </div>
 
             {fechamentoData && fechamentoData !== empresa?.fechamentoData && (
-              <div className="form-group" style={{ marginTop: 24, padding: 16, background: '#fee2e2', borderRadius: 8, border: '1px solid #fca5a5' }}>
-                <label className="form-label" style={{ color: '#991b1b' }}>Confirmação de Segurança</label>
-                <p style={{ fontSize: 14.5, color: '#991b1b', marginBottom: 10 }}>Ao travar esse período, relatórios gerados serão definitivos. Para prosseguir, digite <strong>bloquear</strong> no campo abaixo:</p>
+              <div className="form-group" style={{ marginTop: 24, padding: 16, background: 'var(--dk-bg-fee2e2, #fee2e2)', borderRadius: 8, border: '1px solid var(--dk-bd-fca5a5, #fca5a5)' }}>
+                <label className="form-label" style={{ color: 'var(--dk-tx-991b1b, #991b1b)' }}>Confirmação de Segurança</label>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-991b1b, #991b1b)', marginBottom: 10 }}>Ao travar esse período, relatórios gerados serão definitivos. Para prosseguir, digite <strong>bloquear</strong> no campo abaixo:</p>
                 <input 
                   type="text"
                   className="form-control"

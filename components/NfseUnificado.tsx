@@ -34,7 +34,7 @@ export default function NfseUnificado({
   const [abrirNovaNotaAuto, setAbrirNovaNotaAuto] = useState(false);
 
   return (
-    <div style={{ padding: '14px 22px 22px', background: 'var(--bg-base, #f6f5f2)', minHeight: '100%' }}>
+    <div style={{ padding: '14px 22px 22px', background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))', minHeight: '100%' }}>
       {!modoConsolidado ? (
         <NfsePainel
           modoCliente={modoCliente}

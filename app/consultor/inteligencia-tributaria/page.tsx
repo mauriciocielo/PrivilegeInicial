@@ -296,7 +296,7 @@ export default function InteligenciaTributariaPage() {
       </div>
 
       <div className="page-body">
-        <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: 18 }}>
+        <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: 18 }}>
 
           {/* ── Left: Upload + Files + KPIs ── */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

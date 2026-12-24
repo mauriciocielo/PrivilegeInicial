@@ -658,7 +658,7 @@ export default function AtividadesTempoPage() {
            {deferredPrompt && (
               <button 
                 className="btn" 
-                style={{ background: '#ec4899', color: '#fff', border: 'none', fontWeight: 700 }}
+                style={{ background: 'var(--dk-bg-ec4899, #ec4899)', color: '#fff', border: 'none', fontWeight: 700 }}
                 onClick={() => {
                   deferredPrompt.prompt();
                   deferredPrompt.userChoice.then(() => setDeferredPrompt(null));
@@ -682,7 +682,7 @@ export default function AtividadesTempoPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 18 }}>
               <div className="card" style={{ padding: '12px 16px' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Atendimentos Hoje</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#600000', marginTop: 2 }}>{ativsHoje.length}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-600000, #600000)', marginTop: 2 }}>{ativsHoje.length}</div>
               </div>
               <div className="card" style={{ padding: '12px 16px' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Tempo Registrado Hoje</div>
@@ -690,7 +690,7 @@ export default function AtividadesTempoPage() {
               </div>
               <div className="card" style={{ padding: '12px 16px' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Total no Mês Atual</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#15803d', marginTop: 2 }}>{formatTime(segMes)}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 2 }}>{formatTime(segMes)}</div>
               </div>
             </div>
           );
@@ -1123,7 +1123,7 @@ export default function AtividadesTempoPage() {
       {/* Modal de Lançamento Manual de Tempo de Atendimento */}
       {showManualModal && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(6px)', padding: 16 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(20, 20, 19, 0.44)', zIndex: 1200, display: 'flex', justifyContent: 'center', alignItems: 'center', backdropFilter: 'blur(4px)', padding: 16 }}
           onClick={e => e.target === e.currentTarget && setShowManualModal(false)}
         >
           <div className="card" style={{ width: 480, maxWidth: '96vw', padding: 24, position: 'relative' }}>

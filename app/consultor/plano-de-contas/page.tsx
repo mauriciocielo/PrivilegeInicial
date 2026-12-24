@@ -297,7 +297,7 @@ export default function PlanoContasPage() {
 
       <div className="page-body">
         {/* Abas Principais */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20, borderBottom: '1px solid var(--border-light)', paddingBottom: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20, borderBottom: '1px solid var(--border-light)', paddingBottom: 10 }}>
           <button className={`btn ${activePageTab === 'contas' ? 'btn-primary' : 'btn-secondary'}`} style={{ fontSize: 14.5, padding: '6px 14px' }} onClick={() => setActivePageTab('contas')}>
             Estrutura de Contas
           </button>

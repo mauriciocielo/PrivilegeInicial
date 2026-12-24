@@ -198,7 +198,7 @@ export default function ConcorrenciaEstoquePage() {
                     <input className="form-control" style={{ fontSize: 14 }} value={c.ourEdge} onChange={e => setCompetitors(prev => prev.map((x, i) => (i === idx ? { ...x, ourEdge: e.target.value } : x)))} />
                   </td>
                   <td style={{ padding: 6 }}>
-                    <button type="button" onClick={() => setCompetitors(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: '#dc2626' }}>
+                    <button type="button" onClick={() => setCompetitors(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}>
                       <Trash2 size={13} />
                     </button>
                   </td>
@@ -257,13 +257,13 @@ export default function ConcorrenciaEstoquePage() {
                     <td style={{ padding: 6 }}>
                       <input type="number" className="form-control" style={{ width: 120, fontSize: 14 }} value={s.monthlyCmv} onChange={e => setStockItems(prev => prev.map((x, i) => (i === idx ? { ...x, monthlyCmv: Number(e.target.value) } : x)))} />
                     </td>
-                    <td style={{ padding: 6, fontWeight: 800, color: coverageDays > 60 ? '#dc2626' : '#16a34a' }}>{coverageDays} dias</td>
+                    <td style={{ padding: 6, fontWeight: 800, color: coverageDays > 60 ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-16a34a, #16a34a)' }}>{coverageDays} dias</td>
                     <td style={{ padding: 6, fontWeight: 700 }}>{giro}x</td>
                     <td style={{ padding: 6 }}>
                       <input className="form-control" style={{ fontSize: 14 }} value={s.statusNote} onChange={e => setStockItems(prev => prev.map((x, i) => (i === idx ? { ...x, statusNote: e.target.value } : x)))} />
                     </td>
                     <td style={{ padding: 6 }}>
-                      <button type="button" onClick={() => setStockItems(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: '#dc2626' }}>
+                      <button type="button" onClick={() => setStockItems(prev => prev.filter((_, i) => i !== idx))} className="btn btn-secondary" style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}>
                         <Trash2 size={13} />
                       </button>
                     </td>

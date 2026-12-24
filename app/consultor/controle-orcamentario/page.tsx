@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Presentation, ShieldAlert, Target } from 'lucide-react';
+import { ShieldAlert, Target } from 'lucide-react';
 import { store, Empresa } from '../../../lib/store';
 import { fmt } from '../../../lib/reports';
 
@@ -12,8 +12,7 @@ export default function OrcamentoPage() {
     'Fornecedores (CMV)': 120000,
     'Folha de Pagamento': 95000,
     'Impostos e Taxas': 30000,
-    'Marketing e Vendas': 15000,
-  });
+    'Marketing e Vendas': 15000 });
 
   useEffect(() => {
     const load = () => {
@@ -45,21 +44,17 @@ export default function OrcamentoPage() {
   if (!empresa) return <div style={{ padding: 40 }}>Carregando dados...</div>;
 
   return (
-    <div style={{ padding: 32 }}>
-      <div className="glass-header" style={{ marginBottom: 32, padding: 24, borderRadius: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 48, height: 48, background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Presentation size={24} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0, color: 'var(--text-primary)' }}>Budget & Controle Orçamentário</h1>
-            <p style={{ fontSize: 15.5, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>Análise de Consumo Mensal: {empresa.nomeFantasia}</p>
-          </div>
+    <div>
+      <div className="page-header">
+        <div>
+          <div className="page-title">Budget & Controle Orçamentário</div>
+          <div className="page-subtitle">Análise de Consumo Mensal: {empresa.nomeFantasia}</div>
         </div>
       </div>
+      <div className="page-body">
       
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 350px) 1fr', gap: 32 }}>
-        <div className="glass-card" style={{ padding: 28, background: 'rgba(255,255,255,0.6)' }}>
+      <div className="grade-responsiva" style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 350px) 1fr', gap: 32 }}>
+        <div className="glass-card" style={{ padding: 28, background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.6))' }}>
           <h2 style={{ fontSize: 16, fontWeight: 800, marginBottom: 24, display: 'flex', gap: 8, alignItems: 'center' }}>
             <Target size={18} color="var(--accent)"/> Travar Orçamentos
           </h2>
@@ -75,7 +70,7 @@ export default function OrcamentoPage() {
                      className="form-control" 
                      value={orcamentos[cat]} 
                      onChange={e => setOrcamentos({...orcamentos, [cat]: Number(e.target.value)})}
-                     style={{ background: '#fff' }}
+                     style={{ background: 'var(--dk-bg-ffffff, #fff)' }}
                    />
                 </div>
               </div>
@@ -108,7 +103,7 @@ export default function OrcamentoPage() {
               if (pct > 95) fill = 'var(--red)';
 
               return (
-                <div key={cat} style={{ background: 'rgba(255,255,255,0.7)', padding: 16, borderRadius: 12, border: '1px solid var(--border-light)' }}>
+                <div key={cat} style={{ background: 'var(--dk-bg-branco-translucido, rgba(255,255,255,0.7))', padding: 16, borderRadius: 12, border: '1px solid var(--border-light)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
                     <span style={{ fontWeight: 700, fontSize: 15.5 }}>{cat}</span>
                     <span style={{ fontWeight: 800, color: fill }}>{pct.toFixed(1)}% consumido</span>
@@ -125,7 +120,7 @@ export default function OrcamentoPage() {
                   </div>
 
                   {pct > 100 && (
-                    <div style={{ marginTop: 12, background: 'rgba(239, 68, 68, 0.1)', color: '#dc2626', padding: '8px 12px', borderRadius: 8, fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ marginTop: 12, background: 'rgba(239, 68, 68, 0.1)', color: 'var(--dk-tx-dc2626, #dc2626)', padding: '8px 12px', borderRadius: 8, fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                        <ShieldAlert size={14} /> Teto estourado em {fmt.currency(Math.max(0, gasto - limite))}! Avalie paralisação de compras.
                     </div>
                   )}
@@ -134,6 +129,7 @@ export default function OrcamentoPage() {
             })}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

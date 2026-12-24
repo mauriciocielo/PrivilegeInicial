@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { store } from '../../lib/store';
@@ -28,6 +28,37 @@ export default function LoginPage() {
   // Estado Global do form
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loginStep, setLoginStep] = useState<'checking' | 'opening' | 'error' | null>(null);
+  const transition = useRef<HTMLDialogElement>(null);
+  const submitter = useRef<HTMLButtonElement | null>(null);
+  const started = useRef(0);
+
+  function beginTransition(form: HTMLFormElement) {
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    submitter.current = button;
+    const rect = button?.getBoundingClientRect();
+    const dialog = transition.current;
+    if (dialog && rect) {
+      dialog.style.setProperty('--origin', `${rect.top}px ${window.innerWidth - rect.right}px ${window.innerHeight - rect.bottom}px ${rect.left}px`);
+      dialog.showModal();
+    }
+    started.current = performance.now();
+    setLoginStep('checking');
+    setError('');
+    setLoading(true);
+  }
+
+  function loginFailed(message: string) {
+    setError(message);
+    setLoginStep('error');
+    setLoading(false);
+  }
+
+  function dismissFailure() {
+    transition.current?.close();
+    setLoginStep(null);
+    submitter.current?.focus();
+  }
 
   // Estados de Onboarding (Google / Vinculação CNPJ)
   const [requiresCnpj, setRequiresCnpj] = useState(false);
@@ -38,7 +69,6 @@ export default function LoginPage() {
   // Verificação em Duas Etapas (2FA)
   const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
   const [twoFactorCode, setTwoFactorCode] = useState('');
-  const [lockedUser, setLockedUser] = useState<any>(null);
 
   const [manageKeys, setManageKeys] = useState(false);
   const [code, setCode] = useState('');
@@ -88,7 +118,6 @@ export default function LoginPage() {
         toggleKeys();
         setNotice('Chave cadastrada. Entre com sua chave de acesso.');
       } else if (result.requiresTwoFactor) {
-        setLockedUser(null);
         setTwoFactorToken(result.twoFactorToken);
       } else if (result.success && result.user) {
         await finishLogin(result.user);
@@ -103,22 +132,32 @@ export default function LoginPage() {
     }
   }
 
-  async function finishLogin(user: User) {
+  async function finishLogin(user: User, welcome = false) {
     store.setCurrentUser(user);
     const first = user.empresaIds?.[0];
     if (user.role === 'cliente') sessionStorage.setItem('cf_empresa_sel', first || '');
     if (first) await store.pullFromServer(first);
+    if (welcome) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const remaining = (reduced ? 150 : 600) - (performance.now() - started.current);
+      if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+      if (!transition.current) return;
+      setLoginStep('opening');
+      await new Promise(resolve => setTimeout(resolve, 900));
+      if (!transition.current) return;
+    }
     router.replace(destinoPosLogin(user));
   }
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (manageKeys) return passkey('register');
-    setError('');
-    setLoading(true);
+    beginTransition(e.currentTarget as HTMLFormElement);
 
     try {
       const res = await fetch('/api/auth/login', {
+        signal: AbortSignal.timeout(30000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -126,33 +165,32 @@ export default function LoginPage() {
       const result = await res.json();
 
       if (!res.ok) {
-        setError(result.error || 'E-mail ou senha incorretos.');
-        setLoading(false);
+        loginFailed(result.error || 'E-mail ou senha incorretos.');
         return;
       }
 
       if (result.requiresTwoFactor) {
-        setLockedUser(result.user);
+        transition.current?.close();
+        setLoginStep(null);
         setTwoFactorToken(result.twoFactorToken);
         setLoading(false);
         return;
       }
 
-      await finishLogin(result.user);
+      await finishLogin(result.user, true);
     } catch (err: any) {
-      setError('Erro de conexão ao tentar entrar.');
-      setLoading(false);
+      loginFailed('Não foi possível conectar. Confira sua internet e tente novamente.');
     }
   };
 
   const handleTwoFactorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!twoFactorToken) return;
-    setError('');
-    setLoading(true);
+    if (!twoFactorToken || loading) return;
+    beginTransition(e.currentTarget as HTMLFormElement);
 
     try {
       const res = await fetch('/api/auth/2fa/verify', {
+        signal: AbortSignal.timeout(30000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ twoFactorToken, code: twoFactorCode }),
@@ -160,29 +198,13 @@ export default function LoginPage() {
       const result = await res.json();
 
       if (!res.ok) {
-        setError(result.error || 'Código inválido.');
-        setLoading(false);
+        loginFailed(result.error || 'Código inválido.');
         return;
       }
 
-      store.setCurrentUser(result.user);
-
-      if (result.user.role === 'cliente') {
-        const allowed = result.user.empresaIds || [];
-        sessionStorage.setItem('cf_empresa_sel', allowed[0] || '');
-      }
-
-      // Nova funcionalidade: Hidratação de dados no 2FA
-      const empIds = result.user.empresaIds;
-      if (empIds && empIds.length > 0) {
-        console.log(`[2FA] Disparando pull de dados para empresa: ${empIds[0]}`);
-        await store.pullFromServer(empIds[0]);
-      }
-
-      router.replace(destinoPosLogin(result.user));
+      await finishLogin(result.user, true);
     } catch (err) {
-      setError('Erro de conexão ao verificar o código.');
-      setLoading(false);
+      loginFailed('Não foi possível verificar o código. Tente novamente.');
     }
   };
 
@@ -215,7 +237,6 @@ export default function LoginPage() {
       }
 
       if (result.requiresTwoFactor) {
-        setLockedUser(result.user);
         setTwoFactorToken(result.twoFactorToken);
         setLoading(false);
         return;
@@ -266,7 +287,6 @@ export default function LoginPage() {
 
       if (result.requiresTwoFactor) {
         setRequiresCnpj(false);
-        setLockedUser(result.user);
         setTwoFactorToken(result.twoFactorToken);
         setLoading(false);
         return;
@@ -295,7 +315,28 @@ export default function LoginPage() {
   };
 
   return (
-    <main className={`${styles.portal} ${sans.className}`}>
+    <main className={`${styles.portal} ${sans.className}`} data-login={loginStep}>
+      <dialog ref={transition} className={styles.transition} aria-labelledby="login-title"
+        onCancel={event => {
+          event.preventDefault();
+          if (loginStep === 'error') dismissFailure();
+        }}>
+        <div className={styles.connection}>
+          <svg className={styles.emblem} viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <circle cx="50" cy="50" r="46" stroke="currentColor" opacity=".3" />
+            {loginStep === 'checking' && <circle className={styles.orbit} cx="50" cy="50" r="46" stroke="currentColor" strokeWidth="3" strokeDasharray="90 200" strokeLinecap="round" />}
+            <path key={loginStep} className={styles.mark} pathLength="1" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+              d={loginStep === 'opening' ? 'M29 51l14 14 28-31' : loginStep === 'error' ? 'M50 30v25m0 13v2' : 'M32 68V46a18 18 0 0 1 36 0v22M42 68V46a8 8 0 0 1 16 0v22'} />
+          </svg>
+          <div role="status" aria-live="polite" aria-atomic="true">
+            <h2 id="login-title" className={serif.className}>
+              {loginStep === 'opening' ? 'Boas-vindas à Privilege!' : loginStep === 'error' ? 'Não foi possível entrar' : 'Conectando…'}
+            </h2>
+            <p>{loginStep === 'error' ? error : loginStep === 'opening' ? 'Abrindo seu painel…' : twoFactorToken ? 'Verificando seu código…' : 'Verificando seu acesso…'}</p>
+          </div>
+          {loginStep === 'error' && <button type="button" onClick={dismissFailure}>Tentar novamente</button>}
+        </div>
+      </dialog>
       <aside className={styles.cover}>
         <Link href="/" className={styles.brand} aria-label="Privilege, início"><BrandLogo size={45} showText={false} /></Link>
         <div className={styles.caption}>
@@ -325,7 +366,7 @@ export default function LoginPage() {
               : 'Entre com sua senha ou use uma chave de acesso.'}</p>
           </header>}
           {notice && <p role="status" className={styles.notice}>{notice}</p>}
-          {error && <p role="alert" className={styles.error}>{error}</p>}
+          {error && !loginStep && <p role="alert" className={styles.error}>{error}</p>}
 
           {/* FLUXO 0: CÓDIGO DE VERIFICAÇÃO EM DUAS ETAPAS */}
           {twoFactorToken ? (
@@ -341,7 +382,7 @@ export default function LoginPage() {
                 <label style={{ fontSize: 14.5, fontWeight: 600, color: '#171717', marginBottom: 8, display: 'block' }}>Código de Acesso</label>
                 <input
                   type="text"
-                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   className="form-control-custom"
                   placeholder="000000"
                   value={twoFactorCode}
@@ -356,27 +397,10 @@ export default function LoginPage() {
                 {loading ? 'Verificando...' : 'Confirmar Código →'}
               </button>
 
-              {lockedUser && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    store.setCurrentUser(lockedUser);
-                    router.replace(destinoPosLogin(lockedUser));
-                  }}
-                  style={{
-                    width: '100%', padding: '12px', borderRadius: '12px', display: 'flex', justifyContent: 'center',
-                    alignItems: 'center', gap: 8, fontSize: 15.5, fontWeight: 600, border: '1.5px solid #e5e5e5', cursor: 'pointer',
-                    background: 'transparent', color: '#525252', transition: 'all 0.2s', marginTop: 12
-                  }}
-                >
-                  Pular Verificação (Opcional)
-                </button>
-              )}
-
               <div style={{ marginTop: 20, textAlign: 'center' }}>
                 <button
                   type="button"
-                  onClick={() => { setTwoFactorToken(null); setTwoFactorCode(''); setError(''); setLockedUser(null); }}
+                  onClick={() => { setTwoFactorToken(null); setTwoFactorCode(''); setError(''); }}
                   style={{ background: 'none', border: 'none', color: '#525252', cursor: 'pointer', fontSize: 15.5, textDecoration: 'underline' }}
                 >
                   Voltar para o Login
@@ -467,8 +491,15 @@ export default function LoginPage() {
                   <input className="form-control-custom" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
                     value={code} onChange={event => setCode(event.target.value)} placeholder="6 dígitos" />
                 </label>}
-                <button type="submit" className="btn-primary-custom" disabled={loading || (manageKeys && !supported)}>
-                  {loading ? 'Aguarde…' : manageKeys ? 'Cadastrar chave neste aparelho' : 'Entrar'} <ArrowRight size={18} />
+                <button type="submit" className={`btn-primary-custom ${styles.submit}`} aria-busy={loading} disabled={loading || (manageKeys && !supported)}>
+                  {loginStep ? (
+                    <span className={styles.loginStatus}>
+                      <span className={styles.signal} aria-hidden="true"><i /><i /><i /></span>
+                      {loginStep === 'checking' ? 'Verificando acesso…' : 'Abrindo painel…'}
+                    </span>
+                  ) : (
+                    <>{loading ? 'Aguarde…' : manageKeys ? 'Cadastrar chave neste aparelho' : 'Entrar'} <ArrowRight size={18} /></>
+                  )}
                 </button>
               </form>
               {manageKeys ? (

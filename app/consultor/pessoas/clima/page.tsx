@@ -267,7 +267,7 @@ export default function PessoasClimaPage() {
         <div className="header-actions">
           {saving && <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>Salvando...</span>}
           {!saving && lastSaved && (
-            <span style={{ fontSize: 14, color: '#16a34a', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 14, color: 'var(--dk-tx-16a34a, #16a34a)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <CheckCircle2 size={14} /> Salvo às {lastSaved}
             </span>
           )}
@@ -358,16 +358,16 @@ export default function PessoasClimaPage() {
           </div>
           <div className="kpi-card">
             <div className="kpi-label">eNPS Interno</div>
-            <div className="kpi-value" style={{ color: stats.enps >= 20 ? '#16a34a' : stats.enps >= 0 ? '#eab308' : '#dc2626' }}>
+            <div className="kpi-value" style={{ color: stats.enps >= 20 ? 'var(--dk-tx-16a34a, #16a34a)' : stats.enps >= 0 ? 'var(--dk-tx-eab308, #eab308)' : 'var(--dk-tx-dc2626, #dc2626)' }}>
               {stats.enps}
             </div>
           </div>
           <div className="kpi-card">
             <div className="kpi-label">Distribuição Geral</div>
             <div style={{ fontSize: 14.5, fontWeight: 700, marginTop: 6, display: 'flex', gap: 10 }}>
-              <span style={{ color: '#16a34a' }}>Prom: {stats.totalRespostas ? Math.round((stats.promotores / stats.totalRespostas) * 100) : 0}%</span>
-              <span style={{ color: '#eab308' }}>Pass: {stats.totalRespostas ? Math.round((stats.passivos / stats.totalRespostas) * 100) : 0}%</span>
-              <span style={{ color: '#dc2626' }}>Detr: {stats.totalRespostas ? Math.round((stats.detratores / stats.totalRespostas) * 100) : 0}%</span>
+              <span style={{ color: 'var(--dk-tx-16a34a, #16a34a)' }}>Prom: {stats.totalRespostas ? Math.round((stats.promotores / stats.totalRespostas) * 100) : 0}%</span>
+              <span style={{ color: 'var(--dk-tx-eab308, #eab308)' }}>Pass: {stats.totalRespostas ? Math.round((stats.passivos / stats.totalRespostas) * 100) : 0}%</span>
+              <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)' }}>Detr: {stats.totalRespostas ? Math.round((stats.detratores / stats.totalRespostas) * 100) : 0}%</span>
             </div>
           </div>
         </div>
@@ -403,9 +403,9 @@ export default function PessoasClimaPage() {
                       </strong>
                       <span>
                         <strong>{c.pctMax.toFixed(1)}%</strong> (Média {c.media.toFixed(2)}) ·{' '}
-                        <span style={{ color: '#16a34a' }}>P:{c.prom.toFixed(0)}%</span> /{' '}
-                        <span style={{ color: '#eab308' }}>N:{c.pass.toFixed(0)}%</span> /{' '}
-                        <span style={{ color: '#dc2626' }}>D:{c.detr.toFixed(0)}%</span>
+                        <span style={{ color: 'var(--dk-tx-16a34a, #16a34a)' }}>P:{c.prom.toFixed(0)}%</span> /{' '}
+                        <span style={{ color: 'var(--dk-tx-eab308, #eab308)' }}>N:{c.pass.toFixed(0)}%</span> /{' '}
+                        <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)' }}>D:{c.detr.toFixed(0)}%</span>
                       </span>
                     </div>
                     <div style={{ height: 10, background: 'var(--bg-secondary)', borderRadius: 999, overflow: 'hidden' }}>
@@ -423,9 +423,9 @@ export default function PessoasClimaPage() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))', gap: 18 }}>
               <div className="card" style={{ padding: 18 }}>
-                <h3 style={{ fontSize: 15, fontWeight: 800, color: '#16a34a', display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 12px' }}>
+                <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--dk-tx-16a34a, #16a34a)', display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 12px' }}>
                   <Award size={18} /> TOP 10 Melhores Avaliações
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -444,14 +444,14 @@ export default function PessoasClimaPage() {
                       }}
                     >
                       <span><strong>#{idx + 1}</strong> ({q.categoria}) — {q.texto}</span>
-                      <strong style={{ color: '#16a34a', whiteSpace: 'nowrap' }}>{q.media.toFixed(1)}</strong>
+                      <strong style={{ color: 'var(--dk-tx-16a34a, #16a34a)', whiteSpace: 'nowrap' }}>{q.media.toFixed(1)}</strong>
                     </div>
                   ))}
                 </div>
               </div>
 
               <div className="card" style={{ padding: 18 }}>
-                <h3 style={{ fontSize: 15, fontWeight: 800, color: '#dc2626', display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 12px' }}>
+                <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--dk-tx-dc2626, #dc2626)', display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 12px' }}>
                   <AlertTriangle size={18} /> TOP 10 Piores Avaliações (Prioridade)
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -470,7 +470,7 @@ export default function PessoasClimaPage() {
                       }}
                     >
                       <span><strong>#{idx + 1}</strong> ({q.categoria}) — {q.texto}</span>
-                      <strong style={{ color: '#dc2626', whiteSpace: 'nowrap' }}>{q.media.toFixed(1)}</strong>
+                      <strong style={{ color: 'var(--dk-tx-dc2626, #dc2626)', whiteSpace: 'nowrap' }}>{q.media.toFixed(1)}</strong>
                     </div>
                   ))}
                 </div>
@@ -515,7 +515,7 @@ export default function PessoasClimaPage() {
                                 width: 28,
                                 height: 28,
                                 borderRadius: 6,
-                                border: formNotas[q.id] === n ? '2px solid #fff' : '1px solid var(--border)',
+                                border: formNotas[q.id] === n ? '2px solid var(--dk-bd-ffffff, #fff)' : '1px solid var(--border)',
                                 background:
                                   formNotas[q.id] === n
                                     ? n >= 9
@@ -570,7 +570,7 @@ export default function PessoasClimaPage() {
                         <button
                           onClick={() => handleDeleteResponse(r.id)}
                           title="Remover respondente"
-                          style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 13, marginTop: 2 }}
+                          style={{ background: 'none', border: 'none', color: 'var(--dk-tx-dc2626, #dc2626)', cursor: 'pointer', fontSize: 13, marginTop: 2 }}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -596,7 +596,7 @@ export default function PessoasClimaPage() {
                               style={{
                                 textAlign: 'center',
                                 fontWeight: 700,
-                                color: v >= 9 ? '#16a34a' : v >= 7 ? '#eab308' : '#dc2626',
+                                color: v >= 9 ? 'var(--dk-tx-16a34a, #16a34a)' : v >= 7 ? 'var(--dk-tx-eab308, #eab308)' : 'var(--dk-tx-dc2626, #dc2626)',
                               }}
                             >
                               {v ?? '—'}

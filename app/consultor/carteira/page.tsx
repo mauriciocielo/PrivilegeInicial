@@ -412,7 +412,7 @@ export default function CarteiraEscritorioPage() {
   };
 
   return (
-    <div className="page-body" style={{ padding: '24px 32px', background: '#fdfdfd', minHeight: '100%' }}>
+    <div className="page-body" style={{ padding: '24px 32px', background: 'var(--dk-bg-fdfdfd, #fdfdfd)', minHeight: '100%' }}>
       {/* Cabeçalho Executivo */}
       <div
         style={{
@@ -425,13 +425,13 @@ export default function CarteiraEscritorioPage() {
         }}
       >
         <div>
-          <div style={{ fontSize: 12.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent, #600000)' }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent, var(--dk-tx-600000, #600000))' }}>
             {escritorio ? escritorio.nome : 'Gestão Fiscal Multi-CNPJ'}
           </div>
-          <h1 style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: '#111827', letterSpacing: '-0.02em' }}>
+          <h1 style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: 'var(--dk-tx-111827, #111827)', letterSpacing: '-0.02em' }}>
             Carteira & Fechamento Fiscal
           </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 14, color: '#6b7280' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
             Semáforo de certificados A1, termômetro RBT12 (MEI/Simples), fechamento em 1 clique e equipe do escritório
           </p>
         </div>
@@ -495,7 +495,7 @@ export default function CarteiraEscritorioPage() {
       </div>
 
       {/* Abas */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20, borderBottom: '1px solid #e5e7eb', paddingBottom: 10 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20, borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', paddingBottom: 10 }}>
         <button
           type="button"
           onClick={() => setAba('saude')}
@@ -509,8 +509,8 @@ export default function CarteiraEscritorioPage() {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            background: aba === 'saude' ? 'var(--accent, #600000)' : '#f3f4f6',
-            color: aba === 'saude' ? '#fff' : '#374151',
+            background: aba === 'saude' ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+            color: aba === 'saude' ? '#fff' : 'var(--dk-tx-374151, #374151)',
           }}
         >
           <Activity size={15} />
@@ -531,8 +531,8 @@ export default function CarteiraEscritorioPage() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              background: aba === 'equipe' ? 'var(--accent, #600000)' : '#f3f4f6',
-              color: aba === 'equipe' ? '#fff' : '#374151',
+              background: aba === 'equipe' ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+              color: aba === 'equipe' ? '#fff' : 'var(--dk-tx-374151, #374151)',
             }}
           >
             <Users size={15} />
@@ -553,8 +553,8 @@ export default function CarteiraEscritorioPage() {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            background: aba === 'chamados' ? 'var(--accent, #600000)' : '#f3f4f6',
-            color: aba === 'chamados' ? '#fff' : '#374151',
+            background: aba === 'chamados' ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+            color: aba === 'chamados' ? '#fff' : 'var(--dk-tx-374151, #374151)',
           }}
         >
           <Headphones size={15} />
@@ -574,8 +574,8 @@ export default function CarteiraEscritorioPage() {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            background: aba === 'auditoria' ? 'var(--accent, #600000)' : '#f3f4f6',
-            color: aba === 'auditoria' ? '#fff' : '#374151',
+            background: aba === 'auditoria' ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+            color: aba === 'auditoria' ? '#fff' : 'var(--dk-tx-374151, #374151)',
           }}
         >
           <History size={15} />
@@ -595,8 +595,8 @@ export default function CarteiraEscritorioPage() {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            background: aba === 'raiox' ? 'var(--accent, #600000)' : '#f3f4f6',
-            color: aba === 'raiox' ? '#fff' : '#374151',
+            background: aba === 'raiox' ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+            color: aba === 'raiox' ? '#fff' : 'var(--dk-tx-374151, #374151)',
           }}
         >
           <Sparkles size={15} />
@@ -616,8 +616,8 @@ export default function CarteiraEscritorioPage() {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            background: aba === 'indicacoes' ? 'var(--accent, #600000)' : '#f3f4f6',
-            color: aba === 'indicacoes' ? '#fff' : '#374151',
+            background: aba === 'indicacoes' ? 'var(--accent, #600000)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+            color: aba === 'indicacoes' ? '#fff' : 'var(--dk-tx-374151, #374151)',
           }}
         >
           <Gift size={15} />
@@ -630,42 +630,42 @@ export default function CarteiraEscritorioPage() {
           {/* KPIs Consolidados */}
           {resumo && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 22 }}>
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 18px' }}>
-                <div style={{ fontSize: 12.5, color: '#6b7280', fontWeight: 600 }}>Semáforo da Carteira</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#111827', marginTop: 4 }}>{resumo.totalEmpresas} empresas</div>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 14, padding: '16px 18px' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600 }}>Semáforo da Carteira</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-111827, #111827)', marginTop: 4 }}>{resumo.totalEmpresas} empresas</div>
                 <div style={{ display: 'flex', gap: 10, marginTop: 8, fontSize: 12.5, fontWeight: 700 }}>
-                  <span style={{ color: '#b91c1c' }}>● {resumo.vermelhas} críticas</span>
-                  <span style={{ color: '#b45309' }}>● {resumo.amarelas} atenção</span>
-                  <span style={{ color: '#15803d' }}>● {resumo.verdes} ok</span>
+                  <span style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>● {resumo.vermelhas} críticas</span>
+                  <span style={{ color: 'var(--dk-tx-b45309, #b45309)' }}>● {resumo.amarelas} atenção</span>
+                  <span style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>● {resumo.verdes} ok</span>
                 </div>
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 18px' }}>
-                <div style={{ fontSize: 12.5, color: '#6b7280', fontWeight: 600 }}>Faturamento da Carteira ({competencia})</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--accent, #600000)', marginTop: 4 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 14, padding: '16px 18px' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600 }}>Faturamento da Carteira ({competencia})</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--accent, var(--dk-tx-600000, #600000))', marginTop: 4 }}>
                   {fmt.currency(resumo.faturamentoMesTotal)}
                 </div>
-                <div style={{ fontSize: 12, color: '#6b7280', marginTop: 6 }}>NFS-e prestadas + NF-e emitidas</div>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 6 }}>NFS-e prestadas + NF-e emitidas</div>
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 18px' }}>
-                <div style={{ fontSize: 12.5, color: '#6b7280', fontWeight: 600 }}>RBT12 Consolidado (12m)</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#111827', marginTop: 4 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 14, padding: '16px 18px' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600 }}>RBT12 Consolidado (12m)</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--dk-tx-111827, #111827)', marginTop: 4 }}>
                   {fmt.currency(resumo.rbt12CarteiraTotal)}
                 </div>
-                <div style={{ fontSize: 12, color: resumo.alertasRbt12 > 0 ? '#b91c1c' : '#15803d', fontWeight: 600, marginTop: 6 }}>
+                <div style={{ fontSize: 12, color: resumo.alertasRbt12 > 0 ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-15803d, #15803d)', fontWeight: 600, marginTop: 6 }}>
                   {resumo.alertasRbt12 > 0
                     ? `${resumo.alertasRbt12} empresa(s) perto/acima do teto`
                     : 'Nenhuma empresa perto do teto'}
                 </div>
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 18px' }}>
-                <div style={{ fontSize: 12.5, color: '#6b7280', fontWeight: 600 }}>Certificados A1</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: resumo.certVencidos > 0 ? '#b91c1c' : '#111827', marginTop: 4 }}>
+              <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 14, padding: '16px 18px' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-6b7280, #6b7280)', fontWeight: 600 }}>Certificados A1</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: resumo.certVencidos > 0 ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-111827, #111827)', marginTop: 4 }}>
                   {resumo.certVencidos} vencido(s) · {resumo.certVencendo} vencendo
                 </div>
-                <div style={{ fontSize: 12, color: '#6b7280', marginTop: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 6 }}>
                   {resumo.recorrenciasPendentes > 0
                     ? `${resumo.recorrenciasPendentes} empresa(s) com recorrência pendente`
                     : 'Recorrências em dia no mês'}
@@ -698,9 +698,9 @@ export default function CarteiraEscritorioPage() {
                   style={{
                     padding: '7px 14px',
                     borderRadius: 99,
-                    border: '1px solid #e5e7eb',
-                    background: ativo ? '#111827' : '#fff',
-                    color: ativo ? '#fff' : '#374151',
+                    border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)',
+                    background: ativo ? '#111827' : 'var(--dk-bg-ffffff, #fff)',
+                    color: ativo ? '#fff' : 'var(--dk-tx-374151, #374151)',
                     fontSize: 13,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -713,11 +713,11 @@ export default function CarteiraEscritorioPage() {
           </div>
 
           {/* Tabela Principal */}
-          <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, overflow: 'hidden' }}>
+          <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, overflow: 'hidden' }}>
             {carregando ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>Calculando saúde da carteira e RBT12...</div>
+              <div style={{ padding: 40, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Calculando saúde da carteira e RBT12...</div>
             ) : empresasFiltradas.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>Nenhuma empresa encontrada para este filtro.</div>
+              <div style={{ padding: 40, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Nenhuma empresa encontrada para este filtro.</div>
             ) : (
               <div className="table-wrap">
                 <table>
@@ -772,10 +772,10 @@ export default function CarteiraEscritorioPage() {
                           </td>
 
                           <td>
-                            <div style={{ fontWeight: 700, color: '#111827', fontSize: 14 }}>
+                            <div style={{ fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', fontSize: 14 }}>
                               {emp.nomeFantasia || emp.razaoSocial}
                             </div>
-                            <div style={{ fontSize: 12, color: '#6b7280' }}>
+                            <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                               {formatCnpj(emp.cnpj)} · <strong>{emp.regime}</strong>
                             </div>
                             {emp.alertas.length > 0 && (
@@ -787,35 +787,35 @@ export default function CarteiraEscritorioPage() {
 
                           <td>
                             {emp.statusCertificado === 'vencido' ? (
-                              <span style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13 }}>
+                              <span style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 700, fontSize: 13 }}>
                                 Vencido ({Math.abs(emp.diasCertificado || 0)}d)
                               </span>
                             ) : emp.statusCertificado === 'vencendo' ? (
-                              <span style={{ color: '#b45309', fontWeight: 700, fontSize: 13 }}>
+                              <span style={{ color: 'var(--dk-tx-b45309, #b45309)', fontWeight: 700, fontSize: 13 }}>
                                 Vence em {emp.diasCertificado}d
                               </span>
                             ) : emp.statusCertificado === 'valido' ? (
-                              <span style={{ color: '#15803d', fontWeight: 600, fontSize: 13 }}>
+                              <span style={{ color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600, fontSize: 13 }}>
                                 Válido ({emp.diasCertificado}d)
                               </span>
                             ) : emp.statusCertificado === 'procuracao' ? (
-                              <span style={{ color: '#1d4ed8', fontWeight: 600, fontSize: 13 }}>Procuração</span>
+                              <span style={{ color: 'var(--dk-tx-1d4ed8, #1d4ed8)', fontWeight: 600, fontSize: 13 }}>Procuração</span>
                             ) : (
                               <span style={{ color: '#9ca3af', fontSize: 13 }}>Sem certificado</span>
                             )}
                           </td>
 
                           <td>
-                            <div style={{ fontWeight: 700, color: '#111827', fontSize: 14 }}>
+                            <div style={{ fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', fontSize: 14 }}>
                               {fmt.currency(emp.faturamentoMes)}
                             </div>
-                            <div style={{ fontSize: 11.5, color: '#6b7280' }}>
+                            <div style={{ fontSize: 11.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                               {emp.nfseMesQtd} NFS-e · {emp.nfeEmitMesQtd} NF-e · {emp.nfeRecMesQtd} compras
                             </div>
                           </td>
 
                           <td style={{ minWidth: 190 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: '#111827' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>
                               <span>{fmt.currency(emp.rbt12)}</span>
                               {emp.percentualTeto !== null && (
                                 <span style={{ color: corBar }}>{emp.percentualTeto}%</span>
@@ -823,10 +823,10 @@ export default function CarteiraEscritorioPage() {
                             </div>
                             {emp.tetoRbt12 ? (
                               <div style={{ marginTop: 5 }}>
-                                <div style={{ height: 6, background: '#f3f4f6', borderRadius: 99, overflow: 'hidden' }}>
+                                <div style={{ height: 6, background: 'var(--dk-bg-f3f4f6, #f3f4f6)', borderRadius: 99, overflow: 'hidden' }}>
                                   <div style={{ height: '100%', width: `${pctBar}%`, background: corBar, borderRadius: 99 }} />
                                 </div>
-                                <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+                                <div style={{ fontSize: 11, color: 'var(--dk-tx-6b7280, #6b7280)', marginTop: 2 }}>
                                   Teto {emp.regime}: {fmt.currency(emp.tetoRbt12)}
                                 </div>
                               </div>
@@ -841,7 +841,7 @@ export default function CarteiraEscritorioPage() {
                                 <button
                                   type="button"
                                   className="btn btn-secondary"
-                                  style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: '#b45309', borderColor: '#fde68a', background: '#fffbeb' }}
+                                  style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-b45309, #b45309)', borderColor: 'var(--dk-bd-fde68a, #fde68a)', background: 'var(--dk-bg-fffbeb, #fffbeb)' }}
                                   disabled={enviandoWhatsId !== null}
                                   onClick={() => handleAvisarCliente(emp, 'certificado')}
                                   title="Enviar aviso de renovação de Certificado A1 no WhatsApp do cliente com a assinatura do escritório"
@@ -855,7 +855,7 @@ export default function CarteiraEscritorioPage() {
                                 <button
                                   type="button"
                                   className="btn btn-secondary"
-                                  style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: '#b91c1c', borderColor: '#fecaca', background: '#fef2f2' }}
+                                  style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-b91c1c, #b91c1c)', borderColor: 'var(--dk-bd-fecaca, #fecaca)', background: 'var(--dk-bg-fef2f2, #fef2f2)' }}
                                   disabled={enviandoWhatsId !== null}
                                   onClick={() => handleAvisarCliente(emp, 'rbt12')}
                                   title="Avisar cliente no WhatsApp sobre aproximação/estouro do teto RBT12"
@@ -868,7 +868,7 @@ export default function CarteiraEscritorioPage() {
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: '#6d28d9', borderColor: '#ddd6fe', background: '#f5f3ff' }}
+                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-6d28d9, #6d28d9)', borderColor: 'var(--dk-bd-ddd6fe, #ddd6fe)', background: 'var(--dk-bg-f5f3ff, #f5f3ff)' }}
                                 onClick={() => handleDossiePdf(emp, false)}
                                 title="Baixar Dossiê Executivo Mensal em PDF White-Label (6 meses + Top 5 + RBT12)"
                               >
@@ -879,7 +879,7 @@ export default function CarteiraEscritorioPage() {
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: '#047857', borderColor: '#a7f3d0', background: '#ecfdf5' }}
+                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-047857, #047857)', borderColor: 'var(--dk-bd-a7f3d0, #a7f3d0)', background: 'var(--dk-bg-ecfdf5, #ecfdf5)' }}
                                 disabled={enviandoDossieId !== null}
                                 onClick={() => handleDossiePdf(emp, true)}
                                 title="Enviar Dossiê Executivo PDF White-Label direto no WhatsApp do cliente"
@@ -891,7 +891,7 @@ export default function CarteiraEscritorioPage() {
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: '#1d4ed8', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-1d4ed8, #1d4ed8)', borderColor: 'var(--dk-bd-bfdbfe, #bfdbfe)', background: 'var(--dk-bg-eff6ff, #eff6ff)' }}
                                 disabled={gerandoLinkA1Id !== null}
                                 onClick={() => handleGerarLinkA1(emp, false)}
                                 title="Gerar link white-label para o cliente enviar o próprio Certificado A1 (.pfx)"
@@ -903,7 +903,7 @@ export default function CarteiraEscritorioPage() {
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: '#15803d', borderColor: '#bbf7d0', background: '#f0fdf4' }}
+                                style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-15803d, #15803d)', borderColor: 'var(--dk-bd-bbf7d0, #bbf7d0)', background: 'var(--dk-bg-f0fdf4, #f0fdf4)' }}
                                 disabled={enviandoWhatsId !== null}
                                 onClick={() => handleAvisarCliente(emp, 'resumo')}
                                 title="Enviar resumo mensal de NFS-e no WhatsApp do cliente assinado pelo escritório"
@@ -936,11 +936,11 @@ export default function CarteiraEscritorioPage() {
         <IndiqueContadorTab />
       ) : (
         /* Aba Equipe do Escritório */
-        <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
+        <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 16, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111827' }}>Equipe do Escritório (Auxiliares Fiscais)</h2>
-              <p style={{ margin: '4px 0 0', fontSize: 13.5, color: '#6b7280' }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>Equipe do Escritório (Auxiliares Fiscais)</h2>
+              <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 Crie logins individuais para sua equipe escolhendo quais CNPJs da sua carteira cada auxiliar pode operar. Todos herdam automaticamente sua logo e cores.
               </p>
             </div>
@@ -966,9 +966,9 @@ export default function CarteiraEscritorioPage() {
           </div>
 
           {carregandoEquipe ? (
-            <div style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>Carregando equipe...</div>
+            <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Carregando equipe...</div>
           ) : membros.length === 0 ? (
-            <div style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>Nenhum membro encontrado.</div>
+            <div style={{ padding: 32, textAlign: 'center', color: 'var(--dk-tx-6b7280, #6b7280)' }}>Nenhum membro encontrado.</div>
           ) : (
             <div className="table-wrap">
               <table>
@@ -984,10 +984,10 @@ export default function CarteiraEscritorioPage() {
                 <tbody>
                   {membros.map((m) => (
                     <tr key={m.id}>
-                      <td style={{ fontWeight: 700, color: '#111827' }}>{m.name}</td>
+                      <td style={{ fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>{m.name}</td>
                       <td>
                         <div style={{ fontSize: 13.5 }}>{m.email}</div>
-                        {m.phone && <div style={{ fontSize: 12, color: '#6b7280' }}>{m.phone}</div>}
+                        {m.phone && <div style={{ fontSize: 12, color: 'var(--dk-tx-6b7280, #6b7280)' }}>{m.phone}</div>}
                       </td>
                       <td>
                         <span
@@ -996,14 +996,14 @@ export default function CarteiraEscritorioPage() {
                             borderRadius: 99,
                             fontSize: 12,
                             fontWeight: 700,
-                            background: m.papel === 'admin_escritorio' ? '#eff6ff' : '#f3f4f6',
-                            color: m.papel === 'admin_escritorio' ? '#1d4ed8' : '#374151',
+                            background: m.papel === 'admin_escritorio' ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-f3f4f6, #f3f4f6)',
+                            color: m.papel === 'admin_escritorio' ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--dk-tx-374151, #374151)',
                           }}
                         >
                           {m.papel === 'admin_escritorio' ? 'Administrador' : 'Auxiliar / Operador'}
                         </span>
                       </td>
-                      <td style={{ fontSize: 13, color: '#374151' }}>
+                      <td style={{ fontSize: 13, color: 'var(--dk-tx-374151, #374151)' }}>
                         {m.papel === 'admin_escritorio'
                           ? 'Toda a carteira (ilimitado)'
                           : `${m.empresaIds.length} de ${empresasEquipe.length} empresa(s)`}
@@ -1022,7 +1022,7 @@ export default function CarteiraEscritorioPage() {
                             <button
                               type="button"
                               className="btn btn-secondary"
-                              style={{ fontSize: 12.5, padding: '5px 10px', borderRadius: 8, color: '#b91c1c', borderColor: '#fecaca' }}
+                              style={{ fontSize: 12.5, padding: '5px 10px', borderRadius: 8, color: 'var(--dk-tx-b91c1c, #b91c1c)', borderColor: 'var(--dk-bd-fecaca, #fecaca)' }}
                               onClick={() => handleRemoverMembro(m)}
                             >
                               <Trash2 size={13} />
@@ -1058,7 +1058,7 @@ export default function CarteiraEscritorioPage() {
         >
           <div
             style={{
-              background: '#fff',
+              background: 'var(--dk-bg-ffffff, #fff)',
               borderRadius: 16,
               width: '100%',
               maxWidth: 540,
@@ -1067,17 +1067,17 @@ export default function CarteiraEscritorioPage() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <KeyRound size={17} color="var(--accent, #600000)" />
                 Link Seguro — Envio de Certificado A1
               </h3>
-              <button type="button" onClick={() => setConviteA1Modal(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
+              <button type="button" onClick={() => setConviteA1Modal(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 <X size={20} />
               </button>
             </div>
             <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <p style={{ margin: 0, fontSize: 13.5, color: '#4b5563', lineHeight: 1.55 }}>
+              <p style={{ margin: 0, fontSize: 13.5, color: 'var(--dk-tx-4b5563, #4b5563)', lineHeight: 1.55 }}>
                 Envie o link abaixo para <strong>{conviteA1Modal.empresa.nomeFantasia || conviteA1Modal.empresa.razaoSocial}</strong>.
                 O cliente verá a <strong>sua logo e cores</strong>, subirá o arquivo <code>.pfx</code> + senha direto no cofre criptografado e você receberá um aviso no WhatsApp assim que concluir.
               </p>
@@ -1132,7 +1132,7 @@ export default function CarteiraEscritorioPage() {
         >
           <div
             style={{
-              background: '#fff',
+              background: 'var(--dk-bg-ffffff, #fff)',
               borderRadius: 16,
               width: '100%',
               maxWidth: 560,
@@ -1144,11 +1144,11 @@ export default function CarteiraEscritorioPage() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#111827' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--dk-tx-111827, #111827)' }}>
                 {editandoMembro ? `Editar ${editandoMembro.name}` : 'Novo Auxiliar da Equipe'}
               </h3>
-              <button type="button" onClick={() => setModalMembroAberto(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
+              <button type="button" onClick={() => setModalMembroAberto(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--dk-tx-6b7280, #6b7280)' }}>
                 <X size={20} />
               </button>
             </div>
@@ -1192,7 +1192,7 @@ export default function CarteiraEscritorioPage() {
                 </div>
               </div>
 
-              <div style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: 12 }}>
+              <div style={{ border: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', borderRadius: 12, padding: 12 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
                   <input
                     type="checkbox"

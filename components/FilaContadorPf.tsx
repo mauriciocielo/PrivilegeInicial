@@ -129,17 +129,17 @@ export default function FilaContadorPf() {
             cor: kpis.noPrazoPct === null || kpis.noPrazoPct >= 90 ? '#15803d' : '#b45309',
           },
         ].map((k) => (
-          <div key={k.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>{k.rotulo}</div>
+          <div key={k.rotulo} style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)' }}>
+            <div style={{ fontSize: 11.5, color: 'var(--dk-tx-64748b, #64748b)', fontWeight: 600 }}>{k.rotulo}</div>
             <div style={{ fontSize: 20, fontWeight: 800, color: k.cor }}>{k.valor}</div>
           </div>
         ))}
       </div>
 
       {carregando ? (
-        <div style={{ padding: 18, textAlign: 'center', color: '#64748b' }}>Carregando pedidos...</div>
+        <div style={{ padding: 18, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)' }}>Carregando pedidos...</div>
       ) : visiveis.length === 0 ? (
-        <div style={{ padding: 18, textAlign: 'center', color: '#64748b', fontSize: 13.5 }}>
+        <div style={{ padding: 18, textAlign: 'center', color: 'var(--dk-tx-64748b, #64748b)', fontSize: 13.5 }}>
           Nenhum pedido em aberto. Quando um cliente pedir &quot;emitir meu DAS&quot; ou a revisão do IRPF no Léo, ele aparece aqui.
         </div>
       ) : (
@@ -154,27 +154,27 @@ export default function FilaContadorPf() {
                   padding: 12,
                   borderRadius: 10,
                   border: `1px solid ${p.atrasado ? '#fca5a5' : '#e2e8f0'}`,
-                  background: p.atrasado ? '#fef2f2' : '#fff',
+                  background: p.atrasado ? 'var(--dk-bg-fef2f2, #fef2f2)' : 'var(--dk-bg-ffffff, #fff)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                   <div style={{ fontWeight: 800, fontSize: 14 }}>
                     {ROTULO_TIPO[p.tipo] || p.tipo} · {p.nome}{' '}
-                    <span style={{ fontWeight: 500, color: '#64748b', fontSize: 12.5 }}>({p.phone})</span>
+                    <span style={{ fontWeight: 500, color: 'var(--dk-tx-64748b, #64748b)', fontSize: 12.5 }}>({p.phone})</span>
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
                     <span style={{ padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: st.bg, color: st.cor }}>{st.texto}</span>
                     {p.atrasado && (
-                      <span style={{ padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: '#fee2e2', color: '#b91c1c' }}>Atrasado</span>
+                      <span style={{ padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: 'var(--dk-bg-fee2e2, #fee2e2)', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>Atrasado</span>
                     )}
                     {p.clienteAvisado && (
-                      <span style={{ padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: '#dcfce7', color: '#166534' }}>Cliente avisado</span>
+                      <span style={{ padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: 'var(--dk-bg-dcfce7, #dcfce7)', color: 'var(--dk-tx-166534, #166534)' }}>Cliente avisado</span>
                     )}
                   </div>
                 </div>
-                <div style={{ fontSize: 12.5, color: '#475569', marginTop: 4, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--dk-tx-475569, #475569)', marginTop: 4, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
                   <span>Aberto em {dataHora(p.criadoEm)}</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: p.atrasado ? '#b91c1c' : '#475569', fontWeight: p.atrasado ? 700 : 400 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: p.atrasado ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-475569, #475569)', fontWeight: p.atrasado ? 700 : 400 }}>
                     <Clock size={12} /> Prazo {dataHora(p.prazoEm)}
                   </span>
                   {p.concluidoEm && <span>Concluído em {dataHora(p.concluidoEm)}</span>}
@@ -214,14 +214,14 @@ export default function FilaContadorPf() {
                       type="button"
                       className="btn btn-secondary"
                       disabled={salvandoId === p.id}
-                      style={{ fontSize: 12.5, color: '#b91c1c' }}
+                      style={{ fontSize: 12.5, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                       onClick={() => atualizar(p, 'cancelado')}
                     >
                       Cancelar
                     </button>
                   </div>
                 ) : (
-                  p.observacao && <div style={{ fontSize: 12.5, marginTop: 6, color: '#475569' }}>📝 {p.observacao}</div>
+                  p.observacao && <div style={{ fontSize: 12.5, marginTop: 6, color: 'var(--dk-tx-475569, #475569)' }}>📝 {p.observacao}</div>
                 )}
               </div>
             );

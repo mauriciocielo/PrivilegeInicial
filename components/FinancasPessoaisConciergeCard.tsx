@@ -109,13 +109,13 @@ export default function FinancasPessoaisConciergeCard({ onAtualizarPainel }: { o
   };
 
   return (
-    <div style={{ background: '#fff', border: '1px solid var(--border, #e6e4de)', borderRadius: 16, padding: 20, marginBottom: 20 }}>
+    <div style={{ background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 16, padding: 20, marginBottom: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
         <div>
-          <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: 'var(--accent, #600000)', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: 'var(--accent, var(--dk-tx-600000, #600000))', display: 'flex', alignItems: 'center', gap: 7 }}>
             <Compass size={18} /> Concierge 360° — Pesquisas, Viagens & Simulações no Bolso Real
           </h3>
-          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-muted, #6e6c66)' }}>
+          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
             Pesquise hotéis baratos, viagens completas (carro vs ônibus vs aéreo), preços, compras do mês ou financiamento vs consórcio — tudo já cruzado com seu saldo real.
           </p>
         </div>
@@ -154,9 +154,9 @@ export default function FinancasPessoaisConciergeCard({ onAtualizarPainel }: { o
               fontSize: 11.5,
               padding: '4px 10px',
               borderRadius: 99,
-              border: '1px solid var(--border, #e6e4de)',
-              background: 'var(--bg-card2, #f3f2ee)',
-              color: 'var(--text-secondary, #4a4945)',
+              border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+              background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))',
+              color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
               cursor: 'pointer',
               fontWeight: 600,
             }}
@@ -167,7 +167,7 @@ export default function FinancasPessoaisConciergeCard({ onAtualizarPainel }: { o
       </div>
 
       {planos.length === 0 ? (
-        <div style={{ padding: 16, borderRadius: 10, background: 'var(--bg-card2, #f3f2ee)', fontSize: 13, color: 'var(--text-muted, #6e6c66)' }}>
+        <div style={{ padding: 16, borderRadius: 10, background: 'var(--bg-card2, var(--dk-bg-f3f2ee, #f3f2ee))', fontSize: 13, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
           Nenhuma pesquisa salva ainda. Faça uma pergunta acima ou pelo WhatsApp (ex.: <em>&quot;Acha um hotel barato em Florianópolis&quot;</em>).
         </div>
       ) : (
@@ -175,11 +175,11 @@ export default function FinancasPessoaisConciergeCard({ onAtualizarPainel }: { o
           {planos.map((p) => {
             const aberto = abertoId === p.id;
             return (
-              <div key={p.id} style={{ border: '1px solid var(--border, #e6e4de)', borderRadius: 12, padding: 14, background: '#fffdf9' }}>
+              <div key={p.id} style={{ border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))', borderRadius: 12, padding: 14, background: 'var(--dk-bg-fffdf9, #fffdf9)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <div style={{ cursor: 'pointer', flex: 1 }} onClick={() => setAbertoId(aberto ? null : p.id)}>
-                    <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary, #141413)' }}>{p.titulo}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted, #6e6c66)' }}>
+                    <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>{p.titulo}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                       {new Date(p.createdAt).toLocaleString('pt-BR')}
                       {p.valorTotal > 0 ? ` · Orçamento estimado: ${fmtBRL(p.valorTotal)}` : ''}
                     </div>
@@ -235,8 +235,8 @@ export default function FinancasPessoaisConciergeCard({ onAtualizarPainel }: { o
                 </div>
 
                 {aberto && (
-                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border, #e6e4de)' }}>
-                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.55, color: 'var(--text-primary, #141413)' }}>
+                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))' }}>
+                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.55, color: 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                       {p.respostaTexto}
                     </div>
                     {p.links.length > 0 && (
@@ -250,9 +250,9 @@ export default function FinancasPessoaisConciergeCard({ onAtualizarPainel }: { o
                             style={{
                               fontSize: 12,
                               fontWeight: 700,
-                              color: '#1d4ed8',
-                              background: '#eff6ff',
-                              border: '1px solid #bfdbfe',
+                              color: 'var(--dk-tx-1d4ed8, #1d4ed8)',
+                              background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                              border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
                               padding: '4px 10px',
                               borderRadius: 8,
                               textDecoration: 'none',

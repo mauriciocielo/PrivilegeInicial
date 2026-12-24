@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 450">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .sun {
+        animation: sunrise 2.6s cubic-bezier(.22,.7,.25,1) both,
+                   floatSun 9s 2.6s ease-in-out infinite;
+      }
+      .halo { animation: trace 2s .35s ease-in-out both; }
+      .filigree {
+        animation: align 1.8s .25s ease-out both,
+                   drift 12s 2.05s ease-in-out infinite;
+      }
+      .glint { animation: climb 5s 1.5s ease-in-out infinite; }
+    }
+    @keyframes floatSun {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(-5px, -14px); }
+    }
+    @keyframes drift {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(10px); }
+    }
+    @keyframes sunrise {
+      from { transform: translate(-12px, 90px); opacity: .25; }
+      to { transform: translate(0, 0); opacity: 1; }
+    }
+    @keyframes trace {
+      from { stroke-dashoffset: 660; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes align {
+      from { transform: translateX(30px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    @keyframes climb {
+      0% { stroke-dashoffset: 76; opacity: 0; }
+      22%, 72% { opacity: 1; }
+      100% { stroke-dashoffset: -420; opacity: 0; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="wine" x2="1" y2=".5"><stop stop-color="#350007"/><stop offset="1" stop-color="#811e24"/></linearGradient>
+    <pattern id="lines" width="5" height="5" patternUnits="userSpaceOnUse"><path stroke="#dfbc80" stroke-width=".8" d="M1 0v5"/></pattern>
+    <path id="arch" fill-rule="evenodd" d="M0 450V188a140 140 0 0 1 280 0v262h-64V188a76 76 0 0 0-152 0v262Z"/>
+  </defs>
+  <rect width="480" height="450" fill="#efe9de"/>
+  <g class="sun">
+    <circle cx="322" cy="143" r="91" fill="#c5a364"/>
+    <circle class="halo" cx="322" cy="143" r="105" fill="none" stroke="#b89351" stroke-dasharray="660"/>
+  </g>
+  <use href="#arch" x="165" y="130" fill="#d2bd99"/>
+  <use href="#arch" x="68" fill="url(#wine)"/>
+  <use class="filigree" href="#arch" x="38" fill="url(#lines)"/>
+  <path fill="#600000" d="M128 450v-34h54v-34h54v-34h54v-34h54v-34h54v-34h82v204Z"/>
+  <path id="rails" fill="none" d="M128 450 480 228M196 450 480 271M264 450 480 314M332 450 480 357M400 450 480 400"/>
+  <use href="#rails" stroke="#dfbc80"/>
+  <use class="glint" href="#rails" stroke="#fff0bb" stroke-width="2" stroke-linecap="round" stroke-dasharray="76 520" opacity="0"/>
+</svg>

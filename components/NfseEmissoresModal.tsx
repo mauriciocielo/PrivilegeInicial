@@ -425,21 +425,21 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
           display: 'flex',
           flexDirection: 'column',
           borderRadius: 14,
-          border: '1px solid var(--border, #e6e4de)',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
           boxShadow: '0 22px 60px rgba(20, 20, 19, 0.28)',
         }}
       >
         {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
         <div
           style={{
-            background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
-            color: 'var(--text-primary, #141413)',
+            background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
+            color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
             padding: '12px 18px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 12,
-            borderBottom: '1px solid var(--border, #e6e4de)',
+            borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
             flexShrink: 0,
           }}
         >
@@ -451,7 +451,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                 borderRadius: 8,
                 background: 'rgba(96, 0, 0, 0.08)',
                 border: '1px solid rgba(96, 0, 0, 0.18)',
-                color: 'var(--accent, #600000)',
+                color: 'var(--accent, var(--dk-tx-600000, #600000))',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -461,10 +461,10 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
               <Building2 size={16} />
             </span>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
                 Trocar Empresa · Emissores NFS-e
               </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', marginTop: 1 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginTop: 1 }}>
                 {escritorioNome
                   ? `Ambiente isolado: ${escritorioNome} · ${totalProntas} pronta(s) para emitir`
                   : `${totalProntas} empresa(s) pronta(s) para emitir de ${(empresas || []).length} cadastrada(s)`}
@@ -481,9 +481,9 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
               width: 30,
               height: 30,
               borderRadius: 8,
-              background: 'var(--bg-card2, #faf9f6)',
-              border: '1px solid var(--border, #e6e4de)',
-              color: 'var(--text-secondary, #4a4945)',
+              background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+              border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+              color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -499,8 +499,8 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
         <div
           style={{
             padding: '8px 16px',
-            background: 'var(--bg-card2, #faf9f6)',
-            borderBottom: '1px solid var(--border, #e6e4de)',
+            background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+            borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -517,8 +517,8 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
               borderRadius: 8,
               fontSize: 12,
               fontWeight: abaModal === 'empresas' ? 700 : 500,
-              background: abaModal === 'empresas' ? '#ffffff' : 'transparent',
-              color: abaModal === 'empresas' ? 'var(--accent, #600000)' : 'var(--text-secondary)',
+              background: abaModal === 'empresas' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
+              color: abaModal === 'empresas' ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-secondary)',
               border: abaModal === 'empresas' ? '1px solid var(--border)' : '1px solid transparent',
               boxShadow: abaModal === 'empresas' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
               cursor: 'pointer',
@@ -539,8 +539,8 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
               borderRadius: 8,
               fontSize: 12,
               fontWeight: abaModal === 'procuracoes' ? 700 : 500,
-              background: abaModal === 'procuracoes' ? '#ffffff' : 'transparent',
-              color: abaModal === 'procuracoes' ? 'var(--accent, #600000)' : 'var(--text-secondary)',
+              background: abaModal === 'procuracoes' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
+              color: abaModal === 'procuracoes' ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-secondary)',
               border: abaModal === 'procuracoes' ? '1px solid var(--border)' : '1px solid transparent',
               boxShadow: abaModal === 'procuracoes' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
               cursor: 'pointer',
@@ -562,8 +562,8 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                 borderRadius: 8,
                 fontSize: 12,
                 fontWeight: abaModal === 'certificados' ? 700 : 500,
-                background: abaModal === 'certificados' ? '#ffffff' : 'transparent',
-                color: abaModal === 'certificados' ? 'var(--accent, #600000)' : 'var(--text-secondary)',
+                background: abaModal === 'certificados' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
+                color: abaModal === 'certificados' ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-secondary)',
                 border: abaModal === 'certificados' ? '1px solid var(--border)' : '1px solid transparent',
                 boxShadow: abaModal === 'certificados' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
                 cursor: 'pointer',
@@ -583,9 +583,9 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
         </div>
 
         {/* 3. Conteúdo Dinâmico das Abas */}
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', background: 'var(--bg-card, #ffffff)' }}>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))' }}>
           {erro && (
-            <div style={{ padding: '8px 16px', background: '#fef2f2', borderBottom: '1px solid #fecaca', fontSize: 12.5, color: '#991b1b' }}>
+            <div style={{ padding: '8px 16px', background: 'var(--dk-bg-fef2f2, #fef2f2)', borderBottom: '1px solid var(--dk-bd-fecaca, #fecaca)', fontSize: 12.5, color: 'var(--dk-tx-991b1b, #991b1b)' }}>
               {erro}
             </div>
           )}
@@ -596,8 +596,8 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
               <div
                 style={{
                   padding: '10px 16px',
-                  background: 'var(--bg-card2, #faf9f6)',
-                  borderBottom: '1px solid var(--border, #e6e4de)',
+                  background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+                  borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                   display: 'flex',
                   gap: 8,
                   alignItems: 'center',
@@ -627,7 +627,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                     padding: '0 8px',
                     height: 31,
                     borderRadius: 7,
-                    background: '#ffffff',
+                    background: 'var(--dk-bg-ffffff, #ffffff)',
                     border: '1px solid var(--border)',
                     whiteSpace: 'nowrap',
                   }}
@@ -706,7 +706,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                                 </span>
                               )}
                               {(e.usuariosCliente?.length || 0) > 0 && (
-                                <span style={{ color: '#15803d' }}>
+                                <span style={{ color: 'var(--dk-tx-15803d, #15803d)' }}>
                                   · Login: {e.usuariosCliente!.map(u => u.email).join(', ')}
                                 </span>
                               )}
@@ -849,7 +849,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {cnpjsColados.validos.length} CNPJ(s) válido(s)
-                      {qtdJaAdicionados > 0 && <span style={{ color: '#15803d' }}> · {qtdJaAdicionados} já adicionado(s)</span>}
+                      {qtdJaAdicionados > 0 && <span style={{ color: 'var(--dk-tx-15803d, #15803d)' }}> · {qtdJaAdicionados} já adicionado(s)</span>}
                       {cnpjsNovos.length > 0 && <span> · <strong>{cnpjsNovos.length} novo(s)</strong></span>}
                       {cnpjsColados.invalidos.length > 0 && <span style={{ color: 'var(--red)' }}> · inválidos: {cnpjsColados.invalidos.join(', ')}</span>}
                     </span>
@@ -865,9 +865,9 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                     </button>
                   </div>
                   {resultados.length > 0 && (
-                    <div style={{ marginTop: 10, fontSize: 12, maxHeight: 160, overflowY: 'auto', background: '#fff', border: '1px solid var(--border-light)', borderRadius: 8, padding: 10 }}>
+                    <div style={{ marginTop: 10, fontSize: 12, maxHeight: 160, overflowY: 'auto', background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border-light)', borderRadius: 8, padding: 10 }}>
                       {resultados.map(r => (
-                        <div key={r.cnpj} style={{ color: r.ok ? '#15803d' : 'var(--red)', marginBottom: 3 }}>{r.ok ? '✓' : '✕'} {r.texto}</div>
+                        <div key={r.cnpj} style={{ color: r.ok ? 'var(--dk-tx-15803d, #15803d)' : 'var(--red)', marginBottom: 3 }}>{r.ok ? '✓' : '✕'} {r.texto}</div>
                       ))}
                     </div>
                   )}
@@ -897,7 +897,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                   }}
                   style={{
                     border: `2px dashed ${arrastandoCert ? 'var(--accent)' : 'var(--border-dark, #cbd5e1)'}`,
-                    background: arrastandoCert ? 'rgba(96,0,0,0.05)' : 'var(--bg-card, #fff)',
+                    background: arrastandoCert ? 'rgba(96,0,0,0.05)' : 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
                     borderRadius: 10,
                     padding: '16px',
                     display: 'flex',
@@ -974,7 +974,7 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                             display: 'flex',
                             alignItems: 'center',
                             gap: 8,
-                            background: 'var(--bg-card, #fff)',
+                            background: 'var(--bg-card, var(--dk-bg-ffffff, #fff))',
                             border: '1px solid var(--border-light)',
                             borderRadius: 8,
                             padding: '5px 10px',
@@ -1013,9 +1013,9 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
                 )}
 
                 {resultadosLoteCert.length > 0 && (
-                  <div style={{ marginTop: 10, fontSize: 12, maxHeight: 160, overflowY: 'auto', background: '#fff', border: '1px solid var(--border-light)', borderRadius: 8, padding: 10 }}>
+                  <div style={{ marginTop: 10, fontSize: 12, maxHeight: 160, overflowY: 'auto', background: 'var(--dk-bg-ffffff, #fff)', border: '1px solid var(--border-light)', borderRadius: 8, padding: 10 }}>
                     {resultadosLoteCert.map((r) => (
-                      <div key={r.id} style={{ color: r.ok ? '#15803d' : 'var(--red)', marginBottom: 3 }}>
+                      <div key={r.id} style={{ color: r.ok ? 'var(--dk-tx-15803d, #15803d)' : 'var(--red)', marginBottom: 3 }}>
                         {r.ok ? '✓' : '✕'} {r.texto}
                       </div>
                     ))}
@@ -1035,8 +1035,8 @@ export default function NfseEmissoresModal({ empresaAtualId, onFechar, onSelecio
             alignItems: 'center',
             gap: 10,
             padding: '7px 16px',
-            background: 'var(--bg-card2, #faf9f6)',
-            borderTop: '1px solid var(--border, #e6e4de)',
+            background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+            borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
             fontSize: 11.5,
             color: 'var(--text-muted)',
             flexShrink: 0,

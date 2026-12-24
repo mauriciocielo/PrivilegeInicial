@@ -71,7 +71,7 @@ const itemMenuDropdownStyle: React.CSSProperties = {
   borderRadius: 8,
   fontSize: 14.5,
   fontWeight: 500,
-  color: '#1f2937',
+  color: 'var(--dk-tx-1f2937, #1f2937)',
   display: 'flex',
   alignItems: 'center',
   gap: 10,
@@ -158,7 +158,7 @@ function CartaoResumoNfse({ rotulo, valor, sub, acento, badge, icone, tomIcone =
       >
         {valor}
       </div>
-      <div style={{ fontSize: 13, color: obsidian ? '#b5b2a8' : 'var(--text-secondary, #4a4945)' }}>{sub}</div>
+      <div style={{ fontSize: 13, color: obsidian ? '#b5b2a8' : 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))' }}>{sub}</div>
     </div>
   );
 }
@@ -190,7 +190,7 @@ function MaisDetalhes({ aberto, forcado, onAlternar, rotulo, resumo, children }:
         style={{
           display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left',
           background: 'none', border: 'none', padding: '6px 0', cursor: forcado ? 'default' : 'pointer',
-          fontSize: 14.5, fontWeight: 600, color: '#374151',
+          fontSize: 14.5, fontWeight: 600, color: 'var(--dk-tx-374151, #374151)',
         }}
       >
         {visivel ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
@@ -213,7 +213,7 @@ function OpcaoNota({ marcado, onAlterar, titulo, descricao, desabilitado, childr
   return (
     <div style={{
       border: `1px solid ${marcado ? 'var(--accent-border)' : 'var(--border)'}`,
-      background: marcado ? '#fff' : 'transparent',
+      background: marcado ? 'var(--dk-bg-ffffff, #fff)' : 'transparent',
       borderRadius: 10,
       marginBottom: 10,
       opacity: desabilitado ? 0.6 : 1,
@@ -2274,7 +2274,7 @@ export default function NfsePainel({
       className="nfse-ui"
       style={{
         padding: embutido ? 0 : '14px 20px 24px',
-        background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+        background: embutido ? 'transparent' : 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
         minHeight: embutido ? undefined : '100%',
       }}
     >
@@ -2284,8 +2284,8 @@ export default function NfsePainel({
           maxWidth: 1480,
           margin: '0 auto',
           borderRadius: 14,
-          border: '1px solid var(--border, #e6e4de)',
-          background: 'var(--bg-card, #ffffff)',
+          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
           boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
           overflow: 'hidden',
         }}
@@ -2305,15 +2305,15 @@ export default function NfsePainel({
             {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
             <div
               style={{
-                background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
-                color: 'var(--text-primary, #141413)',
+                background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
+                color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
                 padding: '11px 18px',
                 display: 'flex',
                 flexWrap: 'wrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: 12,
-                borderBottom: '1px solid var(--border, #e6e4de)',
+                borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -2325,7 +2325,7 @@ export default function NfsePainel({
                       borderRadius: 8,
                       background: 'rgba(96, 0, 0, 0.08)',
                       border: '1px solid rgba(96, 0, 0, 0.18)',
-                      color: 'var(--accent, #600000)',
+                      color: 'var(--accent, var(--dk-tx-600000, #600000))',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -2335,10 +2335,10 @@ export default function NfsePainel({
                     <ReceiptText size={16} />
                   </span>
                   <div>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
                       Emissor NFS-e · Selecione a Empresa
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)' }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
                       Módulo independente — escolha qualquer cliente ou emissor por procuração para operar
                     </div>
                   </div>
@@ -2361,8 +2361,8 @@ export default function NfsePainel({
             <div
               style={{
                 padding: '10px 16px',
-                background: 'var(--bg-card2, #faf9f6)',
-                borderBottom: '1px solid var(--border, #e6e4de)',
+                background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+                borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
@@ -2466,8 +2466,8 @@ export default function NfsePainel({
                 alignItems: 'center',
                 gap: 10,
                 padding: '7px 16px',
-                background: 'var(--bg-card2, #faf9f6)',
-                borderTop: '1px solid var(--border, #e6e4de)',
+                background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+                borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 fontSize: 11.5,
                 color: 'var(--text-muted)',
               }}
@@ -2491,7 +2491,7 @@ export default function NfsePainel({
         className="nfse-ui"
         style={{
           padding: embutido ? 0 : '14px 20px 24px',
-          background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+          background: embutido ? 'transparent' : 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
           minHeight: embutido ? undefined : '100%',
         }}
       >
@@ -2501,8 +2501,8 @@ export default function NfsePainel({
             maxWidth: 1480,
             margin: '0 auto',
             borderRadius: 14,
-            border: '1px solid var(--border, #e6e4de)',
-            background: 'var(--bg-card, #ffffff)',
+            border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+            background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
             boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
             overflow: 'visible',
           }}
@@ -2510,8 +2510,8 @@ export default function NfsePainel({
           {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
           <div
             style={{
-              background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
-              color: 'var(--text-primary, #141413)',
+              background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
+              color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
               padding: '11px 18px',
               borderRadius: '13px 13px 0 0',
               display: 'flex',
@@ -2519,7 +2519,7 @@ export default function NfsePainel({
               justifyContent: 'space-between',
               alignItems: 'center',
               gap: 12,
-              borderBottom: '1px solid var(--border, #e6e4de)',
+              borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flexWrap: 'wrap' }}>
@@ -2531,7 +2531,7 @@ export default function NfsePainel({
                     borderRadius: 8,
                     background: 'rgba(96, 0, 0, 0.08)',
                     border: '1px solid rgba(96, 0, 0, 0.18)',
-                    color: 'var(--accent, #600000)',
+                    color: 'var(--accent, var(--dk-tx-600000, #600000))',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -2542,7 +2542,7 @@ export default function NfsePainel({
                 </span>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
                       NFS-e · Emissão &amp; Conferência
                     </span>
                     {emProducao ? (
@@ -2553,9 +2553,9 @@ export default function NfsePainel({
                           gap: 4,
                           fontSize: 10.5,
                           fontWeight: 700,
-                          color: '#15803d',
-                          background: '#f0fdf4',
-                          border: '1px solid #bbf7d0',
+                          color: 'var(--dk-tx-15803d, #15803d)',
+                          background: 'var(--dk-bg-f0fdf4, #f0fdf4)',
+                          border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)',
                           padding: '1px 7px',
                           borderRadius: 99,
                         }}
@@ -2570,9 +2570,9 @@ export default function NfsePainel({
                           gap: 4,
                           fontSize: 10.5,
                           fontWeight: 700,
-                          color: '#b45309',
-                          background: '#fffbeb',
-                          border: '1px solid #fde68a',
+                          color: 'var(--dk-tx-b45309, #b45309)',
+                          background: 'var(--dk-bg-fffbeb, #fffbeb)',
+                          border: '1px solid var(--dk-bd-fde68a, #fde68a)',
                           padding: '1px 7px',
                           borderRadius: 99,
                         }}
@@ -2591,9 +2591,9 @@ export default function NfsePainel({
                         fontSize: 11.5,
                         fontWeight: 600,
                         padding: '0 8px',
-                        background: '#ffffff',
-                        color: 'var(--text-primary, #141413)',
-                        borderColor: 'var(--border, #e6e4de)',
+                        background: 'var(--dk-bg-ffffff, #ffffff)',
+                        color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
+                        borderColor: 'var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                         borderRadius: 6,
                       }}
                       aria-label="Empresa emissora"
@@ -2624,7 +2624,7 @@ export default function NfsePainel({
                           border: 'none',
                           padding: 0,
                           fontSize: 11.5,
-                          color: 'var(--text-secondary, #4a4945)',
+                          color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))',
                           fontWeight: 600,
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -2635,7 +2635,7 @@ export default function NfsePainel({
                       >
                         <span>{empresa?.razaoSocial || empresa?.nomeFantasia}</span>
                         {empresa?.cnpj && (
-                          <span style={{ fontWeight: 400, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums' }}>
+                          <span style={{ fontWeight: 400, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontVariantNumeric: 'tabular-nums' }}>
                             · {formatarCnpj(empresa.cnpj)}
                           </span>
                         )}
@@ -2645,7 +2645,7 @@ export default function NfsePainel({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 2,
-                              color: 'var(--accent, #600000)',
+                              color: 'var(--accent, var(--dk-tx-600000, #600000))',
                               background: 'rgba(96, 0, 0, 0.06)',
                               border: '1px solid rgba(96, 0, 0, 0.16)',
                               borderRadius: 99,
@@ -2680,8 +2680,8 @@ export default function NfsePainel({
                               zIndex: 120,
                               width: 390,
                               maxWidth: '90vw',
-                              background: '#ffffff',
-                              border: '1px solid var(--border, #e6e4de)',
+                              background: 'var(--dk-bg-ffffff, #ffffff)',
+                              border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                               borderRadius: 12,
                               boxShadow: '0 16px 36px -6px rgba(20, 20, 19, 0.18)',
                               overflow: 'hidden',
@@ -2721,7 +2721,7 @@ export default function NfsePainel({
                                       padding: '7px 12px',
                                       border: 'none',
                                       borderBottom: '1px solid var(--border-light)',
-                                      background: ativa ? 'rgba(96, 0, 0, 0.06)' : '#ffffff',
+                                      background: ativa ? 'rgba(96, 0, 0, 0.06)' : 'var(--dk-bg-ffffff, #ffffff)',
                                       cursor: 'pointer',
                                       display: 'flex',
                                       justifyContent: 'space-between',
@@ -2740,9 +2740,9 @@ export default function NfsePainel({
                                     {ativa ? (
                                       <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}>Atual</span>
                                     ) : emp.nfseConfig?.procuracaoStatus === 'ativa' ? (
-                                      <span style={{ fontSize: 10, fontWeight: 600, color: '#15803d', flexShrink: 0 }}>Procuração</span>
+                                      <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--dk-tx-15803d, #15803d)', flexShrink: 0 }}>Procuração</span>
                                     ) : emp.nfseConfig?.usarProcuracao === false && emp.nfseConfig?.certValidoAte ? (
-                                      <span style={{ fontSize: 10, fontWeight: 600, color: '#0c5ba8', flexShrink: 0 }}>Cert. A1</span>
+                                      <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--dk-tx-0c5ba8, #0c5ba8)', flexShrink: 0 }}>Cert. A1</span>
                                     ) : null}
                                   </button>
                                 );
@@ -2842,8 +2842,8 @@ export default function NfsePainel({
                       top: 'calc(100% + 8px)',
                       right: 0,
                       zIndex: 100,
-                      background: '#ffffff',
-                      border: '1px solid var(--border, #e6e4de)',
+                      background: 'var(--dk-bg-ffffff, #ffffff)',
+                      border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                       borderRadius: 12,
                       padding: '6px',
                       minWidth: 255,
@@ -2962,7 +2962,7 @@ export default function NfsePainel({
                     {!modoCliente && (
                       <button
                         type="button"
-                        style={{ ...itemMenuDropdownStyle, color: '#b91c1c' }}
+                        style={{ ...itemMenuDropdownStyle, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                         onClick={() => { setShowMenuFerramentas(false); handleLimparSemChave(); }}
                       >
                         <Trash2 size={15} color="#b91c1c" /> Limpar Rascunhos
@@ -2978,11 +2978,11 @@ export default function NfsePainel({
           {erroConfig && (
             <div
               style={{
-                background: '#fef2f2',
-                borderBottom: '1px solid #fecaca',
+                background: 'var(--dk-bg-fef2f2, #fef2f2)',
+                borderBottom: '1px solid var(--dk-bd-fecaca, #fecaca)',
                 padding: '8px 16px',
                 fontSize: 12.5,
-                color: '#991b1b',
+                color: 'var(--dk-tx-991b1b, #991b1b)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
@@ -2997,8 +2997,8 @@ export default function NfsePainel({
           <div
             style={{
               padding: '10px 16px',
-              background: 'var(--bg-card2, #faf9f6)',
-              borderBottom: '1px solid var(--border, #e6e4de)',
+              background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+              borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
@@ -3137,7 +3137,7 @@ export default function NfsePainel({
                     padding: '0 11px',
                     fontSize: 12,
                     borderColor: analiseIaVisivel ? 'var(--accent, #600000)' : undefined,
-                    color: analiseIaVisivel ? 'var(--accent, #600000)' : undefined,
+                    color: analiseIaVisivel ? 'var(--accent, var(--dk-tx-600000, #600000))' : undefined,
                   }}
                 >
                   <Sparkles size={12} /> {analiseIaVisivel ? 'Ocultar IA' : 'Análise IA'}
@@ -3253,7 +3253,7 @@ export default function NfsePainel({
                 {excluiveisSelecionadas.length > 0 && (
                   <button
                     className="btn btn-secondary"
-                    style={{ height: 29, padding: '0 10px', borderColor: '#fca5a5', color: '#b91c1c', fontSize: 12 }}
+                    style={{ height: 29, padding: '0 10px', borderColor: 'var(--dk-bd-fca5a5, #fca5a5)', color: 'var(--dk-tx-b91c1c, #b91c1c)', fontSize: 12 }}
                     onClick={() => handleExcluirSemChave(excluiveisSelecionadas)}
                     disabled={!!transmitindoId || !!progressoLote}
                   >
@@ -3313,12 +3313,12 @@ export default function NfsePainel({
                   <tr>
                     <td colSpan={8}>
                       <div style={{ padding: '44px 20px', textAlign: 'center' }}>
-                        <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, #141413)', marginBottom: 4 }}>
+                        <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', marginBottom: 4 }}>
                           {papelFiltro === 'tomadas'
                             ? 'Nenhum serviço tomado encontrado neste período'
                             : 'Nenhuma nota fiscal emitida encontrada neste período'}
                         </h3>
-                        <p style={{ fontSize: 12.5, color: 'var(--text-muted, #6e6c66)', margin: 0 }}>
+                        <p style={{ fontSize: 12.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', margin: 0 }}>
                           {papelFiltro === 'tomadas'
                             ? 'Clique em "Buscar no ADN" no topo para sincronizar os serviços tomados.'
                             : 'Crie uma nota manual, busque notas no ADN ou ajuste o filtro de período.'}
@@ -3353,12 +3353,12 @@ export default function NfsePainel({
                             onChange={() => alternarSelecao(n.id)}
                           />
                         </td>
-                        <td style={{ padding: '6px 10px', fontWeight: 700, fontSize: 12.5, color: 'var(--text-primary, #141413)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '6px 10px', fontWeight: 700, fontSize: 12.5, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                           {n.status === 'rascunho' ? <span style={{ color: 'var(--text-muted, #9ca3af)' }}>—</span> : n.numero}
                         </td>
                         <td style={{ padding: '6px 10px', whiteSpace: 'nowrap' }}>
-                          <div style={{ fontSize: 12, color: 'var(--text-primary, #141413)', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmt.date(n.dataEmissao)}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums' }}>{competenciaBr(n.dataCompetencia)}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmt.date(n.dataEmissao)}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontVariantNumeric: 'tabular-nums' }}>{competenciaBr(n.dataCompetencia)}</div>
                         </td>
                         <td style={{ padding: '6px 10px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -3374,44 +3374,44 @@ export default function NfsePainel({
                                 fontWeight: 800,
                                 flexShrink: 0,
                                 background: tomada ? 'rgba(96, 0, 0, 0.1)' : 'rgba(12, 91, 168, 0.12)',
-                                color: tomada ? 'var(--accent, #600000)' : '#0c5ba8',
+                                color: tomada ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--dk-tx-0c5ba8, #0c5ba8)',
                               }}
                               title={tomada ? 'Prestador (Serviço Tomado)' : 'Tomador (Serviço Prestado)'}
                             >
                               {tomada ? 'P' : 'T'}
                             </span>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 12.5, lineHeight: 1.25 }}>{nomeContraparte}</div>
-                              <div style={{ fontSize: 11, color: 'var(--text-muted, #6e6c66)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatarCpfCnpj(docContraparte)}</div>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontSize: 12.5, lineHeight: 1.25 }}>{nomeContraparte}</div>
+                              <div style={{ fontSize: 11, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatarCpfCnpj(docContraparte)}</div>
                             </div>
                           </div>
                         </td>
-                        <td style={{ padding: '6px 10px', fontSize: 12, color: 'var(--text-secondary, #4a4945)', maxWidth: 230 }}>
-                          <div style={{ fontWeight: 600, color: 'var(--text-primary, #141413)', fontSize: 11.5 }}>{n.codigoServico}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6e6c66)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.discriminacao}</div>
+                        <td style={{ padding: '6px 10px', fontSize: 12, color: 'var(--text-secondary, var(--dk-tx-4a4945, #4a4945))', maxWidth: 230 }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', fontSize: 11.5 }}>{n.codigoServico}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.discriminacao}</div>
                         </td>
                         <td style={{ padding: '6px 10px' }}>
                           {statusBadge(n)}
                           {enviadas.length > 0 && (
-                            <div style={{ fontSize: 10.5, color: 'var(--text-muted, #6e6c66)', marginTop: 2 }}>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))', marginTop: 2 }}>
                               Enviada: {enviadas.join(' · ')}
                             </div>
                           )}
                           {n.chaveAcesso && n.ambiente === 'homologacao' && (
-                            <div style={{ fontSize: 10.5, color: '#b45309', marginTop: 2 }}>Teste, sem valor fiscal</div>
+                            <div style={{ fontSize: 10.5, color: 'var(--dk-tx-b45309, #b45309)', marginTop: 2 }}>Teste, sem valor fiscal</div>
                           )}
                           {n.gerarContaReceber && (
-                            <div style={{ fontSize: 10.5, color: '#525252', marginTop: 2 }}>
+                            <div style={{ fontSize: 10.5, color: 'var(--dk-tx-525252, #525252)', marginTop: 2 }}>
                               {n.lancamentoId ? 'Conta a receber gerada' : 'Gera conta a receber'}
                             </div>
                           )}
                           {n.status === 'rascunho' && n.ultimoErro && (() => {
                             const diag = diagnosticarErroNfse(n.ultimoErro);
                             return (
-                              <div style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 4, maxWidth: 240 }}>
+                              <div style={{ fontSize: 11.5, color: 'var(--dk-tx-b91c1c, #b91c1c)', marginTop: 4, maxWidth: 240 }}>
                                 <div>{n.ultimoErro}</div>
                                 {diag && (
-                                  <div style={{ marginTop: 4, padding: '4px 7px', borderRadius: 6, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 11.5 }}>
+                                  <div style={{ marginTop: 4, padding: '4px 7px', borderRadius: 6, background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 11.5 }}>
                                     <div><strong>Como resolver:</strong> {diag.dica}</div>
                                     <button
                                       type="button"
@@ -3430,8 +3430,8 @@ export default function NfsePainel({
                                         padding: '2px 7px',
                                         borderRadius: 5,
                                         border: '1px solid #d97706',
-                                        background: '#ffffff',
-                                        color: '#b45309',
+                                        background: 'var(--dk-bg-ffffff, #ffffff)',
+                                        color: 'var(--dk-tx-b45309, #b45309)',
                                         fontSize: 11.5,
                                         fontWeight: 700,
                                         cursor: 'pointer',
@@ -3445,7 +3445,7 @@ export default function NfsePainel({
                             );
                           })()}
                         </td>
-                        <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: n.status === 'cancelada' ? '#b91c1c' : 'var(--text-primary, #141413)' }}>
+                        <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: n.status === 'cancelada' ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--text-primary, var(--dk-tx-141413, #141413))' }}>
                           {fmt.currency(n.valorLiquido)}
                         </td>
                         <td style={{ padding: '6px 10px', whiteSpace: 'nowrap' }}>
@@ -3508,7 +3508,7 @@ export default function NfsePainel({
                               <button
                                 type="button"
                                 className="nfse-act-btn success"
-                                style={n.cobrancaBrcode ? { background: '#f0fdf4', borderColor: '#bbf7d0' } : undefined}
+                                style={n.cobrancaBrcode ? { background: 'var(--dk-bg-f0fdf4, #f0fdf4)', borderColor: 'var(--dk-bd-bbf7d0, #bbf7d0)' } : undefined}
                                 onClick={() => abrirModalCobrancaNfse(n, false)}
                                 title="Emitir ou visualizar Boleto / Cobrança Pix Sicoob vinculada a esta NFS-e"
                               >
@@ -3523,8 +3523,8 @@ export default function NfsePainel({
                                     fontWeight: 700,
                                     padding: '2px 7px',
                                     borderRadius: 6,
-                                    background: '#dcfce7',
-                                    color: '#166534',
+                                    background: 'var(--dk-bg-dcfce7, #dcfce7)',
+                                    color: 'var(--dk-tx-166534, #166534)',
                                     whiteSpace: 'nowrap',
                                   }}
                                   title="NFS-e tomada já lançada no Contas a Pagar"
@@ -3611,12 +3611,12 @@ export default function NfsePainel({
           <div className="nfse-mobile-cards">
             {filtered.length === 0 ? (
               <div style={{ padding: '32px 16px', textAlign: 'center' }}>
-                <h3 style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.02em', color: '#171717', marginBottom: 6 }}>
+                <h3 style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--dk-tx-171717, #171717)', marginBottom: 6 }}>
                   {papelFiltro === 'tomadas'
                     ? 'Nenhum serviço tomado neste período'
                     : 'Nenhuma nota emitida neste período'}
                 </h3>
-                <p style={{ fontSize: 14.5, color: '#525252', margin: 0 }}>
+                <p style={{ fontSize: 14.5, color: 'var(--dk-tx-525252, #525252)', margin: 0 }}>
                   Ajuste os filtros ou crie uma nova nota acima.
                 </p>
               </div>
@@ -3631,7 +3631,7 @@ export default function NfsePainel({
                     key={`mob-${n.id}`}
                     style={{
                       padding: 14,
-                      borderBottom: '1px solid #ececec',
+                      borderBottom: '1px solid var(--dk-bd-ececec, #ececec)',
                       opacity: n.status === 'cancelada' || ehSimulada(n) ? 0.65 : 1,
                     }}
                   >
@@ -3645,10 +3645,10 @@ export default function NfsePainel({
                           onChange={() => alternarSelecao(n.id)}
                         />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 15.5, fontWeight: 700, color: '#171717', wordBreak: 'break-word' }}>
+                          <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--dk-tx-171717, #171717)', wordBreak: 'break-word' }}>
                             {nomeContraparte || 'Tomador não informado'}
                           </div>
-                          <div style={{ fontSize: 13.5, color: '#737373', marginTop: 2 }}>
+                          <div style={{ fontSize: 13.5, color: 'var(--dk-tx-737373, #737373)', marginTop: 2 }}>
                             {docContraparte || '—'}
                           </div>
                         </div>
@@ -3657,22 +3657,22 @@ export default function NfsePainel({
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, gap: 8 }}>
-                      <div style={{ fontSize: 14, color: '#525252' }}>
+                      <div style={{ fontSize: 14, color: 'var(--dk-tx-525252, #525252)' }}>
                         <strong>Nº {n.numero || 'Rascunho'}</strong> • {n.dataEmissao ? fmt.date(n.dataEmissao) : '—'} • {competenciaBr(n.dataCompetencia)}
                       </div>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: n.status === 'cancelada' ? '#b91c1c' : '#171717', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: n.status === 'cancelada' ? 'var(--dk-tx-b91c1c, #b91c1c)' : 'var(--dk-tx-171717, #171717)', whiteSpace: 'nowrap' }}>
                         {fmt.currency(n.valorLiquido)}
                       </div>
                     </div>
 
                     {(n.codigoServico || n.discriminacao) && (
-                      <div style={{ fontSize: 14, color: '#525252', marginTop: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: 14, color: 'var(--dk-tx-525252, #525252)', marginTop: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         <strong>{n.codigoServico}</strong> {n.discriminacao}
                       </div>
                     )}
 
                     {n.status === 'rascunho' && n.ultimoErro && (
-                      <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', fontSize: 13.5, color: '#991b1b' }}>
+                      <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', fontSize: 13.5, color: 'var(--dk-tx-991b1b, #991b1b)' }}>
                         <div>{n.ultimoErro}</div>
                         {diag && (
                           <button
@@ -3767,7 +3767,7 @@ export default function NfsePainel({
             )}
           </div>
 
-          <div style={{ borderTop: '1px solid var(--border-light, #efede8)', padding: '6px 14px', background: 'var(--bg-card)' }}>
+          <div style={{ borderTop: '1px solid var(--border-light, var(--dk-bd-efede8, #efede8))', padding: '6px 14px', background: 'var(--bg-card)' }}>
             <PaginationBar
               page={paginaNotas}
               pageSize={itensPorPagina}
@@ -3884,9 +3884,9 @@ export default function NfsePainel({
                 <div
                   style={{
                     padding: '8px 16px',
-                    background: 'var(--bg-card2, #faf9f6)',
-                    borderTop: '1px solid var(--border, #e6e4de)',
-                    borderBottom: '1px solid var(--border, #e6e4de)',
+                    background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+                    borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+                    borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                     display: 'grid',
                     gridTemplateColumns: '1fr auto 1fr',
                     alignItems: 'center',
@@ -3895,10 +3895,10 @@ export default function NfsePainel({
                 >
                   <div />
                   <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <button type="button" onClick={exportarExcelTela} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: '#15803d', fontWeight: 600, background: 'var(--bg-card)' }}>
+                    <button type="button" onClick={exportarExcelTela} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600, background: 'var(--bg-card)' }}>
                       <FileSpreadsheet size={13} /> Planilha
                     </button>
-                    <button type="button" onClick={imprimirRelacaoTela} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: '#b91c1c', fontWeight: 600, background: 'var(--bg-card)' }}>
+                    <button type="button" onClick={imprimirRelacaoTela} className="cli-icon-action" style={{ height: 29, padding: '0 12px', color: 'var(--dk-tx-b91c1c, #b91c1c)', fontWeight: 600, background: 'var(--bg-card)' }}>
                       <Printer size={13} /> Relação
                     </button>
                     <button type="button" disabled={exportando} onClick={() => baixarLoteFiltrado('pdf_unico')} className="cli-icon-action" style={{ height: 29, padding: '0 12px', fontWeight: 600, background: 'var(--bg-card)' }}>
@@ -4042,8 +4042,8 @@ export default function NfsePainel({
               alignItems: 'center',
               gap: 10,
               padding: '7px 16px',
-              background: 'var(--bg-card2, #faf9f6)',
-              borderTop: '1px solid var(--border, #e6e4de)',
+              background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+              borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
               borderRadius: '0 0 13px 13px',
               fontSize: 11.5,
               color: 'var(--text-muted)',
@@ -4064,7 +4064,7 @@ export default function NfsePainel({
                 {emProducao ? 'Produção Oficial' : 'Produção Restrita (Testes)'}
               </strong>
               {emProducao && (
-                <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 700, background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }}>
+                <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 700, background: 'var(--dk-bg-f0fdf4, #f0fdf4)', color: 'var(--dk-tx-15803d, #15803d)', border: '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' }}>
                   Próxima DPS: #{parametros?.proximoNDpsProducao || 1}
                 </span>
               )}
@@ -4082,7 +4082,7 @@ export default function NfsePainel({
                       {certificado && !certVencido && porProcuracao && `· Procuração válida até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}`}
                       {certificado && !certVencido && !porProcuracao && `· Certificado próprio válido até ${new Date(certificado.validoAte!).toLocaleDateString('pt-BR')}`}
                       {porProcuracao && parametros?.procuracaoStatus === 'sem_procuracao' && (
-                        <strong style={{ color: '#b91c1c' }}> · Sem procuração ativa</strong>
+                        <strong style={{ color: 'var(--dk-tx-b91c1c, #b91c1c)' }}> · Sem procuração ativa</strong>
                       )}
                       {!parametros?.codigoMunicipio && ' · Informe o código IBGE em Configurar Emissor'}
                     </>
@@ -4291,7 +4291,7 @@ export default function NfsePainel({
           className="nfse-ui nfse-emissao-modal"
           style={{
             padding: embutido ? 0 : '14px 20px 24px',
-            background: embutido ? 'transparent' : 'var(--bg-base, #f6f5f2)',
+            background: embutido ? 'transparent' : 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))',
             minHeight: embutido ? undefined : '100%',
           }}
         >
@@ -4301,8 +4301,8 @@ export default function NfsePainel({
               maxWidth: 1480,
               margin: '0 auto',
               borderRadius: 14,
-              border: '1px solid var(--border, #e6e4de)',
-              background: 'var(--bg-card, #ffffff)',
+              border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
+              background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
               boxShadow: '0 8px 28px rgba(20, 20, 19, 0.06)',
               overflow: 'hidden',
               display: 'flex',
@@ -4313,9 +4313,9 @@ export default function NfsePainel({
             <div
               className="nfse-emissao-topo"
               style={{
-                background: 'linear-gradient(180deg, #ffffff 0%, #faf9f6 100%)',
+                background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
                 padding: '11px 18px',
-                borderBottom: '1px solid var(--border, #e6e4de)',
+                borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 display: 'flex',
                 flexWrap: 'wrap',
                 justifyContent: 'space-between',
@@ -4340,7 +4340,7 @@ export default function NfsePainel({
                     borderRadius: 8,
                     background: 'rgba(96, 0, 0, 0.08)',
                     border: '1px solid rgba(96, 0, 0, 0.18)',
-                    color: 'var(--accent, #600000)',
+                    color: 'var(--accent, var(--dk-tx-600000, #600000))',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -4370,9 +4370,9 @@ export default function NfsePainel({
                         fontWeight: 700,
                         padding: '1px 7px',
                         borderRadius: 99,
-                        background: emProducao ? '#f0fdf4' : '#fffbeb',
-                        color: emProducao ? '#15803d' : '#b45309',
-                        border: emProducao ? '1px solid #bbf7d0' : '1px solid #fde68a',
+                        background: emProducao ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'var(--dk-bg-fffbeb, #fffbeb)',
+                        color: emProducao ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)',
+                        border: emProducao ? '1px solid var(--dk-bd-bbf7d0, #bbf7d0)' : '1px solid var(--dk-bd-fde68a, #fde68a)',
                       }}
                     >
                       {emProducao ? 'Produção' : 'Homologação'}
@@ -4391,7 +4391,7 @@ export default function NfsePainel({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ height: 31, padding: '0 11px', fontSize: 12, borderColor: '#fca5a5', color: '#b91c1c' }}
+                    style={{ height: 31, padding: '0 11px', fontSize: 12, borderColor: 'var(--dk-bd-fca5a5, #fca5a5)', color: 'var(--dk-tx-b91c1c, #b91c1c)' }}
                     onClick={async () => {
                       const salva = store.getNfsE(empresaId).find(n => n.id === form.id);
                       if (salva && await handleExcluirSemChave([salva])) setModalMode(null);
@@ -4409,10 +4409,10 @@ export default function NfsePainel({
               <div
                 style={{
                   padding: '8px 18px',
-                  background: '#eff6ff',
-                  borderBottom: '1px solid #bfdbfe',
+                  background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                  borderBottom: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
                   fontSize: 12,
-                  color: '#1e40af',
+                  color: 'var(--dk-tx-1e40af, #1e40af)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
@@ -4427,28 +4427,28 @@ export default function NfsePainel({
 
             {/* 2. Grade Workbench em 2 Colunas (Formulário à Esquerda + Balancete Fiscal ao Vivo à Direita) */}
             <div className="nfse-emissao-grid">
-              <div className="nfse-emissao-form" style={{ padding: '16px 20px', background: 'var(--bg-base, #f6f5f2)', borderRight: '1px solid var(--border, #e6e4de)' }}>
+              <div className="nfse-emissao-form" style={{ padding: '16px 20px', background: 'var(--bg-base, var(--dk-bg-f6f5f2, #f6f5f2))', borderRight: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))' }}>
 
             {substituicaoForm && (
-              <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 12 }}>
+              <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#92400e', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-92400e, #92400e)', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <ArrowLeftRight size={14} /> Substituição Oficial (NFS-e nº {substituicaoForm.numeroSubstituida})
                   </div>
                   <button
                     type="button"
                     onClick={() => setSubstituicaoForm(null)}
-                    style={{ background: 'transparent', border: 'none', color: '#92400e', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}
                   >
                     Emitir como nota normal (desvincular)
                   </button>
                 </div>
-                <p style={{ margin: '0 0 10px', fontSize: 12, color: '#78350f' }}>
+                <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--dk-tx-78350f, #78350f)' }}>
                   Ao transmitir, o SEFIN emitirá esta nova nota e cancelará automaticamente a nota nº {substituicaoForm.numeroSubstituida}.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 10 }}>
                   <div>
-                    <label style={{ fontSize: 12, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Motivo da Substituição *</label>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--dk-tx-78350f, #78350f)', display: 'block', marginBottom: 4 }}>Motivo da Substituição *</label>
                     <select
                       className="form-control"
                       value={substituicaoForm.codigoMotivo}
@@ -4460,7 +4460,7 @@ export default function NfsePainel({
                     </select>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12, fontWeight: 600, color: '#78350f', display: 'block', marginBottom: 4 }}>Descrição do motivo (opcional)</label>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--dk-tx-78350f, #78350f)', display: 'block', marginBottom: 4 }}>Descrição do motivo (opcional)</label>
                     <input
                       className="form-control"
                       value={substituicaoForm.motivo}
@@ -4475,10 +4475,10 @@ export default function NfsePainel({
             {form.ultimoErro && (() => {
               const diag = diagnosticarErroNfse(form.ultimoErro);
               return (
-                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: 12.5, color: '#991b1b' }}>
+                <div style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: 12.5, color: 'var(--dk-tx-991b1b, #991b1b)' }}>
                   <div><strong>Última rejeição do Sefin:</strong> {form.ultimoErro}</div>
                   {diag && (
-                    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '7px 10px', borderRadius: 7, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12 }}>
+                    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '7px 10px', borderRadius: 7, background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', color: 'var(--dk-tx-92400e, #92400e)', fontSize: 12 }}>
                       <span><strong>Sugestão:</strong> {diag.dica}</span>
                       {diag.acaoTipo === 'zerar_deducao' && (
                         <button
@@ -4745,7 +4745,7 @@ export default function NfsePainel({
                           setForm(f => ({ ...f, codigoServico: padrao, cTribMun: '' }));
                           toast.success(`Código de tributação ${padrao} preenchido.`);
                         }}
-                        style={{ background: 'none', border: 'none', color: '#600000', fontSize: 13, cursor: 'pointer', fontWeight: 600, padding: 0 }}
+                        style={{ background: 'none', border: 'none', color: 'var(--dk-tx-600000, #600000)', fontSize: 13, cursor: 'pointer', fontWeight: 600, padding: 0 }}
                       >
                         Puxar da empresa
                       </button>
@@ -4813,15 +4813,15 @@ export default function NfsePainel({
                       marginTop: 10,
                       padding: '10px 12px',
                       borderRadius: 9,
-                      background: outroMunicipio ? '#fffbeb' : 'var(--bg-card2)',
+                      background: outroMunicipio ? 'var(--dk-bg-fffbeb, #fffbeb)' : 'var(--bg-card2)',
                       border: outroMunicipio ? '1px solid #fcd34d' : '1px solid var(--border-light)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: outroMunicipio ? '#92400e' : 'var(--text-primary)' }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: outroMunicipio ? 'var(--dk-tx-92400e, #92400e)' : 'var(--text-primary)' }}>
                         Local da Prestação (Incidência do ISS)
                         {nomeMunicipioPrest && (
-                          <span style={{ fontWeight: 600, color: outroMunicipio ? '#b45309' : 'var(--text-secondary)', marginLeft: 6 }}>
+                          <span style={{ fontWeight: 600, color: outroMunicipio ? 'var(--dk-tx-b45309, #b45309)' : 'var(--text-secondary)', marginLeft: 6 }}>
                             · {nomeMunicipioPrest} (IBGE {ibgeAtual})
                           </span>
                         )}
@@ -4831,7 +4831,7 @@ export default function NfsePainel({
                           <button
                             type="button"
                             className="nfse-act-btn"
-                            style={{ background: '#ffffff', borderColor: 'var(--border)' }}
+                            style={{ background: 'var(--dk-bg-ffffff, #ffffff)', borderColor: 'var(--border)' }}
                             onClick={() => {
                               setForm(f => ({ ...f, municipioPrestacao: ibgeTomador }));
                               setBuscaMunicipioPrest('');
@@ -4846,7 +4846,7 @@ export default function NfsePainel({
                           <button
                             type="button"
                             className="nfse-act-btn"
-                            style={{ background: '#ffffff', borderColor: '#fcd34d', color: '#92400e' }}
+                            style={{ background: 'var(--dk-bg-ffffff, #ffffff)', borderColor: '#fcd34d', color: 'var(--dk-tx-92400e, #92400e)' }}
                             onClick={() => {
                               setForm(f => ({ ...f, municipioPrestacao: ibgePrestador }));
                               setBuscaMunicipioPrest('');
@@ -4862,7 +4862,7 @@ export default function NfsePainel({
                     <div style={{ position: 'relative' }}>
                       <input
                         className="form-control"
-                        style={{ height: 32, minHeight: 32, fontSize: 12, background: '#ffffff' }}
+                        style={{ height: 32, minHeight: 32, fontSize: 12, background: 'var(--dk-bg-ffffff, #ffffff)' }}
                         placeholder="Para ISS em outro município, digite o nome da cidade (ex.: Curitiba, Pato Branco)..."
                         value={buscaMunicipioPrest}
                         onChange={e => setBuscaMunicipioPrest(e.target.value)}
@@ -4880,7 +4880,7 @@ export default function NfsePainel({
                             left: 0,
                             right: 0,
                             zIndex: 50,
-                            background: '#ffffff',
+                            background: 'var(--dk-bg-ffffff, #ffffff)',
                             border: '1px solid var(--border)',
                             borderRadius: 8,
                             boxShadow: '0 10px 24px rgba(20, 20, 19, 0.14)',
@@ -4905,7 +4905,7 @@ export default function NfsePainel({
                                 padding: '6px 10px',
                                 border: 'none',
                                 borderBottom: '1px solid var(--border-light)',
-                                background: '#ffffff',
+                                background: 'var(--dk-bg-ffffff, #ffffff)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 justifyContent: 'space-between',
@@ -4920,7 +4920,7 @@ export default function NfsePainel({
                       )}
                     </div>
 
-                    <div style={{ fontSize: 11, color: outroMunicipio ? '#92400e' : 'var(--text-muted)', marginTop: 5, lineHeight: 1.4 }}>
+                    <div style={{ fontSize: 11, color: outroMunicipio ? 'var(--dk-tx-92400e, #92400e)' : 'var(--text-muted)', marginTop: 5, lineHeight: 1.4 }}>
                       {outroMunicipio
                         ? 'ISS direcionado para outro município (cLocPrestacao diferente da sede). Para serviços com incidência no local da execução (ex.: obras 07.02, limpeza 07.10, mão de obra 17.05), o SEFIN destina o ISS automaticamente a esta cidade.'
                         : 'No Padrão Nacional, para destinar o ISS a outro município (serviços da LC 116 tributados no local), basta buscar e selecionar a cidade onde o serviço foi prestado.'}
@@ -4955,7 +4955,7 @@ export default function NfsePainel({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 700, color: exigeObra ? '#b45309' : '#171717', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: exigeObra ? 'var(--dk-tx-b45309, #b45309)' : 'var(--dk-tx-171717, #171717)', textTransform: 'uppercase', letterSpacing: 0.6 }}>
                         Dados da Obra (Construção Civil / Terraplanagem)
                       </span>
                       {exigeObra && (
@@ -5155,7 +5155,7 @@ export default function NfsePainel({
                     }}
                   />
                   {infoAliquotaMun && !ehSimples && (
-                    <div style={{ fontSize: 11, color: '#15803d', marginTop: 3, fontWeight: 600 }}>
+                    <div style={{ fontSize: 11, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 3, fontWeight: 600 }}>
                       ✓ {infoAliquotaMun}
                     </div>
                   )}
@@ -5201,7 +5201,7 @@ export default function NfsePainel({
                       }}
                     />
                     {infoAliquotaSerpro && (
-                      <div style={{ fontSize: 11, color: '#059669', fontWeight: 600, marginTop: 3 }}>
+                      <div style={{ fontSize: 11, color: 'var(--dk-tx-059669, #059669)', fontWeight: 600, marginTop: 3 }}>
                         ✓ {infoAliquotaSerpro}
                       </div>
                     )}
@@ -5355,8 +5355,8 @@ export default function NfsePainel({
                 {(ajusteIbsCbs.finNFSe === '1' || ajusteIbsCbs.finNFSe === '2') && (
                   <div
                     style={{
-                      background: ajusteIbsCbs.finNFSe === '1' ? '#eff6ff' : '#fffbeb',
-                      border: ajusteIbsCbs.finNFSe === '1' ? '1px solid #bfdbfe' : '1px solid #fcd34d',
+                      background: ajusteIbsCbs.finNFSe === '1' ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-fffbeb, #fffbeb)',
+                      border: ajusteIbsCbs.finNFSe === '1' ? '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' : '1px solid #fcd34d',
                       borderRadius: 9,
                       padding: '10px 12px',
                       marginBottom: 10,
@@ -5365,7 +5365,7 @@ export default function NfsePainel({
                       gap: 8,
                     }}
                   >
-                    <div style={{ fontSize: 11.5, fontWeight: 700, color: ajusteIbsCbs.finNFSe === '1' ? '#1e40af' : '#92400e' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: ajusteIbsCbs.finNFSe === '1' ? 'var(--dk-tx-1e40af, #1e40af)' : 'var(--dk-tx-92400e, #92400e)' }}>
                       {ajusteIbsCbs.finNFSe === '1'
                         ? 'Nota de Ajuste de Crédito IBS/CBS (finNFSe = 1 · reduz imposto devido)'
                         : 'Nota de Ajuste de Débito IBS/CBS (finNFSe = 2 · acresce imposto devido)'}
@@ -5377,7 +5377,7 @@ export default function NfsePainel({
                         </label>
                         <select
                           className="form-control"
-                          style={{ background: '#ffffff' }}
+                          style={{ background: 'var(--dk-bg-ffffff, #ffffff)' }}
                           value={ajusteIbsCbs.tpNota}
                           onChange={e => setAjusteIbsCbs(a => ({ ...a, tpNota: e.target.value }))}
                         >
@@ -5391,7 +5391,7 @@ export default function NfsePainel({
                         <label className="form-label">NFS-e Referenciada (puxar da lista ou colar chave 50 díg.)</label>
                         <select
                           className="form-control"
-                          style={{ background: '#ffffff', marginBottom: 4 }}
+                          style={{ background: 'var(--dk-bg-ffffff, #ffffff)', marginBottom: 4 }}
                           value={nfseList.some(n => n.chaveAcesso === ajusteIbsCbs.refNFSe) ? ajusteIbsCbs.refNFSe : ''}
                           onChange={e => { if (e.target.value) setAjusteIbsCbs(a => ({ ...a, refNFSe: e.target.value })); }}
                         >
@@ -5408,7 +5408,7 @@ export default function NfsePainel({
                         <input
                           className="form-control"
                           maxLength={50}
-                          style={{ background: '#ffffff', fontFamily: 'monospace', fontSize: 11.5 }}
+                          style={{ background: 'var(--dk-bg-ffffff, #ffffff)', fontFamily: 'monospace', fontSize: 11.5 }}
                           placeholder="Chave de acesso da NFS-e original (50 dígitos)"
                           value={ajusteIbsCbs.refNFSe}
                           onChange={e => setAjusteIbsCbs(a => ({ ...a, refNFSe: apenasDigitos(e.target.value).slice(0, 50) }))}
@@ -5423,7 +5423,7 @@ export default function NfsePainel({
                           step="0.01"
                           min="0"
                           className="form-control"
-                          style={{ background: '#ffffff', fontVariantNumeric: 'tabular-nums' }}
+                          style={{ background: 'var(--dk-bg-ffffff, #ffffff)', fontVariantNumeric: 'tabular-nums' }}
                           placeholder="0,00"
                           value={ajusteIbsCbs.vIBS}
                           onChange={e => setAjusteIbsCbs(a => ({ ...a, vIBS: e.target.value }))}
@@ -5436,7 +5436,7 @@ export default function NfsePainel({
                           step="0.01"
                           min="0"
                           className="form-control"
-                          style={{ background: '#ffffff', fontVariantNumeric: 'tabular-nums' }}
+                          style={{ background: 'var(--dk-bg-ffffff, #ffffff)', fontVariantNumeric: 'tabular-nums' }}
                           placeholder="0,00"
                           value={ajusteIbsCbs.vCBS}
                           onChange={e => setAjusteIbsCbs(a => ({ ...a, vCBS: e.target.value }))}
@@ -5537,7 +5537,7 @@ export default function NfsePainel({
                   <strong>NT 009 / LC 214:</strong> os 3 primeiros dígitos do <code>cClassTrib</code> definem automaticamente o <code>CST</code>.
                   {' '}A SEFIN Nacional calcula <strong>CBS (0,90%)</strong> e <strong>IBS (0,10%)</strong> no XML autorizado sem descontar do valor líquido.
                   {parametros?.opSimpNac === 1 && !apenasDigitos(form.cNbs) && (
-                    <span style={{ color: '#b45309', fontWeight: 600 }}> · Atenção: informe também o Código NBS em “Códigos do serviço” para conformidade total no Regime Regular.</span>
+                    <span style={{ color: 'var(--dk-tx-b45309, #b45309)', fontWeight: 600 }}> · Atenção: informe também o Código NBS em “Códigos do serviço” para conformidade total no Regime Regular.</span>
                   )}
                 </div>
               </MaisDetalhes>
@@ -5600,9 +5600,9 @@ export default function NfsePainel({
             </div>
 
             {/* envio automático do PDF da NFS-e no WhatsApp do usuário emissor */}
-            <div className="nfse-emissao-card" style={{ background: enviarWppEmissor ? '#f0fdf4' : undefined, borderColor: enviarWppEmissor ? '#bbf7d0' : undefined }}>
+            <div className="nfse-emissao-card" style={{ background: enviarWppEmissor ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : undefined, borderColor: enviarWppEmissor ? 'var(--dk-bd-bbf7d0, #bbf7d0)' : undefined }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: enviarWppEmissor ? 10 : 0 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#171717' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--dk-tx-171717, #171717)' }}>
                   <input
                     type="checkbox"
                     checked={enviarWppEmissor}
@@ -5610,7 +5610,7 @@ export default function NfsePainel({
                   />
                   <span>Receber PDF da NFS-e no meu WhatsApp ao emitir</span>
                 </label>
-                <span style={{ fontSize: 11.5, fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: '#dcfce7', color: '#15803d' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: 'var(--dk-bg-dcfce7, #dcfce7)', color: 'var(--dk-tx-15803d, #15803d)' }}>
                   Envio via (46) 99980-0010
                 </span>
               </div>
@@ -5631,12 +5631,12 @@ export default function NfsePainel({
                       className="btn btn-secondary btn-sm"
                       disabled={testandoWppEmissor || apenasDigitos(wppEmissorNumero).length < 10}
                       onClick={testarEnvioWppEmissor}
-                      style={{ borderColor: '#16a34a', color: '#15803d', fontWeight: 600, height: 34, padding: '0 12px', fontSize: 12 }}
+                      style={{ borderColor: '#16a34a', color: 'var(--dk-tx-15803d, #15803d)', fontWeight: 600, height: 34, padding: '0 12px', fontSize: 12 }}
                     >
                       {testandoWppEmissor ? 'Enviando teste...' : 'Testar envio'}
                     </button>
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#525252', marginTop: 4 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--dk-tx-525252, #525252)', marginTop: 4 }}>
                     Assim que a nota for autorizada, o PDF oficial chega no seu WhatsApp pronto para encaminhar ao cliente.
                   </div>
                 </div>
@@ -5650,7 +5650,7 @@ export default function NfsePainel({
               </div>
 
               {/* Coluna Direita: Painel Lateral Fixo de Conferência Fiscal (Estilo Resumo Contador) */}
-              <div className="nfse-emissao-resumo" style={{ padding: '16px 18px', background: 'var(--bg-card, #ffffff)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="nfse-emissao-resumo" style={{ padding: '16px 18px', background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))', display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--accent)', marginBottom: 4 }}>
@@ -5683,7 +5683,7 @@ export default function NfsePainel({
                     {ajusteIbsCbs.finNFSe !== '0' && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                         <span style={{ color: 'var(--text-muted)' }}>Finalidade</span>
-                        <strong style={{ color: ajusteIbsCbs.finNFSe === '1' ? '#1d4ed8' : '#b45309' }}>
+                        <strong style={{ color: ajusteIbsCbs.finNFSe === '1' ? 'var(--dk-tx-1d4ed8, #1d4ed8)' : 'var(--dk-tx-b45309, #b45309)' }}>
                           {ajusteIbsCbs.finNFSe === '1' ? 'Nota de Crédito' : 'Nota de Débito'}
                         </strong>
                       </div>
@@ -5698,7 +5698,7 @@ export default function NfsePainel({
                         style={{
                           color:
                             parametros?.codigoMunicipio && apenasDigitos(form.municipioPrestacao) && apenasDigitos(form.municipioPrestacao) !== apenasDigitos(parametros.codigoMunicipio)
-                              ? '#b45309'
+                              ? 'var(--dk-tx-b45309, #b45309)'
                               : 'var(--text-primary)',
                           textAlign: 'right',
                           fontVariantNumeric: 'tabular-nums',
@@ -5722,7 +5722,7 @@ export default function NfsePainel({
                       {deducoesForm > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span style={{ color: 'var(--text-secondary)' }}>Deduções</span>
-                          <span style={{ color: '#b45309', fontWeight: 600 }}>-{fmt.currency(deducoesForm)}</span>
+                          <span style={{ color: 'var(--dk-tx-b45309, #b45309)', fontWeight: 600 }}>-{fmt.currency(deducoesForm)}</span>
                         </div>
                       )}
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -5731,17 +5731,17 @@ export default function NfsePainel({
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ color: 'var(--text-secondary)' }}>{issRetidoForm ? `ISS Retido (${aliquotaForm}%)` : `ISS (${aliquotaForm}%)`}</span>
-                        <span style={{ color: issRetidoForm ? '#b45309' : 'var(--text-primary)', fontWeight: 600 }}>
+                        <span style={{ color: issRetidoForm ? 'var(--dk-tx-b45309, #b45309)' : 'var(--text-primary)', fontWeight: 600 }}>
                           {issRetidoForm ? '-' : ''}{fmt.currency(estimativa.valorIss)}
                         </span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ color: 'var(--text-secondary)' }}>Retenções Federais</span>
-                        <span style={{ color: totalRetidoFederal(retidosForm) > 0 ? '#b45309' : 'var(--text-muted)', opacity: totalRetidoFederal(retidosForm) > 0 ? 1 : 0.55, fontWeight: totalRetidoFederal(retidosForm) > 0 ? 700 : 400 }}>
+                        <span style={{ color: totalRetidoFederal(retidosForm) > 0 ? 'var(--dk-tx-b45309, #b45309)' : 'var(--text-muted)', opacity: totalRetidoFederal(retidosForm) > 0 ? 1 : 0.55, fontWeight: totalRetidoFederal(retidosForm) > 0 ? 700 : 400 }}>
                           {totalRetidoFederal(retidosForm) > 0 ? `-${fmt.currency(totalRetidoFederal(retidosForm))}` : fmt.currency(0)}
                         </span>
                       </div>
-                      <div className="nfse-emissao-liquido" style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 8, marginTop: 4, fontSize: 14, fontWeight: 800, color: 'var(--accent, #600000)' }}>
+                      <div className="nfse-emissao-liquido" style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: 8, marginTop: 4, fontSize: 14, fontWeight: 800, color: 'var(--accent, var(--dk-tx-600000, #600000))' }}>
                         <span>Líquido (vLiq)</span>
                         <span>{fmt.currency(estimativa.valorLiquido)}</span>
                       </div>
@@ -5752,7 +5752,7 @@ export default function NfsePainel({
                         const estIbs = Math.round(valorForm * 0.001 * fatorRed * 100) / 100;
                         return (
                           <div style={{ borderTop: '1px dashed var(--border)', paddingTop: 6, marginTop: 4, fontSize: 11, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <div style={{ fontWeight: 700, color: '#0c5ba8', fontSize: 10.5 }}>
+                            <div style={{ fontWeight: 700, color: 'var(--dk-tx-0c5ba8, #0c5ba8)', fontSize: 10.5 }}>
                               {eh2027OuMais ? 'Reforma 2027 (Calculado SEFIN)' : 'Reforma 2026 (Informativo SEFIN)'}
                             </div>
                             {eh2027OuMais ? (
@@ -5821,7 +5821,7 @@ export default function NfsePainel({
                       <div aria-hidden="true"><i style={{ width: `${Math.round((prontos / itensProntidao.length) * 100)}%` }} /></div>
                     </div>
                     {itensProntidao.map((ck) => (
-                      <div key={ck.label} style={{ display: 'flex', alignItems: 'center', gap: 6, color: ck.ok ? '#15803d' : '#b45309' }}>
+                      <div key={ck.label} style={{ display: 'flex', alignItems: 'center', gap: 6, color: ck.ok ? 'var(--dk-tx-15803d, #15803d)' : 'var(--dk-tx-b45309, #b45309)' }}>
                         {ck.ok ? <CheckCircle2 size={13} style={{ flexShrink: 0 }} /> : <AlertTriangle size={12} style={{ flexShrink: 0 }} />}
                         <span style={{ fontWeight: ck.ok ? 600 : 500 }}>{ck.label}</span>
                       </div>
@@ -5875,8 +5875,8 @@ export default function NfsePainel({
                 alignItems: 'center',
                 gap: 10,
                 padding: '7px 18px',
-                background: 'var(--bg-card2, #faf9f6)',
-                borderTop: '1px solid var(--border, #e6e4de)',
+                background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
+                borderTop: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 fontSize: 11.5,
                 color: 'var(--text-muted)',
               }}
@@ -5900,7 +5900,7 @@ export default function NfsePainel({
                 {podeEmitirBoleto && (
                   <button
                     className="btn btn-secondary"
-                    style={{ borderColor: '#00a859', color: '#008a49', fontWeight: 700 }}
+                    style={{ borderColor: '#00a859', color: 'var(--dk-tx-008a49, #008a49)', fontWeight: 700 }}
                     onClick={() => abrirModalCobrancaNfse(viewItem, false)}
                   >
                     Emitir Boleto / Pix Sicoob
@@ -5919,7 +5919,7 @@ export default function NfsePainel({
       {/* ======================== MODAL VISUALIZAR ======================== */}
       {modalMode === 'ver' && viewItem && !viewItem.chaveAcesso && (
         <div className="modal-overlay nfse-ui">
-          <div className="modal nfse-doc-container" style={{ maxWidth: 800, padding: 0, background: '#fff', color: '#000', fontFamily: 'Arial, sans-serif', maxHeight: '95vh', overflowY: 'auto' }}>
+          <div className="modal nfse-doc-container" style={{ maxWidth: 800, padding: 0, background: 'var(--dk-bg-ffffff, #fff)', color: 'var(--dk-tx-000000, #000)', fontFamily: 'Arial, sans-serif', maxHeight: '95vh', overflowY: 'auto' }}>
             <style dangerouslySetInnerHTML={{
               __html: `
               @media print {
@@ -5931,10 +5931,10 @@ export default function NfsePainel({
             ` }} />
 
             {/* Header actions */}
-            <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid var(--dk-bd-e5e7eb, #e5e7eb)', background: 'var(--dk-bg-f9fafb, #f9fafb)' }}>
               <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
                 {viewItem.status === 'rascunho' ? 'Rascunho de NFS-e' : `NFS-e Nº ${viewItem.numero}`} &nbsp;
-                {ehSimulada(viewItem) ? <span style={{ color: '#6b7280', fontSize: 13 }}>Simulada</span> : viewItem.status === 'emitida' ? <span style={{ color: '#16a34a', fontSize: 13 }}>Emitida</span> : viewItem.status === 'cancelada' ? <span style={{ color: '#dc2626', fontSize: 13 }}>Cancelada</span> : <span style={{ color: '#d97706', fontSize: 13 }}>Rascunho</span>}
+                {ehSimulada(viewItem) ? <span style={{ color: 'var(--dk-tx-6b7280, #6b7280)', fontSize: 13 }}>Simulada</span> : viewItem.status === 'emitida' ? <span style={{ color: 'var(--dk-tx-16a34a, #16a34a)', fontSize: 13 }}>Emitida</span> : viewItem.status === 'cancelada' ? <span style={{ color: 'var(--dk-tx-dc2626, #dc2626)', fontSize: 13 }}>Cancelada</span> : <span style={{ color: 'var(--dk-tx-d97706, #d97706)', fontSize: 13 }}>Rascunho</span>}
               </h2>
               <div style={{ display: 'flex', gap: 8 }}>
                 {viewItem.chaveAcesso && (
@@ -5948,100 +5948,100 @@ export default function NfsePainel({
             {/* NFS-e Document */}
             <div style={{ padding: 28 }}>
               <div style={{ textAlign: 'center', borderBottom: '3px solid #1e293b', paddingBottom: 12, marginBottom: 16 }}>
-                <div style={{ fontSize: 9, letterSpacing: 2, color: '#6b7280', textTransform: 'uppercase', marginBottom: 4 }}>
+                <div style={{ fontSize: 9, letterSpacing: 2, color: 'var(--dk-tx-6b7280, #6b7280)', textTransform: 'uppercase', marginBottom: 4 }}>
                   Espelho interno — não substitui o DANFSe
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 900 }}>NOTA FISCAL DE SERVIÇOS ELETRÔNICA</div>
-                <div style={{ fontSize: 13, color: '#374151', marginTop: 4 }}>NFS-e — LC 116/2003</div>
+                <div style={{ fontSize: 13, color: 'var(--dk-tx-374151, #374151)', marginTop: 4 }}>NFS-e — LC 116/2003</div>
               </div>
 
               {/* Número e verificação */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 6, padding: '10px 16px', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', background: 'var(--dk-bg-f1f5f9, #f1f5f9)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 6, padding: '10px 16px', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
                 <div>
-                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Número da NFS-e</div>
+                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Número da NFS-e</div>
                   <div style={{ fontSize: 28, fontWeight: 900, fontFamily: 'monospace' }}>{viewItem.numero}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Série</div>
+                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Série</div>
                   <div style={{ fontSize: 20, fontWeight: 700 }}>{viewItem.serie}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Data de Emissão</div>
+                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Data de Emissão</div>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>{fmt.date(viewItem.dataEmissao)}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Competência</div>
+                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Competência</div>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>{viewItem.dataCompetencia}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Chave de Acesso</div>
-                  <div style={{ fontSize: 11, fontWeight: 700, fontFamily: 'monospace', wordBreak: 'break-all', maxWidth: 240, color: viewItem.chaveAcesso ? '#15803d' : '#9ca3af' }}>
+                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Chave de Acesso</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, fontFamily: 'monospace', wordBreak: 'break-all', maxWidth: 240, color: viewItem.chaveAcesso ? 'var(--dk-tx-15803d, #15803d)' : '#9ca3af' }}>
                     {viewItem.chaveAcesso || 'SEM CHAVE'}
                   </div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Situação</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: viewItem.status === 'emitida' ? '#15803d' : viewItem.status === 'cancelada' ? '#dc2626' : '#d97706' }}>
+                  <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Situação</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: viewItem.status === 'emitida' ? 'var(--dk-tx-15803d, #15803d)' : viewItem.status === 'cancelada' ? 'var(--dk-tx-dc2626, #dc2626)' : 'var(--dk-tx-d97706, #d97706)' }}>
                     {viewItem.status.toUpperCase()}
                   </div>
                 </div>
               </div>
 
               {viewItem.chaveAcesso && viewItem.ambiente === 'homologacao' && (
-                <div style={{ border: '2px solid #d97706', borderRadius: 6, padding: '8px 12px', marginBottom: 12, textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#b45309' }}>
+                <div style={{ border: '2px solid #d97706', borderRadius: 6, padding: '8px 12px', marginBottom: 12, textAlign: 'center', fontSize: 13, fontWeight: 800, color: 'var(--dk-tx-b45309, #b45309)' }}>
                   PRODUÇÃO RESTRITA — NOTA DE TESTE, SEM VALIDADE JURÍDICA
                 </div>
               )}
               {ehSimulada(viewItem) && (
-                <div style={{ border: '2px solid #6b7280', borderRadius: 6, padding: '8px 12px', marginBottom: 12, textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#374151' }}>
+                <div style={{ border: '2px solid #6b7280', borderRadius: 6, padding: '8px 12px', marginBottom: 12, textAlign: 'center', fontSize: 13, fontWeight: 800, color: 'var(--dk-tx-374151, #374151)' }}>
                   NOTA SIMULADA — NUNCA FOI TRANSMITIDA AO SEFIN
                 </div>
               )}
               {viewItem.cancelamentoEmAnalise && (
-                <div style={{ background: '#fffbeb', border: '2px solid #d97706', borderRadius: 6, padding: '8px 12px', marginBottom: 12, textAlign: 'center', fontSize: 13, fontWeight: 700, color: '#b45309' }}>
+                <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '2px solid #d97706', borderRadius: 6, padding: '8px 12px', marginBottom: 12, textAlign: 'center', fontSize: 13, fontWeight: 700, color: 'var(--dk-tx-b45309, #b45309)' }}>
                   CANCELAMENTO EM ANÁLISE PELO MUNICÍPIO — A NOTA SEGUE VÁLIDA
                 </div>
               )}
 
               {/* Prestador */}
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 12, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, marginBottom: 12, overflow: 'hidden' }}>
                 <div style={{ background: '#1e293b', color: '#fff', padding: '6px 12px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>Prestador de Serviços</div>
                 <div style={{ padding: '10px 14px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
                   <div style={{ gridColumn: '1 / 3' }}>
-                    <div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Razão Social</div>
+                    <div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Razão Social</div>
                     <div style={{ fontSize: 12, fontWeight: 700 }}>{viewItem.prestadorRazaoSocial}</div>
                   </div>
-                  <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>CNPJ</div><div style={{ fontSize: 11, fontFamily: 'monospace' }}>{viewItem.prestadorCnpj}</div></div>
-                  {viewItem.prestadorInscricaoMunicipal && <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Insc. Municipal</div><div style={{ fontSize: 11 }}>{viewItem.prestadorInscricaoMunicipal}</div></div>}
+                  <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>CNPJ</div><div style={{ fontSize: 11, fontFamily: 'monospace' }}>{viewItem.prestadorCnpj}</div></div>
+                  {viewItem.prestadorInscricaoMunicipal && <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Insc. Municipal</div><div style={{ fontSize: 11 }}>{viewItem.prestadorInscricaoMunicipal}</div></div>}
                 </div>
               </div>
 
               {/* Tomador */}
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 12, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, marginBottom: 12, overflow: 'hidden' }}>
                 <div style={{ background: '#166534', color: '#fff', padding: '6px 12px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>Tomador de Serviços</div>
                 <div style={{ padding: '10px 14px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                  <div style={{ gridColumn: '1 / 3' }}><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Razão Social / Nome</div><div style={{ fontSize: 12, fontWeight: 700 }}>{viewItem.tomadorRazaoSocial}</div></div>
-                  <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>CNPJ / CPF</div><div style={{ fontSize: 11, fontFamily: 'monospace' }}>{viewItem.tomadorCnpjCpf}</div></div>
-                  {viewItem.tomadorEndereco && <div style={{ gridColumn: '1 / 3' }}><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Endereço</div><div style={{ fontSize: 11 }}>{viewItem.tomadorEndereco}</div></div>}
-                  {viewItem.tomadorCidade && <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Município</div><div style={{ fontSize: 11 }}>{viewItem.tomadorCidade}/{viewItem.tomadorUf}</div></div>}
+                  <div style={{ gridColumn: '1 / 3' }}><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Razão Social / Nome</div><div style={{ fontSize: 12, fontWeight: 700 }}>{viewItem.tomadorRazaoSocial}</div></div>
+                  <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>CNPJ / CPF</div><div style={{ fontSize: 11, fontFamily: 'monospace' }}>{viewItem.tomadorCnpjCpf}</div></div>
+                  {viewItem.tomadorEndereco && <div style={{ gridColumn: '1 / 3' }}><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Endereço</div><div style={{ fontSize: 11 }}>{viewItem.tomadorEndereco}</div></div>}
+                  {viewItem.tomadorCidade && <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Município</div><div style={{ fontSize: 11 }}>{viewItem.tomadorCidade}/{viewItem.tomadorUf}</div></div>}
                 </div>
               </div>
 
               {/* Discriminação */}
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 12, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, marginBottom: 12, overflow: 'hidden' }}>
                 <div style={{ background: '#78350f', color: '#fff', padding: '6px 12px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>Discriminação dos Serviços</div>
                 <div style={{ padding: '10px 14px' }}>
                   <div style={{ display: 'flex', gap: 20, marginBottom: 8, flexWrap: 'wrap' }}>
-                    <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>Código do Serviço</div><div style={{ fontSize: 12, fontWeight: 700 }}>{viewItem.codigoServico}</div></div>
+                    <div><div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>Código do Serviço</div><div style={{ fontSize: 12, fontWeight: 700 }}>{viewItem.codigoServico}</div></div>
                   </div>
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 4, padding: '10px 12px', fontSize: 11, lineHeight: '18px', whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>
+                  <div style={{ background: 'var(--dk-bg-f8fafc, #f8fafc)', border: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderRadius: 4, padding: '10px 12px', fontSize: 11, lineHeight: '18px', whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>
                     {viewItem.discriminacao}
                   </div>
                 </div>
               </div>
 
               {/* Valores */}
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 16, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--dk-bd-cbd5e1, #cbd5e1)', borderRadius: 6, marginBottom: 16, overflow: 'hidden' }}>
                 <div style={{ background: '#1e3a5f', color: '#fff', padding: '6px 12px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>Valores e Tributos</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 0 }}>
                   {[
@@ -6057,12 +6057,12 @@ export default function NfsePainel({
                       { label: 'INSS retido', value: viewItem.valorInss },
                     ].filter(r => r.value > 0).map(r => ({ ...r, highlight: false })),
                   ].map(({ label, value, highlight }) => (
-                    <div key={label} style={{ padding: '8px 12px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', background: highlight ? '#f0fdf4' : 'transparent' }}>
-                      <div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>{label}</div>
+                    <div key={label} style={{ padding: '8px 12px', borderRight: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', borderBottom: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)', background: highlight ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : 'transparent' }}>
+                      <div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', color: 'var(--dk-tx-64748b, #64748b)' }}>{label}</div>
                       <div style={{ fontSize: 12, fontWeight: 600 }}>{fmt.currency(value)}</div>
                     </div>
                   ))}
-                  <div style={{ padding: '12px 16px', gridColumn: '4 / 5', background: '#0f172a', color: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', borderBottom: '1px solid #e2e8f0' }}>
+                  <div style={{ padding: '12px 16px', gridColumn: '4 / 5', background: '#0f172a', color: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', borderBottom: '1px solid var(--dk-bd-e2e8f0, #e2e8f0)' }}>
                     <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: '#94a3b8', letterSpacing: 1 }}>Valor Líquido</div>
                     <div style={{ fontSize: 22, fontWeight: 900 }}>{fmt.currency(viewItem.valorLiquido)}</div>
                   </div>
@@ -6071,16 +6071,16 @@ export default function NfsePainel({
 
               {/* Cancelamento info */}
               {viewItem.status === 'cancelada' && (
-                <div style={{ background: '#fef2f2', border: '2px solid #fca5a5', borderRadius: 8, padding: '12px 16px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: '#dc2626' }}>NOTA FISCAL CANCELADA</div>
-                  {viewItem.motivoCancelamento && <div style={{ fontSize: 12, color: '#7f1d1d', marginTop: 4 }}>Motivo: {viewItem.motivoCancelamento}</div>}
+                <div style={{ background: 'var(--dk-bg-fef2f2, #fef2f2)', border: '2px solid var(--dk-bd-fca5a5, #fca5a5)', borderRadius: 8, padding: '12px 16px', textAlign: 'center' }}>
+                  <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--dk-tx-dc2626, #dc2626)' }}>NOTA FISCAL CANCELADA</div>
+                  {viewItem.motivoCancelamento && <div style={{ fontSize: 12, color: 'var(--dk-tx-7f1d1d, #7f1d1d)', marginTop: 4 }}>Motivo: {viewItem.motivoCancelamento}</div>}
                 </div>
               )}
 
               {/* Rascunho info */}
               {viewItem.status === 'rascunho' && (
-                <div style={{ border: '2px dashed #d97706', borderRadius: 8, padding: '12px 16px', textAlign: 'center', background: '#fffbeb' }}>
-                  <div style={{ fontSize: 14, fontWeight: 900, color: '#d97706', marginBottom: 12 }}>RASCUNHO — Esta nota ainda não foi autorizada pelo Sefin</div>
+                <div style={{ border: '2px dashed #d97706', borderRadius: 8, padding: '12px 16px', textAlign: 'center', background: 'var(--dk-bg-fffbeb, #fffbeb)' }}>
+                  <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--dk-tx-d97706, #d97706)', marginBottom: 12 }}>RASCUNHO — Esta nota ainda não foi autorizada pelo Sefin</div>
                   <button className="btn btn-primary no-print" style={{ background: '#600000', borderColor: '#600000' }} onClick={() => handleTransmitir(viewItem)} disabled={!!transmitindoId}>
                     Transmitir ao Sefin
                   </button>
@@ -6088,7 +6088,7 @@ export default function NfsePainel({
               )}
 
               {viewItem.lancamentoId && (
-                <div style={{ marginTop: 12, padding: '8px 14px', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 6, fontSize: 11, color: '#166534' }}>
+                <div style={{ marginTop: 12, padding: '8px 14px', background: 'var(--dk-bg-f0fdf4, #f0fdf4)', border: '1px solid var(--dk-bd-86efac, #86efac)', borderRadius: 6, fontSize: 11, color: 'var(--dk-tx-166534, #166534)' }}>
                   Conta a Receber gerada automaticamente — ID: {viewItem.lancamentoId}
                   {viewItem.vencimento && ` | Vencimento: ${fmt.date(viewItem.vencimento)}`}
                 </div>
@@ -6261,8 +6261,8 @@ export default function NfsePainel({
                       <div
                         className="no-print"
                         style={{
-                          background: '#f0fdf4',
-                          border: '1px solid #86efac',
+                          background: 'var(--dk-bg-f0fdf4, #f0fdf4)',
+                          border: '1px solid var(--dk-bd-86efac, #86efac)',
                           borderRadius: 10,
                           padding: 14,
                           marginBottom: 14,
@@ -6274,10 +6274,10 @@ export default function NfsePainel({
                         }}
                       >
                         <div>
-                          <div style={{ fontSize: 14.5, fontWeight: 800, color: '#166534' }}>
+                          <div style={{ fontSize: 14.5, fontWeight: 800, color: 'var(--dk-tx-166534, #166534)' }}>
                             ✓ Boleto Híbrido + Cobrança Pix Sicoob ({resultadoCobrancaNota.status}) — NFS-e Nº {notaCobrancaModal.numero}
                           </div>
-                          <div style={{ fontSize: 14, color: '#15803d', marginTop: 2 }}>
+                          <div style={{ fontSize: 14, color: 'var(--dk-tx-15803d, #15803d)', marginTop: 2 }}>
                             <strong>TXID BACEN:</strong> <code>{resultadoCobrancaNota.txid}</code> · <strong>Valor:</strong>{' '}
                             {fmt.currency(Number(resultadoCobrancaNota.valor))}
                           </div>

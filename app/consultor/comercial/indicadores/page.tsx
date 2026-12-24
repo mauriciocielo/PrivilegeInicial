@@ -189,7 +189,7 @@ export default function ComercialIndicadoresPage() {
             <span>Atingimento da Projeção</span>
             <Target size={15} color="#16a34a" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: kpis.atingimento >= 100 ? '#16a34a' : 'var(--yellow)' }}>
+          <div style={{ fontSize: 24, fontWeight: 900, marginTop: 6, color: kpis.atingimento >= 100 ? 'var(--dk-tx-16a34a, #16a34a)' : 'var(--yellow)' }}>
             {kpis.atingimento.toFixed(1)}%
           </div>
           <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 2 }}>Meta total: {fmtBRL(kpis.totalMeta)}</div>
@@ -225,7 +225,7 @@ export default function ComercialIndicadoresPage() {
           <div style={{ padding: 14, borderRadius: 12, background: 'var(--accent-glow)', border: '1px solid var(--accent-border)' }}>
             <div style={{ fontSize: 13.5, color: 'var(--accent)', fontWeight: 700 }}>3. VENDAS FECHADAS</div>
             <div style={{ fontSize: 26, fontWeight: 900, marginTop: 4, color: 'var(--accent)' }}>{kpis.totalVendas}</div>
-            <div style={{ fontSize: 13.5, color: '#16a34a', fontWeight: 700 }}>
+            <div style={{ fontSize: 13.5, color: 'var(--dk-tx-16a34a, #16a34a)', fontWeight: 700 }}>
               {kpis.convProposta.toFixed(1)}% das propostas
             </div>
           </div>
@@ -316,7 +316,7 @@ export default function ComercialIndicadoresPage() {
                         type="button"
                         onClick={() => setRows(prev => prev.filter((_, i) => i !== idx))}
                         className="btn btn-secondary"
-                        style={{ padding: '5px 8px', color: '#dc2626' }}
+                        style={{ padding: '5px 8px', color: 'var(--dk-tx-dc2626, #dc2626)' }}
                       >
                         <Trash2 size={13} />
                       </button>
