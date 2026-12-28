@@ -300,8 +300,11 @@ export interface PedidoEmissao {
   retomada: boolean;
   valorServicos: number;
   tomadorDocumento: string;
-  /** Monta e assina a DPS só na hora do envio: dhEmi precisa estar fresco. */
-  gerarDps: (nDps: string) => { id: string; xmlAssinado: string };
+  /**
+   * Monta e assina a DPS só na hora do envio: dhEmi precisa estar fresco.
+   * `semImPrestador`: omite a IM do prestador (o Sefin recusou com E0120).
+   */
+  gerarDps: (nDps: string, opcoes?: { semImPrestador?: boolean }) => { id: string; xmlAssinado: string };
   idDoNumero: (nDps: string) => string;
   /** Reserva o próximo nDPS quando o atual já pertence a outra nota. */
   proximoNumero: () => Promise<string>;
@@ -376,29 +379,42 @@ export async function emitirNfse(transporte: Transporte, pedido: PedidoEmissao):
     }
   }
 
-  const { id, xmlAssinado } = pedido.gerarDps(nDps);
-  const r = await transporte('POST', 'nfse', { dpsXmlGZipB64: comprimir(xmlAssinado) });
-  const dados = lerJson(r.corpo);
+  let semImPrestador = false;
+  for (;;) {
+    const { id, xmlAssinado } = pedido.gerarDps(nDps, { semImPrestador });
+    const r = await transporte('POST', 'nfse', { dpsXmlGZipB64: comprimir(xmlAssinado) });
+    const dados = lerJson(r.corpo);
 
-  if (dados) {
-    const erros = lerErros(dados);
-    if (erros.length > 0) {
-      if (r.status >= 500) throw new SefinIndisponivelError(explicarHttp(r.status));
-      return { ok: false, nDps, idDps: id, erros, mensagem: 'O Sefin rejeitou a nota.' };
+    if (dados) {
+      const erros = lerErros(dados);
+      if (erros.length > 0) {
+        if (r.status >= 500) throw new SefinIndisponivelError(explicarHttp(r.status));
+        // E0120: o município não tem dados complementares no CNC e a IM do prestador não pode ir
+        // na DPS. Uma DPS rejeitada não fica registrada, então o mesmo número pode ser reenviado.
+        if (!semImPrestador && erros.some(e => e.codigo === 'E0120')) {
+          semImPrestador = true;
+          continue;
+        }
+        return { ok: false, nDps, idDps: id, erros, mensagem: 'O Sefin rejeitou a nota.' };
+      }
+      if (typeof dados.nfseXmlGZipB64 === 'string') {
+        const nfseXml = descomprimir(dados.nfseXmlGZipB64);
+        const valores = lerValoresNfse(nfseXml);
+        const chave = typeof dados.chaveAcesso === 'string' ? dados.chaveAcesso : valores.chaveAcesso;
+        return {
+          ok: true, recuperada: false, nDps, idDps: id, chaveAcesso: chave,
+          nfseXml, dpsXml: xmlAssinado, valores: { ...valores, chaveAcesso: chave },
+          alertas: [
+            ...lerAlertas(dados),
+            ...(semImPrestador ? ['A Inscrição Municipal do prestador foi omitida: o município não a usa no cadastro nacional (E0120).'] : []),
+          ],
+        };
+      }
     }
-    if (typeof dados.nfseXmlGZipB64 === 'string') {
-      const nfseXml = descomprimir(dados.nfseXmlGZipB64);
-      const valores = lerValoresNfse(nfseXml);
-      const chave = typeof dados.chaveAcesso === 'string' ? dados.chaveAcesso : valores.chaveAcesso;
-      return {
-        ok: true, recuperada: false, nDps, idDps: id, chaveAcesso: chave,
-        nfseXml, dpsXml: xmlAssinado, valores: { ...valores, chaveAcesso: chave }, alertas: lerAlertas(dados),
-      };
-    }
+
+    if (r.status >= 500 || r.status === 429 || r.status === 0) throw new SefinIndisponivelError(explicarHttp(r.status));
+    return { ok: false, nDps, idDps: id, erros: [], mensagem: explicarHttp(r.status) };
   }
-
-  if (r.status >= 500 || r.status === 429 || r.status === 0) throw new SefinIndisponivelError(explicarHttp(r.status));
-  return { ok: false, nDps, idDps: id, erros: [], mensagem: explicarHttp(r.status) };
 }
 
 export type StatusProcuracao = 'ativa' | 'sem_procuracao' | 'indeterminada';

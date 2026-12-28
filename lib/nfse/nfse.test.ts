@@ -458,6 +458,35 @@ describe('fluxo de emissão', () => {
     if (!r.ok) expect(r.erros[0]).toEqual({ codigo: 'E0312', descricao: 'cTribMun ausente', complemento: null });
   });
 
+  it('E0120: transmite de novo sem a IM do prestador, uma única vez', async () => {
+    const enviados: string[] = [];
+    const { transporte } = transporteFalso({
+      'HEAD dps/ID5': () => ({ status: 404, corpo: '' }),
+      'POST nfse': corpo => {
+        const xml = gunzipSync(Buffer.from((corpo as { dpsXmlGZipB64: string }).dpsXmlGZipB64, 'base64')).toString();
+        enviados.push(xml);
+        return xml.includes('IM')
+          ? { status: 400, corpo: JSON.stringify({ erros: [{ Codigo: 'E0120', Descricao: 'IM do prestador não deve ser informado' }] }) }
+          : { status: 201, corpo: JSON.stringify({ chaveAcesso: chave, nfseXmlGZipB64: b64(nfseXml()) }) };
+      },
+    });
+    const gerarDps = (n: string, opcoes?: { semImPrestador?: boolean }) =>
+      ({ id: `ID${n}`, xmlAssinado: opcoes?.semImPrestador ? `<DPS n="${n}"/>` : `<DPS n="${n}" IM="1"/>` });
+    const r = await emitirNfse(transporte, pedido({ gerarDps }));
+    expect(enviados).toEqual(['<DPS n="5" IM="1"/>', '<DPS n="5"/>']);
+    expect(r).toMatchObject({ ok: true, nDps: '5' });
+    if (r.ok) expect(r.alertas.join(' ')).toMatch(/Inscrição Municipal/);
+
+    // Se a segunda tentativa também for recusada, não insiste.
+    const sempre = transporteFalso({
+      'HEAD dps/ID5': () => ({ status: 404, corpo: '' }),
+      'POST nfse': () => ({ status: 400, corpo: JSON.stringify({ erros: [{ Codigo: 'E0120', Descricao: 'x' }] }) }),
+    });
+    const r2 = await emitirNfse(sempre.transporte, pedido({ gerarDps }));
+    expect(r2.ok).toBe(false);
+    expect(sempre.chamadas.filter(c => c === 'POST nfse')).toHaveLength(2);
+  });
+
   it('trata falha de estado incerto como indisponibilidade, não como rejeição', async () => {
     const consulta = transporteFalso({ 'HEAD dps/ID5': () => ({ status: 503, corpo: '' }) });
     await expect(emitirNfse(consulta.transporte, pedido())).rejects.toThrow(SefinIndisponivelError);

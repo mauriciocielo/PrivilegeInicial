@@ -350,8 +350,8 @@ export async function POST(request: Request) {
       valorServicos,
       tomadorDocumento: dados.tomadorDocumento,
       idDoNumero: nDps => idDps(cfg, serie, nDps),
-      gerarDps: nDps => {
-        const { id, xml } = montarDps(cfg, { ...dados, nDps });
+      gerarDps: (nDps, opcoes) => {
+        const { id, xml } = montarDps(opcoes?.semImPrestador ? { ...cfg, inscricaoMunicipal: null } : cfg, { ...dados, nDps });
         return { id, xmlAssinado: assinarXml(xml, 'infDPS', id, credencial) };
       },
       proximoNumero: async () => {

@@ -1070,8 +1070,8 @@ export async function processarComandoNfseWhatsApp(params: {
         valorServicos: dadosSalvos.valorServicos,
         tomadorDocumento: dadosSalvos.tomadorDocumento,
         idDoNumero: (num) => idDps(cfgFiscal, serie, num),
-        gerarDps: (num) => {
-          const { id, xml } = montarDps(cfgFiscal, { ...dadosDps, nDps: num });
+        gerarDps: (num, opcoes) => {
+          const { id, xml } = montarDps(opcoes?.semImPrestador ? { ...cfgFiscal, inscricaoMunicipal: null } : cfgFiscal, { ...dadosDps, nDps: num });
           return { id, xmlAssinado: assinarXml(xml, 'infDPS', id, aberta.credencial) };
         },
         proximoNumero: async () => reservarProximoNDps(empresa.id, ambiente),
