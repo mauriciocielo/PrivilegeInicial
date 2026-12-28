@@ -227,7 +227,7 @@ export function cpfValido(valor: string): boolean {
 // Datas — sempre no horário de Brasília (E0008)
 // ------------------------------------------------------------
 
-const MARGEM_E0008_MS = 5000;
+const MARGEM_E0008_MS = 2 * 60 * 1000;
 
 function partesBrasilia(momento: Date) {
   const partes = new Intl.DateTimeFormat('en-CA', {
@@ -246,8 +246,8 @@ function partesBrasilia(momento: Date) {
 }
 
 /**
- * `dhEmi`/`dhEvento`, recuado 5s: o relógio do Sefin corre até ~1s atrás e um
- * dhEmi "no futuro" dele é rejeitado com E0008. O recuo não atravessa a
+ * `dhEmi`/`dhEvento`, recuado 2 min: o relógio do Sefin já foi medido ~10s atrás
+ * (28/12/2026) e um dhEmi "no futuro" dele é rejeitado com E0008. O recuo não atravessa a
  * meia-noite, para não trocar a competência da nota.
  */
 export function dataHoraFiscal(agora: Date = new Date()): string {

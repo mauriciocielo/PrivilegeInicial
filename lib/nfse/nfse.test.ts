@@ -68,8 +68,8 @@ describe('validação de documentos', () => {
 });
 
 describe('datas fiscais', () => {
-  it('gera dhEmi em Brasília, com offset e recuo de 5s', () => {
-    expect(dataHoraFiscal(AGORA)).toBe('2026-11-03T12:00:05-03:00');
+  it('gera dhEmi em Brasília, com offset e recuo de 2 min', () => {
+    expect(dataHoraFiscal(AGORA)).toBe('2026-11-03T11:58:10-03:00');
   });
 
   it('não atravessa a meia-noite ao recuar', () => {
