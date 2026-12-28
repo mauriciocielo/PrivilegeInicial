@@ -135,8 +135,8 @@ export function montarPedidoDocumentoIrpf(avaliacao: AvaliacaoIrpf, descricao?: 
   if (!avaliacao.dedutivel) return '';
   const alvo = descricao ? ` de *${descricao}*` : '';
   return [
-    `📋 *Despesa dedutível no IRPF!* Já marquei na sua *Pasta IRPF*.`,
-    `📎 Para garantir a dedução, me envie aqui ${avaliacao.documentoDescricao}${alvo} (PDF ou foto). Eu anexo automaticamente a este lançamento.`,
+    `📎 Marquei a despesa${alvo} na *Pasta IRPF*.`,
+    `Envie ${avaliacao.documentoDescricao} em foto ou PDF. Vou confirmar com você onde anexar.`,
   ].join('\n');
 }
 

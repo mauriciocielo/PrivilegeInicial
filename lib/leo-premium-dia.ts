@@ -1130,14 +1130,18 @@ export async function listarCodigosPendentes(ownerKey: string): Promise<string |
 }
 
 /** "Paguei a internet": marca como pago o código guardado com essa descrição. */
-export async function marcarCodigoPago(ownerKey: string, termo: string): Promise<void> {
+export async function marcarCodigoPago(ownerKey: string, termo: string, valor: number, data: string): Promise<void> {
   if (!termo || termo.length < 3) return;
   await ensureLeoPremiumDiaTables();
   await db.$executeRawUnsafe(
     `UPDATE financas_pessoais_codigos_pagamento SET pago = TRUE
-     WHERE owner_key = $1 AND pago = FALSE AND LOWER(descricao) LIKE LOWER($2)`,
+     WHERE owner_key=$1 AND pago=FALSE AND id=(
+       SELECT MIN(id) FROM financas_pessoais_codigos_pagamento
+       WHERE owner_key=$1 AND pago=FALSE AND LOWER(TRIM(descricao))=LOWER(TRIM($2))
+         AND valor=$3 AND vencimento=$4 HAVING COUNT(*)=1
+     )`,
     ownerKey,
-    `%${termo.slice(0, 40)}%`
+    termo,valor,data
   );
 }
 
@@ -1250,16 +1254,17 @@ export interface DadosBomDia {
 
 export function montarMensagemBomDia(d: DadosBomDia): string {
   const blocos: string[] = [`☀️ *Bom dia, ${d.primeiroNome}!* Hoje é ${d.diaSemana}, ${d.hojeIso.split('-').reverse().join('/')}.`];
-  if (d.clima) blocos.push('', `🌤️ *Tempo em ${d.cidade}:* ${d.clima}`);
   if (d.compromissos.length > 0) blocos.push('', `📅 *Seus compromissos:*`, ...d.compromissos.map((c) => `• ${c}`));
   const contas = [
     ...d.contasHoje.map((c) => `• *HOJE:* ${c.descricao} — ${fmtBRL(c.valor)}`),
     ...d.contasAmanha.map((c) => `• Amanhã: ${c.descricao} — ${fmtBRL(c.valor)}`),
   ];
   if (contas.length > 0) blocos.push('', `🔔 *Contas:*`, ...contas);
+  if (d.contasHoje.length) blocos.push('*Total de hoje: '+fmtBRL(d.contasHoje.reduce((s,c)=>s+c.valor,0))+'*');
   if (d.codigosHoje.length > 0) blocos.push(`_Os códigos para pagar chegam na próxima mensagem._`);
   if (d.insights.length > 0) blocos.push('', `💡 *Seus números:*`, ...d.insights.map((i) => `• ${i}`));
-  if (d.noticias.length > 0) blocos.push('', `📰 *Notícias do dia:*`, ...d.noticias.map((n) => `• ${n}`));
+  if (d.clima) blocos.push('', `🌤️ *Tempo em ${d.cidade}:* ${d.clima}`);
+  if (d.noticias.length > 0) blocos.push('', `📰 *Notícias do dia:*`, ...d.noticias.slice(0,2).map((n) => `• ${n}`));
   if (d.versiculo) blocos.push('', blocoVersiculo(d.versiculo));
   if (!d.cidadeInformada) {
     blocos.push('', `📍 _Me diga sua cidade ("Moro em Chapecó-SC") que o clima e as pesquisas saem certinhos._`);
@@ -1276,9 +1281,10 @@ export async function calcularInsightsDia(keys: string[], hojeIso: string): Prom
   const [lancsMes, metas, limite, perfil, recorrencias] = await Promise.all([
     db
       .$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string; data: string; status: string }>>(
-        `SELECT tipo, valor, categoria, data, status FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        `SELECT tipo, valor, categoria, data, status FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2
+          AND escopo='pf' AND status='pago' AND data <= $3 AND COALESCE(origem,'') NOT LIKE 'transferencia%'`,
         keys,
-        `${mes}%`
+        `${mes}%`, hojeIso
       )
       .catch(() => []),
     db
@@ -1369,7 +1375,8 @@ export async function montarFechamentoMes(keys: string[], primeiroNome: string, 
   const [atual, anterior, metas] = await Promise.all([
     db
       .$queryRawUnsafe<Array<{ tipo: string; valor: number; categoria: string; descricao: string }>>(
-        `SELECT tipo, valor, categoria, descricao FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+        `SELECT tipo, valor, categoria, descricao FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[]) AND data LIKE $2
+           AND escopo='pf' AND status='pago' AND valor>0 AND COALESCE(origem,'') NOT LIKE 'transferencia%' AND categoria !~* '^transfer[êe]ncia'`,
         keys,
         `${mesAnterior}%`
       )
@@ -1377,7 +1384,8 @@ export async function montarFechamentoMes(keys: string[], primeiroNome: string, 
     db
       .$queryRawUnsafe<Array<{ categoria: string; total: number }>>(
         `SELECT categoria, COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
-         WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND data LIKE $2 GROUP BY categoria`,
+         WHERE owner_key = ANY($1::text[]) AND tipo = 'despesa' AND data LIKE $2
+           AND escopo='pf' AND status='pago' AND valor>0 AND COALESCE(origem,'') NOT LIKE 'transferencia%' AND categoria !~* '^transfer[êe]ncia' GROUP BY categoria`,
         keys,
         `${mesRetrasado}%`
       )

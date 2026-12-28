@@ -66,6 +66,8 @@ interface AssinaturaTermo {
 async function assinaturaPorTelefone(cleanPhone: string): Promise<AssinaturaTermo | null> {
   const suf = sufixo8(cleanPhone);
   if (suf.length !== 8) return null;
+  const { telefoneConfereComAssinaturaPf } = await import('./financas-pessoais-aprendizado');
+  if (!(await telefoneConfereComAssinaturaPf(cleanPhone))) throw new Error('Telefone não verificável');
   await ensureAceitesLgpdTable();
   await garantirColunaModulo();
   // Dono de clínica não é assinante do Léo: não recebe o pedido de aceite do termo do Léo
@@ -81,8 +83,12 @@ async function assinaturaPorTelefone(cleanPhone: string): Promise<AssinaturaTerm
 
 /** O cliente (pelo WhatsApp) já aceitou a versão vigente? Quem não é assinante do Léo retorna true. */
 export async function termoAceitoPorTelefone(cleanPhone: string): Promise<boolean> {
-  const a = await assinaturaPorTelefone(cleanPhone).catch(() => null);
-  return !a || a.termo_versao_aceita === VERSAO_TERMO_LEO;
+  try {
+    const a = await assinaturaPorTelefone(cleanPhone);
+    return !a || a.termo_versao_aceita === VERSAO_TERMO_LEO;
+  } catch {
+    return false;
+  }
 }
 
 export async function termoAceitoPorUsuario(userId: string): Promise<{ assinante: boolean; aceito: boolean }> {
@@ -163,7 +169,12 @@ export async function tratarTravaLgpdWhatsApp(p: {
   texto: string;
   enviar: (texto: string) => Promise<any>;
 }): Promise<boolean> {
-  const a = await assinaturaPorTelefone(p.cleanPhone).catch(() => null);
+  let a: AssinaturaTermo | null;
+  try {
+    a = await assinaturaPorTelefone(p.cleanPhone);
+  } catch {
+    return true;
+  }
   if (!a) return false;
   const primeiroNome = String(a.nome || '').trim().split(/\s+/)[0] || 'Cliente';
 

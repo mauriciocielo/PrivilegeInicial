@@ -814,13 +814,13 @@ export async function materializarRecorrenciasDoMes(params: {
   for (const r of recs) {
     const dia = Math.min(ultimoDiaMes, Math.max(1, Number(r.dia_vencimento || 5)));
     const dataLanc = `${params.mes}-${String(dia).padStart(2, '0')}`;
-    const hoje = hojeBrasilia();
-    const status = dataLanc <= hoje ? 'pago' : 'pendente';
+    // Vencimento não comprova pagamento ou recebimento.
+    const status = 'pendente';
 
     await db.$executeRawUnsafe(
       `INSERT INTO financas_pessoais_lancamentos
-        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'recorrencia', NOW())`,
+        (id, owner_key, user_id, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, descricao, data, status, dedutivel_irpf, origem, created_at, escopo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'recorrencia', NOW(), $14)`,
       crypto.randomUUID(),
       params.ownerKey,
       params.userId,
@@ -835,7 +835,8 @@ export async function materializarRecorrenciasDoMes(params: {
       status,
       r.tipo !== 'receita' &&
         String(r.escopo || 'pf') !== 'pj' &&
-        avaliarDespesaDedutivelIrpf(String(r.descricao || ''), String(r.categoria || '')).dedutivel
+        avaliarDespesaDedutivelIrpf(String(r.descricao || ''), String(r.categoria || '')).dedutivel,
+      r.escopo === 'pj' ? 'pj' : 'pf'
     );
 
     const restAtual = Number(r.parcelas_restantes || 0);
@@ -1064,60 +1065,41 @@ export async function gerarDicaTempoRealPosGastoWhatsApp(params: {
 }): Promise<string | null> {
   await ensureFinancasPremiumTables();
 
-  const [metaRows, gastoCatRows, mesTotalRows] = await Promise.all([
-    db.$queryRawUnsafe<Array<{ limite_mensal: number }>>(
-      `SELECT limite_mensal FROM financas_pessoais_metas WHERE owner_key = $1 AND LOWER(categoria) = LOWER($2) LIMIT 1`,
-      params.ownerKey,
-      params.categoria
-    ),
-    db.$queryRawUnsafe<Array<{ total: number }>>(
-      `SELECT COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
-       WHERE owner_key = $1 AND tipo = 'despesa' AND LOWER(categoria) = LOWER($2) AND data LIKE $3`,
-      params.ownerKey,
-      params.categoria,
-      `${params.mes}%`
-    ),
-    db.$queryRawUnsafe<Array<{ tipo: string; total: number }>>(
-      `SELECT tipo, COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
-       WHERE owner_key = $1 AND data LIKE $2 GROUP BY tipo`,
-      params.ownerKey,
-      `${params.mes}%`
-    ),
-  ]);
+  const [mes] = await db.$queryRawUnsafe<Array<{ limite: number; categoria: number; saidas: number; entradas: number }>>(
+    `SELECT (SELECT limite_mensal FROM financas_pessoais_metas
+               WHERE owner_key=$1 AND LOWER(categoria)=LOWER($2) LIMIT 1) AS limite,
+            COALESCE(SUM(valor) FILTER (WHERE tipo='despesa' AND LOWER(categoria)=LOWER($2)),0) AS categoria,
+            COALESCE(SUM(valor) FILTER (WHERE tipo='despesa'),0) AS saidas,
+            COALESCE(SUM(valor) FILTER (WHERE tipo='receita'),0) AS entradas
+     FROM financas_pessoais_lancamentos
+     WHERE owner_key=$1 AND escopo='pf' AND data LIKE $3 AND status='pago'`,
+    params.ownerKey, params.categoria, params.mes + '%'
+  );
+  if (!mes) return null;
+  return resumoAposGasto({
+    categoria: params.categoria, valor: params.valorGasto,
+    gasto: Number(mes.categoria), limite: Number(mes.limite || 0),
+    entradas: Number(mes.entradas), saidas: Number(mes.saidas),
+  });
+}
 
-  const gastoCat = Number(gastoCatRows[0]?.total || 0);
-  const limite = Number(metaRows[0]?.limite_mensal || 0);
-
-  if (limite > 0) {
-    const pct = Math.round((gastoCat / limite) * 100);
-    const hoje = new Date();
-    const [ano, m] = params.mes.split('-').map(Number);
-    const diasRestantes = Math.max(1, new Date(ano, m, 0).getDate() - hoje.getDate());
-
-    if (pct >= 100) {
-      return `⚡ *IA Ativa:* sua meta de *${params.categoria}* (${fmtBRL(limite)}) passou para *${pct}%* (${fmtBRL(gastoCat)}). Recomendo segurar novos gastos nessa categoria até virar o mês.`;
-    }
-    if (pct >= 80) {
-      const sobra = Math.max(0, limite - gastoCat);
-      return `⚡ *IA Ativa:* você já usou *${pct}%* da meta de *${params.categoria}*. Restam ${fmtBRL(sobra)} (~${fmtBRL(sobra / diasRestantes)}/dia pelos próximos ${diasRestantes} dias).`;
-    }
-  }
-
-  let entrou = 0;
-  let saiu = 0;
-  for (const r of mesTotalRows) {
-    if (r.tipo === 'receita') entrou += Number(r.total || 0);
-    else saiu += Number(r.total || 0);
-  }
-
-  if (entrou > 0 && saiu > entrou) {
-    return `⚡ *IA Ativa:* suas despesas do mês (${fmtBRL(saiu)}) passaram suas receitas (${fmtBRL(entrou)}). Quer revisar onde cortar? Mande *"Resumo do mês"*.`;
-  }
-
-  if (params.valorGasto >= 350 && !['Moradia', 'Contas Fixas', 'Saúde', 'Educação'].includes(params.categoria)) {
-    return `💡 *IA Ativa:* gasto relevante em *${params.categoria}* (total no mês: ${fmtBRL(gastoCat)}). Se quiser controlar esse item, mande *"Meta de ${params.categoria} 500"*.`;
-  }
-
+/** Uma indicação por confirmação. Valores em centavos evitam falsos alertas no limite. */
+export function resumoAposGasto(p: {
+  categoria: string; valor: number; gasto: number; limite: number; entradas: number; saidas: number;
+}): string | null {
+  const centavos = (n: number) => Math.round(n * 100);
+  const restante = centavos(p.limite) - centavos(p.gasto);
+  const deficit = centavos(p.saidas) - centavos(p.entradas);
+  if (p.limite > 0 && restante < 0)
+    return `Em ${p.categoria}, você passou *${fmtBRL(-restante / 100)}* da meta mensal de ${fmtBRL(p.limite)}.`;
+  if (p.limite > 0 && restante === 0)
+    return `Você atingiu a meta mensal de *${fmtBRL(p.limite)}* em ${p.categoria}.`;
+  if (p.entradas > 0 && deficit > 0 && deficit <= centavos(p.valor))
+    return `Com esse gasto, as despesas pagas no mês superaram as entradas em *${fmtBRL(deficit / 100)}*. Veja os detalhes em *resumo do mês*.`;
+  if (p.limite > 0)
+    return `Restam *${fmtBRL(restante / 100)}* da meta de ${fmtBRL(p.limite)} em ${p.categoria} neste mês.`;
+  if (centavos(p.gasto) > centavos(p.valor))
+    return `Em ${p.categoria}, você já pagou *${fmtBRL(p.gasto)}* neste mês.`;
   return null;
 }
 

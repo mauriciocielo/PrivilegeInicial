@@ -153,6 +153,7 @@ describe('ECC Eval 4 — Prioridade End-to-End do Roteador Principal (DB & Envio
           return [];
         }),
         $executeRawUnsafe: vi.fn(async () => 1),
+        $transaction: vi.fn(async (fn) => fn({ $queryRawUnsafe: async () => [], $executeRawUnsafe: async () => 1 })),
         user: { findUnique: vi.fn(async () => null) },
       },
     }));

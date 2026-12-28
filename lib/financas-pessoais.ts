@@ -1,3 +1,7 @@
+import { tratarReciboIrpf } from './leo-recibo-irpf';
+import { iniciarDialogo, complementarGasto, perguntar } from './leo-dialogo';
+import { parcelasDoTurno, cartaoCurto } from './leo-turnos';
+import { atenderPedidoPessoal, corrigirConversa, gravarComConferencia } from './leo-atendimento';
 // ============================================================
 // CONTROLE FINANCEIRO PESSOAL (PF) VIA WHATSAPP + PASTA IRPF
 // ============================================================
@@ -425,7 +429,7 @@ function semAcentoMinusculo(t: string): string {
 /**
  * Interpreta a resposta à pergunta "Em qual categoria fica X?".
  * Aceita o número do menu, o nome da categoria, "categoria: X" ou uma palavra curta
- * ("mercado" → Alimentação; "beleza" → categoria nova "Beleza"). Devolve null se não parece resposta.
+ * ("mercado" → Alimentação). Categoria personalizada exige "categoria: Beleza".
  */
 export function interpretarRespostaCategoria(texto: string): string | null {
   const bruto = String(texto || '').trim().replace(/^categoria[:\s]+/i, '').replace(/[.!]+$/, '').trim();
@@ -439,10 +443,15 @@ export function interpretarRespostaCategoria(texto: string): string | null {
   const norm = semAcentoMinusculo(bruto);
   const doMenu = CATEGORIAS_PF.find((c) => semAcentoMinusculo(c) === norm);
   if (doMenu) return doMenu;
+  const personalizada = /^categoria[:\s]+/i.test(texto.trim());
+  // Uma pergunta pendente não deve capturar outro comando nem criar categorias com saudações.
+  if (!personalizada && !/^[a-z]+$/.test(norm)) return null;
+  if (!personalizada && /^(resumo|extrato|agenda|saldo|ajuda|menu|recibo|irpf|comprovante|anexar|cancelar|desfazer|corrigir|apagar|excluir|paguei|gastei|recebi)$/.test(norm)) return null;
   if (/^(pular|depois|agora\s+nao|nao\s+sei|tanto\s+faz|ok|sim|nao|oi|ola|obrigad[oa])$/.test(norm)) return null;
 
   const inferida = inferirCategoria(bruto, 'despesa');
   if (inferida !== 'Outros') return inferida;
+  if (!personalizada && !/^(beleza|vestuario|assinaturas|presentes|doacoes|esporte|seguros|higiene)$/.test(norm)) return null;
   return bruto.charAt(0).toUpperCase() + bruto.slice(1).toLowerCase();
 }
 
@@ -470,7 +479,7 @@ export async function perguntarProximaCategoriaContaFixa(ownerKey: string): Prom
   return [
     `🏷️ *Em qual categoria fica _${pend[0].descricao}_ (${fmtBRL(Number(pend[0].valor || 0))})?*`,
     TEXTO_MENU_CATEGORIAS,
-    `_Responda o número, o nome ou uma categoria nova (ex.: "Beleza").${faltam > 0 ? ` Depois dessa faltam ${faltam}.` : ''} Para deixar para depois, responda "pular"._`,
+    `_Envie o número ou o nome. Para criar uma categoria, escreva “categoria: Beleza”.${faltam > 0 ? ` Depois dessa faltam ${faltam}.` : ''} Para deixar para depois, responda “pular”._`,
   ].join('\n');
 }
 
@@ -691,10 +700,12 @@ async function tratarCorrecaoDeLancamento(ownerKey: string, texto: string): Prom
     );
   }
 
-  // Duplicados: mesmo tipo, mesmo valor e mesma descrição (ou o termo citado, ex. salário) no mês
-  const linhas = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; tipo: string; categoria: string; created_at: Date }>>(
-    `SELECT id, descricao, valor, tipo, categoria, created_at FROM financas_pessoais_lancamentos
-     WHERE owner_key = $1 AND origem <> 'recorrencia' AND LEFT(data::text, 7) = $2 ${pedido.tipo ? 'AND tipo = $3' : ''}
+  // Um mesmo valor pode aparecer em dias diferentes ou em contas pessoais e da empresa.
+  const linhas = await db.$queryRawUnsafe<Array<{ id: string; descricao: string; valor: number; tipo: string; categoria: string; data: string; escopo: string; forma_pagamento:string; conta_ou_cartao:string; anexo:boolean; created_at: Date }>>(
+    `SELECT id, descricao, valor, tipo, categoria, data, escopo, forma_pagamento, conta_ou_cartao,
+            comprovante_data IS NOT NULL AS anexo, created_at FROM financas_pessoais_lancamentos
+     WHERE owner_key = $1 AND origem='whatsapp' AND valor>0 AND status='pago' AND COALESCE(linha_digitavel,'')=''
+       AND LEFT(data::text, 7) = $2 ${pedido.tipo ? 'AND tipo = $3' : ''}
      ORDER BY created_at ASC`,
     ...[ownerKey, mes, ...(pedido.tipo ? [pedido.tipo] : [])]
   );
@@ -705,16 +716,19 @@ async function tratarCorrecaoDeLancamento(ownerKey: string, texto: string): Prom
     : linhas;
   const grupos = new Map<string, typeof linhas>();
   for (const l of candidatos) {
-    const chave = `${l.tipo}|${Number(l.valor).toFixed(2)}|${termo || norm(l.descricao)}`;
+    const chave = JSON.stringify([l.data,l.escopo,l.tipo,l.forma_pagamento,l.conta_ou_cartao,Number(l.valor).toFixed(2),norm(l.descricao)]);
     grupos.set(chave, [...(grupos.get(chave) || []), l]);
   }
   const copias = [...grupos.values()].filter((g) => g.length > 1).flatMap((g) => g.slice(1));
   if (!copias.length) {
     return `🔎 Conferi ${pedido.termo ? `*${pedido.termo}*` : 'seus lançamentos'} deste mês e *não achei nada lançado em dobro*. Se algum valor estiver errado, me diga qual (ex.: _"tira 1.499,43 das entradas"_).`;
   }
-  for (const c of copias) {
-    await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE id = $1 AND owner_key = $2`, c.id, ownerKey);
-  }
+  if (copias.length !== 1 || copias[0].anexo || !/\b(apaga|apague|apagar|remove|remova|remover|exclui|excluir|tira|tirar)\b/i.test(texto))
+    return 'Encontrei uma possível repetição. Não apaguei nada. Confira em *meus lançamentos* antes de excluir.';
+  const apagados = await db.$executeRawUnsafe(
+    'DELETE FROM financas_pessoais_lancamentos WHERE id=$1 AND owner_key=$2 AND comprovante_data IS NULL',
+    copias[0].id, ownerKey);
+  if (!apagados) return 'O registro mudou. Não apaguei nada.';
   return (
     `🗑️ *Você tem razão, estava em dobro.* Apaguei ${copias.length === 1 ? 'a cópia' : `${copias.length} cópias`}:\n` +
     copias.map((c) => `• ${c.tipo === 'receita' ? '🟢' : '🔴'} ${String(c.descricao).slice(0, 60)}: ${fmtBRL(Number(c.valor))}`).join('\n') +
@@ -742,10 +756,27 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     media?: { mediaType?: 'document' | 'image'; mediaUrl?: string; fileName?: string; mimeType?: string }
   ) => Promise<any>;
 }): Promise<boolean> {
-  const limpoBruto = params.text.replace(/^\[[^\]]+\]:\s*/, '').trim();
-  const limpo = expandirAbreviacoesLeo(limpoBruto);
   const ownerKey = normalizarOwnerKeyTelefone(params.cleanPhone);
   if (!ownerKey) return false;
+  const conversa = params.chatId ? {owner:ownerKey,chat:params.chatId,telefone:params.cleanPhone} : null;
+  const bruto = params.text.replace(/^\[[^\]]+\]:\s*/, '').trim();
+  const dialogo = conversa ? await iniciarDialogo(conversa, bruto, !!params.mediaUrl) : null;
+  if (dialogo?.texto) {
+    await params.enviarMensagem(params.sendJid,dialogo.texto);
+    return true;
+  }
+  const frase = dialogo?.reescrever || bruto;
+  const complemento = conversa && !params.mediaUrl && /^(gastei|comprei|paguei)\b/i.test(frase)
+    ? frase.match(/\s+em\s+(?:\d{1,2}|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\s*(?:vezes|parcelas|x)[.!]?$/i)
+    : null;
+  const nParcelas = complemento ? parcelasDoTurno(complemento[0]) : null;
+  const limpoBruto = complemento ? frase.slice(0,complemento.index).trim() : frase;
+  if (complemento && (!nParcelas || nParcelas<2 || nParcelas>36 || !/\d/.test(limpoBruto) || /\b(?:pix|dinheiro|d[eé]bito)\b/i.test(limpoBruto))) {
+    await params.enviarMensagem(params.sendJid,'Confirme o valor total e a quantidade de parcelas no cartão. Ainda não registrei a compra.');
+    return true;
+  }
+  const confirmaOutro = !params.mediaUrl && /^confirmo outro:\s*\S/i.test(limpoBruto);
+  const limpo = expandirAbreviacoesLeo(confirmaOutro ? limpoBruto.replace(/^confirmo outro:\s*/i, '') : limpoBruto);
   if (!limpo && !params.mediaUrl) return false;
 
   // XML NF-e/NFP-e ou anexo Agro enviado sem legenda vai direto para o módulo Agro
@@ -775,6 +806,30 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
   const lower = limpo.toLowerCase();
 
+  if (!params.mediaUrl) {
+    const pedido = await atenderPedidoPessoal(params.cleanPhone, limpo);
+    if (pedido) {
+      await params.enviarMensagem(params.sendJid, pedido.texto, pedido.pdf ? {
+        mediaType:'document', fileName:'Privilege_Leo_'+pedido.mes+'.pdf', mimeType:'application/pdf', mediaUrl:pedido.pdf,
+      } : undefined);
+      return true;
+    }
+    const ajuste = await corrigirConversa(ownerKey, limpo);
+    if (ajuste) {
+      await params.enviarMensagem(params.sendJid, ajuste);
+      return true;
+    }
+  }
+
+  // Resolver o anexo antes das regras de categoria ("dentista" também é uma pista de Saúde).
+  if (!params.mediaUrl && /^(?:anexar|vincular|novo recibo)\s+/i.test(limpo) && !/\b(?:irpf|imposto de renda)\b/i.test(limpo)) {
+    const resposta = await tratarReciboIrpf(ownerKey, limpo, undefined, conversa);
+    if (resposta) {
+      await params.enviarMensagem(params.sendJid, resposta);
+      return true;
+    }
+  }
+
   // 0.01 PERGUNTA "O QUE VOCÊ FAZ?" / "COMO FUNCIONA?" / "QUAIS COMANDOS?"
   // Garante resposta completa, encantadora e 100% determinística (nunca cai em "vou chamar a equipe")!
   const pedeOqVoceFaz =
@@ -783,7 +838,18 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       lower
     );
 
-  if (pedeOqVoceFaz) {
+  if (pedeOqVoceFaz && !/\b(?:tudo|completo|todos)\b/i.test(lower)) {
+    await params.enviarMensagem(params.sendJid, [
+      'Posso cuidar dos seus gastos, contas, recibos e compromissos por aqui. Pode escrever ou mandar áudio.',
+      '• Para anotar: *gastei 45 no mercado*',
+      '• Para conferir: *comparar meses* ou *meus hábitos*',
+      '• Para planejar: *saldo 1800 até o salário dia 5*',
+      '• Para baixar: *relatório executivo*',
+      'Se quiser conhecer os outros recursos, peça *menu completo*.',
+    ].join('\n'));
+    return true;
+  }
+  if (pedeOqVoceFaz || lower === 'menu completo') {
     await params.enviarMensagem(
       params.sendJid,
       [
@@ -1916,8 +1982,11 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (termo.length >= 2 && catEnsinada.length >= 3) {
       await ensureFinancasPremiumTables();
       await db.$executeRawUnsafe(
-        `INSERT INTO financas_pessoais_regras_cat (id, owner_key, termo, categoria, created_at)
-         VALUES ($1, $2, $3, $4, NOW())`,
+        `WITH anterior AS (
+           UPDATE financas_pessoais_regras_cat SET categoria=$4,created_at=NOW()
+           WHERE owner_key=$2 AND LOWER(termo)=LOWER($3) RETURNING id
+         ) INSERT INTO financas_pessoais_regras_cat (id, owner_key, termo, categoria, created_at)
+         SELECT $1,$2,$3,$4,NOW() WHERE NOT EXISTS(SELECT 1 FROM anterior)`,
         crypto.randomUUID(),
         ownerKey,
         termo,
@@ -4352,6 +4421,14 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     return true;
   }
 
+  if (!params.mediaUrl && /\d/.test(limpo) && !/^anexar\b/i.test(limpo)) {
+    const resposta = await tratarReciboIrpf(ownerKey, limpo, undefined, conversa);
+    if (resposta) {
+      await params.enviarMensagem(params.sendJid, resposta);
+      return true;
+    }
+  }
+
   // 3.35 Só um valor ("8.173,00", "R$ 50"), fora do cadastro: pergunta o que é em vez de virar gasto sem
   // descrição. 1 a 10 ficam para as respostas de menu (categoria) logo abaixo.
   if (!params.mediaUrl) {
@@ -4449,105 +4526,25 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     }
   }
 
-  // 3.5 Atualizar valor de um documento IRPF recém-guardado com valor 0 ("valor 250" / "250 reais")
-  if (/^(?:valor\s*(?:de\s*)?(?:r\$\s*)?|r\$\s*)?\d+(?:[.,]\d{1,2})?(?:\s*reais?)?$/i.test(lower)) {
-    const valNovo = parseValor(limpo);
-    if (valNovo > 0) {
-      await ensureFinancasPessoaisTables();
-      const rec = await db.$queryRawUnsafe<any[]>(
-        `SELECT id, descricao, comprovante_nome FROM financas_pessoais_lancamentos
-         WHERE owner_key = $1 AND dedutivel_irpf = TRUE AND valor = 0
-           AND created_at >= NOW() - INTERVAL '15 minutes'
-         ORDER BY created_at DESC LIMIT 1`,
-        ownerKey
-      );
-      if (rec[0]) {
-        await db.$executeRawUnsafe(
-          `UPDATE financas_pessoais_lancamentos SET valor = $1 WHERE id = $2`,
-          valNovo,
-          rec[0].id
-        );
-        await params.enviarMensagem(
-          params.sendJid,
-          `✅ *Valor atualizado na Pasta IRPF!*\n• *Documento:* ${rec[0].comprovante_nome || rec[0].descricao}\n• *Valor:* ${fmtBRL(valNovo)}`
-        );
-        return true;
-      }
-    }
+  // Uma opção sem menu ativo não autoriza criar ou alterar um lançamento.
+  if (!params.mediaUrl && /^(?:10|[1-9])$/.test(lower)) {
+    await params.enviarMensagem(params.sendJid, 'Não encontrei um menu aberto para essa opção. Se for um gasto, envie o valor e a descrição, por exemplo “gastei R$ 5 na padaria”.');
+    return true;
   }
 
-  // 3.55 Anexar a NFS-e / NF-e / recibo enviado depois ao gasto dedutível que está esperando o documento
-  if (
-    params.mediaUrl &&
-    params.mediaUrl.length <= 4 * 1024 * 1024 &&
-    pareceDocumentoFiscalParaAnexar({
-      texto: limpo,
-      mediaUrl: params.mediaUrl,
-      aguardandoNota: params.mediaUrl.startsWith('data:application/pdf') && (await temGastoEsperandoNota(ownerKey)),
-      textoPdf: await textoDoPdfParaNota(params.mediaUrl),
-    })
-  ) {
-    await ensureFinancasPessoaisTables();
-    const aguardando = await db.$queryRawUnsafe<
-      Array<{ id: string; descricao: string; valor: number; categoria: string }>
-    >(
-      `SELECT id, descricao, valor, categoria FROM financas_pessoais_lancamentos
-       WHERE owner_key = $1 AND dedutivel_irpf = TRUE AND tipo = 'despesa'
-         AND comprovante_data IS NULL
-         AND created_at >= NOW() - INTERVAL '7 days'
-       ORDER BY created_at DESC LIMIT 5`,
-      ownerKey
-    );
-    // Legenda digitada pelo cliente (sem a análise automática da imagem)
-    const legenda = limpo.replace(/\[Análise da imagem enviada pelo cliente:[\s\S]*$/i, '').trim();
-    const valorLegenda = /\d/.test(legenda.replace(/^📄.*$/, '')) ? parseValor(legenda) : 0;
-    const candidatos =
-      valorLegenda > 0
-        ? aguardando.filter((l) => Math.abs(Number(l.valor || 0) - valorLegenda) < 0.01)
-        : aguardando;
-    // Com valor na legenda que não bate com nenhum gasto esperando nota, é um lançamento novo
-    if (candidatos[0]) {
-      // Se a legenda citar outro gasto que espera nota ("nota do dentista"), usa esse
-      const alvo =
-        candidatos.find((l) => {
-          const termo = extrairTermoAprendizado(String(l.descricao || ''));
-          return termo && termo.length >= 3 && lower.includes(termo.toLowerCase());
-        }) || candidatos[0];
-      const hojeAnexo = hojeBrasilia();
-      const nomeAnexo =
-        params.fileName ||
-        (params.mediaUrl.startsWith('data:application/pdf')
-          ? `Nota_Fiscal_IRPF_${hojeAnexo}.pdf`
-          : `Nota_Fiscal_IRPF_${hojeAnexo}.jpg`);
-      await db.$executeRawUnsafe(
-        `UPDATE financas_pessoais_lancamentos SET comprovante_data = $1, comprovante_nome = $2 WHERE id = $3`,
-        params.mediaUrl,
-        nomeAnexo,
-        alvo.id
-      );
-      const restantes = aguardando.length - 1;
-      await params.enviarMensagem(
-        params.sendJid,
-        [
-          `📋 *Documento fiscal anexado na Pasta IRPF!*`,
-          `• *Lançamento:* ${alvo.descricao} (${fmtBRL(Number(alvo.valor || 0))} · ${alvo.categoria})`,
-          `• *Arquivo:* ${nomeAnexo}`,
-          restantes > 0
-            ? `⏳ Ainda falta a nota de *${restantes}* gasto(s) dedutível(is) desta semana. Pode mandar que eu anexo.`
-            : `✅ Tudo certo, nenhum gasto dedutível sem nota por enquanto.`,
-        ].join('\n')
-      );
-      return true;
-    }
-  }
+  const anexoFiscal = params.mediaUrl && pareceDocumentoFiscalParaAnexar({
+    texto: limpo,
+    mediaUrl: params.mediaUrl,
+    aguardandoNota: params.mediaUrl.startsWith('data:application/pdf') && (await temGastoEsperandoNota(ownerKey)),
+    textoPdf: await textoDoPdfParaNota(params.mediaUrl),
+  });
 
-  // 3.6 Guardar documento/PDF/foto na Pasta IRPF (mesmo se o PDF veio na mensagem anterior e sem valor!)
   const pedidoGuardarIrpf =
     /(?:guardar|salvar|arquivar|colocar|anexar|mandar|enviar|lan[cç]ar|pasta)\s+(?:para\s+(?:o\s+)?|no\s+|na\s+pasta\s+d[eo]\s+|pro\s+)?(?:irpf|imposto\s+de\s+renda)/i.test(lower) ||
     /^(?:para\s+(?:o\s+)?)?(?:irpf|imposto\s+de\s+renda)$/i.test(lower) ||
     Boolean(params.mediaUrl && /\b(irpf|imposto\s+de\s+renda)\b/i.test(lower));
 
-  if (pedidoGuardarIrpf) {
+  if (pedidoGuardarIrpf || anexoFiscal) {
     let midiaFinal = params.mediaUrl || null;
     let nomeFinal = params.fileName || null;
 
@@ -4579,7 +4576,10 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     if (midiaFinal) {
       await ensureFinancasPessoaisTables();
       const hoje = hojeBrasilia();
-      const valorIrpf = Math.max(0, parseValor(limpo));
+      // Números do nome do arquivo e do texto extraído não são valores declarados.
+      const legenda = limpo.split('[Análise da imagem')[0].trim();
+      const valorInformado = legenda === nomeFinal || legenda.startsWith('📄') ? ''
+        : legenda.replace(/^(?:guardar |salvar )?(?:pasta )?irpf\s*/i, '').trim();
       const catInferida = inferirCategoria(`${limpo} ${nomeFinal || ''}`, 'despesa');
       const categoriaIrpf = CATEGORIAS_DEDUTIVEIS_IRPF.has(catInferida) ? catInferida : 'Saúde';
       const comprovanteData =
@@ -4587,35 +4587,16 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
       const comprovanteNome =
         nomeFinal ||
         (midiaFinal.startsWith('data:application/pdf') ? `Documento_IRPF_${hoje}.pdf` : `Comprovante_IRPF_${hoje}.jpg`);
-      const descLimpa = nomeFinal ? `Documento IRPF — ${nomeFinal}`.slice(0, 120) : `Documento IRPF (${hoje})`;
-
-      await db.$executeRawUnsafe(
-        `INSERT INTO financas_pessoais_lancamentos
-          (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
-         VALUES ($1, $2, $3, 'despesa', $4, $5, 'PIX', $6, $7, 'pago', TRUE, 'whatsapp', $8, $9, NOW())`,
-        crypto.randomUUID(),
-        ownerKey,
-        params.cleanPhone,
-        valorIrpf,
-        categoriaIrpf,
-        descLimpa,
-        hoje,
-        comprovanteData,
-        comprovanteNome
-      );
-
-      await params.enviarMensagem(
-        params.sendJid,
-        [
-          `📋 *Documento guardado na sua Pasta IRPF!*`,
-          `• *Arquivo:* ${comprovanteNome}`,
-          `• *Categoria:* ${categoriaIrpf}`,
-          valorIrpf > 0
-            ? `• *Valor:* ${fmtBRL(valorIrpf)}`
-            : `• *Valor:* R$ 0,00 _(se quiser registrar o valor, responda ex.: "valor 250")_`,
-          `• Já está disponível para download no painel na aba *Pasta IRPF*!`,
-        ].join('\n')
-      );
+      if (!comprovanteData) {
+        await params.enviarMensagem(params.sendJid, 'Não consegui guardar o arquivo. Envie uma foto ou PDF menor que 3 MB.');
+        return true;
+      }
+      const resposta = await tratarReciboIrpf(ownerKey, valorInformado, {
+        dados: comprovanteData, nome: comprovanteNome, categoria: categoriaIrpf, telefone: params.cleanPhone,
+        leitura: comprovanteData.startsWith('data:application/pdf') ? await textoDoPdfParaNota(comprovanteData)
+          : limpo.split('[Análise da imagem enviada pelo cliente:')[1] || '',
+      }, conversa);
+      await params.enviarMensagem(params.sendJid, resposta!);
       return true;
     } else {
       await params.enviarMensagem(
@@ -4712,8 +4693,6 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
     if (termoAlvo.length >= 2) {
       await ensureFinancasPremiumTables();
-      // "Paguei a internet": o boleto/Pix guardado dessa conta deixa de ser lembrado
-      await marcarCodigoPago(ownerKey, termoAlvo).catch(() => {});
       const mesAtual = new Date().toISOString().slice(0, 7);
       const hoje = hojeBrasilia();
       const contaDetectada = detectarContaOuCartaoNoTexto(limpo);
@@ -4721,7 +4700,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
 
       // 1) Procura lançamento pendente neste mês (ou próxima parcela em aberto) com essa descrição
       const pendRows = await db.$queryRawUnsafe<any[]>(
-        `SELECT id, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, origem
+        `SELECT id, descricao, valor, categoria, forma_pagamento, conta_ou_cartao, origem, data
          FROM financas_pessoais_lancamentos
          WHERE owner_key = $1 AND tipo = 'despesa' AND status = 'pendente'
            AND LOWER(descricao) LIKE $3
@@ -4833,6 +4812,7 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           }
         }
 
+        if (pendRows[0]) await marcarCodigoPago(ownerKey, descFinal, valorFinal, pendRows[0].data).catch(() => {});
         const catBaixa = String(recRows[0]?.categoria || pendRows[0]?.categoria || '');
         const avBaixa = avaliarDespesaDedutivelIrpf(descFinal, catBaixa);
         await params.enviarMensagem(
@@ -5162,22 +5142,28 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
           const hojeMulti = resolverDataLancamentoTexto(limpo).dataIso;
           const resumoLinhas: string[] = [];
           const pedidosNotaMulti: string[] = [];
+          const repetidos: string[] = [];
+          const escopoLista = detectarEscopoPfOuPj(limpo);
           let totalMulti = 0;
           let totalReceitasMulti = 0;
           for (const it of itensMulti.slice(0, 30)) {
             const vIt = Math.round(Math.abs(Number(it?.valor || 0)) * 100) / 100;
-            if (vIt <= 0) continue;
+            if (!Number.isFinite(vIt) || vIt <= 0) continue;
             const tIt: 'despesa' | 'receita' = it?.tipo === 'receita' ? 'receita' : 'despesa';
             const cIt = String(it?.categoria || inferirCategoria(String(it?.descricao || ''), tIt));
             const fpIt = String(it?.formaPagamento || inferirFormaPagamento(limpo));
             const dIt = String(it?.descricao || cIt).trim().slice(0, 100);
             const avIt = avaliarDespesaDedutivelIrpf(dIt, cIt);
             const irpfIt = tIt === 'despesa' && avIt.dedutivel && detectarEscopoPfOuPj(limpo) === 'pf';
-            if (irpfIt) pedidosNotaMulti.push(`• *${dIt}:* ${avIt.documentoDescricao}`);
-            await db.$executeRawUnsafe(
+            if (vIt > limiteLancamentoSemConfirmar(0)) {
+              repetidos.push(dIt+' · valor alto, envie separadamente');
+              continue;
+            }
+            const resultado = await gravarComConferencia(
+              { owner:ownerKey, tipo:tIt, valor:vIt, descricao:dIt, data:hojeMulti, escopo:escopoLista, confirmar:confirmaOutro },
               `INSERT INTO financas_pessoais_lancamentos
-                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pago', $10, 'whatsapp', NOW())`,
+                (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, created_at, escopo)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pago', $10, 'whatsapp', NOW(), $11)`,
               crypto.randomUUID(),
               ownerKey,
               params.cleanPhone,
@@ -5187,12 +5173,21 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
               fpIt,
               dIt,
               hojeMulti,
-              irpfIt
+              irpfIt, escopoLista
             );
+            if (resultado !== 'gravado') {
+              repetidos.push(dIt+' · '+fmtBRL(vIt)+' ('+resultado+')');
+              continue;
+            }
+            if (irpfIt) pedidosNotaMulti.push(`• *${dIt}:* ${avIt.documentoDescricao}`);
             gravouMulti++;
             if (tIt === 'receita') totalReceitasMulti += vIt;
             else totalMulti += vIt;
             resumoLinhas.push(`• ${tIt === 'receita' ? '🟢' : '🔴'} *${dIt}:* ${fmtBRL(vIt)} (${cIt})${irpfIt ? ' · IRPF' : ''}`);
+          }
+          if (repetidos.length) {
+            await params.enviarMensagem(params.sendJid, 'Não incluí estes itens. Confira antes de repetir:\n'+repetidos.join('\n')).catch(() => null);
+            if (!resumoLinhas.length) return true;
           }
           if (resumoLinhas.length > 0) {
             const semValorMulti = listaDet?.semValor || [];
@@ -5350,7 +5345,8 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     : null;
 
   const idLancamento = crypto.randomUUID();
-  await db.$executeRawUnsafe(
+  const resultadoRegistro = await gravarComConferencia(
+    { owner:ownerKey, tipo, valor, descricao, data:dataLancamento, escopo:escopoLanc, confirmar:confirmaOutro },
     `INSERT INTO financas_pessoais_lancamentos
       (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, conta_ou_cartao, escopo, descricao, data, status, dedutivel_irpf, origem, comprovante_data, comprovante_nome, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pago', $12, 'whatsapp', $13, $14, NOW())`,
@@ -5370,32 +5366,27 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     comprovanteNome
   );
 
-  // Checa meta da categoria no mês para dar feedback imediato
-  let linhaMeta = '';
-  if (tipo === 'despesa') {
-    const [metaRows, somaRows] = await Promise.all([
-      db.$queryRawUnsafe<any[]>(
-        `SELECT limite_mensal FROM financas_pessoais_metas WHERE owner_key = $1 AND categoria = $2 LIMIT 1`,
-        ownerKey,
-        categoria
-      ),
-      db.$queryRawUnsafe<any[]>(
-        `SELECT COALESCE(SUM(valor), 0)::float AS total FROM financas_pessoais_lancamentos
-         WHERE owner_key = $1 AND tipo = 'despesa' AND categoria = $2 AND data LIKE $3`,
-        ownerKey,
-        categoria,
-        `${mesAtual}%`
-      ),
-    ]);
-    const limite = Number(metaRows[0]?.limite_mensal || 0);
-    const gastoCat = Number(somaRows[0]?.total || 0);
-    if (limite > 0) {
-      const pct = Math.round((gastoCat / limite) * 100);
-      const icone = pct >= 100 ? '🚨' : pct >= 80 ? '⚠️' : '🎯';
-      linhaMeta = `\n${icone} *Meta ${categoria}:* ${fmtBRL(gastoCat)} de ${fmtBRL(limite)} (${pct}%)`;
-    }
+  if (resultadoRegistro !== 'gravado') {
+    await params.enviarMensagem(params.sendJid, [
+      'Já encontrei *'+descricao+' · '+fmtBRL(valor)+'*. Não lancei de novo.',
+      resultadoRegistro === 'pendente' ? 'Há uma conta em aberto. Confira em *minhas contas* antes de dar baixa.' : '',
+      params.mediaUrl ? 'Se é o comprovante, envie *Pasta IRPF*.' :
+        'Se foi outra movimentação, envie *confirmo outro: '+limpo+'*.',
+    ].filter(Boolean).join('\n'));
+    return true;
   }
 
+  if (conversa && tipo === 'despesa' && !comprovanteData) {
+    if (nParcelas) {
+      const banco = limpo.split(/\s+/).find(palavra=>cartaoCurto.test(palavra));
+      const texto = await complementarGasto(conversa,idLancamento,banco || '',nParcelas);
+      if (texto) {
+        await params.enviarMensagem(params.sendJid,texto);
+        return true;
+      }
+    }
+    await perguntar(conversa,{tipo:'gasto',id:idLancamento});
+  }
   const linhaIrpf = dedutivelIrpf
     ? comprovanteData
       ? `\n📋 *Pasta IRPF:* Documento fiscal salvo (${comprovanteNome}) e pronto para download!`
@@ -5438,51 +5429,41 @@ export async function processarComandoFinancasPessoaisWhatsApp(params: {
     // coluna pode não existir em ambientes antigos
   }
 
-  // Limite de gastos diário (só gastos pessoais)
-  const linhaLimiteDiario =
-    tipo === 'despesa' && escopoLanc === 'pf' ? await linhaLimiteDiarioAposGasto(ownerKey) : '';
-  // Modo viagem ativo: o gasto entra na conta da viagem
-  const linhaViagem = tipo === 'despesa' ? await vincularGastoViagem(ownerKey, idLancamento) : '';
-
-  // IA Ativa em Tempo Real: insight proativo imediato pós-gasto
-  const dicaTempoReal =
-    tipo === 'despesa' && categoria !== 'Outros'
-      ? await gerarDicaTempoRealPosGastoWhatsApp({
-          ownerKey,
-          categoria,
-          valorGasto: valor,
-          mes: mesAtual,
-        }).catch(() => null)
-      : null;
-
+  const gastoPessoal = tipo === 'despesa' && escopoLanc === 'pf';
+  const pedeDocumento = Boolean(dedutivelIrpf && !comprovanteData);
+  const temPergunta = Boolean(linhaPedirCategoria || pedeDocumento || linhaOnboardingPendente);
+  const [linhaLimiteDiario, linhaViagem, dica] = await Promise.all([
+    gastoPessoal && !dataResolvida.mudouDeHoje ? linhaLimiteDiarioAposGasto(ownerKey) : '',
+    gastoPessoal ? vincularGastoViagem(ownerKey, idLancamento).catch(() => '') : '',
+    gastoPessoal && !temPergunta && categoria !== 'Outros' && mesAtual === hoje.slice(0, 7)
+      ? gerarDicaTempoRealPosGastoWhatsApp({ ownerKey, categoria, valorGasto: valor, mes: mesAtual }).catch(() => null)
+      : null,
+  ]);
+  const titulo = tipo === 'receita'
+    ? escopoLanc === 'pj' ? 'Receita da Empresa (PJ) anotada' : 'Receita pessoal anotada'
+    : escopoLanc === 'pj' ? 'Despesa da Empresa (PJ) anotada' : 'Gasto pessoal anotado';
+  const pagamento = formaPagamento === 'PIX' && !/\bpix\b/i.test(limpo) ? 'PIX (padrão)' : formaPagamento;
+  const detalhes = [categoria, pagamento, contaOuCartao,
+    dataResolvida.mudouDeHoje ? `Data: ${dataLancamento.split('-').reverse().join('/')} (${dataResolvida.rotulo})` : '',
+  ].filter(Boolean).join(' · ');
   await params.enviarMensagem(
     params.sendJid,
     [
-      tipo === 'receita'
-        ? escopoLanc === 'pj'
-          ? `🏢🟢 *Receita da Empresa (PJ) anotada!*`
-          : `🟢 *Receita pessoal anotada!*`
-        : escopoLanc === 'pj'
-          ? `🏢✅ *Despesa da Empresa (PJ) anotada!*`
-          : `✅ *Gasto pessoal anotado!*`,
-      `• *Valor:* ${fmtBRL(valor)} (${formaPagamento}${contaOuCartao ? ` · ${contaOuCartao}` : ''})`,
-      dataResolvida.mudouDeHoje ? `• *Data:* ${dataLancamento.split('-').reverse().join('/')} (${dataResolvida.rotulo})` : '',
+      `✅ *${titulo}* · *${fmtBRL(valor)}*`,
+      descricao,
+      detalhes,
       linhaMoeda,
-      `• *Caixa:* ${escopoLanc === 'pj' ? 'Empresa (PJ / MEI)' : 'Pessoal (PF)'}`,
-      `• *Categoria:* ${categoria}`,
-      `• *Descrição:* ${descricao}`,
-      linhaMeta,
-      linhaLimiteDiario,
       linhaViagem,
+      linhaLimiteDiario || (dialogo?.estilo === 'curto' ? '' : dica),
       linhaIrpf,
-      dicaTempoReal ? `\n${dicaTempoReal}` : '',
-      linhaPedirCategoria,
-      // Não mistura com o pedido de categoria: uma pergunta por vez
-      linhaPedirCategoria ? '' : linhaOnboardingPendente,
-    ]
-      .filter(Boolean)
-      .join('\n')
+      linhaPedirCategoria || (pedeDocumento ? '' : linhaOnboardingPendente),
+      dialogo?.estilo === 'detalhado' && !temPergunta && gastoPessoal
+        ? 'Esse valor entrou no total de despesas pessoais. Se precisar ajustar, diga “foi no cartão” ou “não era '+valor+', era …”.' : '',
+    ].filter(Boolean).join('\n')
   );
+
+  // Não abrir outra pergunta enquanto o cliente tiver uma resposta pendente.
+  if (temPergunta) return true;
 
   // Pesquisa automática de NPS ao completar 15 lançamentos pelo WhatsApp (apenas 1 vez por usuário!)
   try {
