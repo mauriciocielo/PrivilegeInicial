@@ -1,4 +1,5 @@
 import { autorizarPainelConsorcio } from '../../../lib/consorcio-envio-manual';
+import { semComissoes } from '../../../lib/consorcio-equipe';
 import { diaSP } from '../../../lib/consorcio-painel';
 import { creditosParaCompletar } from '../../../lib/consorcio-carteira-pro';
 import { NextResponse } from 'next/server';
@@ -21,6 +22,7 @@ import {
   normalizarTextoConsorcio,
   ownerIdWhatsAppConsorcio,
   somenteDigitos,
+  tiposConsorcio,
 } from '../../../lib/consorcio-utils';
 import { PLAYBOOK_INICIAL_ZOE } from '../../../lib/consorcio-inteligencia';
 import {
@@ -48,9 +50,17 @@ export async function GET(request: Request) {
     if (auth.error) return auth.error;
 
     const { searchParams } = new URL(request.url);
+    const perfil = auth.session.perfilEquipe || 'titular';
+    if (searchParams.get('somentePerfil') === '1') {
+      return NextResponse.json({ perfil }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const filtroVendedor = String(searchParams.get('vendedorUserId') || '').trim() || undefined;
-    const dados = await carregarPainelConsorcio(auth.session.userId, filtroVendedor);
-    return NextResponse.json({ ok: true, ...dados }, { headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });
+    const dados = await carregarPainelConsorcio(auth.session.titularConsorcio ?? auth.session.userId, filtroVendedor);
+    const painel = perfil === 'relacionamento' ? {
+      ...dados, cotas: dados.cotas.map(semComissoes), vendedores: dados.vendedores.map(semComissoes),
+      consultoresDisponiveis: [],
+    } : dados;
+    return NextResponse.json({ ok: true, ...painel, perfil }, { headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });
   } catch (error) {
     console.error('Erro em GET /api/consorcio:', error);
     captureError(error);
@@ -65,15 +75,26 @@ export async function POST(request: Request) {
 
     if (!autorizarPainelConsorcio(request, auth.session)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     await ensureConsorcioTables();
-    const donoId = auth.session.userId;
+    const donoId = (auth.session.titularConsorcio ?? auth.session.userId);
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
+    const restrito = auth.session.perfilEquipe === 'relacionamento';
+    if (restrito && acao === 'salvar_equipe_gestor') {
+      return NextResponse.json({ error: 'Configuração restrita.' }, { status: 403 });
+    }
+
+    const filtroTipo = tiposConsorcio.find(t => t === body?.filtroTipo) || '';
+    if (body?.filtroTipo && !filtroTipo) {
+      return NextResponse.json({ error: 'Tipo de consórcio inválido.' }, { status: 400 });
+    }
+    const dataInvalida = (data: string) => data && (!/^\d{4}-\d{2}-\d{2}$/.test(data) ||
+      data.startsWith('0000') || !Number.isFinite(Date.parse(data)) ||
+      !new Date(data).toISOString().startsWith(data) || data > diaSP());
 
     if (acao === 'salvar_aniversario' || acao === 'marcar_felicitacao') {
       const clienteId = String(body.clienteId || '');
       const data = String(body.data || '');
-      if (data && (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !Number.isFinite(Date.parse(data)) ||
-        !new Date(data).toISOString().startsWith(data) || data > diaSP())) {
+      if (dataInvalida(data)) {
         return NextResponse.json({ error: 'Confira a data informada.' }, { status: 400 });
       }
       const alterados = acao === 'marcar_felicitacao'
@@ -367,7 +388,7 @@ export async function POST(request: Request) {
       const id = String(body?.id || '').trim() || crypto.randomUUID();
       const telefone = String(body?.telefone || '').trim();
       const email = String(body?.email || '').trim().toLowerCase();
-      const comissaoPct = Math.max(0, Math.min(100, parseValorBR(body?.comissaoPct) || 0));
+      const comissaoPct = restrito ? 0 : Math.max(0, Math.min(100, parseValorBR(body?.comissaoPct) || 0));
       const ativo = body?.ativo !== false;
 
       const existe = await db.$queryRawUnsafe<any[]>(
@@ -378,7 +399,7 @@ export async function POST(request: Request) {
       if (Array.isArray(existe) && existe.length > 0) {
         await db.$executeRawUnsafe(
           `UPDATE consorcio_vendedores
-             SET nome = $1, telefone = $2, email = $3, comissao_pct = $4, ativo = $5, updated_at = NOW()
+             SET nome = $1, telefone = $2, email = $3, comissao_pct = CASE WHEN $8 THEN comissao_pct ELSE $4 END, ativo = $5, updated_at = NOW()
            WHERE id = $6 AND dono_user_id = $7`,
           nome,
           telefone,
@@ -386,7 +407,7 @@ export async function POST(request: Request) {
           comissaoPct,
           ativo,
           id,
-          donoId
+          donoId, restrito
         );
       } else {
         await db.$executeRawUnsafe(
@@ -450,6 +471,9 @@ export async function POST(request: Request) {
     }
 
     if (acao === 'salvar_cliente') {
+      const aniversario = String(body.aniversario ?? '').trim();
+      if (dataInvalida(aniversario)) return NextResponse.json({ error: 'Confira a data de aniversário.' }, { status: 400 });
+      const tipoAniversario = String(body.cpfCnpj || '').replace(/\D/g, '').length === 14 || body.tipoAniversario === 'empresa' ? 'empresa' : 'pessoa';
       const nome = String(body?.nome || '').trim();
       if (!nome) {
         return NextResponse.json({ error: 'Informe o nome do cliente.' }, { status: 400 });
@@ -477,7 +501,10 @@ export async function POST(request: Request) {
              SET nome = $1, cpf_cnpj = $2, telefone = $3, email = $4,
                  vendedor_id = $5, vendedor_nome = $6,
                  whatsapp_grupo_jid = $7, whatsapp_grupo_nome = $8,
-                 status = $9, observacoes = $10, updated_at = NOW()
+                 status = $9, observacoes = $10, updated_at = NOW(),
+                 data_aniversario = CASE WHEN $13 THEN $14::date ELSE data_aniversario END,
+                 tipo_aniversario = CASE WHEN $13 THEN $15 ELSE tipo_aniversario END,
+                 felicitado_ano = CASE WHEN $13 AND data_aniversario IS DISTINCT FROM $14::date THEN NULL ELSE felicitado_ano END
            WHERE id = $11 AND dono_user_id = $12`,
           nome,
           cpfCnpj,
@@ -490,13 +517,14 @@ export async function POST(request: Request) {
           status,
           observacoes,
           id,
-          donoId
+          donoId,
+          body.aniversario !== undefined, aniversario || null, tipoAniversario
         );
       } else {
         await db.$executeRawUnsafe(
           `INSERT INTO consorcio_clientes
-            (id, dono_user_id, nome, cpf_cnpj, telefone, email, vendedor_id, vendedor_nome, whatsapp_grupo_jid, whatsapp_grupo_nome, status, observacoes, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW())`,
+            (id, dono_user_id, nome, cpf_cnpj, telefone, email, vendedor_id, vendedor_nome, whatsapp_grupo_jid, whatsapp_grupo_nome, status, observacoes, data_aniversario, tipo_aniversario, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14,NOW(),NOW())`,
           id,
           donoId,
           nome,
@@ -508,7 +536,7 @@ export async function POST(request: Request) {
           whatsappGrupoJid,
           whatsappGrupoNome,
           status,
-          observacoes
+          observacoes, aniversario || null, tipoAniversario
         );
       }
       return NextResponse.json({ ok: true, id });
@@ -537,8 +565,8 @@ export async function POST(request: Request) {
       const diaAssembleia = body.diaAssembleia === '' ? 0 : Math.min(31, Math.max(1, Math.trunc(Number(body?.diaAssembleia || 15))));
       const parcelasPagas = Math.max(0, Math.trunc(Number(body?.parcelasPagas || 0)));
       const prazoTotal = body.prazoTotal === '' ? 0 : Math.max(1, Math.trunc(Number(body?.prazoTotal || 180)));
-      const comissaoPct = Math.max(0, Math.min(20, parseValorBR(body?.comissaoPct) || 0));
-      const comissaoParcelas = Math.max(1, Math.min(24, Math.trunc(Number(body?.comissaoParcelas || 1))));
+      const comissaoPct = restrito ? 0 : Math.max(0, Math.min(20, parseValorBR(body?.comissaoPct) || 0));
+      const comissaoParcelas = restrito ? 1 : Math.max(1, Math.min(24, Math.trunc(Number(body?.comissaoParcelas || 1))));
       const status = String(body?.status || 'ativa').trim();
       const observacoes = String(body?.observacoes || '').trim();
 
@@ -556,7 +584,8 @@ export async function POST(request: Request) {
              SET cliente_id = $1, vendedor_id = $2, vendedor_nome = $3, administradora_id = $4, administradora = $5,
                  tipo_bem = $6, grupo = $7, cota = $8, apelido = $9, whatsapp_grupo_jid = $10, whatsapp_grupo_nome = $11,
                  valor_carta = $12, valor_parcela = $13, dia_vencimento = $14, dia_assembleia = $15,
-                 parcelas_pagas = $16, prazo_total = $17, comissao_pct = $18, comissao_parcelas = $19,
+                 parcelas_pagas = $16, prazo_total = $17, comissao_pct = CASE WHEN $24 THEN comissao_pct ELSE $18 END,
+                 comissao_parcelas = CASE WHEN $24 THEN comissao_parcelas ELSE $19 END,
                  status = $20, observacoes = $21, updated_at = NOW()
            WHERE id = $22 AND dono_user_id = $23`,
           clienteId,
@@ -581,7 +610,7 @@ export async function POST(request: Request) {
           status,
           observacoes,
           id,
-          donoId
+          donoId, restrito
         );
         return NextResponse.json({ ok: true, id, criadas: 0, atualizada: true });
       } else {
@@ -784,8 +813,8 @@ export async function POST(request: Request) {
           Math.min(31, Math.max(1, Math.trunc(Number(item?.diaAssembleia || 15)))),
           Math.max(0, Math.trunc(Number(item?.parcelasPagas || 0))),
           Math.max(1, Math.trunc(Number(item?.prazoTotal || 180))),
-          Math.max(0, Math.min(20, Number(item?.comissaoPct || 0))),
-          Math.max(1, Math.min(24, Math.trunc(Number(item?.comissaoParcelas || 1)))),
+          restrito ? 0 : Math.max(0, Math.min(20, Number(item?.comissaoPct || 0))),
+          restrito ? 1 : Math.max(1, Math.min(24, Math.trunc(Number(item?.comissaoParcelas || 1)))),
           String(item?.status || 'ativa').trim()
         );
         cotasExistentes.add(chaveCota);
@@ -962,14 +991,14 @@ export async function POST(request: Request) {
           Object.values(confirmados).some(v => typeof v !== 'string' || !v)) {
         return NextResponse.json({ error: 'Confira os destinatários antes de enviar.' }, { status: 400 });
       }
-      const r = rodarRodadaPersistida(`assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, 'manual', confirmados), { confirmados });
+      const r = rodarRodadaPersistida(filtroTipo ? `assembleia_tipo:${filtroTipo}:${donoId}` : `assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, 'manual', confirmados, filtroTipo), { confirmados });
       return NextResponse.json(r);
     }
 
     if (acao === 'listar_comunicados') {
       const [comunicados, destinos] = await Promise.all([
         listarComunicadosConsorcio(donoId),
-        body?.comDestinos ? listarDestinosComunicado(donoId) : Promise.resolve(null),
+        body?.comDestinos ? listarDestinosComunicado(donoId, filtroTipo) : Promise.resolve(null),
       ]);
       return NextResponse.json({ ok: true, comunicados, ...(destinos ? { destinos } : {}) });
     }
@@ -981,7 +1010,11 @@ export async function POST(request: Request) {
     }
 
     if (acao === 'enviar_comunicado') {
+      if (!Array.isArray(body.gruposJids) || !body.gruposJids.length || body.gruposJids.some((j: unknown) => typeof j !== 'string' || !j.trim())) {
+        return NextResponse.json({ error: 'Confira os grupos antes de enviar.' }, { status: 400 });
+      }
       const r = await enviarComunicadoConsorcio({
+        filtroTipo,
         donoUserId: donoId,
         texto: String(body?.texto || ''),
         anexoDataUrl: String(body?.anexoDataUrl || ''),
@@ -1004,7 +1037,7 @@ export async function POST(request: Request) {
         donoUserId: donoId,
         imagemDataUrl,
         legenda,
-        filtroGrupo,
+        filtroGrupo, filtroTipo,
         cotaContemplada,
         semLegenda,
       });
@@ -1025,7 +1058,7 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureConsorcioTables();
-    const donoId = auth.session.userId;
+    const donoId = (auth.session.titularConsorcio ?? auth.session.userId);
     const body = await request.json().catch(() => ({}));
     const entidade = String(body?.entidade || '').trim();
     const id = String(body?.id || '').trim();
@@ -1098,7 +1131,7 @@ export async function DELETE(request: Request) {
     if (auth.error) return auth.error;
 
     await ensureConsorcioTables();
-    const donoId = auth.session.userId;
+    const donoId = (auth.session.titularConsorcio ?? auth.session.userId);
     const { searchParams } = new URL(request.url);
     const entidade = String(searchParams.get('entidade') || '').trim();
     const id = String(searchParams.get('id') || '').trim();

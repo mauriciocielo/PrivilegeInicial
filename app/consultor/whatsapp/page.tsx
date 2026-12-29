@@ -7,7 +7,7 @@ import { WHATSAPP_SHARE_STORAGE_KEY, WhatsAppSharePayload } from '@/lib/whatsapp
 import { store } from '@/lib/store';
 import { ehSomenteClinica, ehUsuarioTelaConsorcio } from '@/lib/rotas-modulos';
 import WhatsAppIcon from '@/components/WhatsAppIcon';
-import { ConsorcioRascunho } from '@/components/ConsorcioRascunho';
+import { ConectarConsorcio, ConsorcioRascunho } from '@/components/ConsorcioRascunho';
 import './whatsapp.css';
 import {
   MessageSquare,
@@ -221,6 +221,7 @@ function GroupAvatar({ chat }: { chat: WhatsAppChat }) {
 }
 
 export default function WhatsAppPage() {
+  const conectarConsorcio = React.useContext(ConectarConsorcio);
   const rascunhoConsorcio = React.useContext(ConsorcioRascunho);
   const inboxRef = useRef<HTMLDivElement>(null);
   function compactInbox() {
@@ -2426,7 +2427,7 @@ export default function WhatsAppPage() {
           )}
 
           <button
-            onClick={() => setActiveTab('qrcode')}
+            onClick={conectarConsorcio ?? (() => setActiveTab('qrcode'))}
             className={`wa-tab-btn ${activeTab === 'qrcode' ? 'active' : ''}`}
           >
             <QrCode size={16} />

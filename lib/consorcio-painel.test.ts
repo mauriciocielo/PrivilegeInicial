@@ -36,3 +36,17 @@ it('a prévia de assembleia filtra por grupo e reúne cotas do mesmo destino', (
   expect(destinosResultadoAssembleia(painel, '0025')).toHaveLength(1);
   expect(destinosResultadoAssembleia(painel, '9999')).toHaveLength(0);
 });
+
+it('combina o tipo com o grupo e exclui outras cotas do mesmo cliente da legenda', () => {
+  const clientes = [{ id: 'a', nome: 'Teste', whatsappGrupoJid: '123@g.us' }] as ClienteConsorcioItem[];
+  const cotas: CotaConsorcioItem[] = [
+    { ...cota(1), tipoBem: 'imovel' },
+    { ...cota(2), tipoBem: 'veiculo', grupo: '0026', cota: '05' },
+    { ...cota(3, 'quitada'), tipoBem: 'veiculo', cota: '06' },
+  ];
+  const destinos = destinosResultadoAssembleia({ clientes, cotas }, '', 'veiculo');
+  expect(destinos).toHaveLength(1);
+  expect([...destinos[0][1].cotas]).toEqual(['05']);
+  expect(destinosResultadoAssembleia({ clientes, cotas }, '0025', 'veiculo')).toEqual([]);
+  expect(destinosResultadoAssembleia({ clientes, cotas }, 'Teste', 'agro')).toEqual([]);
+});

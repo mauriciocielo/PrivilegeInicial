@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './ConsorcioPainel.module.css';
 import ConsorcioRelacionamento from './ConsorcioRelacionamento';
-import { ConsorcioRascunho } from './ConsorcioRascunho';
+import ConsorcioEquipe from './ConsorcioEquipe';
+import type { PerfilEquipe } from '../lib/consorcio-equipe';
+import { ConectarConsorcio, ConsorcioRascunho } from './ConsorcioRascunho';
 import { CalendarioConsorcio, ConferirEnvio, EvolucaoConsorcio, HistoricoCliente } from './ConsorcioVisoes';
 import { agendaMensal, destinoAviso, diaSP, mesRelativo, semBaixaVencido } from '../lib/consorcio-painel';
 import dynamic from 'next/dynamic';
@@ -193,6 +195,18 @@ const TIPO_BEM_LABEL: Record<TipoBemConsorcio, string> = {
   outro: 'Outro',
 };
 
+type FiltroTipo = TipoBemConsorcio | '';
+function FiltroConsorcio({ valor, alterar }: { valor: FiltroTipo; alterar: (tipo: FiltroTipo) => void }) {
+  return <label className="cli-field-label" style={{ display: 'grid', gap: 4, minWidth: 170 }}>
+    Tipo de consórcio
+    <select className="form-control" value={valor} onChange={e => alterar(e.target.value as FiltroTipo)}>
+      <option value="">Todos os tipos</option>
+      {Object.entries(TIPO_BEM_LABEL).map(([id, nome]) =>
+        <option key={id} value={id}>{id === 'veiculo' ? 'Automóvel / Veículo' : nome}</option>)}
+    </select>
+  </label>;
+}
+
 const STATUS_COTA_META: Record<
   StatusCotaConsorcio,
   { label: string; bg: string; color: string; border: string }
@@ -242,6 +256,9 @@ export default function ConsorcioPainel() {
     router.push('/login');
   };
 
+  const [perfil, setPerfil] = useState<PerfilEquipe | 'titular' | null>(null);
+  const gerenciaEquipe = perfil === 'titular' || perfil === 'administrador';
+  const financeiro = gerenciaEquipe || perfil === 'financeiro';
   const [aba, setAba] = useState<'boletos' | 'carteira' | 'relacionamento' | 'assembleia' | 'comunicados' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
   const rascunhoAniversario = useRef<{chatId: string; texto: string} | null>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -288,6 +305,10 @@ export default function ConsorcioPainel() {
   });
   const [disparandoRotina, setDisparandoRotina] = useState<'matinal' | 'assembleia' | 'resultado_img' | null>(null);
   const [resAssImgUrl, setResAssImgUrl] = useState('');
+  const [tipoAssembleia, setTipoAssembleia] = useState<FiltroTipo>('');
+  const [tipoAviso, setTipoAviso] = useState<FiltroTipo>('');
+  const [tipoCom, setTipoCom] = useState<FiltroTipo>('');
+  const consultaCom = useRef(0);
   const [resAssGrupo, setResAssGrupo] = useState('');
   const [resAssCotaContemplada, setResAssCotaContemplada] = useState('');
   const [resAssSemLegenda, setResAssSemLegenda] = useState(false);
@@ -528,6 +549,9 @@ export default function ConsorcioPainel() {
   const [waStatus, setWaStatus] = useState<'conectado' | 'qrcode' | 'conectando' | 'desconectado'>('desconectado');
   const [waPhone, setWaPhone] = useState('');
   const [waProfile, setWaProfile] = useState('');
+  const waRevisao = useRef(0);
+  const waAguardarAte = useRef(0);
+  const [waErro, setWaErro] = useState('');
   const [waQr, setWaQr] = useState('');
   const [waCarregando, setWaCarregando] = useState(false);
   const [gruposWa, setGruposWa] = useState<GrupoWhatsAppItem[]>([]);
@@ -574,6 +598,7 @@ export default function ConsorcioPainel() {
   const [mostrarFormCliente, setMostrarFormCliente] = useState(false);
   const [editClienteId, setEditClienteId] = useState('');
   const [cliNome, setCliNome] = useState('');
+  const [cliAniversario, setCliAniversario] = useState('');
   const [cliCpf, setCliCpf] = useState('');
   const [cliTel, setCliTel] = useState('');
   const [cliEmail, setCliEmail] = useState('');
@@ -683,9 +708,16 @@ export default function ConsorcioPainel() {
       const d = await res.json().catch(() => ({}));
       if (leitura !== leituraCarteira.current) return;
       if (!res.ok || !Array.isArray(d.clientes) || !Array.isArray(d.cotas) || !Array.isArray(d.boletos)) {
-        setErroCarteira(res.status === 401 ? 'Sessão expirada. Entre novamente para consultar a carteira.' :
+        if (res.status === 401 || res.status === 403) setPerfil(null);
+        setErroCarteira(res.status === 403 ? 'Acesso indisponível. Verifique seu perfil com o titular da carteira.' :
+          res.status === 401 ? 'Sessão expirada. Entre novamente para consultar a carteira.' :
           'O servidor não retornou a carteira completa. Tente novamente antes de importar qualquer arquivo.');
         return;
+      }
+      setPerfil(d.perfil ?? null);
+      if (d.perfil === 'relacionamento') {
+        setSubAbaCarteira('carteira');
+        setAba(anterior => anterior === 'nfse' ? 'carteira' : anterior);
       }
       if (d.config) {
         setConfig({ ...d.config, responderPrivadoAuto: false, responderGruposAuto: false,
@@ -732,32 +764,80 @@ export default function ConsorcioPainel() {
     }
   }, [filtroGestorVendedorId]);
 
-  const consultarWhatsApp = useCallback(async () => {
-    try {
-      const res = await fetch('/api/whatsapp/qrcode?statusOnly=1', {
-        headers: { 'x-whatsapp-owner': 'consorcio' },
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) return;
-      const statusNorm = String(d.status || '');
-      if (statusNorm === 'conectado' || d.connected) {
-        setWaStatus('conectado');
-        setWaPhone(String(d.phone_number || d.phone || ''));
-        setWaProfile(String(d.profile_name || d.name || ''));
-        setWaQr('');
-      } else if (statusNorm === 'qrcode' || d.qr || d.qrCode) {
-        setWaStatus('qrcode');
-        setWaQr(String(d.qr_code || d.qr || d.qrCode || ''));
-      } else if (statusNorm === 'conectando' || d.connecting) {
-        setWaStatus('conectando');
-      } else {
-        setWaStatus('desconectado');
-        setWaQr('');
+  useEffect(() => {
+    if (!perfil || perfil === 'titular') return;
+    const cancelamento = new AbortController();
+    let consultando = false;
+    const verificar = async () => {
+      if (consultando || document.hidden) return;
+      consultando = true;
+      try {
+        const r = await fetch('/api/consorcio?somentePerfil=1', { cache: 'no-store', signal: cancelamento.signal });
+        if (r.status === 401 || r.status === 403) {
+          leituraCarteira.current++;
+          setPerfil(null);
+          setErroCarteira('Acesso indisponível. Verifique seu perfil com o titular da carteira.');
+        } else if (r.ok && (await r.json()).perfil !== perfil) {
+          setPerfil(null);
+          await carregar();
+        }
+      } catch {
+        // A próxima consulta verifica novamente. A API valida o vínculo em cada operação.
+      } finally {
+        consultando = false;
       }
-    } catch {
-      // silencioso
+    };
+    const timer = window.setInterval(verificar, 30000);
+    document.addEventListener('visibilitychange', verificar);
+    return () => {
+      cancelamento.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', verificar);
+    };
+  }, [perfil, carregar]);
+
+  const atualizarWhatsApp = useCallback((d: {
+    status?: string; connected?: boolean; connecting?: boolean; qr_code?: string; qr?: string; qrCode?: string;
+    phone_number?: string; phone?: string; profile_name?: string; name?: string;
+  }) => {
+    const qr = d.qr_code || d.qr || d.qrCode;
+    setWaErro('');
+    if (d.status === 'conectado' || d.connected) {
+      waAguardarAte.current = 0;
+      setWaStatus('conectado');
+      setWaPhone(d.phone_number || d.phone || '');
+      setWaProfile(d.profile_name || d.name || '');
+      setWaQr('');
+    } else if (qr) {
+      waAguardarAte.current = Date.now() + 8000;
+      setWaQr(qr);
+      setWaStatus('qrcode');
+    } else if (d.status === 'conectando' || d.status === 'qrcode' || d.connecting) {
+      setWaQr('');
+      setWaStatus('conectando');
+    } else if (Date.now() >= waAguardarAte.current) {
+      setWaQr('');
+      setWaStatus('desconectado');
     }
   }, []);
+
+  const consultarWhatsApp = useCallback(async () => {
+    const revisao = waRevisao.current;
+    try {
+      const res = await fetch('/api/whatsapp/qrcode?statusOnly=1', {
+        headers: { 'x-whatsapp-owner': 'consorcio' }, cache: 'no-store', signal: AbortSignal.timeout(10000),
+      });
+      const d = await res.json();
+      if (revisao !== waRevisao.current) return;
+      if (!res.ok || d.success === false) {
+        setWaErro(d.error || 'Não foi possível consultar o WhatsApp.');
+        return;
+      }
+      atualizarWhatsApp(d);
+    } catch {
+      if (revisao === waRevisao.current) setWaErro('Falha ao consultar o WhatsApp. Confira a conexão.');
+    }
+  }, [atualizarWhatsApp]);
 
   const carregarGruposWa = useCallback(
     async (vendIdOverride?: string) => {
@@ -793,47 +873,63 @@ export default function ConsorcioPainel() {
   }, [waStatus, carregarGruposWa]);
 
   useEffect(() => {
-    if (waStatus !== 'qrcode' && waStatus !== 'conectando') return;
-    const t = setInterval(() => {
-      consultarWhatsApp();
-    }, 3500);
-    return () => clearInterval(t);
-  }, [waStatus, consultarWhatsApp]);
+    if (waCarregando || (waStatus !== 'qrcode' && waStatus !== 'conectando')) return;
+    let ativo = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const consultar = async () => {
+      await consultarWhatsApp();
+      if (ativo) timer = setTimeout(consultar, 3500);
+    };
+    timer = setTimeout(consultar, 3500);
+    const limite = setTimeout(() => {
+      waRevisao.current++;
+      setWaQr('');
+      setWaStatus('desconectado');
+      setWaErro('Tempo de vinculação esgotado. Gere outro QR Code.');
+    }, waStatus === 'conectando' ? 45000 : 180000);
+    return () => { ativo = false; clearTimeout(timer); clearTimeout(limite); };
+  }, [waStatus, waCarregando, consultarWhatsApp]);
 
-  const gerarQrAssessor = async () => {
+  const alterarWhatsApp = async (action: 'generate' | 'disconnect') => {
+    const trocar = waStatus === 'conectado' && action === 'generate';
+    if ((trocar || action === 'disconnect') && !await confirmAsync('A conexão atual do consultor será encerrada.', {
+      title: trocar ? 'Trocar aparelho?' : 'Desconectar WhatsApp?', confirmText: trocar ? 'Trocar' : 'Desconectar',
+    })) return;
+    waRevisao.current++;
     setWaCarregando(true);
+    setWaErro('');
     try {
       const res = await fetch('/api/whatsapp/qrcode', {
-        method: 'POST',
+        method: 'POST', signal: AbortSignal.timeout(25000),
         headers: { 'Content-Type': 'application/json', 'x-whatsapp-owner': 'consorcio' },
-        body: JSON.stringify({ action: 'generate' }),
+        body: JSON.stringify({ action, trocar }),
       });
-      if (!res.ok) {
-        toast.error('Não foi possível iniciar o WhatsApp.');
+      const d = await res.json();
+      if (!res.ok || !d.success) {
+        setWaErro(d.error || 'Não foi possível alterar a conexão do WhatsApp.');
         return;
       }
-      setWaStatus('conectando');
-      setTimeout(() => consultarWhatsApp(), 1800);
+      if (action === 'disconnect') {
+        waAguardarAte.current = 0;
+        atualizarWhatsApp({ status: 'desconectado' });
+        toast.success('WhatsApp desconectado.');
+      } else {
+        waAguardarAte.current = Date.now() + 15000;
+        atualizarWhatsApp({ ...d, status: d.status || 'conectando' });
+        if (d.status === 'conectado') await consultarWhatsApp();
+      }
+    } catch {
+      setWaErro('O servidor não confirmou a operação. Consulte o estado da conexão antes de repetir.');
     } finally {
       setWaCarregando(false);
     }
   };
 
-  const desconectarWa = async () => {
-    setWaCarregando(true);
-    try {
-      await fetch('/api/whatsapp/qrcode', {
-        method: 'DELETE',
-        headers: { 'x-whatsapp-owner': 'consorcio' },
-      });
-      setWaStatus('desconectado');
-      setWaPhone('');
-      setWaProfile('');
-      setWaQr('');
-      toast.success('WhatsApp desconectado.');
-    } finally {
-      setWaCarregando(false);
-    }
+  const abrirConexao = () => {
+    setAba('whatsapp');
+    setSubAbaWa('regras');
+    if (waStatus === 'desconectado' && !waCarregando) void alterarWhatsApp('generate');
+    else if (!waCarregando) void consultarWhatsApp();
   };
 
   // Upload e análise de múltiplos boletos PDF (até 700, analisados em partes de 15 para não estourar o limite de envio)
@@ -1094,6 +1190,8 @@ export default function ConsorcioPainel() {
           id: editClienteId || undefined,
           nome: cliNome,
           cpfCnpj: cliCpf,
+          aniversario: cliAniversario,
+          tipoAniversario: clientes.find(c => c.id === editClienteId)?.tipoAniversario,
           telefone: cliTel,
           email: cliEmail,
           vendedorId: cliVendedorId,
@@ -1157,6 +1255,7 @@ export default function ConsorcioPainel() {
       setMostrarFormCliente(false);
       setEditClienteId('');
       setCliNome('');
+      setCliAniversario('');
       setCliCpf('');
       setCliTel('');
       setCliEmail('');
@@ -1261,7 +1360,7 @@ export default function ConsorcioPainel() {
   const vincularGruposAutomatico = async () => {
     if (gruposWa.length === 0) {
       toast.error('Conecte o WhatsApp para carregar os grupos.');
-      setAba('whatsapp');
+      abrirConexao();
       return;
     }
     const usados = new Set(clientes.map((c) => c.whatsappGrupoJid).filter(Boolean));
@@ -1937,7 +2036,7 @@ export default function ConsorcioPainel() {
     const inicio = Number(hojePainel.slice(-2)) - 1;
     const janela = Math.max(1, Math.min(10, Number(config.diasAntesAssembleia || 3)));
     const agenda = agendaMensal(cotas, mes).concat(agendaMensal(cotas, mesRelativo(mes, 1)));
-    const ids = new Set(agenda.slice(inicio, inicio + janela + 1).flat().filter(c => c.status === 'ativa').map(c => c.clienteId));
+    const ids = new Set(agenda.slice(inicio, inicio + janela + 1).flat().filter(c => c.status === 'ativa' && (!tipoAviso || c.tipoBem === tipoAviso)).map(c => c.clienteId));
     const alvos = clientes.filter(c => ids.has(c.id) && destinoAviso(c.whatsappGrupoJid, c.telefone));
     const itens = alvos
       .map(c => ({
@@ -1949,7 +2048,7 @@ export default function ConsorcioPainel() {
       return;
     }
     const confirmados = Object.fromEntries(alvos.map(c => [c.id, destinoAviso(c.whatsappGrupoJid, c.telefone)]));
-    revisar('Conferir avisos de assembleia', itens, () => dispararAvisosAssembleiaAgora(confirmados));
+    revisar('Conferir avisos de assembleia' + (tipoAviso ? ' · ' + TIPO_BEM_LABEL[tipoAviso] : ' · Todos os tipos'), itens, () => dispararAvisosAssembleiaAgora(confirmados));
   };
 
   const dispararAvisosAssembleiaAgora = async (confirmados: Record<string, string>) => {
@@ -1958,7 +2057,7 @@ export default function ConsorcioPainel() {
       const res = await fetch('/api/consorcio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao: 'disparar_avisos_assembleia', confirmados }),
+        body: JSON.stringify({ acao: 'disparar_avisos_assembleia', confirmados, filtroTipo: tipoAviso }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1978,16 +2077,17 @@ export default function ConsorcioPainel() {
   };
 
   const carregarComunicados = useCallback(async (comDestinos = false) => {
+    const consulta = comDestinos ? ++consultaCom.current : 0;
     const res = await fetch('/api/consorcio', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acao: 'listar_comunicados', comDestinos }),
+      body: JSON.stringify({ acao: 'listar_comunicados', comDestinos, filtroTipo: tipoCom }),
     }).catch(() => null);
     if (!res || !res.ok) return;
     const d = await res.json().catch(() => ({}));
     if (Array.isArray(d.comunicados)) setComHistorico(d.comunicados);
-    if (Array.isArray(d.destinos)) setComDestinos(d.destinos);
-  }, []);
+    if (consulta === consultaCom.current && Array.isArray(d.destinos)) setComDestinos(d.destinos);
+  }, [tipoCom]);
 
   // Ao abrir a aba: grupos + histórico. Enquanto houver envio em andamento, atualiza o progresso.
   useEffect(() => {
@@ -2010,7 +2110,7 @@ export default function ConsorcioPainel() {
       return;
     }
     if (comTotalDestinos === 0) {
-      toast.error(comModo === 'todos' ? 'Nenhum cliente com grupo de WhatsApp vinculado.' : 'Marque pelo menos um grupo.');
+      toast.error(comModo === 'todos' ? 'Nenhum grupo de WhatsApp vinculado ao filtro atual.' : 'Marque pelo menos um grupo.');
       return;
     }
     setComEnviando(true);
@@ -2019,7 +2119,7 @@ export default function ConsorcioPainel() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          acao: 'enviar_comunicado',
+          acao: 'enviar_comunicado', filtroTipo: tipoCom,
           texto: comTexto.trim(),
           anexoDataUrl: comAnexo,
           anexoNome: comAnexoNome,
@@ -2058,12 +2158,12 @@ export default function ConsorcioPainel() {
       toast.error('Anexe a imagem do resultado da assembleia.');
       return;
     }
-    const destinos = destinosResultadoAssembleia({ clientes, cotas }, resAssGrupo.trim());
+    const destinos = destinosResultadoAssembleia({ clientes, cotas }, resAssGrupo.trim(), tipoAssembleia);
     if (!destinos.length) {
       toast.error('Nenhum grupo encontrado. Confira o filtro e os vínculos da carteira.');
       return;
     }
-    if (!confirmado) return revisar('Conferir resultado da assembleia', destinos.map(([jid, info]) => ({
+    if (!confirmado) return revisar('Conferir resultado da assembleia' + (tipoAssembleia ? ' · ' + TIPO_BEM_LABEL[tipoAssembleia] : ' · Todos os tipos'), destinos.map(([jid, info]) => ({
       nome: info.nomeCliente || 'Grupo de WhatsApp',
       detalhe: gruposWa.find(g => g.jid === jid)?.nome || jid,
     })), () => enviarResultadoAssembleiaImagem(true));
@@ -2076,7 +2176,7 @@ export default function ConsorcioPainel() {
           acao: 'enviar_resultado_assembleia_imagem',
           gruposConfirmados: destinos.map(([jid]) => jid),
           imagemDataUrl: resAssImgUrl,
-          filtroGrupo: resAssGrupo.trim(),
+          filtroGrupo: resAssGrupo.trim(), filtroTipo: tipoAssembleia,
           cotaContemplada: resAssCotaContemplada.trim(),
           legenda: resAssSemLegenda ? '' : resAssLegenda.trim(),
           semLegenda: resAssSemLegenda,
@@ -2246,8 +2346,8 @@ export default function ConsorcioPainel() {
   );
 
   const relatorioComissoes = useMemo(
-    () => calcularComissoesCarteiraConsorcio(cotas, 1.5),
-    [cotas]
+    () => financeiro ? calcularComissoesCarteiraConsorcio(cotas, 1.5) : null,
+    [cotas, financeiro]
   );
 
   const reunioesAbertas = reunioes.filter((r) => r.status !== 'cancelada' && r.status !== 'realizada').length;
@@ -2257,7 +2357,7 @@ export default function ConsorcioPainel() {
       titulo: 'Conectar o WhatsApp',
       detalhe: 'Leia o QR Code com o celular que fala com os clientes.',
       feito: waStatus === 'conectado',
-      acao: () => setAba('whatsapp'),
+      acao: abrirConexao,
     },
     {
       id: 'clientes',
@@ -2354,8 +2454,8 @@ export default function ConsorcioPainel() {
               <span>{config.papelUsuario === 'gestor' ? 'Gestor · ' + equipeResumo.length + ' na equipe' : 'Consultor'}</span>
               <button
                 type="button"
-                onClick={() => setAba('whatsapp')}
-                title="Abrir WhatsApp & Rotina"
+                onClick={abrirConexao}
+                title="Abrir conexão do WhatsApp"
                 style={{
                   color: waStatus === 'conectado' ? 'var(--dk-tx-15803d, #15803d)' : waStatus === 'qrcode' || waStatus === 'conectando' ? 'var(--dk-tx-a16207, #a16207)' : 'var(--dk-tx-b91c1c, #b91c1c)',
                   background: waStatus === 'conectado' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : waStatus === 'qrcode' || waStatus === 'conectando' ? 'var(--dk-bg-fefce8, #fefce8)' : 'var(--dk-bg-fef2f2, #fef2f2)',
@@ -2380,6 +2480,8 @@ export default function ConsorcioPainel() {
         </div>
 
         <div className={styles.actions}>
+          {gerenciaEquipe && <ConsorcioEquipe titular={perfil === 'titular'} />}
+          {perfil && perfil !== 'titular' && <span className="cli-filter-pill">{perfil === 'administrador' ? 'Administrador' : perfil === 'financeiro' ? 'Financeiro' : 'Relacionamento'}</span>}
           <button
             type="button"
             onClick={() => {
@@ -2443,7 +2545,7 @@ export default function ConsorcioPainel() {
           { id: 'agenda', label: 'Agenda', icon: Video, badge: reunioesAbertas > 0 ? String(reunioesAbertas) : '' },
           { id: 'simulador', label: 'Simulador e radar', icon: TrendingUp, badge: radarCarteira.oportunidades.length > 0 ? String(radarCarteira.oportunidades.length) : '' },
           { id: 'nfse', label: 'NFS-e', icon: ReceiptText, badge: '' },
-        ].map((tab) => {
+        ].filter(tab => financeiro || tab.id !== 'nfse').map((tab) => {
           const Icon = tab.icon;
           const ativo = aba === tab.id;
           return (
@@ -2583,14 +2685,14 @@ export default function ConsorcioPainel() {
                 ))}
               </>
             )}
-            <button
+            {financeiro && <button
               type="button"
               onClick={() => setMostrarModalEquipeGestor(true)}
               className="btn btn-secondary"
               style={{ height: 30, fontSize: 12, marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               <Users size={13} /> Marcar Consultores da Minha Gestão ({equipeGestorSel.length})
-            </button>
+            </button>}
           </div>
           {filtroGestorVendedorId && (
             <div
@@ -2835,7 +2937,7 @@ export default function ConsorcioPainel() {
               {gruposWa.length === 0 && (
                 <button
                   type="button"
-                  onClick={() => setAba('whatsapp')}
+                  onClick={abrirConexao}
                   className="btn btn-secondary"
                   style={{ fontSize: 13 }}
                 >
@@ -3210,13 +3312,13 @@ export default function ConsorcioPainel() {
               >
                 <Users size={13} /> Carteira ({clientes.length})
               </button>
-              <button
+              {financeiro && <button
                 type="button"
                 onClick={() => setSubAbaCarteira('comissoes')}
                 className={`cli-filter-pill${subAbaCarteira === 'comissoes' ? ' solid-active' : ''}`}
               >
                 <TrendingUp size={13} /> Comissões &amp; Ranking
-              </button>
+              </button>}
 
               {subAbaCarteira === 'carteira' && (
                 <>
@@ -3302,6 +3404,7 @@ export default function ConsorcioPainel() {
                   setEditClienteId('');
                   setCliVendedorId(vendedores.some(v => v.id === vendedorCarteira) ? vendedorCarteira : '');
                   setCliNome('');
+                  setCliAniversario('');
                   setCliCpf('');
                   setCliTel('');
                   setCliEmail('');
@@ -3470,7 +3573,7 @@ export default function ConsorcioPainel() {
           )}
 
           {/* SUB-ABA COMISSÕES, RECEBÍVEIS & RANKING */}
-          {subAbaCarteira === 'comissoes' && (
+          {financeiro && relatorioComissoes && subAbaCarteira === 'comissoes' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div className="saas-bento-kpi-grid" style={{ marginBottom: 0 }}>
                 <div className="saas-obsidian-card">
@@ -3673,6 +3776,11 @@ export default function ConsorcioPainel() {
                   <label className="cli-field-label">CPF ou CNPJ</label>
                   <input className="form-control" placeholder="000.000.000-00" value={cliCpf} onChange={(e) => setCliCpf(e.target.value)} />
                 </div>
+                <label className="cli-field-label">
+                  {cliCpf.replace(/\D/g, '').length === 14 ? 'Aniversário da empresa' : 'Data de nascimento'} (opcional)
+                  <input className="form-control" type="date" max={hojePainel} value={cliAniversario}
+                    onChange={e => setCliAniversario(e.target.value)} />
+                </label>
                 <div>
                   <label className="cli-field-label">WhatsApp com DDD</label>
                   <input className="form-control" placeholder="46999998888" value={cliTel} onChange={(e) => setCliTel(e.target.value)} />
@@ -3832,6 +3940,7 @@ export default function ConsorcioPainel() {
                               setEditClienteId(c.id);
                               setCliVendedorId(c.vendedorId === c.donoUserId ? '' : c.vendedorId);
                               setCliNome(c.nome);
+                              setCliAniversario(c.aniversario || '');
                               setCliCpf(c.cpfCnpj);
                               setCliTel(c.telefone);
                               setCliEmail(c.email);
@@ -4066,6 +4175,7 @@ export default function ConsorcioPainel() {
                           <label className="cli-field-label">Prazo Total (meses)</label>
                           <input className="form-control" type="number" min={1} value={cotaPrazo} onChange={(e) => setCotaPrazo(e.target.value)} />
                         </div>
+                        {financeiro && <>
                         <div>
                           <label className="cli-field-label">Comissão (%)</label>
                           <input className="form-control" placeholder="1,5" value={cotaComissaoPct} onChange={(e) => setCotaComissaoPct(e.target.value)} />
@@ -4083,6 +4193,7 @@ export default function ConsorcioPainel() {
                             <option value="6">6x (desde o 1º pagto)</option>
                           </select>
                         </div>
+                        </>}
                         <div>
                           <label className="cli-field-label">Status</label>
                           <select className="form-control" value={cotaStatus} onChange={(e) => setCotaStatus(e.target.value as StatusCotaConsorcio)}>
@@ -6054,6 +6165,7 @@ export default function ConsorcioPainel() {
                 }}
               />
             </label>
+            <FiltroConsorcio valor={tipoAssembleia} alterar={setTipoAssembleia} />
             <input
               className="form-control"
               list="grupos-assembleia-opcoes"
@@ -6341,6 +6453,13 @@ export default function ConsorcioPainel() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="cli-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>Para quem vai</div>
+              <FiltroConsorcio valor={tipoCom} alterar={tipo => {
+                consultaCom.current++;
+                setComDestinos([]);
+                setComSelecionados([]);
+                setComBusca('');
+                setTipoCom(tipo);
+              }} />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
@@ -6348,7 +6467,7 @@ export default function ConsorcioPainel() {
                   onClick={() => setComModo('todos')}
                   style={{ height: 32 }}
                 >
-                  Todos os grupos dos clientes ({comDestinos.length})
+                  Todos os grupos do filtro ({comDestinos.length})
                 </button>
                 <button
                   type="button"
@@ -6463,7 +6582,7 @@ export default function ConsorcioPainel() {
 
               <button type="button" className="btn btn-primary"
                 disabled={comEnviando || comHaEnvioEmAndamento || (!comTexto.trim() && !comAnexo) || comTotalDestinos === 0}
-                onClick={() => revisar('Conferir comunicado', gruposComunicado.map(d => ({
+                onClick={() => revisar('Conferir comunicado' + (tipoCom ? ' · ' + TIPO_BEM_LABEL[tipoCom] : ' · Todos os tipos'), gruposComunicado.map(d => ({
                   nome: d.nomeCliente || d.nomeGrupo, detalhe: d.nomeGrupo || d.jid,
                 })), enviarComunicado)}>
                 {comHaEnvioEmAndamento ? 'Aguarde o comunicado em andamento' : 'Conferir destinatários (' + comTotalDestinos + ')'}
@@ -6575,7 +6694,9 @@ export default function ConsorcioPainel() {
           </div>
 
           {subAbaWa === 'central' && (
-            <ConsorcioRascunho.Provider value={rascunhoAniversario}><WhatsAppPlataformaConsorcio /></ConsorcioRascunho.Provider>
+            <ConectarConsorcio.Provider value={abrirConexao}>
+              <ConsorcioRascunho.Provider value={rascunhoAniversario}><WhatsAppPlataformaConsorcio /></ConsorcioRascunho.Provider>
+            </ConectarConsorcio.Provider>
           )}
 
           {subAbaWa === 'assembleia' && (
@@ -6608,6 +6729,7 @@ export default function ConsorcioPainel() {
                     }}
                   />
                 </label>
+                <FiltroConsorcio valor={tipoAssembleia} alterar={setTipoAssembleia} />
                 <input
                   className="form-control"
                   list="grupos-assembleia-opcoes"
@@ -6777,7 +6899,7 @@ export default function ConsorcioPainel() {
                         ? 'Iniciando conexão...'
                         : 'WhatsApp Desconectado'}
                 </div>
-                {waPhone && (
+                {waStatus === 'conectado' && waPhone && (
                   <div style={{ fontSize: 12.5, color: 'var(--green)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
                     Linha ativa: +{waPhone} {waProfile ? `(${waProfile})` : ''}
                   </div>
@@ -6788,21 +6910,24 @@ export default function ConsorcioPainel() {
               </span>
             </div>
 
-            {waQr && waStatus !== 'conectado' && (
+            {waErro && <div role="alert" style={{ color: 'var(--red)' }}>{waErro}
+              <button type="button" className="btn btn-secondary" disabled={waCarregando} onClick={consultarWhatsApp}>Verificar conexão</button>
+            </div>}
+            {waQr && waStatus === 'qrcode' && !waCarregando && (
               <div style={{ textAlign: 'center', padding: 16, background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
-                <img src={waQr} alt="QR Code WhatsApp Consórcios" style={{ width: 220, height: 220, margin: '0 auto', display: 'block' }} />
+                <img src={waQr} alt="QR Code WhatsApp Consórcios" style={{ width: 288, maxWidth: '100%', height: 'auto', margin: '0 auto', display: 'block', background: '#fff', padding: 12 }} />
                 <div style={{ fontSize: 12, color: 'var(--dk-tx-4a4945, #4a4945)', marginTop: 8 }}>
-                  WhatsApp → Aparelhos Conectados → Conectar aparelho → Ler QR Code.
+                  No WhatsApp, abra Aparelhos conectados → Conectar aparelho e leia o código.
                 </div>
               </div>
             )}
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" disabled={waCarregando} onClick={gerarQrAssessor} className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600 }}>
+              <button type="button" disabled={waCarregando} onClick={() => alterarWhatsApp('generate')} className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600 }}>
                 {waCarregando ? 'Processando...' : waStatus === 'conectado' ? 'Trocar Aparelho' : 'Gerar QR Code'}
               </button>
               {waStatus === 'conectado' && (
-                <button type="button" disabled={waCarregando} onClick={desconectarWa} className="btn btn-danger" style={{ fontSize: 13 }}>
+                <button type="button" disabled={waCarregando} onClick={() => alterarWhatsApp('disconnect')} className="btn btn-danger" style={{ fontSize: 13 }}>
                   Desconectar
                 </button>
               )}
@@ -6973,6 +7098,7 @@ export default function ConsorcioPainel() {
                 só saem quando você inicia o envio.
               </p>
 
+              <FiltroConsorcio valor={tipoAviso} alterar={setTipoAviso} />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
                 <button
                   type="button"
@@ -6998,14 +7124,14 @@ export default function ConsorcioPainel() {
       )}
 
       {/* ABA 7: EMISSÃO DE NFS-e (SOMENTE EMPRESA DO CONSULTOR) */}
-      {!carregando && aba === 'nfse' && (
+      {financeiro && !carregando && aba === 'nfse' && (
         <div className={styles.panel} style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
           <NfsePainelConsorcio modoCliente />
         </div>
       )}
 
       </>}
-      {mostrarModalEquipeGestor && (
+      {financeiro && mostrarModalEquipeGestor && (
         <div
           style={{
             position: 'fixed',

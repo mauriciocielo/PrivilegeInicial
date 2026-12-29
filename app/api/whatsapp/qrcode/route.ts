@@ -6,6 +6,7 @@ import {
   simulateConnectWhatsApp,
 } from '@/lib/whatsapp-service';
 import {
+  whatsappPodeConectarNesteProcesso,
   getLiveBaileysQR,
   peekBaileysSessionStatus,
   startBaileysSocket,
@@ -100,6 +101,14 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const action = body.action || 'generate';
 
+    const consorcio = ownerId.startsWith('consorcio_');
+    if (consorcio && !['generate', 'disconnect'].includes(action)) {
+      return NextResponse.json({ success: false, error: 'Ação de conexão inválida.' }, { status: 400 });
+    }
+    if (consorcio && !whatsappPodeConectarNesteProcesso()) {
+      return NextResponse.json({ success: false, error: 'Este servidor não mantém a conexão do WhatsApp. Acesse o painel de produção.' }, { status: 503 });
+    }
+
     if (action === 'simulate_connect') {
       const config = await simulateConnectWhatsApp(ownerId);
       return NextResponse.json({ success: true, message: 'WhatsApp conectado em modo teste!', config });
@@ -110,7 +119,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, message: 'WhatsApp desconectado com sucesso' });
     }
 
-    startBaileysSocket(true, ownerId).catch(console.error);
+    // Uma consulta repetida não deve apagar as credenciais do consultor.
+    if (!consorcio) startBaileysSocket(true, ownerId).catch(console.error);
+    else if (body.trocar === true) await startBaileysSocket(true, ownerId);
     const liveQR = await getLiveBaileysQR(ownerId);
 
     return NextResponse.json({

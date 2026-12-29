@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
-    const ownerId = resolveWhatsAppOwnerId(req);
+    const ownerId = resolveWhatsAppOwnerId(req, auth.session);
     if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || undefined;
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
-    const ownerId = resolveWhatsAppOwnerId(req);
+    const ownerId = resolveWhatsAppOwnerId(req, auth.session);
     if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const pool = getEmailDbPool();
     if (!pool) throw new Error('Banco de dados indisponível');

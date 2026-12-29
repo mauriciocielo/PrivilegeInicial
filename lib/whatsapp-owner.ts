@@ -9,7 +9,7 @@ import { getSessionFromRequest } from './session';
  */
 export function resolveWhatsAppOwnerId(
   req?: Request,
-  sessionOverride?: { userId: string; role: string; whatsappScope?: string } | null
+  sessionOverride?: { userId: string; titularConsorcio?: string; role: string; whatsappScope?: string } | null
 ): string {
   if (!req) return 'default';
 
@@ -22,7 +22,7 @@ export function resolveWhatsAppOwnerId(
       return explicitScope === 'linha2' ? 'default_linha2' : 'default';
     }
 
-    const cleanUserId = String(session.userId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cleanUserId = String(session.titularConsorcio ?? session.userId).replace(/[^a-zA-Z0-9_-]/g, '_');
     // Uma sessao dedicada continua na propria linha mesmo sem cabecalho.
     if (session.whatsappScope === 'consorcio' || session.whatsappScope === 'clinica') {
       return session.whatsappScope + '_' + cleanUserId;

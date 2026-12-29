@@ -187,6 +187,40 @@ describe('Conta dedicada e anexos', () => {
 });
 
 describe('Historico e follow-up', () => {
+  it('registra grupo, menção e privado sem ativar o bot mesmo com configuração antiga ligada', async () => {
+    const { getEmailDbPool } = await import('./email-db');
+    const salvas: unknown[][] = [];
+    const query = vi.fn(async (sql: string, args: unknown[]) => {
+      if (sql.includes('WITH recebida AS')) salvas.push(args);
+      return { rowCount: 1, rows: sql.includes('SELECT * FROM whatsapp_config')
+        ? [{ bot_enabled: true, off_hours_message: 'Fora do horário', status: 'conectado' }] : [] };
+    });
+    vi.mocked(getEmailDbPool).mockReturnValue({ query } as unknown as ReturnType<typeof getEmailDbPool>);
+    envios.length = 0;
+    try {
+      for (const destino of ['120363000000001@g.us', '5511000000000@s.whatsapp.net', '11000000000000@lid']) {
+        const phone = destino.split('@')[0];
+        const ownerId = 'consorcio_teste';
+        for (const [i, text] of ['Oi', '@consultor preciso do boleto', 'Quero falar com a IA', 'Comprovante pago', '/ajuda', ''].entries()) {
+          const res = await processIncomingMessage({
+            chatId: ownerId + '_chat_' + phone, ownerId, phone, text, remoteJid: destino,
+            isGroup: destino.endsWith('@g.us'), mentionedMe: i === 1, waKey: { id: 'evento-' + i, remoteJid: destino },
+            mediaType: i === 5 ? 'audio' : 'text', mediaUrl: i === 5 ? 'data:audio/ogg;base64,AA==' : undefined,
+          });
+          expect(res).toEqual({ source: 'none' });
+        }
+      }
+      expect(salvas).toHaveLength(18);
+      for (const args of salvas) {
+        expect(args[1]).toBe('consorcio_teste');
+        expect(args.slice(8, 10)).toEqual([false, true]);
+      }
+      expect(envios).toHaveLength(0);
+    } finally {
+      vi.mocked(getEmailDbPool).mockReturnValue(null);
+    }
+  });
+
   it('nao despacha nem marca como enviado um retorno antigo agendado', async () => {
     const { checkAndDispatchDueFollowups } = await import('./whatsapp-service');
     const query = vi.fn(async (sql: string) => ({

@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
     if (!autorizarPainelConsorcio(request, auth.session)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     await ensureConsorcioTables();
-    const donoId = auth.session.userId;
+    const donoId = (auth.session.titularConsorcio ?? auth.session.userId);
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
 

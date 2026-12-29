@@ -18,6 +18,8 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 dias
 const TAMANHO_MAX_COOKIE = 3800;
 
 export interface SessionPayload {
+  perfilEquipe?: import('./consorcio-equipe').PerfilEquipe;
+  titularConsorcio?: string;
   userId: string;
   email: string;
   role: string;

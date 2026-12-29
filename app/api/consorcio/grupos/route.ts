@@ -20,9 +20,9 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const vendedorUserId = String(searchParams.get('vendedorUserId') || '').trim();
-    let alvoUserId = auth.session.userId;
+    let alvoUserId = (auth.session.titularConsorcio ?? auth.session.userId);
 
-    if (vendedorUserId && vendedorUserId !== auth.session.userId) {
+    if (vendedorUserId && vendedorUserId !== (auth.session.titularConsorcio ?? auth.session.userId)) {
       if (auth.session.role === 'administrador') {
         alvoUserId = vendedorUserId;
       } else {
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
           .$queryRawUnsafe<any[]>(
             `SELECT dono_user_id FROM consorcio_config WHERE dono_user_id = $1 AND gestor_user_id = $2 LIMIT 1`,
             vendedorUserId,
-            auth.session.userId
+            (auth.session.titularConsorcio ?? auth.session.userId)
           )
           .catch(() => []);
         if (Array.isArray(vinc) && vinc.length > 0) {

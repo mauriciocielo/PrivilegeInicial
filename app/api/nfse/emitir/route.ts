@@ -101,6 +101,9 @@ export async function POST(request: Request) {
     }
 
     const ambiente = config.ambiente as AmbienteNfse;
+    if (body.ambienteLote && body.ambienteLote !== ambiente) {
+      return NextResponse.json({ error: 'Ambiente do lote alterado. Confira a empresa antes de continuar.' }, { status: 409 });
+    }
     // Um rascunho já transmitido mantém a série e o nDPS: é o que garante a
     // recuperação da nota, sem duplicar, se a resposta anterior tiver se perdido.
     const mesmoAmbiente = existente?.ambiente === ambiente && !!existente?.nDps;

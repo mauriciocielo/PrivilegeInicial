@@ -1,4 +1,5 @@
-export type TipoBemConsorcio = 'imovel' | 'veiculo' | 'pesados' | 'servicos' | 'agro' | 'outro';
+export const tiposConsorcio = ['imovel', 'veiculo', 'pesados', 'servicos', 'agro', 'outro'] as const;
+export type TipoBemConsorcio = typeof tiposConsorcio[number];
 
 export type StatusClienteConsorcio = 'ativo' | 'contemplado' | 'inadimplente' | 'inativo';
 
@@ -961,7 +962,7 @@ export function textoLembreteManual(vencimento: string, valor: number) {
     vencimento.split('-').reverse().join('/') + '*.\n\nSe já realizou o pagamento, desconsidere esta mensagem. Qualquer dúvida, estou à disposição!';
 }
 
-export function destinosResultadoAssembleia(painel: { clientes: ClienteConsorcioItem[]; cotas: CotaConsorcioItem[] }, filtroRaw: string) {
+export function destinosResultadoAssembleia(painel: { clientes: ClienteConsorcioItem[]; cotas: CotaConsorcioItem[] }, filtroRaw: string, tipo: TipoBemConsorcio | '' = '') {
   const filtroJid = filtroRaw.endsWith('@g.us') ? filtroRaw : '';
   const grupoFiltroNorm = normalizarCodigoCota(filtroRaw);
   const grupoFiltroTxt = normalizarTextoConsorcio(filtroRaw);
@@ -971,8 +972,10 @@ export function destinosResultadoAssembleia(painel: { clientes: ClienteConsorcio
   >();
 
   for (const cota of painel.cotas) {
+    if (tipo && cota.tipoBem !== tipo) continue;
     if (cota.status === 'cancelada' || cota.status === 'quitada') continue;
     const cli = painel.clientes.find((c) => c.id === cota.clienteId);
+    if (!cli || cli.status === 'inativo') continue;
     const jid = String(cota.whatsappGrupoJid || cli?.whatsappGrupoJid || '').trim();
     if (filtroRaw) {
       const bateJid = Boolean(filtroJid && jid === filtroJid);
@@ -995,7 +998,7 @@ export function destinosResultadoAssembleia(painel: { clientes: ClienteConsorcio
     }
   }
 
-  for (const cli of painel.clientes) {
+  if (!tipo) for (const cli of painel.clientes) {
     if (cli.status === 'inativo') continue;
     const jid = String(cli.whatsappGrupoJid || '').trim();
     if (!jid.endsWith('@g.us') || destinosMap.has(jid)) continue;

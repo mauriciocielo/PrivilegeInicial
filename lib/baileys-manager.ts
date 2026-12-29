@@ -883,6 +883,7 @@ export async function startBaileysSocket(
         const statusCode = (lastDisconnect?.error as any)?.output?.statusCode;
         const isLoggedOut = statusCode === DisconnectReason.loggedOut;
         const isReplaced = statusCode === DisconnectReason.connectionReplaced;
+        if (ehSessaoConsorcio(ownerId) && st.sock === sock) st.qr = null;
 
         st.connected = false;
         st.starting = false;

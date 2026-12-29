@@ -1,5 +1,7 @@
 'use client';
 import painel from './NfsePainel.module.css';
+import NfseHistoricoLotes from './NfseHistoricoLotes';
+import { conciliarItem, podeRetomar, type LoteSalvo } from '../lib/nfse/lote-persistido';
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import {
@@ -19,7 +21,7 @@ import NfseFinanceiroCampos, { financeiroInvalido, type FinanceiroNota } from '.
 import { gerarBoletoSicoob } from '../lib/cnab/boleto-sicoob';
 import { MOTIVOS_CANCELAMENTO, MOTIVOS_SUBSTITUICAO, TIPOS_NOTA_CREDITO, TIPOS_NOTA_DEBITO, apenasDigitos, cnpjValido, enderecoObraCompleto, enderecoTomadorCompleto, exigeAliquotaNaDps, hojeBrasilia, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, servicoExigeObra } from '../lib/nfse/dps';
 import { diagnosticarErroNfse } from '../lib/nfse/erros-acionaveis';
-import { copiarParaCompetencia, estimarValoresNota, type DadosCopiaveis } from '../lib/nfse/lote';
+import { copiarParaCompetencia, estimarValoresNota, existeNotaIgual, type DadosCopiaveis } from '../lib/nfse/lote';
 import NfseServicoPicker from './NfseServicoPicker';
 import type { CnaeEmpresa } from '../lib/nfse/cnae-servicos';
 import PaginationBar from './ui/PaginationBar';
@@ -347,6 +349,9 @@ export default function NfsePainel({
   const [substituicaoForm, setSubstituicaoForm] = useState<{ chaveSubstituida: string; numeroSubstituida: string; codigoMotivo: string; motivo: string } | null>(null);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [progressoLote, setProgressoLote] = useState<{ feitas: number; total: number } | null>(null);
+  const [revisaoLotes, setRevisaoLotes] = useState(0);
+  const loteEmCurso = useRef(false);
+  const pausarLote = useRef(false);
 
   const [cancelModal, setCancelModal] = useState<NfsE | null>(null);
   const [motivoCancel, setMotivoCancel] = useState(1);
@@ -814,6 +819,7 @@ export default function NfsePainel({
   const certVencido = !!certificado?.validoAte && new Date(certificado.validoAte).getTime() < Date.now();
   const prontoParaEmitir = !!parametros?.codigoMunicipio && !!certificado && !certVencido;
   const emProducao = parametros?.ambiente === 'producao';
+  useEffect(() => () => { pausarLote.current = true; }, [empresaId, parametros?.ambiente]);
 
   const [paginaNotas, setPaginaNotas] = useState(1);
   const [itensPorPagina, setItensPorPagina] = useState(30);
@@ -1648,23 +1654,27 @@ export default function NfsePainel({
     return false;
   };
 
-  const enviarAoSefin = async (nfse: NfsE, pTotTribSN?: number): Promise<ResultadoEnvio> => {
+  const prepararNota = (nfse: NfsE) => {
+    const padraoEmpresa = parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '';
+    const codServico = (nfse.codigoServico && nfse.codigoServico.trim()) || (nfse.cTribMun && nfse.cTribMun.length === 6 ? nfse.cTribMun : '') || padraoEmpresa;
+    const codMun = nfse.cTribMun && nfse.cTribMun.length <= 3 && nfse.cTribMun !== codServico ? nfse.cTribMun : null;
+    return { ...nfse, codigoServico: codServico, cTribMun: codMun };
+  };
+
+  const enviarAoSefin = async (nfse: NfsE, pTotTribSN?: number, lote?: string): Promise<ResultadoEnvio> => {
     setTransmitindoId(nfse.id);
     try {
-      const padraoEmpresa = parametros?.cTribNacPadrao || parametros?.servicosConhecidos?.[0]?.cTribNac || '';
-      const codServico = (nfse.codigoServico && nfse.codigoServico.trim()) || (nfse.cTribMun && nfse.cTribMun.length === 6 ? nfse.cTribMun : '') || padraoEmpresa;
-      const codMun = nfse.cTribMun && nfse.cTribMun.length <= 3 && nfse.cTribMun !== codServico ? nfse.cTribMun : null;
-      const notaAEnviar = { ...nfse, codigoServico: codServico, cTribMun: codMun };
+      const notaAEnviar = prepararNota(nfse);
 
-      const res = await fetch('/api/nfse/emitir', {
+      const res = await fetch(lote ? '/api/nfse/lotes' : '/api/nfse/emitir', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           empresaId,
-          nota: notaAEnviar,
+          ...(lote ? { acao: 'transmitir', lote, ambiente: parametros?.ambiente, notaId: nfse.id } : { nota: notaAEnviar }),
           ...(pTotTribSN !== undefined ? { pTotTribSN } : {}),
           ...(ibsCbsNota.cIndOp.length === 6 && ibsCbsNota.cClassTrib.length === 6 ? { ibsCbs: ibsCbsNota } : {}),
-          ...(ajusteIbsCbs.finNFSe === '1' || ajusteIbsCbs.finNFSe === '2'
+          ...(!lote && (ajusteIbsCbs.finNFSe === '1' || ajusteIbsCbs.finNFSe === '2')
             ? {
                 ajusteIbsCbs: {
                   finNFSe: ajusteIbsCbs.finNFSe,
@@ -1675,7 +1685,7 @@ export default function NfsePainel({
                 },
               }
             : {}),
-          ...(substituicaoForm?.chaveSubstituida ? { substituicao: substituicaoForm } : {}),
+          ...(!lote && substituicaoForm?.chaveSubstituida ? { substituicao: substituicaoForm } : {}),
           enviarWhatsappEmissor: enviarWppEmissor && apenasDigitos(wppEmissorNumero).length >= 10,
           whatsappEmissor: wppEmissorNumero,
           tomadorWhatsapp: nfse.tomadorTelefone || '',
@@ -1692,7 +1702,7 @@ export default function NfsePainel({
         }
         setNfseList(store.getNfsE(empresaId));
         // Erro 5xx sem resposta do sistema (ex.: tempo da função esgotado): a nota pode ter saído.
-        const incerta = dados.incerto || (res.status >= 500 && !dados.error);
+        const incerta = dados.incerto || (lote && res.status !== 422) || (res.status >= 500 && !dados.error);
         return {
           resultado: incerta ? 'incerta' : 'rejeitada',
           mensagem: dados.error || (incerta
@@ -1701,11 +1711,14 @@ export default function NfsePainel({
         };
       }
 
+      if (!dados.nota?.chaveAcesso || dados.nota.status !== 'emitida') {
+        return { resultado: 'incerta', mensagem: 'Resposta sem chave de acesso. Confira a emissão antes de continuar.' };
+      }
       const autorizada: NfsE = { ...nfse, ...dados.nota };
       // A nota só entra no financeiro se marcado. Nota de teste não tem valor fiscal e nunca entra.
       const final = autorizada.gerarContaReceber && autorizada.ambiente === 'producao' ? gerarContaReceber(autorizada) : autorizada;
       store.saveNfsE(final);
-      if (substituicaoForm?.chaveSubstituida) {
+      if (!lote && substituicaoForm?.chaveSubstituida) {
         const antiga = store.getNfsE(empresaId).find(x => x.chaveAcesso === substituicaoForm.chaveSubstituida);
         if (antiga) store.saveNfsE({ ...antiga, status: 'cancelada' });
         setSubstituicaoForm(null);
@@ -1938,43 +1951,72 @@ export default function NfsePainel({
     return novo;
   });
 
-  const handleTransmitirLote = async () => {
-    if (transmitindoId || progressoLote || rascunhosSelecionados.length === 0 || !garantirPronto()) return;
+  const handleTransmitirLote = async (retomada?: LoteSalvo) => {
+    if (transmitindoId || progressoLote || loteEmCurso.current || !garantirPronto()) return;
+    const locais = store.getNfsE(empresaId);
+    const excluidas = new Set(store.getDeletedRecords().filter(r => r.collection === 'cf_nfse').map(r => r.id));
+    const fila = retomada ? retomada.itens.filter(podeRetomar).map(i => {
+      const local = locais.find(n => n.id === i.nota.id);
+      return conciliarItem(i, local);
+    }).filter(podeRetomar).map(i => i.nota) : [...rascunhosSelecionados];
+    if (!fila.length) { toast.info('Nenhum rascunho pendente. Atualize o lote.'); return; }
+    if (fila.some(n => n.empresaId !== empresaId || excluidas.has(n.id))) {
+      toast.error('Há um rascunho removido ou de outra empresa. Revise a seleção.'); return;
+    }
+    const emitidas = locais.filter(n => n.ambiente === parametros?.ambiente && !!n.chaveAcesso && !ehNotaTomada(n, cnpjEmpresaAtual));
+    if (fila.some(n => existeNotaIgual(emitidas, n))) {
+      toast.error('Pode haver nota já emitida para o mesmo tomador, valor e competência. Confira o histórico antes de continuar.'); return;
+    }
     if (ehSimples && parametros?.pTotTribSN == null) {
       toast.error(`${AVISO_ALIQUOTA_SIMPLES} Abra uma nota ou use Configurar Emissor.`);
       return;
     }
-    const total = rascunhosSelecionados.reduce((soma, n) => soma + n.valorServicos, 0);
-    const pergunta = emProducao
-      ? `Emitir ${rascunhosSelecionados.length} nota(s) fiscal(is) REAL(IS), somando ${fmt.currency(total)}?`
-      : `Emitir ${rascunhosSelecionados.length} nota(s) de teste em produção restrita?`;
-    if (!(await confirmAsync(pergunta))) return;
-
-    const fila = [...rascunhosSelecionados];
+    const total = fila.reduce((soma, n) => soma + n.valorServicos, 0);
+    const pergunta = `${empresa?.razaoSocial}\n${retomada ? 'Retomar' : 'Transmitir'} ${fila.length} nota(s) ${emProducao ? 'REAIS' : 'de teste'} no total de ${fmt.currency(total)}?`;
+    loteEmCurso.current = true;
+    pausarLote.current = false;
     let autorizadas = 0;
     let rejeitadas = 0;
     let interrompidaPor = '';
-    setProgressoLote({ feitas: 0, total: fila.length });
-    // Uma por vez. Com resultado incerto para: o Sefin pode estar fora, e insistir só geraria mais incertezas.
-    for (let i = 0; i < fila.length; i++) {
-      const envio = await enviarAoSefin(fila[i]);
-      if (envio.resultado === 'autorizada') {
-        autorizadas++;
-        setSelecionadas(atual => { const novo = new Set(atual); novo.delete(fila[i].id); return novo; });
-      } else if (envio.resultado === 'rejeitada') {
-        rejeitadas++;
-      } else {
-        interrompidaPor = envio.mensagem;
-        break;
+    try {
+      if (!(await confirmAsync(pergunta)) || pausarLote.current) return;
+      setProgressoLote({ feitas: 0, total: fila.length });
+      let lote = retomada?.id;
+      if (!lote) {
+        const res = await fetch('/api/nfse/lotes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ acao: 'criar', empresaId, ambiente: parametros?.ambiente, itens: fila.map(prepararNota) }),
+        });
+        const dados = await res.json();
+        if (!res.ok || !dados.id) { toast.error(dados.error || 'Lote não registrado.'); return; }
+        lote = dados.id;
       }
-      setProgressoLote({ feitas: i + 1, total: fila.length });
+      // Uma por vez. Com resultado incerto para: o Sefin pode estar fora, e insistir só geraria mais incertezas.
+      for (let i = 0; i < fila.length; i++) {
+        if (pausarLote.current) { interrompidaPor = 'Pausado. As pendências estão no histórico de lotes.'; break; }
+        const envio = await enviarAoSefin(fila[i], undefined, lote);
+        if (envio.resultado === 'autorizada') {
+          autorizadas++;
+          setSelecionadas(atual => { const novo = new Set(atual); novo.delete(fila[i].id); return novo; });
+        } else if (envio.resultado === 'rejeitada') {
+          rejeitadas++;
+        } else {
+          interrompidaPor = envio.mensagem;
+          break;
+        }
+        setProgressoLote({ feitas: i + 1, total: fila.length });
+      }
+      const resumo = `${autorizadas} autorizada(s), ${rejeitadas} rejeitada(s).`;
+      if (interrompidaPor) toast.warning(`Lote interrompido. ${resumo} ${interrompidaPor}`, { duration: 20000 });
+      else if (rejeitadas > 0) toast.warning(`${resumo} O motivo de cada rejeição está na linha do rascunho.`, { duration: 15000 });
+      else toast.success(resumo);
+    } catch {
+      toast.error('Não foi possível concluir o lote. Consulte o histórico antes de repetir.');
+    } finally {
+      loteEmCurso.current = false;
+      setProgressoLote(null);
+      setRevisaoLotes(v => v + 1);
     }
-    setProgressoLote(null);
-
-    const resumo = `${autorizadas} autorizada(s), ${rejeitadas} rejeitada(s).`;
-    if (interrompidaPor) toast.warning(`Lote interrompido. ${resumo} ${interrompidaPor}`, { duration: 20000 });
-    else if (rejeitadas > 0) toast.warning(`${resumo} O motivo de cada rejeição está na linha do rascunho.`, { duration: 15000 });
-    else toast.success(resumo);
   };
 
   const abrirCancelamento = (n: NfsE) => {
@@ -3201,6 +3243,14 @@ export default function NfsePainel({
             </div>
           )}
 
+          {parametros?.ambiente && <NfseHistoricoLotes key={empresaId + parametros.ambiente + revisaoLotes}
+            empresaId={empresaId} ambiente={parametros.ambiente} revisao={revisaoLotes}
+            ocupado={!!progressoLote || !!transmitindoId} retomar={handleTransmitirLote} />}
+          {progressoLote && <div role="status" style={{ padding: 12 }}>
+            {progressoLote.feitas} de {progressoLote.total} processadas
+            <button type="button" className="btn btn-secondary" style={{ marginLeft: 12 }}
+              onClick={() => { pausarLote.current = true; toast.info('Pausa solicitada após a nota em andamento.'); }}>Pausar lote</button>
+          </div>}
           {/* Barra de Transmissão / Ações em Lote */}
           {notasSelecionadas.length > 0 && (
             <div
@@ -3259,7 +3309,7 @@ export default function NfsePainel({
                   <button
                     className="btn btn-primary"
                     style={{ height: 29, padding: '0 14px', fontSize: 12, fontWeight: 600 }}
-                    onClick={handleTransmitirLote}
+                    onClick={() => handleTransmitirLote()}
                     disabled={!!transmitindoId || !!progressoLote}
                   >
                     {progressoLote
@@ -4239,7 +4289,7 @@ export default function NfsePainel({
 
       {showImportarModal && (
         <NfseImportarModal
-          notas={notasPrestadasNoPeriodo}
+          notas={nfseList.filter(n => !ehNotaTomada(n, cnpjEmpresaAtual))}
           notasHistorico={nfseList.filter(n => !ehNotaTomada(n, cnpjEmpresaAtual) && n.status === 'emitida')}
           clientes={clientes}
           padroes={{

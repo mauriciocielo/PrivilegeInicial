@@ -41,8 +41,8 @@ vi.mock('./consorcio-service', () => ({
       { id: 'c4', nome: 'Sem Grupo', status: 'ativo', whatsappGrupoJid: '', whatsappGrupoNome: '' },
     ],
     cotas: [
-      { clienteId: 'c1', status: 'ativa', cota: '435', grupo: '1673', whatsappGrupoJid: '', whatsappGrupoNome: '' },
-      { clienteId: 'c2', status: 'ativa', cota: '88', grupo: '1700', whatsappGrupoJid: '', whatsappGrupoNome: '' },
+      { clienteId: 'c1', tipoBem: 'imovel', status: 'ativa', cota: '435', grupo: '1673', whatsappGrupoJid: '', whatsappGrupoNome: '' },
+      { clienteId: 'c2', tipoBem: 'veiculo', status: 'ativa', cota: '88', grupo: '1700', whatsappGrupoJid: '', whatsappGrupoNome: '' },
     ],
   })),
 }));
@@ -130,6 +130,15 @@ beforeEach(() => {
 });
 
 describe('Comunicados do consultor de consórcio', () => {
+  it('restringe os grupos ao tipo e não usa o cadastro geral como alternativa', async () => {
+    expect((await listarDestinosComunicado('u-joao', 'veiculo')).map(d => d.cotas)).toEqual([['88']]);
+    expect(await listarDestinosComunicado('u-joao', 'agro')).toEqual([]);
+    const r = await enviarComunicadoConsorcio({
+      donoUserId: 'u-joao', texto: 'Teste', filtroTipo: 'imovel', gruposJids: ['120363000000002@g.us'],
+    });
+    expect(r.ok).toBe(false);
+  });
+
   it('destinos: só grupos de clientes ativos, um por grupo', async () => {
     const d = await listarDestinosComunicado('u-joao');
     expect(d.map((x) => x.jid)).toEqual(['120363000000001@g.us', '120363000000002@g.us']);

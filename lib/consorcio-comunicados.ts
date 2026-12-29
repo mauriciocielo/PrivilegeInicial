@@ -19,7 +19,7 @@ import {
   renderizarLegendaAssembleiaConsorcio,
   whatsappConsorcioProntoParaEnviar,
 } from './consorcio-service';
-import { ownerIdWhatsAppConsorcio } from './consorcio-utils';
+import { ownerIdWhatsAppConsorcio, type TipoBemConsorcio } from './consorcio-utils';
 import { aguardarVezRitmo, registrarEnvioRitmo } from './consorcio-ritmo';
 import type { MotivoEspera } from './consorcio-ritmo';
 
@@ -446,16 +446,18 @@ export async function cancelarComunicadoConsorcio(donoUserId: string, comunicado
 }
 
 /** Grupos de WhatsApp dos clientes ativos do consultor (um por grupo, com as cotas de cada um). */
-export async function listarDestinosComunicado(donoUserId: string): Promise<DestinoComunicado[]> {
+export async function listarDestinosComunicado(donoUserId: string, tipo: TipoBemConsorcio | '' = ''): Promise<DestinoComunicado[]> {
   const painel = await carregarPainelConsorcio(donoUserId);
   const mapa = new Map<string, { nomeCliente: string; nomeGrupo: string; cotas: Set<string>; grupos: Set<string> }>();
   const clientesAtivos = painel.clientes.filter((c) => c.status !== 'inativo');
   const idsAtivos = new Set(clientesAtivos.map((c) => c.id));
 
   for (const cota of painel.cotas) {
+    if (tipo && cota.tipoBem !== tipo) continue;
     if (cota.status === 'cancelada' || cota.status === 'quitada') continue;
     if (!idsAtivos.has(cota.clienteId)) continue;
     const cli = clientesAtivos.find((c) => c.id === cota.clienteId);
+    if (!cli || cli.status === 'inativo') continue;
     const jid = String(cota.whatsappGrupoJid || cli?.whatsappGrupoJid || '').trim();
     if (!jid.endsWith('@g.us')) continue;
     const atual = mapa.get(jid) || {
@@ -468,7 +470,7 @@ export async function listarDestinosComunicado(donoUserId: string): Promise<Dest
     if (cota.grupo) atual.grupos.add(cota.grupo);
     mapa.set(jid, atual);
   }
-  for (const cli of clientesAtivos) {
+  if (!tipo) for (const cli of clientesAtivos) {
     const jid = String(cli.whatsappGrupoJid || '').trim();
     if (!jid.endsWith('@g.us') || mapa.has(jid)) continue;
     mapa.set(jid, { nomeCliente: cli.nome || '', nomeGrupo: cli.whatsappGrupoNome || '', cotas: new Set(), grupos: new Set() });
@@ -498,6 +500,7 @@ export async function enviarComunicadoConsorcio(params: {
   anexoDataUrl?: string;
   anexoNome?: string;
   /** Vazio = todos os grupos dos clientes. */
+  filtroTipo?: TipoBemConsorcio | '';
   gruposJids?: string[];
   /** Só para testes: sem pausa entre grupos. */
   semPausa?: boolean;
@@ -525,7 +528,7 @@ export async function enviarComunicadoConsorcio(params: {
     };
   }
 
-  const todos = await listarDestinosComunicado(params.donoUserId);
+  const todos = await listarDestinosComunicado(params.donoUserId, params.filtroTipo);
   const escolhidos = Array.isArray(params.gruposJids) ? params.gruposJids.map((j) => String(j || '').trim()).filter(Boolean) : [];
   // Só grupos da carteira do próprio consultor, mesmo que a tela mande outro JID
   const destinos = escolhidos.length > 0 ? todos.filter((d) => escolhidos.includes(d.jid)) : todos;

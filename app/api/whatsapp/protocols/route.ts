@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
-    const ownerId = resolveWhatsAppOwnerId(req);
+    const ownerId = resolveWhatsAppOwnerId(req, auth.session);
     if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const { searchParams } = new URL(req.url);
     const chatId = searchParams.get('chatId') || undefined;
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.error) return auth.error;
   try {
-    const ownerId = resolveWhatsAppOwnerId(req);
+    const ownerId = resolveWhatsAppOwnerId(req, auth.session);
     if (ownerId.startsWith('consorcio_')) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const body = await req.json();
     const { chatId, subject, summary, status, sendToClient } = body;

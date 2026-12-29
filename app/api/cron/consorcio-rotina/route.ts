@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { tiposConsorcio } from '../../../../lib/consorcio-utils';
 import { captureError } from '../../../../lib/sentry-helper';
 import { executarAvisosAssembleiaConsorcio } from '../../../../lib/consorcio-service';
 import { processarFilaBoletosConsorcio } from '../../../../lib/consorcio-disparo-lote';
@@ -9,6 +10,12 @@ export const dynamic = 'force-dynamic';
 
 function tarefaDaRodada(tarefa: string, confirmados: Record<string, string>): (() => Promise<unknown>) | null {
   // Aviso de assembleia disparado pelo consultor: na retomada, só para quem ainda não recebeu este mês
+  if (tarefa.startsWith('assembleia_tipo:')) {
+    const tipo = tiposConsorcio.find(t => tarefa.startsWith(`assembleia_tipo:${t}:`));
+    if (!tipo) return null;
+    const donoId = tarefa.slice(`assembleia_tipo:${tipo}:`.length);
+    return donoId ? () => executarAvisosAssembleiaConsorcio(donoId, 'retomada', confirmados, tipo) : null;
+  }
   if (tarefa.startsWith('assembleia_manual:')) {
     const donoId = tarefa.slice('assembleia_manual:'.length);
     return donoId ? () => executarAvisosAssembleiaConsorcio(donoId, 'retomada', confirmados) : null;

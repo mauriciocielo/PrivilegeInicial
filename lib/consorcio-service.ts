@@ -833,6 +833,7 @@ export async function carregarPainelConsorcio(
     );
     consultoresDisponiveis = (Array.isArray(todosUsers) ? todosUsers : [])
       .filter((u: any) => {
+        if (String(u.id).startsWith('equipecons_')) return false;
         const cfgU = cfgPorUser.get(String(u.id));
         if (String(cfgU?.papel_usuario || '') === 'gestor') return false;
         const rotas = Array.isArray(u.allowedRoutes) ? u.allowedRoutes.map(String) : [];
@@ -2253,7 +2254,8 @@ export async function executarRotinaMatinalConsorcio(
 export async function executarAvisosAssembleiaConsorcio(
   donoUserId: string,
   origem: 'manual' | 'retomada',
-  confirmados: Record<string, string>
+  confirmados: Record<string, string>,
+  filtroTipo: TipoBemConsorcio | '' = ''
 ): Promise<{ enviados: number; pulados: number; erros: number; motivo?: string }> {
   if (origem !== 'manual' && origem !== 'retomada') return { enviados: 0, pulados: 0, erros: 0 };
   const forcarEnvio = origem === 'manual';
@@ -2266,7 +2268,7 @@ export async function executarAvisosAssembleiaConsorcio(
   const nomeIA = cfg.nomeAssistente || 'Zoe';
 
   const cotasElegiveis = painel.cotas
-    .filter((c) => c.status === 'ativa' && c.diaAssembleia > 0)
+    .filter((c) => (!filtroTipo || c.tipoBem === filtroTipo) && c.status === 'ativa' && c.diaAssembleia > 0)
     .map((c) => ({
       cota: c,
       dias: diasAteDiaDoMes(c.diaAssembleia || 15, dia, ano, mes),
@@ -2307,7 +2309,7 @@ export async function executarAvisosAssembleiaConsorcio(
       continue;
     }
 
-    const chave = `${anoMes}:${cliente.id}`;
+    const chave = `${anoMes}:${cliente.id}` + (filtroTipo ? ':' + filtroTipo : '');
     if (!forcarEnvio) {
       const ja = await db
         .$queryRawUnsafe<any[]>(
@@ -2898,6 +2900,7 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
   imagemDataUrl: string;
   legenda?: string;
   filtroGrupo?: string;
+  filtroTipo?: TipoBemConsorcio | '';
   cotaContemplada?: string;
   semLegenda?: boolean;
   /** Só para testes: sem esperar o ritmo anti-banimento. */
@@ -2919,7 +2922,7 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
 
   const painel = await carregarPainelConsorcio(params.donoUserId);
   const filtroRaw = String(params.filtroGrupo || '').trim();
-  const destinos = destinosResultadoAssembleia(painel, filtroRaw);
+  const destinos = destinosResultadoAssembleia(painel, filtroRaw, params.filtroTipo);
   const confirmados = new Set(params.gruposConfirmados);
   if (confirmados.size !== destinos.length || destinos.some(([jid]) => !confirmados.has(jid))) {
     return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'Os grupos mudaram. Atualize o painel e confira os destinatários novamente.' };

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import db from './prisma';
+import { acessoEquipe, prefixoEquipe } from './consorcio-equipe';
 import { getSessionFromRequest, type SessionPayload } from './session';
 
 export type AuthResult =
@@ -18,6 +19,11 @@ export async function requireAuth(request: Request): Promise<AuthResult> {
   const session = getSessionFromRequest(request);
   if (!session) {
     return { error: NextResponse.json({ error: 'Não autenticado. Faça login novamente.' }, { status: 401 }) };
+  }
+  if (session.userId.startsWith(prefixoEquipe)) {
+    const acesso = await acessoEquipe(session, new URL(request.url).pathname);
+    if (!acesso) return { error: NextResponse.json({ error: 'Acesso indisponível para este perfil.' }, { status: 403 }) };
+    return { session: acesso };
   }
   if (!session.carteiraNoBanco) return { session };
 
