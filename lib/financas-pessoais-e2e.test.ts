@@ -58,10 +58,10 @@ const DB_DISPONIVEL = await testarBancoDisponivel();
 
 describe.skipIf(!DB_DISPONIVEL)('Testes Reais E2E — Todos os Campos da API + Fluxo Completo no WhatsApp', () => {
   beforeAll(async () => {
+    await ensureFinancasAssinaturasTable();
     await Promise.all([
       ensureFinancasPessoaisTables(),
       ensureFinancasPremiumTables(),
-      ensureFinancasAssinaturasTable(),
       ensureFinancasWealthTables(),
       ensureFinancasAssessorTables(),
     ]);
@@ -89,10 +89,16 @@ describe.skipIf(!DB_DISPONIVEL)('Testes Reais E2E — Todos os Campos da API + F
       TEST_EMAIL,
       TEST_PHONE_DIGITS
     );
+    const { ensureAceitesLgpdTable, VERSAO_TERMO_LEO } = await import('./leo-lgpd');
+    await ensureAceitesLgpdTable();
+    await db.$executeRawUnsafe('UPDATE financas_pessoais_assinaturas SET termo_versao_aceita=$1 WHERE user_id=$2',VERSAO_TERMO_LEO,TEST_USER_ID);
   }, 30000);
 
   afterAll(async () => {
     const keys = [TEST_OWNER_KEY, `user:${TEST_USER_ID}`];
+    await db.$executeRawUnsafe('DELETE FROM financas_pessoais_regras_cat WHERE owner_key=$1',TEST_OWNER_KEY);
+    await db.$executeRawUnsafe('DELETE FROM financas_pessoais_dialogo WHERE owner_key=$1',TEST_OWNER_KEY).catch(()=>{});
+    await db.$executeRawUnsafe('DELETE FROM financas_pessoais_patrimonio_mensal WHERE owner_key=$1',TEST_OWNER_KEY).catch(()=>{});
     await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[])`, keys).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_recorrencias WHERE owner_key = ANY($1::text[])`, keys).catch(() => {});
     await db.$executeRawUnsafe(`DELETE FROM financas_pessoais_metas WHERE owner_key = ANY($1::text[])`, keys).catch(() => {});
@@ -114,11 +120,12 @@ describe.skipIf(!DB_DISPONIVEL)('Testes Reais E2E — Todos os Campos da API + F
   // Helper para enviar mensagem real ao bot WhatsApp e capturar todas as respostas enviadas
   async function enviarWhats(
     text: string,
-    extra?: { mediaUrl?: string | null; fileName?: string | null }
+    extra?: { mediaUrl?: string | null; fileName?: string | null; chatId?: string }
   ): Promise<{ tratado: boolean; respostas: Array<{ texto: string; media?: any }> }> {
     const respostas: Array<{ texto: string; media?: any }> = [];
     const tratado = await processarComandoFinancasPessoaisWhatsApp({
       sendJid: `${TEST_PHONE_DIGITS}@s.whatsapp.net`,
+      chatId: extra?.chatId,
       cleanPhone: TEST_PHONE_DIGITS,
       text,
       mediaUrl: extra?.mediaUrl ?? null,
@@ -192,7 +199,7 @@ describe.skipIf(!DB_DISPONIVEL)('Testes Reais E2E — Todos os Campos da API + F
     expect(rDel.respostas[0]?.texto).toContain('removida');
   });
 
-  it('3. WhatsApp: Gasto Dedutível IRPF pede NFS-e + Anexa PDF automaticamente + Gasto Farmácia NÃO dedutível', async () => {
+  it('3. WhatsApp: Gasto Dedutível IRPF pede NFS-e + Anexa PDF confirmado + Gasto Farmácia NÃO dedutível', async () => {
     const rMed = await enviarWhats('Paguei 350 de consulta no dentista no pix pela Conta Cresol');
     expect(rMed.tratado).toBe(true);
     const txtMed = rMed.respostas.map((r) => r.texto).join('\n');
@@ -201,7 +208,7 @@ describe.skipIf(!DB_DISPONIVEL)('Testes Reais E2E — Todos os Campos da API + F
     expect(txtMed).toContain('Pasta IRPF');
     expect(txtMed).toContain('NFS-e');
 
-    // Envia PDF da NFS-e logo em seguida — deve anexar ao lançamento do dentista sem duplicar!
+    // Sem um valor declarado, o nome do PDF sozinho não comprova a correspondência.
     const fakePdf = `data:application/pdf;base64,${Buffer.from('%PDF-1.4 fake nfse').toString('base64')}`;
     const rAnexo = await enviarWhats('NFSe_Dentista_350.pdf', {
       mediaUrl: fakePdf,
@@ -209,12 +216,181 @@ describe.skipIf(!DB_DISPONIVEL)('Testes Reais E2E — Todos os Campos da API + F
     });
     expect(rAnexo.tratado).toBe(true);
     expect(rAnexo.respostas[0]?.texto).toMatch(/anexad|Pasta IRPF/i);
+    const comando = rAnexo.respostas[0].texto.match(/anexar R\$\s*350,00/i);
+    expect(comando).toBeTruthy();
+    expect((await enviarWhats(comando![0])).respostas[0].texto).toMatch(/anexado/i);
 
     // Farmácia não é dedutível
     const rFarm = await enviarWhats('Gastei 85 na farmácia no Cartão Bradesco');
     expect(rFarm.tratado).toBe(true);
     expect(rFarm.respostas[0]?.texto).toContain('Cartão Bradesco');
     expect(rFarm.respostas[0]?.texto).not.toContain('Despesa dedutível no IRPF');
+  });
+
+  it('IRPF: completa o recibo, evita reenvio e pede confirmação entre duas consultas', async () => {
+    const arquivo = (n: number) => ({ mediaUrl: 'data:application/pdf;base64,' + Buffer.from('recibo ' + n).toString('base64'), fileName: 'recibo.pdf' });
+    const registros = () => db.$queryRawUnsafe<Array<{valor: number; comprovante_data: string}>>(
+      "SELECT valor, comprovante_data FROM financas_pessoais_lancamentos WHERE owner_key=$1 AND (valor IN (287, 418) OR comprovante_nome='recibo.pdf')", TEST_OWNER_KEY
+    );
+    await enviarWhats('Pasta IRPF', arquivo(1));
+    await enviarWhats('287 reais');
+    await enviarWhats('Pasta IRPF', arquivo(1));
+    const primeiro = await registros();
+    expect(primeiro).toHaveLength(1);
+    expect(Number(primeiro[0].valor)).toBe(287);
+    expect(primeiro[0].comprovante_data).toBe(arquivo(1).mediaUrl);
+    await enviarWhats('Paguei 418 de consulta no dentista');
+    await enviarWhats('Paguei 418 de consulta no médico');
+    const categorias = () => db.$queryRawUnsafe(
+      'SELECT id, categoria FROM financas_pessoais_recorrencias WHERE owner_key=$1 ORDER BY id', TEST_OWNER_KEY
+    );
+    const antes = await categorias();
+    const resposta = await enviarWhats('Pasta IRPF', arquivo(2));
+    expect(resposta.respostas[0].texto).toMatch(/anexar dentista/i);
+    const ambigua = await enviarWhats('anexar 418');
+    expect(ambigua.respostas[0].texto).toMatch(/mais de uma despesa/i);
+    expect((await registros()).filter(x => Number(x.valor) === 418 && x.comprovante_data)).toHaveLength(0);
+    const escolha = await enviarWhats('anexar ao dentista');
+    expect(escolha.respostas[0].texto).toMatch(/anexado.*dentista/i);
+    await enviarWhats('anexar ao dentista');
+    const fim = await registros();
+    expect(fim).toHaveLength(3);
+    expect(fim.filter(x => x.comprovante_data === arquivo(2).mediaUrl)).toHaveLength(1);
+    expect(await categorias()).toEqual(antes);
+  });
+
+  it('meta pessoal usa só gastos PF pagos e ignora contas pendentes e despesas PJ', async () => {
+    const { gerarDicaTempoRealPosGastoWhatsApp } = await import('./financas-pessoais-premium');
+    const categoria = 'Teste orçamento';
+    await db.$executeRawUnsafe(
+      'INSERT INTO financas_pessoais_metas (id, owner_key, categoria, limite_mensal, updated_at) VALUES ($1,$2,$3,150,NOW())',
+      crypto.randomUUID(), TEST_OWNER_KEY, categoria
+    );
+    for (const [escopo, status] of [['pj','pago'], ['pf','pendente'], ['pf','pago']]) {
+      await db.$executeRawUnsafe(
+        `INSERT INTO financas_pessoais_lancamentos
+         (id,owner_key,phone,tipo,valor,categoria,forma_pagamento,descricao,data,status,origem,escopo,created_at)
+         VALUES ($1,$2,$3,'despesa',60,$4,'PIX','Teste de meta','2030-06-11',$5,'whatsapp',$6,NOW())`,
+        crypto.randomUUID(), TEST_OWNER_KEY, TEST_PHONE_DIGITS, categoria, status, escopo
+      );
+    }
+    const dica = await gerarDicaTempoRealPosGastoWhatsApp({ ownerKey: TEST_OWNER_KEY, categoria, valorGasto: 60, mes: '2030-06' });
+    expect(dica).toMatch(/Restam.*90,00/);
+  });
+
+  it('confere duplicidade, corrige o lançamento e mantém a preferência do titular', async () => {
+    const responder = async (t:string) => (await enviarWhats(t)).respostas[0]?.texto;
+    expect(await responder('Gastei 73 no mercado')).toMatch(/anotado/i);
+    expect(await responder('Gastei 73 no mercado')).toMatch(/não lancei de novo/i);
+    expect(await responder('confirmo outro: Gastei 73 no mercado')).toMatch(/anotado/i);
+    expect(await responder('apaga só o duplicado')).toMatch(/só a cópia/i);
+    expect(await responder('não foi isso que eu quis dizer')).toMatch(/não alterei/i);
+    expect(await responder('não era 73, era 57')).toMatch(/57,00/);
+    expect(await responder('esse último foi no cartão')).toMatch(/Cartão de Crédito/);
+    expect(await responder('esse gasto foi da empresa')).toMatch(/Movi/);
+    const lancs = await db.$queryRawUnsafe<Array<{valor:number;escopo:string;forma_pagamento:string}>>(
+      'SELECT valor,escopo,forma_pagamento FROM financas_pessoais_lancamentos WHERE owner_key=$1 AND valor IN (73,57)',TEST_OWNER_KEY);
+    expect(lancs).toEqual([{valor:57,escopo:'pj',forma_pagamento:'Cartão de Crédito'}]);
+    await responder('Pomar Verde é sempre Alimentação');
+    expect(await responder('minhas regras')).toMatch(/pomar verde/i);
+    await responder('Pomar Verde é sempre Compras');
+    expect(await responder('minhas regras')).toMatch(/pomar verde → compras/i);
+    expect(await responder('esqueça a regra Pomar Verde')).toMatch(/removi/i);
+    expect(await responder('minhas regras')).not.toMatch(/pomar verde/i);
+  });
+
+  it('previsão, comparação e relatório executivo em PDF sem lançar o saldo',async()=>{
+    const contar = () => db.$queryRawUnsafe('SELECT id FROM financas_pessoais_lancamentos WHERE owner_key=$1 ORDER BY id', TEST_OWNER_KEY);
+    const antes = await contar();
+    const previsao = await enviarWhats('saldo 1870 até o salário dia 5');
+    expect(previsao.respostas[0].texto).toMatch(/1.870,00/);
+    expect((await enviarWhats('comparar meses')).respostas[0].texto).toMatch(/despesas pessoais|mesmo período/i);
+    const rel = await enviarWhats('relatório executivo');
+    expect(rel.respostas[0].media?.mediaUrl).toMatch(/^data:application\/pdf;base64,JVBER/);
+    expect(await contar()).toEqual(antes);
+  });
+
+  it('patrimônio mantém uma posição por mês e projeção só considera despesas em aberto', async () => {
+    const {registrarPatrimonioMensal} = await import('./leo-relatorio');
+    const id = crypto.randomUUID();
+    await db.$executeRawUnsafe(
+      "INSERT INTO financas_pessoais_patrimonio(id,owner_key,nome,valor_aplicado,valor_atual) VALUES ($1,$2,'Teste temporal',110,120)",id,TEST_OWNER_KEY);
+    await registrarPatrimonioMensal([TEST_OWNER_KEY],'2030-01-30');
+    await db.$executeRawUnsafe('UPDATE financas_pessoais_patrimonio SET valor_atual=131 WHERE id=$1',id);
+    await registrarPatrimonioMensal([TEST_OWNER_KEY],'2030-01-31');
+    await registrarPatrimonioMensal([TEST_OWNER_KEY],'2030-02-01');
+    const historico = await db.$queryRawUnsafe('SELECT mes,liquido FROM financas_pessoais_patrimonio_mensal WHERE owner_key=$1 ORDER BY mes',TEST_OWNER_KEY);
+    expect(historico).toEqual([{mes:'2030-01',liquido:131},{mes:'2030-02',liquido:131}]);
+    await db.$executeRawUnsafe('DELETE FROM financas_pessoais_patrimonio WHERE id=$1',id);
+  });
+
+  it('recorrências não confundem vencimento com pagamento nem trazem gastos PJ para a previsão PF', async () => {
+    const {proximasContas} = await import('./leo-acompanhamento');
+    const {materializarRecorrenciasDoMes} = await import('./financas-pessoais-premium');
+    const owner = 'user:'+TEST_USER_ID;
+    for (const escopo of ['pf','pj']) {
+      await db.$executeRawUnsafe(`INSERT INTO financas_pessoais_recorrencias(id,owner_key,descricao,valor,dia_vencimento,escopo)
+        VALUES ($1,$2,'Teste mensal',175,1,$3)`,crypto.randomUUID(),owner,escopo);
+    }
+    const entrada = {ownerKey:owner,allKeys:[owner],userId:TEST_USER_ID,mes:'2025-01'};
+    expect(await materializarRecorrenciasDoMes(entrada)).toBe(2);
+    expect(await materializarRecorrenciasDoMes(entrada)).toBe(0);
+    const agora = await proximasContas([owner],'2025-01-01','2025-01-02');
+    expect(agora).toHaveLength(1);
+    await db.$executeRawUnsafe("UPDATE financas_pessoais_lancamentos SET status='pago' WHERE owner_key=$1 AND descricao='Teste mensal'",owner);
+    expect(await proximasContas([owner],'2025-01-01','2025-01-02')).toHaveLength(0);
+  });
+
+  it('conversa em partes mantém uma única compra, inclusive no parcelamento',async()=>{
+    const chatId='chat_'+TEST_PHONE_DIGITS;
+    const msg=async(t:string)=>(await enviarWhats(t,{chatId})).respostas[0]?.texto;
+    expect(await msg('Fui ao mercado')).toMatch(/quanto/i);
+    expect(await msg('gastei 351')).toMatch(/351,00/);
+    expect(await msg('foi no cartão')).toMatch(/cartão/i);
+    expect(await msg('em duas vezes')).toMatch(/qual cartão/i);
+    expect(await msg('Nubank')).toMatch(/175,50/);
+    expect(await msg('Gastei 353 no mercado no crédito Nubank em 2 vezes')).toMatch(/176,50/);
+    const registros = await db.$queryRawUnsafe<Array<{n:number;total:number}>>(
+      "SELECT COUNT(*)::int n, SUM(valor) total FROM financas_pessoais_lancamentos WHERE owner_key=$1 AND valor IN (351,353,175.50,176.50)",TEST_OWNER_KEY);
+    expect(registros[0]).toEqual({n:4,total:704});
+    expect(await msg('prefiro respostas curtas')).toMatch(/resumir/i);
+  });
+
+  it('confirma a baixa uma vez, aceita recusa e descarta a confirmação ao mudar de assunto',async()=>{
+    const chatId='chat_'+TEST_PHONE_DIGITS;
+    const msg=async(t:string)=>(await enviarWhats(t,{chatId})).respostas[0]?.texto;
+    const id=crypto.randomUUID();
+    await db.$executeRawUnsafe(`INSERT INTO financas_pessoais_lancamentos(id,owner_key,tipo,descricao,valor,data,status)
+      VALUES ($1,$2,'despesa','Casa',1200,$3,'pendente')`,id,TEST_OWNER_KEY,TEST_HOJE);
+    const status=async()=>(await db.$queryRawUnsafe<Array<{status:string}>>('SELECT status FROM financas_pessoais_lancamentos WHERE id=$1',id))[0].status;
+    expect(await msg('Paguei 1.200 da casa')).toMatch(/posso marcar/i);
+    await msg('não');
+    expect(await status()).toBe('pendente');
+    await msg('Paguei 1.200 da casa');
+    await msg('minhas regras');
+    const {iniciarDialogo}=await import('./leo-dialogo');
+    const c={owner:TEST_OWNER_KEY,chat:chatId,telefone:TEST_PHONE_DIGITS};
+    expect((await iniciarDialogo(c,'sim',false)).texto).toBe('');
+    expect(await status()).toBe('pendente');
+    await msg('Paguei 1.200 da casa');
+    expect(await msg('esse mesmo')).toMatch(/dei baixa/i);
+    expect(await status()).toBe('pago');
+    expect((await iniciarDialogo(c,'sim',false)).texto).toBe('');
+  });
+
+  it('acolhe a dificuldade sem registrar o saldo e só agenda com autorização',async()=>{
+    const msg=async(t:string)=>(await enviarWhats(t,{chatId:'chat_'+TEST_PHONE_DIGITS})).respostas[0]?.texto;
+    expect(await msg('Estou desesperada, não consigo pagar minhas contas')).toMatch(/vamos por partes/i);
+    expect(await msg('640 reais')).toMatch(/saldo/i);
+    const contar=async()=>(await db.$queryRawUnsafe<Array<{n:number}>>("SELECT COUNT(*)::int n FROM financas_pessoais_lembretes WHERE owner_key=$1 AND titulo LIKE 'Conseguiu negociar%'",TEST_OWNER_KEY))[0].n;
+    expect(await msg('Vou negociar a dívida do cartão')).toMatch(/sexta-feira/i);
+    await msg('não');
+    expect(await contar()).toBe(0);
+    await msg('Vou negociar a dívida do cartão');
+    await msg('sim');
+    expect(await contar()).toBe(1);
+    expect(await msg('Quero falar com um atendente sobre o recibo')).toMatch(/comprovante/);
+    expect(await msg('não')).toMatch(/não fiz/i);
   });
 
   it('4. WhatsApp: Contas Correntes, Transferência, Modo Pequeno Empresário (PJ), Fiado, Pix EMV, Limite MEI e Dossiê PDF', async () => {

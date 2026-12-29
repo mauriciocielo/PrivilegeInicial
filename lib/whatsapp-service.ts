@@ -2197,6 +2197,18 @@ export async function processIncomingMessage(params: {
   if (!chatCompativelComConta(params.chatId, ownerId)) return { source: 'none' };
   const isIncomingAudio = params.mediaType === 'audio';
   let cleanText = (params.text || '').trim();
+  let idRecebido = '';
+  if (ownerId === 'default' && params.phone && params.mediaUrl && !params.isGroup && !params.remoteJid?.endsWith('@g.us')) {
+    const { termoAceitoPorTelefone } = await import('./leo-lgpd');
+    if (!(await termoAceitoPorTelefone(params.phone))) {
+      const { tratarTravaLgpdWhatsApp } = await import('./leo-lgpd');
+      await tratarTravaLgpdWhatsApp({
+        cleanPhone:params.phone, texto:'',
+        enviar: texto => dispatchBotReply({chatId:params.chatId,text:texto,config,isIncomingAudio:false,ownerId}),
+      });
+      return {source:'rule'};
+    }
+  }
 
   // Se o cliente mandou áudio, tenta transcrever para entender exatamente o que ele pediu
   let audioTranscritoComSucesso = false;
@@ -2259,7 +2271,6 @@ export async function processIncomingMessage(params: {
     if (transcript) {
       cleanText = transcript;
       audioTranscritoComSucesso = true;
-      console.log(`[WhatsApp] Áudio transcrito com sucesso (${params.phone}): "${transcript.slice(0, 120)}"`);
     } else {
       console.warn(`[WhatsApp] Não foi possível transcrever áudio de ${params.phone} (groq=${Boolean(groqKey)}, gemini=${Boolean(geminiKey)}, openai=${Boolean(openaiKey)})`);
     }
@@ -2321,7 +2332,7 @@ export async function processIncomingMessage(params: {
         : '🎤 Mensagem de áudio'
       : cleanText;
     // O ID do WhatsApp identifica uma entrega, mesmo se dois workers a recebem juntos.
-    const eventId = ownerId.startsWith('consorcio_') && params.waKey?.id;
+    const eventId = (ownerId === 'default' || ownerId.startsWith('consorcio_')) && params.waKey?.id;
     const msgId = eventId
       ? 'msg_in_' + createHash('sha256').update(JSON.stringify([ownerId, params.chatId, eventId])).digest('hex')
       : 'msg_in_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
@@ -2350,7 +2361,8 @@ export async function processIncomingMessage(params: {
          crm_stage = CASE WHEN whatsapp_chats.crm_stage = 'fechado' THEN 'em_atendimento' ELSE whatsapp_chats.crm_stage END,
          protocol_number = COALESCE(whatsapp_chats.protocol_number, EXCLUDED.protocol_number),
          unread_count = whatsapp_chats.unread_count + 1
-       WHERE COALESCE(whatsapp_chats.owner_id, 'default') = EXCLUDED.owner_id`,
+       WHERE COALESCE(whatsapp_chats.owner_id, 'default') = EXCLUDED.owner_id
+       RETURNING bot_paused_until`,
       [
         params.chatId,
         ownerId,
@@ -2371,6 +2383,11 @@ export async function processIncomingMessage(params: {
       ]
     );
     if (savedChat.rowCount === 0) return { source: 'none', duplicate: true };
+    idRecebido = msgId;
+    if (ownerId === 'default' && savedChat.rows?.[0]?.bot_paused_until &&
+        new Date(savedChat.rows[0].bot_paused_until) > new Date()) {
+      return {source:'none',paused:true};
+    }
   }
 
   const ehGrupo = Boolean(
@@ -2531,6 +2548,31 @@ export async function processIncomingMessage(params: {
   // Clinica e linhas individuais nunca entram nos fluxos do escritorio ou do Leo.
   if (ownerId !== 'default') return { source: 'none' };
 
+  // Uma resposta curta do assinante pertence à última pergunta exibida, não a um rascunho fiscal antigo.
+  if (pool && !ehGrupo && params.phone && idRecebido && (!params.mediaUrl || audioTranscritoComSucesso)) {
+    const { intencaoCurta, perguntaVisivel, iniciarDialogo, cancelarPergunta } = await import('./leo-dialogo');
+    if (intencaoCurta(cleanText) && await ehClientePrivilegeLeo(params.phone)) {
+      const { termoAceitoPorTelefone } = await import('./leo-lgpd');
+      if (await termoAceitoPorTelefone(params.phone)) {
+        const c={owner:'phone:'+params.phone.replace(/\D/g,'').slice(-8),chat:params.chatId,telefone:params.phone};
+        const {rows}=await pool.query(
+          `SELECT text,from_me,sent_by FROM whatsapp_messages WHERE chat_id=$1 AND id<>$2
+           AND COALESCE(owner_id,'default')='default' ORDER BY "timestamp" DESC LIMIT 1`,[params.chatId,idRecebido]);
+        const anterior=rows[0];
+        const pergunta=anterior?.from_me && anterior.sent_by==='bot' && perguntaVisivel(anterior.text || '');
+        if (pergunta) {
+          const resposta=await iniciarDialogo(c,cleanText,false,pergunta);
+          const msg=resposta.reescrever
+            ? await (await import('./leo-recibo-irpf')).tratarReciboIrpf(c.owner,resposta.reescrever)
+            : resposta.texto;
+          if (msg) await dispatchBotReply({chatId:c.chat,text:msg,config,isIncomingAudio,ownerId});
+          return {source:'rule'};
+        }
+        await cancelarPergunta(c);
+      }
+    }
+  }
+
   // Fallback seguro: paciente respondendo a lembrete de consulta enviado pelo WhatsApp padrão ('default')
   if (!ehGrupo && params.phone && cleanText && !ownerId.startsWith('clinica_')) {
     try {
@@ -2568,17 +2610,8 @@ export async function processIncomingMessage(params: {
     } catch (err) {
       console.warn('[WhatsApp] Falha no pedido de exclusão/cancelamento do Léo:', err);
     }
-    // Compartilhamento (casal e equipes): convidar, aceitar/recusar convite, listar, sair
-    try {
-      const { tratarComandoCompartilhar } = await import('./leo-compartilhamento');
-      const respComp = await tratarComandoCompartilhar(params.phone, cleanText);
-      if (respComp) {
-        await dispatchBotReply({ chatId: params.chatId, text: respComp, config, isIncomingAudio: false, ownerId });
-        return { source: 'rule' };
-      }
-    } catch (err) {
-      console.warn('[WhatsApp] Falha no compartilhamento do Léo:', err);
-    }
+  }
+  if (!ehGrupo && params.phone && (cleanText || params.mediaUrl)) {
     try {
       const { tratarTravaLgpdWhatsApp } = await import('./leo-lgpd');
       const tratadoLgpd = await tratarTravaLgpdWhatsApp({
@@ -2589,6 +2622,20 @@ export async function processIncomingMessage(params: {
       if (tratadoLgpd) return { source: 'rule' };
     } catch (err) {
       console.warn('[WhatsApp] Falha na verificação do termo LGPD:', err);
+      return { source: 'none' };
+    }
+  }
+  if (!ehGrupo && params.phone && cleanText) {
+    // Compartilhamento (casal e equipes): convidar, aceitar/recusar convite, listar, sair
+    try {
+      const { tratarComandoCompartilhar } = await import('./leo-compartilhamento');
+      const respComp = await tratarComandoCompartilhar(params.phone, cleanText);
+      if (respComp) {
+        await dispatchBotReply({ chatId: params.chatId, text: respComp, config, isIncomingAudio: false, ownerId });
+        return { source: 'rule' };
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Falha no compartilhamento do Léo:', err);
     }
   }
 
@@ -2644,13 +2691,19 @@ export async function processIncomingMessage(params: {
       // Trava de privacidade: número com o mesmo final de um assinante, mas de outro DDD, não acessa os dados dele.
       // E só para quem é do Léo: contato do escritório (ex.: quem recebeu uma NFS-e) não vira "assinante" ao mandar um número.
       if (!ehGrupo && (await telefoneConfereComAssinaturaPf(params.phone)) && (await numeroTemAcessoFinancasPf(params.phone))) {
+        if (params.waKey?.id && !params.mediaUrl && ownerId === 'default') {
+          const { aguardarTurno } = await import('./leo-turnos');
+          const combinado = await aguardarTurno(JSON.stringify([ownerId,params.chatId,params.phone]), cleanText);
+          if (combinado === null) return { source: 'rule' };
+          cleanText = combinado;
+        }
         const { processarComandoFinancasPessoaisWhatsApp } = await import('./financas-pessoais');
         const tratadoPf = await processarComandoFinancasPessoaisWhatsApp({
           chatId: params.chatId,
           sendJid: sendTarget,
           cleanPhone: params.phone,
           text: cleanText,
-          mediaUrl: params.mediaUrl || null,
+          mediaUrl: isIncomingAudio && audioTranscritoComSucesso ? null : params.mediaUrl || null,
           fileName: params.fileName || null,
           enviarMensagem: async (_jid, msg, media) => {
             if (media?.mediaUrl) {
@@ -2759,7 +2812,8 @@ export async function processIncomingMessage(params: {
         if (tratadoEquipe) return { source: 'ai' };
       }
     } catch (err) {
-      console.warn('[WhatsApp] Erro no emissor de NFS-e via WhatsApp:', err);
+      console.warn('[WhatsApp] Erro ao processar comando especializado:', err);
+      return { source: 'none' };
     }
   }
 

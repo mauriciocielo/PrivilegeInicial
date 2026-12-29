@@ -19,6 +19,11 @@ import { mensagemNaoEhLancamento, negaGasto, pareceCompromissoAgenda } from './l
 import { limiteLancamentoSemConfirmar } from './leo-intencao';
 
 export type TipoAnomalia =
+  | 'possivel_duplicidade'
+  | 'documento_pendente'
+  | 'sem_resposta'
+  | 'insatisfacao'
+  | 'resposta_incompativel'
   | 'correcao_cliente'
   | 'resposta_proibida'
   | 'gasto_suspeito'
@@ -67,7 +72,7 @@ const CORRECAO = /^(n[aã]o|nao)[.!]*$|^n[aã]o\s+(?:[eé]|foi|era)\s+(?:r\$\s*)
 const GASTO_ANOTADO = /gasto pessoal anotado|receita pessoal anotada|gasto (pj|da empresa) anotado/i;
 
 /** Sinais de erro numa sequência de mensagens (função pura, testada). */
-export function detectarAnomaliasConversa(msgs: MsgConversa[]): Anomalia[] {
+export function detectarAnomaliasConversa(msgs: MsgConversa[], agora?: Date): Anomalia[] {
   const out: Anomalia[] = [];
   for (let i = 0; i < msgs.length; i++) {
     const m = msgs[i];
@@ -82,10 +87,20 @@ export function detectarAnomaliasConversa(msgs: MsgConversa[]): Anomalia[] {
           out.push({ tipo: 'gasto_suspeito', cliente: pedido.texto, leo: m.texto, em: m.em });
         }
       }
+      const pedido = msgs[i-1];
+      if (pedido && !pedido.fromMe && /\b(?:saldo|resumo|gasto|recibo|boleto|pagamento|irpf)\b/i.test(pedido.texto)
+          && /ramo da sua empresa|qual (?:é )?o seu nome e o que|agendar uma reuni[aã]o comercial/i.test(m.texto)) {
+        out.push({ tipo:'resposta_incompativel', cliente:pedido.texto, leo:m.texto, em:m.em });
+      }
       continue;
     }
     // Cliente corrigindo o Léo até 5 min depois de uma resposta
     const respostaAnterior = [...msgs.slice(0, i)].reverse().find((x) => x.fromMe);
+    if (/\b(?:insatisfeit[oa]|p[eé]ssimo atendimento|n[aã]o funciona|errou de novo|sempre erra|n[aã]o resolveu|j[aá] reclamei)\b/i.test(m.texto))
+      out.push({tipo:'insatisfacao',cliente:m.texto,leo:respostaAnterior?.texto || '',em:m.em});
+    if (agora && i === msgs.length-1 && agora.getTime()-m.em.getTime() >= 15*60000 &&
+        /\?|\b(?:gastei|recebi|paguei|ajuda|saldo|resumo|anexar|corrigir|me mostre|preciso)\b/i.test(m.texto))
+      out.push({tipo:'sem_resposta',cliente:m.texto,leo:'Pedido sem retorno há pelo menos 15 minutos.',em:m.em});
     if (respostaAnterior && m.em.getTime() - respostaAnterior.em.getTime() <= 5 * 60 * 1000 && CORRECAO.test(m.texto.trim())) {
       out.push({ tipo: 'correcao_cliente', cliente: m.texto, leo: respostaAnterior.texto, em: m.em });
     }
@@ -135,6 +150,11 @@ export async function ensureSentinelaTable() {
 }
 
 const ROTULO: Record<TipoAnomalia, string> = {
+  possivel_duplicidade: 'Conferir lançamentos repetidos',
+  documento_pendente: 'Comprovante sem valor associado',
+  sem_resposta: 'Pedido sem retorno',
+  insatisfacao: 'Cliente relatou dificuldade',
+  resposta_incompativel: 'Atendimento comercial em conversa financeira',
   correcao_cliente: 'Cliente corrigiu o Léo',
   resposta_proibida: 'Resposta que não pode sair',
   gasto_suspeito: 'Gasto anotado sem ser gasto',
@@ -178,22 +198,29 @@ export async function verificarConversasLeo(
          WHERE COALESCE(ch.owner_id, 'default') = 'default' AND COALESCE(m.owner_id, 'default') = 'default'
            AND REGEXP_REPLACE(COALESCE(ch.phone, ''), '[^0-9]', '', 'g') = ANY($1::text[])
            AND m."timestamp" >= NOW() - ($2::int * INTERVAL '1 minute')
-         ORDER BY m."timestamp" ASC LIMIT 200`,
+         ORDER BY m."timestamp" DESC LIMIT 200`,
         [nacional, `55${nacional}`],
         minutos + 10
       )
       .catch(() => []);
-    if (!msgs.length) continue;
+    msgs.reverse();
     analisados++;
     const limite = Date.now() - minutos * 60 * 1000;
     const anomalias = detectarAnomaliasConversa(
-      msgs.map((m) => ({ fromMe: Boolean(m.from_me), texto: String(m.text || ''), em: new Date(m.ts) }))
+      msgs.map((m) => ({ fromMe: Boolean(m.from_me), texto: String(m.text || ''), em: new Date(m.ts) })), new Date()
     ).filter((a) => a.em.getTime() >= limite);
 
     // Lançamentos novos: descrição estranha (WhatsApp) e valor/data fora da realidade (qualquer origem)
     const lancs = await db
-      .$queryRawUnsafe<Array<{ descricao: string; valor: number; data: string; origem: string; created_at: Date }>>(
-        `SELECT descricao, valor, data, COALESCE(origem, '') AS origem, created_at FROM financas_pessoais_lancamentos
+      .$queryRawUnsafe<Array<{ descricao: string; valor: number; data: string; origem: string; created_at: Date; repetido: boolean; pendente: boolean }>>(
+        `SELECT descricao, valor, data, COALESCE(origem, '') AS origem, created_at,
+           (valor=0 AND comprovante_data IS NOT NULL AND dedutivel_irpf AND created_at < LOCALTIMESTAMP-INTERVAL '30 minutes') pendente,
+           (valor>0 AND origem='whatsapp' AND EXISTS (
+             SELECT 1 FROM financas_pessoais_lancamentos a WHERE a.owner_key=l.owner_key AND a.id<>l.id
+             AND a.escopo=l.escopo AND a.data=l.data AND a.tipo=l.tipo AND a.valor=l.valor
+             AND LOWER(TRIM(a.descricao))=LOWER(TRIM(l.descricao)) AND a.created_at<l.created_at
+           )) repetido
+         FROM financas_pessoais_lancamentos l
          WHERE owner_key = $1 AND created_at >= NOW() - ($2::int * INTERVAL '1 minute')
            AND COALESCE(origem, '') NOT LIKE 'divida:%'`,
         `phone:${c.suf}`,
@@ -214,6 +241,13 @@ export async function verificarConversasLeo(
     let datasForaDoLugar = 0;
     for (const l of lancs) {
       const leo = `Lançamento de R$ ${Number(l.valor).toFixed(2)} em ${l.data} (${l.origem || 'sem origem'})`;
+      if (l.pendente || l.repetido) {
+        anomalias.push({
+          tipo: l.pendente ? 'documento_pendente' : 'possivel_duplicidade',
+          cliente: l.pendente ? 'Documento na Pasta IRPF' : 'Dois registros com mesma data, descrição, tipo e valor',
+          leo: 'Conferir no painel antes de alterar.', em: new Date(l.created_at),
+        });
+      }
       if (l.origem === 'whatsapp' && descricaoLancamentoSuspeita(l.descricao)) {
         anomalias.push({ tipo: 'lancamento_suspeito', cliente: l.descricao, leo, em: new Date(l.created_at) });
       }

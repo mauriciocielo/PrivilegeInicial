@@ -100,6 +100,10 @@ async function executarLembretesDiariosPf(appUrl: string) {
     for (const lb of pendentesAgenda) {
       const pNorm = normalizarTelefoneBr(String(lb.phone || ''));
       if (!pNorm || pNorm.length < 10) continue;
+      if (lb.compartilhar_com === 'privado') {
+        const {termoAceitoPorTelefone} = await import('../../../../lib/leo-lgpd');
+        if (!await termoAceitoPorTelefone(pNorm)) continue;
+      }
       const textoLemb = `⏰ *Lembrete do seu Assessor Pessoal:*\n\n*${lb.titulo}*\n_(Agendado para ${String(lb.data_hora_iso).replace('T', ' às ')})_`;
       const resWa = await sendBaileysLiveMessage(
         pNorm,
@@ -111,7 +115,7 @@ async function executarLembretesDiariosPf(appUrl: string) {
       if (resWa?.sent) {
         try {
           const { telefonesAgendaCompartilhada } = await import('../../../../lib/leo-compartilhamento');
-          const extras = await telefonesAgendaCompartilhada(pNorm, lb.compartilhar_com, lb.cliente_phone);
+          const extras = lb.compartilhar_com === 'privado' ? [] : await telefonesAgendaCompartilhada(pNorm, lb.compartilhar_com, lb.cliente_phone);
           for (const dest of extras) {
             const prefixo =
               dest.perfil === 'cliente'
@@ -514,7 +518,9 @@ async function executarResumoMatinalPf() {
   const hoje = agoraBrt.toISOString().slice(0, 10);
   const mesAtual = hoje.slice(0, 7);
   const diaHoje = agoraBrt.getUTCDate();
-  const diaAmanha = new Date(agoraBrt.getTime() + 86400000).getUTCDate();
+  const amanha = new Date(agoraBrt.getTime() + 86400000).toISOString().slice(0,10);
+  const { proximasContas, destaquesDia } = await import('../../../../lib/leo-acompanhamento');
+  const { telefoneConfereComAssinaturaPf } = await import('../../../../lib/financas-pessoais-aprendizado');
 
   await garantirColunaModulo();
   // Pergunta da cidade vai uma vez só: depois disso o bom dia usa a cidade padrão sem insistir
@@ -546,9 +552,10 @@ async function executarResumoMatinalPf() {
   for (const a of assinantes) {
     const phoneNorm = normalizarTelefoneBr(String(a.phone || ''));
     if (!phoneNorm || phoneNorm.length < 10) continue;
+    if (!await telefoneConfereComAssinaturaPf(phoneNorm)) continue;
     const ownerKey = `wa:${phoneNorm.slice(-11)}`;
-    // Os gastos do WhatsApp ficam em phone:<8 últimos dígitos>; sem essa chave o resumo mostrava R$ 0
-    const keys = [ownerKey, `phone:${phoneNorm.slice(-8)}`, `user:${a.user_id}`];
+    // Mantém a chave anterior para leitura e grava na mesma chave usada pelo WhatsApp.
+    const keys = [ownerKey, `phone:${phoneNorm.slice(-8)}`, ...(a.user_id ? [`user:${a.user_id}`] : [])];
     const primeiroNome = String(a.nome || 'Cliente').trim().split(/\s+/)[0];
 
     // LGPD: sem o aceite da versão vigente do termo, nada de dados no bom dia — só o pedido de aceite
@@ -574,9 +581,11 @@ async function executarResumoMatinalPf() {
       continue;
     }
 
+    const { registrarPatrimonioMensal } = await import('../../../../lib/leo-relatorio');
+    await registrarPatrimonioMensal(keys, hoje).catch(() => {});
     // Auto-materializa contas fixas do mês
     await materializarRecorrenciasDoMes({
-      ownerKey,
+      ownerKey: `phone:${phoneNorm.slice(-8)}`,
       allKeys: keys,
       userId: String(a.user_id),
       phone: phoneNorm,
@@ -595,18 +604,13 @@ async function executarResumoMatinalPf() {
         keysCasal,
         `${hoje}%`
       ),
-      db.$queryRawUnsafe<Array<{ descricao: string; valor: number; dia_vencimento: number; tipo: string }>>(
-        `SELECT descricao, valor, dia_vencimento, tipo FROM financas_pessoais_recorrencias
-         WHERE owner_key = ANY($1::text[]) AND ativo = TRUE AND tipo = 'despesa' AND dia_vencimento IN ($2, $3)`,
-        keysCasal,
-        diaHoje,
-        diaAmanha
-      ),
+      proximasContas(keysCasal, hoje, amanha).catch(() => []),
       db.$queryRawUnsafe<Array<{ tipo: string; valor: number }>>(
         `SELECT tipo, valor FROM financas_pessoais_lancamentos
-         WHERE owner_key = ANY($1::text[]) AND data LIKE $2`,
+         WHERE owner_key = ANY($1::text[]) AND data LIKE $2 AND escopo='pf' AND status='pago'
+           AND COALESCE(origem,'') NOT LIKE 'transferencia%' AND data <= $3`,
         keysCasal,
-        `${mesAtual}%`
+        `${mesAtual}%`, hoje
       ),
       db
         .$queryRawUnsafe<Array<{ descricao: string; codigo: string; valor: any }>>(
@@ -633,23 +637,24 @@ async function executarResumoMatinalPf() {
       cidadeSalva && /^[A-Z]{2}$/.test(ufSalva) && !new RegExp(`[-\\s,/]${ufSalva}$`, 'i').test(cidadeSalva)
         ? `${cidadeSalva}-${ufSalva}`
         : cidadeSalva;
-    const cidadeBusca = cidadeCliente || 'Francisco Beltrão-PR';
-    // Sem cidade: pede uma vez só (a primeira vez); nos outros dias usa a padrão sem insistir
+    const cidadeBusca = cidadeCliente;
+    // Sem cidade, pergunta uma vez e omite o clima até receber a resposta.
     const perguntarCidade = !cidadeCliente && !a.cidade_perguntada_em;
-    const [clima, noticias, insights] = await Promise.all([
-      climaDeHoje(cidadeBusca, hoje).catch(() => ''),
-      noticiasDoDia(cidadeBusca, hoje).catch(() => [] as string[]),
-      calcularInsightsDia(keysCasal, hoje).catch(() => [] as string[]),
+    const [clima, noticias, insights, destaques] = await Promise.all([
+      cidadeBusca ? climaDeHoje(cidadeBusca, hoje).catch(() => '') : '',
+      cidadeBusca ? noticiasDoDia(cidadeBusca, hoje).catch(() => [] as string[]) : [],
+      calcularInsightsDia(keys, hoje).catch(() => [] as string[]),
+      destaquesDia(keys, hoje, Number(a.dia_pagamento)).catch(() => []),
     ]);
     const hora = (iso: string) => String(iso).slice(11, 16);
     const compromissos = agendaHoje.map(
       (ag) => `${hora(ag.data_hora_iso) || 'Dia todo'} — ${ag.titulo}${ag.local ? ` (📍 ${ag.local})` : ''}`
     );
     const contasHoje = recsProx
-      .filter((r) => r.dia_vencimento === diaHoje)
+      .filter((r) => r.tipo === 'despesa' && r.data === hoje)
       .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) }));
     const contasAmanha = recsProx
-      .filter((r) => r.dia_vencimento !== diaHoje)
+      .filter((r) => r.tipo === 'despesa' && r.data === amanha)
       .map((r) => ({ descricao: r.descricao, valor: Number(r.valor || 0) }));
 
     const mensagem = montarMensagemBomDia({
@@ -662,7 +667,7 @@ async function executarResumoMatinalPf() {
       contasHoje,
       contasAmanha,
       codigosHoje: codigosHoje.map((c) => ({ descricao: c.descricao, codigo: c.codigo })),
-      insights,
+      insights: [...destaques,...insights].slice(0,3),
       clima,
       noticias,
       versiculo: a.versiculo_ativo ? versiculoDoDia(hoje) : null,
@@ -708,6 +713,16 @@ async function executarResumoMatinalPf() {
           const fech = await montarFechamentoMes(keys, primeiroNome, mesAnterior);
           if (fech) {
             await sendBaileysLiveMessage(phoneNorm, fech.texto, undefined, ownerId).catch(() => null);
+            try {
+              const { relatorioExecutivo } = await import('../../../../lib/leo-relatorio');
+              const ate = new Date(Date.parse(hoje) - 86400000).toISOString().slice(0,10);
+              const pdf = await relatorioExecutivo(keys, primeiroNome, ate);
+              await sendBaileysLiveMessage(phoneNorm, 'Seu relatório pessoal de '+mesAnterior, {
+                mediaType: 'document', mediaUrl: pdf, mimeType:'application/pdf', fileName:'Privilege_Leo_'+mesAnterior+'.pdf',
+              },ownerId);
+            } catch (err) {
+              console.warn('[CronPF] Falha ao gerar ou enviar fechamento em PDF', err);
+            }
             const png = await gerarGraficoMesPng(fech.grafico).catch(() => null);
             if (png) {
               await sendBaileysLiveMessage(phoneNorm, '📊 Seu mês em um gráfico', { mediaType: 'image', mediaUrl: png, mimeType: 'image/png' }, ownerId).catch(() => null);

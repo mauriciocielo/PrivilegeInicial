@@ -98,17 +98,17 @@ export function extrairDddTelefone(telefone: string): string {
 export async function telefoneConfereComAssinaturaPf(cleanPhone: string): Promise<boolean> {
   const sufixo = String(cleanPhone || '').replace(/\D/g, '').slice(-8);
   const ddd = extrairDddTelefone(cleanPhone);
-  if (sufixo.length !== 8 || !ddd) return true;
+  if (sufixo.length !== 8 || !ddd) return false;
   try {
     const rows = await db.$queryRawUnsafe<Array<{ phone: string | null }>>(
       `SELECT phone FROM financas_pessoais_assinaturas
        WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1`,
       sufixo
     );
-    const dddsAssinatura = rows.map((r) => extrairDddTelefone(String(r.phone || ''))).filter(Boolean);
-    return dddsAssinatura.length === 0 || dddsAssinatura.includes(ddd);
+    // A chave de oito dígitos não distingue dois assinantes com DDDs diferentes.
+    return rows.every((r) => extrairDddTelefone(String(r.phone || '')) === ddd);
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -269,7 +269,7 @@ export async function responderComAprendizadoContinuoPf(params: {
 }): Promise<string> {
   await ensureAprendizadoPfTable();
 
-  const [bolso, aprendizadosRecentes, historico, perfil] = await Promise.all([
+  const [bolso, aprendizadosRecentes, historico, perfil, estilos] = await Promise.all([
     carregarContextoBolsoReal(params.ownerKeys),
     db
       .$queryRawUnsafe<Array<{ intencao_detectada: string; licao_aprendida: string }>>(
@@ -282,6 +282,9 @@ export async function responderComAprendizadoContinuoPf(params: {
       .catch(() => []),
     carregarHistoricoCurto(params.chatId, params.mensagem),
     import('./leo-premium-dia').then((m) => m.obterPerfilLeo(params.cleanPhone)).catch(() => null),
+    params.chatId ? db.$queryRawUnsafe<Array<{estilo:string}>>(
+      'SELECT estilo FROM financas_pessoais_dialogo WHERE owner_key=$1 AND chat_id=$2',
+      params.ownerKey,params.chatId).catch(()=>[]) : [],
   ]);
 
   const memoriaAprendizados =
@@ -303,6 +306,12 @@ export async function responderComAprendizadoContinuoPf(params: {
 
   const system = [
     'Você é o Léo, assistente pessoal (financeiro, fiscal e concierge) do Privilege Léo no WhatsApp.',
+    'Responda como um assessor atencioso, com palavras simples. Retome o contexto sem repetir a pergunta. Evite slogans, elogios automáticos e menus longos. Faça uma pergunta por vez.',
+    'Em dificuldades financeiras, acolha sem julgamento e comece pelas despesas essenciais. Não invente saldo nem prometa resultados.',
+    'Nunca afirme que gravou, corrigiu, agendou ou encaminhou uma operação sem confirmação do sistema. Se a pessoa continuar com dificuldade, ofereça “quero falar com um atendente”.',
+    estilos[0]?.estilo==='curto' ? 'O cliente prefere respostas diretas. Comece pelo resultado e use até três linhas quando possível.' :
+      estilos[0]?.estilo==='detalhado' ? 'O cliente quer detalhes. Explique as contas, hipóteses e próximos passos em blocos curtos.' :
+      'Adapte o vocabulário ao cliente, sem pressupor idade, profissão ou conhecimento financeiro.',
     `Agora é ${agoraBrasilia} (horário de Brasília).`,
     perfil?.cidade
       ? `Cidade do cliente: ${perfil.cidade} (use para clima, passagens, preços e indicações, salvo se ele citar outra).`

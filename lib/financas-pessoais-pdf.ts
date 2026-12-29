@@ -20,6 +20,7 @@ function limparAscii(s: string): string {
 }
 
 export function gerarPdfResumoMensalPf(params: {
+  executivo?: { nome: string; detalhes: string[][] };
   mes: string;
   entrou: number;
   saiu: number;
@@ -29,6 +30,39 @@ export function gerarPdfResumoMensalPf(params: {
 }): string {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   let y = 46;
+
+  if (params.executivo) {
+    const texto = (s: string) => s.replace(/\u00a0/g, ' ').replace(/[^\x20-\xFF]/g, ' ');
+    doc.setFillColor(66, 13, 27);
+    doc.rect(0, 0, 595, 178, 'F');
+    doc.setTextColor(245, 206, 154);
+    doc.setFont('helvetica', 'bold').setFontSize(11);
+    doc.text('PRIVILEGE   /   LÉO', 42, 44);
+    doc.text(params.mes.split('-').reverse().join('/'), 550, 44, {align:'right'});
+    doc.setTextColor(255, 255, 255).setFontSize(26);
+    doc.text('Seu mês em números', 42, 99);
+    doc.setFont('helvetica','normal').setFontSize(12);
+    doc.text(texto(params.executivo.nome).slice(0,50) + '   /   Finanças pessoais', 42, 132);
+    const indicadores = [params.entrou,params.saiu,params.saldo];
+    ['Entradas','Saídas pagas','Resultado do mês'].forEach((label,i)=>{
+      const x = 42 + i * 175;
+      doc.setTextColor(97, 90, 86).setFontSize(10).text(label,x,215);
+      const valor = texto(fmtBRL(indicadores[i]));
+      doc.setFont('helvetica','bold').setFontSize(16);
+      doc.setFontSize(Math.min(16, 16 * 158 / doc.getTextWidth(valor)));
+      doc.setTextColor(66,13,27).text(valor,x,242);
+      doc.setFont('helvetica','normal');
+    });
+    params.executivo.detalhes.forEach(([titulo,corpo],i)=>{
+      const topo = 280+i*123;
+      doc.setDrawColor(206,186,162).line(42,topo,552,topo);
+      doc.setFont('helvetica','bold').setFontSize(14).text(texto(titulo),42,topo+28);
+      doc.setFont('helvetica','normal').setTextColor(50,48,48).setFontSize(11);
+      doc.text(doc.splitTextToSize(texto(corpo),500).slice(0,5),42,topo+53,{lineHeightFactor:1.3});
+    });
+    doc.setFontSize(9).text('Uso pessoal   /   Gerado em '+hojeBrasilia().split('-').reverse().join('/'),42,800);
+    doc.addPage();
+  }
 
   // Cabeçalho Privilege
   doc.setFillColor(96, 0, 0);
@@ -58,7 +92,8 @@ export function gerarPdfResumoMensalPf(params: {
     doc.text('Nenhuma despesa registrada neste mes.', 40, y);
     y += 16;
   } else {
-    for (const c of params.porCategoria.slice(0, 12)) {
+    for (const c of params.porCategoria) {
+      if (y > 755) { doc.addPage(); y = 48; }
       doc.text(limparAscii(c.categoria), 40, y);
       doc.text(fmtBRL(c.total), 480, y, { align: 'right' });
       y += 15;
@@ -73,7 +108,7 @@ export function gerarPdfResumoMensalPf(params: {
   doc.setFontSize(9.5);
   doc.setTextColor(40, 40, 40);
 
-  for (const l of params.lancamentos.slice(0, 80)) {
+  for (const l of params.lancamentos) {
     if (y > 780) {
       doc.addPage();
       y = 48;
@@ -81,7 +116,7 @@ export function gerarPdfResumoMensalPf(params: {
     const sinal = l.tipo === 'receita' ? '+' : '-';
     doc.text(String(l.data || ''), 40, y);
     doc.text(limparAscii(l.categoria).slice(0, 18), 110, y);
-    doc.text(limparAscii(l.descricao).slice(0, 44), 220, y);
+    doc.text(doc.splitTextToSize(limparAscii(l.descricao), 218)[0] || '-', 220, y);
     doc.text(`${sinal} ${fmtBRL(l.valor)}`, 555, y, { align: 'right' });
     y += 14;
   }

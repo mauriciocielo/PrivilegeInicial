@@ -153,8 +153,8 @@ interface AssinaturaSaida {
   nome: string;
   phone: string | null;
   status: string;
-  exclusao_pedida_em: Date | null;
-  cancelamento_pedido_em: Date | null;
+  exclusao_ativa: boolean | null;
+  cancelamento_ativo: boolean | null;
 }
 
 async function assinaturaDoTelefone(cleanPhone: string): Promise<AssinaturaSaida | null> {
@@ -162,12 +162,15 @@ async function assinaturaDoTelefone(cleanPhone: string): Promise<AssinaturaSaida
   if (suf.length !== 8) return null;
   await ensureSaidaClienteColumns();
   const rows = await db.$queryRawUnsafe<AssinaturaSaida[]>(
-    `SELECT id, user_id, nome, phone, status, exclusao_pedida_em, cancelamento_pedido_em
+    // As colunas são TIMESTAMP sem fuso. Compare com o relógio local do próprio banco.
+    `SELECT id, user_id, nome, phone, status,
+       exclusao_pedida_em <= LOCALTIMESTAMP AND exclusao_pedida_em > LOCALTIMESTAMP - $2::int * INTERVAL '1 minute' AS exclusao_ativa,
+       cancelamento_pedido_em <= LOCALTIMESTAMP AND cancelamento_pedido_em > LOCALTIMESTAMP - $3::int * INTERVAL '1 minute' AS cancelamento_ativo
      FROM financas_pessoais_assinaturas
      WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 8) = $1
        AND dados_excluidos_em IS NULL
      ORDER BY updated_at DESC LIMIT 1`,
-    suf
+    suf, MINUTOS_PARA_CONFIRMAR, MINUTOS_PARA_MOTIVO
   );
   return rows[0] || null;
 }
@@ -295,9 +298,8 @@ export async function tratarSaidaClienteWhatsApp(p: {
   const a = await assinaturaDoTelefone(p.cleanPhone).catch(() => null);
   if (!a) return false;
   const primeiroNome = String(a.nome || '').trim().split(/\s+/)[0] || 'Cliente';
-  const agora = Date.now();
-  const pediuExclusaoAgora = a.exclusao_pedida_em && agora - new Date(a.exclusao_pedida_em).getTime() < MINUTOS_PARA_CONFIRMAR * 60 * 1000;
-  const aguardandoMotivo = a.cancelamento_pedido_em && agora - new Date(a.cancelamento_pedido_em).getTime() < MINUTOS_PARA_MOTIVO * 60 * 1000;
+  const pediuExclusaoAgora = a.exclusao_ativa;
+  const aguardandoMotivo = a.cancelamento_ativo;
   if (!querApagar && !confirmou && !querCancelar && !pediuExclusaoAgora && !aguardandoMotivo) return false;
 
   // Mesmo final com DDD diferente não é o titular: nunca apaga nem cancela a conta de outra pessoa

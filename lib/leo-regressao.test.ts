@@ -384,7 +384,12 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     const r2 = await perguntar('gastei 20 na padaria');
     expect(r2).toMatch(/gasto\s+pessoal\s+anotado/i);
     await perguntar('quero cancelar minha assinatura');
+    const contarLancamentos = async () => (await db.$queryRawUnsafe<Array<{ n: number }>>(
+      'SELECT COUNT(*)::int AS n FROM financas_pessoais_lancamentos WHERE owner_key = ANY($1::text[])', KEYS
+    ))[0].n;
+    const antesDoMotivo = await contarLancamentos();
     const r3 = await perguntar('1');
+    expect(await contarLancamentos()).toBe(antesDoMotivo);
     expect(r3).toMatch(/anotado/i);
     const st = await db.$queryRawUnsafe<Array<{ motivo: string | null; status: string }>>(
       `SELECT motivo_cancelamento AS motivo, status FROM financas_pessoais_assinaturas WHERE id = $1`,
@@ -393,6 +398,24 @@ describe.skipIf(!RODAR)('Regressão do Léo com perguntas reais', () => {
     expect(st[0]?.motivo).toBe('preco');
     expect(st[0]?.status).toBe('trial'); // quem cancela de fato é a equipe
   }, 240000);
+
+  it('valor em reais após guardar recibo completa o documento sem outro gasto', async () => {
+    const db = (await import('./prisma')).default;
+    const arquivo = 'data:application/pdf;base64,dGVzdGU=';
+    await db.$executeRawUnsafe(
+      `INSERT INTO financas_pessoais_lancamentos
+       (id, owner_key, phone, tipo, valor, categoria, forma_pagamento, descricao, data, status, dedutivel_irpf, origem, comprovante_data, created_at)
+       VALUES ($1,$2,$3,'despesa',0,'Saúde','PIX','Documento IRPF — teste','2026-01-01','pago',TRUE,'whatsapp',$4,NOW())`,
+      crypto.randomUUID(), KEYS[0], PHONE, arquivo
+    );
+    await perguntar('287 reais');
+    const registros = await db.$queryRawUnsafe<Array<{valor: number; comprovante_data: string}>>(
+      'SELECT valor, comprovante_data FROM financas_pessoais_lancamentos WHERE owner_key=$1 AND (valor=287 OR comprovante_data=$2)', KEYS[0], arquivo
+    );
+    expect(registros).toHaveLength(1);
+    expect(Number(registros[0].valor)).toBe(287);
+    expect(registros[0].comprovante_data).toBe(arquivo);
+  });
 
   // Por último: apaga o cliente de teste
   it('apagar meus dados: pede confirmação, "não" desiste, "APAGAR TUDO" apaga e guarda o aceite', async () => {
