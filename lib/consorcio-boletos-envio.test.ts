@@ -69,7 +69,7 @@ vi.mock('./prisma', () => ({
   },
 }));
 vi.mock('./api-auth', () => ({
-  requireAuth: vi.fn(async () => ({ session: { userId: 'u_teste', role: 'cliente' } })),
+  requireAuth: vi.fn(async () => ({ session: { userId: 'u_teste', role: 'cliente', whatsappScope: 'consorcio' } })),
 }));
 vi.mock('./sentry-helper', () => ({ captureError: vi.fn() }));
 vi.mock('./baileys-manager', () => ({
@@ -290,7 +290,7 @@ describe('Boletos de consórcio — disparo em lote no WhatsApp (simulado)', () 
   });
 
   const chamar = (body: any) =>
-    POST(new Request('http://localhost/api/consorcio/boletos', { method: 'POST', body: JSON.stringify(body) }));
+    POST(new Request('http://localhost/api/consorcio/boletos', { method: 'POST', headers: { referer: 'http://localhost/cliente/consorcio' }, body: JSON.stringify(body) }));
 
   async function analisar(arquivos: Array<{ arquivoNome: string; dataUrl: string }>) {
     const res = await chamar({ acao: 'analisar_lote', arquivos });

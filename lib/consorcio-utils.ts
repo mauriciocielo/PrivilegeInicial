@@ -91,6 +91,10 @@ export interface AdministradoraConsorcioItem {
 }
 
 export interface ClienteConsorcioItem {
+  aniversario?: string;
+  tipoAniversario?: 'empresa' | 'pessoa';
+  felicitadoAno?: number;
+  proprio?: boolean;
   id: string;
   nome: string;
   cpfCnpj: string;
@@ -955,4 +959,59 @@ export function textoLembreteManual(vencimento: string, valor: number) {
   const quantia = valor > 0 ? ' de ' + valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
   return 'Olá! Passando para lembrar do boleto do consórcio' + quantia + ', com vencimento em *' +
     vencimento.split('-').reverse().join('/') + '*.\n\nSe já realizou o pagamento, desconsidere esta mensagem. Qualquer dúvida, estou à disposição!';
+}
+
+export function destinosResultadoAssembleia(painel: { clientes: ClienteConsorcioItem[]; cotas: CotaConsorcioItem[] }, filtroRaw: string) {
+  const filtroJid = filtroRaw.endsWith('@g.us') ? filtroRaw : '';
+  const grupoFiltroNorm = normalizarCodigoCota(filtroRaw);
+  const grupoFiltroTxt = normalizarTextoConsorcio(filtroRaw);
+  const destinosMap = new Map<
+    string,
+    { nomeCliente: string; cotas: Set<string>; grupos: Set<string> }
+  >();
+
+  for (const cota of painel.cotas) {
+    if (cota.status === 'cancelada' || cota.status === 'quitada') continue;
+    const cli = painel.clientes.find((c) => c.id === cota.clienteId);
+    const jid = String(cota.whatsappGrupoJid || cli?.whatsappGrupoJid || '').trim();
+    if (filtroRaw) {
+      const bateJid = Boolean(filtroJid && jid === filtroJid);
+      const bateNumero = Boolean(grupoFiltroNorm && normalizarCodigoCota(cota.grupo) === grupoFiltroNorm);
+      const nomeGrupo = normalizarTextoConsorcio(cota.whatsappGrupoNome || cli?.whatsappGrupoNome || '');
+      const nomeCli = normalizarTextoConsorcio(cli?.nome || '');
+      const bateNome = Boolean(grupoFiltroTxt && (nomeGrupo.includes(grupoFiltroTxt) || nomeCli.includes(grupoFiltroTxt)));
+      if (!bateJid && !bateNumero && !bateNome) continue;
+    }
+    if (jid.endsWith('@g.us')) {
+      const atual = destinosMap.get(jid) || {
+        nomeCliente: cli?.nome || cota.whatsappGrupoNome || cli?.whatsappGrupoNome || '',
+        cotas: new Set<string>(),
+        grupos: new Set<string>(),
+      };
+      if (!atual.nomeCliente && cli?.nome) atual.nomeCliente = cli.nome;
+      if (cota.cota) atual.cotas.add(cota.cota);
+      if (cota.grupo) atual.grupos.add(cota.grupo);
+      destinosMap.set(jid, atual);
+    }
+  }
+
+  for (const cli of painel.clientes) {
+    if (cli.status === 'inativo') continue;
+    const jid = String(cli.whatsappGrupoJid || '').trim();
+    if (!jid.endsWith('@g.us') || destinosMap.has(jid)) continue;
+    if (filtroRaw) {
+      const bateJid = Boolean(filtroJid && jid === filtroJid);
+      const nomeGrupo = normalizarTextoConsorcio(cli.whatsappGrupoNome || '');
+      const nomeCli = normalizarTextoConsorcio(cli.nome || '');
+      const bateNome = Boolean(grupoFiltroTxt && (nomeGrupo.includes(grupoFiltroTxt) || nomeCli.includes(grupoFiltroTxt)));
+      if (!bateJid && !bateNome) continue;
+    }
+    destinosMap.set(jid, {
+      nomeCliente: cli.nome || cli.whatsappGrupoNome || '',
+      cotas: new Set<string>(),
+      grupos: new Set<string>(),
+    });
+  }
+
+  return Array.from(destinosMap.entries());
 }

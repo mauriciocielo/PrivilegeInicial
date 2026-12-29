@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './ConsorcioPainel.module.css';
+import ConsorcioRelacionamento from './ConsorcioRelacionamento';
+import { ConsorcioRascunho } from './ConsorcioRascunho';
+import { CalendarioConsorcio, ConferirEnvio, EvolucaoConsorcio, HistoricoCliente } from './ConsorcioVisoes';
+import { agendaMensal, destinoAviso, diaSP, mesRelativo, semBaixaVencido } from '../lib/consorcio-painel';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
@@ -10,6 +14,7 @@ import {
   Bot,
   Calendar,
   CalendarCheck2,
+  Cake,
   CheckCircle2,
   Copy,
   Edit3,
@@ -30,6 +35,7 @@ import {
   ReceiptText,
   RefreshCw,
   Search,
+  ShieldCheck,
   Send,
   Settings2,
   Smartphone,
@@ -51,6 +57,7 @@ import { confirmAsync } from './ConfirmProvider';
 import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
   detectarCotasFaltantesNoLote,
+  destinosResultadoAssembleia,
   type AdministradoraConsorcioItem,
   textoLembreteManual,
   type BoletoConsorcioItem,
@@ -233,7 +240,16 @@ export default function ConsorcioPainel() {
     router.push('/login');
   };
 
-  const [aba, setAba] = useState<'boletos' | 'carteira' | 'assembleia' | 'comunicados' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
+  const [aba, setAba] = useState<'boletos' | 'carteira' | 'relacionamento' | 'assembleia' | 'comunicados' | 'simulador' | 'agenda' | 'assistente' | 'whatsapp' | 'nfse'>('boletos');
+  const rascunhoAniversario = useRef<{chatId: string; texto: string} | null>(null);
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current]');
+    if (nav && active && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [aba]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
@@ -288,7 +304,14 @@ export default function ConsorcioPainel() {
     Array<{ id: string; texto: string; anexoNome: string; anexoTipo: string; total: number; enviados: number; erros: number; status: string; tipo?: string; espera?: string; criadoEm: string }>
   >([]);
   const [comEnviando, setComEnviando] = useState(false);
-  const [comConfirmar, setComConfirmar] = useState(false);
+  const [revisao, setRevisao] = useState<React.ComponentProps<typeof ConferirEnvio> | null>(null);
+  function revisar(titulo: string, itens: React.ComponentProps<typeof ConferirEnvio>['itens'], enviar: () => Promise<void>) {
+    const fechar = () => setRevisao(null);
+    setRevisao({ titulo, itens, fechar, confirmar: () => {
+      fechar();
+      void enviar().catch(() => toast.error('Não foi possível iniciar o envio. Confira o histórico antes de tentar novamente.'));
+    } });
+  }
   const comunicadoRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Editor de texto (legenda da assembleia ou comunicado): o alvo diz qual caixa recebe a edição
@@ -394,6 +417,25 @@ export default function ConsorcioPainel() {
   }
 
   const [boletos, setBoletos] = useState<BoletoConsorcioItem[]>([]);
+  const [buscaHistorico, setBuscaHistorico] = useState('');
+  const [statusHistorico, setStatusHistorico] = useState('');
+  const historicoRef = useRef<HTMLElement>(null);
+  const hojePainel = diaSP();
+  const vencidos = useMemo(() => new Set(boletos.filter(b => semBaixaVencido(b, hojePainel)).map(b => b.id)), [boletos, hojePainel]);
+  function abrirPendencia(status: string) {
+    setBuscaHistorico('');
+    setStatusHistorico(status);
+    historicoRef.current?.focus();
+    historicoRef.current?.scrollIntoView({ block: 'start' });
+  }
+  const historicoVisivel = useMemo(() => {
+    const normalizar = (valor: string) => valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const termo = normalizar(buscaHistorico.trim());
+    return boletos.filter(b => {
+      if (statusHistorico === 'vencido' ? !vencidos.has(b.id) : statusHistorico && b.statusEnvio !== statusHistorico) return false;
+      return !termo || normalizar([b.clienteNome, b.pagadorExtraido, b.arquivoNome, b.destinoNome].join(' ')).includes(termo);
+    });
+  }, [boletos, buscaHistorico, statusHistorico, vencidos]);
   const [reunioes, setReunioes] = useState<ReuniaoLeadConsorcioItem[]>([]);
   const [googleConnected, setGoogleConnected] = useState(false);
   const [googleEventos, setGoogleEventos] = useState<
@@ -465,7 +507,7 @@ export default function ConsorcioPainel() {
   const [reunDuracao, setReunDuracao] = useState('45');
   const [reunObs, setReunObs] = useState('');
   const [reunGerarMeet, setReunGerarMeet] = useState(true);
-  const [reunEnviarWpp, setReunEnviarWpp] = useState(true);
+  const [reunEnviarWpp, setReunEnviarWpp] = useState(false);
   const [resumo, setResumo] = useState<ResumoConsorcio>({
     totalClientes: 0,
     totalCotasAtivas: 0,
@@ -496,6 +538,7 @@ export default function ConsorcioPainel() {
 
   // Carteira & Cotas (Master-Detail)
   const [buscaCliente, setBuscaCliente] = useState('');
+  const [vendedorCarteira, setVendedorCarteira] = useState('');
   const [filtroCarteira, setFiltroCarteira] = useState<'todos' | 'sem_grupo' | 'contemplados'>('todos');
   const [clienteSelId, setClienteSelId] = useState('');
   const [mostrarFormCliente, setMostrarFormCliente] = useState(false);
@@ -854,12 +897,17 @@ export default function ConsorcioPainel() {
   };
 
   // Coloca os boletos na fila do servidor, em partes de 20 (mesmo lote). O envio é feito aos poucos.
-  const dispararLoteSelecionado = async () => {
+  const dispararLoteSelecionado = async (confirmado = false): Promise<void> => {
     const prontos = previewBoletos.filter((b) => b.selecionado && b.destinoJid);
     if (prontos.length === 0) {
       toast.error('Marque ao menos um boleto com grupo de WhatsApp definido para disparar.');
       return;
     }
+    if (!confirmado) return revisar('Conferir boletos', prontos.map(b => ({
+      nome: b.clienteNome || b.pagadorExtraido || b.arquivoNome,
+      detalhe: [b.destinoNome || b.destinoJid, b.arquivoNome, b.vencimento && 'Venc. ' + b.vencimento.split('-').reverse().join('/')].filter(Boolean).join(' · '),
+      valor: b.valor,
+    })), () => dispararLoteSelecionado(true));
     setDisparandoLote(true);
     const idToast = toast.loading(`Colocando na fila: 0 de ${prontos.length}...`);
     let loteId = '';
@@ -1244,10 +1292,10 @@ export default function ConsorcioPainel() {
     setCotaGrupoJid(ct.whatsappGrupoJid || '');
     setCotaValorCarta(ct.valorCarta > 0 ? ct.valorCarta.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
     setCotaValorParcela(ct.valorParcela > 0 ? ct.valorParcela.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
-    setCotaDiaVenc(String(ct.diaVencimento || 10));
-    setCotaDiaAss(String(ct.diaAssembleia || 15));
+    setCotaDiaVenc(String(ct.diaVencimento || ''));
+    setCotaDiaAss(String(ct.diaAssembleia || ''));
     setCotaPagas(String(ct.parcelasPagas || 0));
-    setCotaPrazo(String(ct.prazoTotal || 180));
+    setCotaPrazo(String(ct.prazoTotal || ''));
     setCotaComissaoPct(ct.comissaoPct && ct.comissaoPct > 0 ? String(ct.comissaoPct).replace('.', ',') : '1,5');
     setCotaComissaoParcelas(String(ct.comissaoParcelas || 1));
     setCotaStatus(ct.status || 'ativa');
@@ -1669,6 +1717,13 @@ export default function ConsorcioPainel() {
   const salvarReuniao = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reunLeadNome.trim() || !reunDataHora) return;
+    if (reunEnviarWpp) {
+      if (reunLeadTel.replace(/\D/g, '').length < 10) {
+        toast.error('Informe o telefone com DDD para enviar o convite.');
+        return;
+      }
+      if (!(await confirmAsync(reunLeadNome + ' · ' + reunLeadTel, { title: 'Agendar e enviar convite pelo WhatsApp?', confirmText: 'Agendar e enviar' }))) return;
+    }
     setSalvando(true);
     try {
       const res = await fetch('/api/consorcio', {
@@ -1705,6 +1760,7 @@ export default function ConsorcioPainel() {
       setMostrarFormReuniao(false);
       setReunClienteId('');
       setReunLeadNome('');
+      setReunEnviarWpp(false);
       setReunLeadTel('');
       setReunLeadEmail('');
       setReunTitulo('');
@@ -1745,6 +1801,8 @@ export default function ConsorcioPainel() {
   };
 
   const enviarConviteReuniao = async (id: string) => {
+    const reuniao = reunioes.find(r => r.id === id);
+    if (!reuniao || !(await confirmAsync(reuniao.leadNome + ' · ' + reuniao.leadTelefone, { title: 'Enviar convite pelo WhatsApp?', confirmText: 'Enviar convite' }))) return;
     const res = await fetch('/api/consorcio', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1801,13 +1859,33 @@ export default function ConsorcioPainel() {
     }
   };
 
-  const dispararAvisosAssembleiaAgora = async () => {
+  const conferirAvisos = () => {
+    const mes = hojePainel.slice(0, 7);
+    const inicio = Number(hojePainel.slice(-2)) - 1;
+    const janela = Math.max(1, Math.min(10, Number(config.diasAntesAssembleia || 3)));
+    const agenda = agendaMensal(cotas, mes).concat(agendaMensal(cotas, mesRelativo(mes, 1)));
+    const ids = new Set(agenda.slice(inicio, inicio + janela + 1).flat().filter(c => c.status === 'ativa').map(c => c.clienteId));
+    const alvos = clientes.filter(c => ids.has(c.id) && destinoAviso(c.whatsappGrupoJid, c.telefone));
+    const itens = alvos
+      .map(c => ({
+        nome: c.nome,
+        detalhe: c.whatsappGrupoJid ? 'Grupo · ' + (c.whatsappGrupoNome || c.whatsappGrupoJid) : 'Privado · ' + c.telefone,
+      }));
+    if (!itens.length) {
+      toast.error('Nenhum destinatário com assembleia no período.');
+      return;
+    }
+    const confirmados = Object.fromEntries(alvos.map(c => [c.id, destinoAviso(c.whatsappGrupoJid, c.telefone)]));
+    revisar('Conferir avisos de assembleia', itens, () => dispararAvisosAssembleiaAgora(confirmados));
+  };
+
+  const dispararAvisosAssembleiaAgora = async (confirmados: Record<string, string>) => {
     setDisparandoRotina('assembleia');
     try {
       const res = await fetch('/api/consorcio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao: 'disparar_avisos_assembleia' }),
+        body: JSON.stringify({ acao: 'disparar_avisos_assembleia', confirmados }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1850,7 +1928,8 @@ export default function ConsorcioPainel() {
     return () => clearInterval(t);
   }, [aba, comHaEnvioEmAndamento, carregarComunicados]);
 
-  const comTotalDestinos = comModo === 'todos' ? comDestinos.length : comSelecionados.length;
+  const gruposComunicado = comModo === 'todos' ? comDestinos : comDestinos.filter(d => comSelecionados.includes(d.jid));
+  const comTotalDestinos = gruposComunicado.length;
 
   const enviarComunicado = async () => {
     if (!comTexto.trim() && !comAnexo) {
@@ -1871,7 +1950,7 @@ export default function ConsorcioPainel() {
           texto: comTexto.trim(),
           anexoDataUrl: comAnexo,
           anexoNome: comAnexoNome,
-          gruposJids: comModo === 'todos' ? [] : comSelecionados,
+          gruposJids: gruposComunicado.map(d => d.jid),
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -1880,7 +1959,6 @@ export default function ConsorcioPainel() {
         return;
       }
       toast.success(`Comunicado em envio para ${d.totalDestinos} grupo(s). Acompanhe o andamento abaixo.`);
-      setComConfirmar(false);
       setComAnexo('');
       setComAnexoNome('');
       carregarComunicados(false);
@@ -1902,11 +1980,20 @@ export default function ConsorcioPainel() {
     carregarComunicados(false);
   };
 
-  const enviarResultadoAssembleiaImagem = async () => {
+  const enviarResultadoAssembleiaImagem = async (confirmado = false): Promise<void> => {
     if (!resAssImgUrl) {
       toast.error('Anexe a imagem do resultado da assembleia.');
       return;
     }
+    const destinos = destinosResultadoAssembleia({ clientes, cotas }, resAssGrupo.trim());
+    if (!destinos.length) {
+      toast.error('Nenhum grupo encontrado. Confira o filtro e os vínculos da carteira.');
+      return;
+    }
+    if (!confirmado) return revisar('Conferir resultado da assembleia', destinos.map(([jid, info]) => ({
+      nome: info.nomeCliente || 'Grupo de WhatsApp',
+      detalhe: gruposWa.find(g => g.jid === jid)?.nome || jid,
+    })), () => enviarResultadoAssembleiaImagem(true));
     setDisparandoRotina('resultado_img');
     try {
       const res = await fetch('/api/consorcio', {
@@ -1914,6 +2001,7 @@ export default function ConsorcioPainel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           acao: 'enviar_resultado_assembleia_imagem',
+          gruposConfirmados: destinos.map(([jid]) => jid),
           imagemDataUrl: resAssImgUrl,
           filtroGrupo: resAssGrupo.trim(),
           cotaContemplada: resAssCotaContemplada.trim(),
@@ -1998,6 +2086,7 @@ export default function ConsorcioPainel() {
   const clientesFiltrados = useMemo(() => {
     const q = buscaCliente.trim().toLowerCase();
     return clientes.filter((c) => {
+      if (vendedorCarteira && c.vendedorId !== vendedorCarteira) return false;
       if (filtroCarteira === 'sem_grupo' && c.whatsappGrupoJid) return false;
       if (filtroCarteira === 'contemplados' && !cotas.some((ct) => ct.clienteId === c.id && ct.status === 'contemplada')) {
         return false;
@@ -2010,7 +2099,7 @@ export default function ConsorcioPainel() {
         c.whatsappGrupoNome.toLowerCase().includes(q)
       );
     });
-  }, [clientes, cotas, buscaCliente, filtroCarteira]);
+  }, [clientes, cotas, buscaCliente, filtroCarteira, vendedorCarteira]);
 
   const clienteSel = useMemo(
     () => clientes.find((c) => c.id === clienteSelId) || null,
@@ -2032,7 +2121,7 @@ export default function ConsorcioPainel() {
     const contempladas = validas.filter((ct) => ct.status === 'contemplada').length;
     const diasAss = validas
       .filter((ct) => ct.status === 'ativa' || ct.status === 'lance_ofertado')
-      .map((ct) => Number(ct.diaAssembleia || 15))
+      .map((ct) => Number(ct.diaAssembleia)).filter(d => d > 0)
       .sort((a, b) => a - b);
     const hojeDia = new Date().getDate();
     const proxAss = diasAss.find((d) => d >= hojeDia) ?? diasAss[0] ?? null;
@@ -2160,22 +2249,9 @@ export default function ConsorcioPainel() {
       }}
     >
       <div className={`cli-shell ${styles.shell}`}>
-      {/* Cabeçalho: marca da Ademicon, quem está usando e as ações principais */}
-      <header className={styles.header}
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 14,
-          padding: '14px 20px',
-          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
-          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
-          borderRadius: 16,
-          boxShadow: '0 6px 24px rgba(20, 20, 19, 0.05)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0, flexWrap: 'wrap' }}>
+      {revisao && <ConferirEnvio {...revisao} />}
+      <header className={styles.header}>
+        <div className={styles.identity}>
           {!config.consorciadoraNome || /ademicon/i.test(config.consorciadoraNome) ? (
             <img src="/ademicon.svg" alt="Ademicon Consórcio e Investimento" style={{ height: 46, width: 'auto', display: 'block', flexShrink: 0 }} />
           ) : (
@@ -2195,38 +2271,19 @@ export default function ConsorcioPainel() {
               <Landmark size={20} />
             </span>
           )}
-          <span aria-hidden style={{ width: 1, height: 38, background: 'var(--border, var(--dk-bg-e6e4de, #e6e4de))' }} />
-          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', lineHeight: 1.2 }}>
-              {config.consultorNome || config.nomeAssessoria || 'Painel do Consultor'}
+          <div className={styles.profile}>
+            <div className={styles.titleLine}>
+              <h1>Consórcios</h1>
+              <span title="As mensagens recebidas não geram respostas automáticas."><ShieldCheck size={15} /> Envio manual</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-muted)' }}>
-              <span
-                style={{
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  color: 'var(--accent, var(--dk-tx-600000, #600000))',
-                  background: 'rgba(96, 0, 0, 0.06)',
-                  border: '1px solid rgba(96, 0, 0, 0.16)',
-                  padding: '1px 8px',
-                  borderRadius: 99,
-                }}
-              >
-                {config.papelUsuario === 'gestor' ? `Gestor · ${equipeResumo.length} vendedor(es)` : 'Consultor'}
-              </span>
+            <div className={styles.details}>
+              <strong>{config.consultorNome || config.nomeAssessoria || 'Painel do Consultor'}</strong>
+              <span>{config.papelUsuario === 'gestor' ? 'Gestor · ' + equipeResumo.length + ' na equipe' : 'Consultor'}</span>
               <button
                 type="button"
                 onClick={() => setAba('whatsapp')}
                 title="Abrir WhatsApp & Rotina"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  padding: '1px 8px',
-                  borderRadius: 99,
                   color: waStatus === 'conectado' ? 'var(--dk-tx-15803d, #15803d)' : waStatus === 'qrcode' || waStatus === 'conectando' ? 'var(--dk-tx-a16207, #a16207)' : 'var(--dk-tx-b91c1c, #b91c1c)',
                   background: waStatus === 'conectado' ? 'var(--dk-bg-f0fdf4, #f0fdf4)' : waStatus === 'qrcode' || waStatus === 'conectando' ? 'var(--dk-bg-fefce8, #fefce8)' : 'var(--dk-bg-fef2f2, #fef2f2)',
                   border: `1px solid ${waStatus === 'conectado' ? '#bbf7d0' : waStatus === 'qrcode' || waStatus === 'conectando' ? '#fde68a' : '#fecaca'}`,
@@ -2237,10 +2294,10 @@ export default function ConsorcioPainel() {
                   ? `WhatsApp conectado · ${gruposWa.length} grupo(s)`
                   : waStatus === 'qrcode' || waStatus === 'conectando'
                     ? 'WhatsApp aguardando QR Code'
-                    : 'WhatsApp desconectado · clique para conectar'}
+                    : 'Conectar WhatsApp'}
               </button>
               {(config.razaoSocialConsultor || (config.papelUsuario !== 'gestor' && config.gestorNome)) && (
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 420 }}>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 'min(420px, 100%)' }}>
                   {config.razaoSocialConsultor || ''}
                   {config.papelUsuario !== 'gestor' && config.gestorNome ? `${config.razaoSocialConsultor ? ' · ' : ''}Gestor: ${config.gestorNome}` : ''}
                 </span>
@@ -2249,7 +2306,7 @@ export default function ConsorcioPainel() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <div className={styles.actions}>
           <button
             type="button"
             onClick={() => {
@@ -2285,7 +2342,7 @@ export default function ConsorcioPainel() {
               setTimeout(() => fileInputRef.current?.click(), 60);
             }}
           >
-            <Upload size={15} /> Enviar boletos (PDF)
+            <Upload size={15} /> Importar boletos
           </button>
           {(usuarioSomenteConsorcio || telaDedicada) && (
             <button
@@ -2302,25 +2359,11 @@ export default function ConsorcioPainel() {
       </header>
 
       {/* Abas: ficam presas no topo ao rolar a página */}
-      <nav className={styles.tabs}
-        aria-label="Seções do consórcio"
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 30,
-          display: 'flex',
-          gap: 2,
-          overflowX: 'auto',
-          padding: '0 8px',
-          background: 'var(--bg-card, var(--dk-bg-ffffff, #ffffff))',
-          border: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
-          borderRadius: 14,
-          boxShadow: '0 4px 14px rgba(20, 20, 19, 0.05)',
-        }}
-      >
+      <nav ref={navRef} className={styles.tabs} aria-label="Seções do consórcio">
         {[
           { id: 'boletos', label: 'Boletos', icon: FileSpreadsheet, badge: previewBoletos.length > 0 ? String(previewBoletos.length) : '' },
           { id: 'carteira', label: 'Clientes e cotas', icon: Users, badge: clientes.length > 0 ? String(clientes.length) : '' },
+          { id: 'relacionamento', label: 'Relacionamento', icon: Cake, badge: String(clientes.filter(c => c.aniversario?.slice(5) === hojePainel.slice(5)).length || '') },
           { id: 'assembleia', label: 'Assembleia', icon: CalendarCheck2, badge: '' },
           { id: 'comunicados', label: 'Comunicados', icon: Megaphone, badge: comHaEnvioEmAndamento ? '…' : '' },
           { id: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon, badge: '' },
@@ -2336,36 +2379,11 @@ export default function ConsorcioPainel() {
               type="button"
               onClick={() => setAba(tab.id as any)}
               aria-current={ativo ? 'page' : undefined}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                height: 48,
-                padding: '0 8px',
-                whiteSpace: 'nowrap',
-                background: 'none',
-                border: 'none',
-                borderBottom: `2.5px solid ${ativo ? 'var(--accent, #600000)' : 'transparent'}`,
-                color: ativo ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-secondary, var(--dk-tx-57534e, #57534e))',
-                fontSize: 13.5,
-                fontWeight: ativo ? 700 : 500,
-                cursor: 'pointer',
-              }}
             >
               <Icon size={15} />
               <span>{tab.label}</span>
               {tab.badge && (
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    padding: '1px 7px',
-                    borderRadius: 99,
-                    background: ativo ? 'rgba(96, 0, 0, 0.08)' : 'var(--bg-card2, var(--dk-bg-f4f3ef, #f4f3ef))',
-                    color: ativo ? 'var(--accent, var(--dk-tx-600000, #600000))' : 'var(--text-muted)',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
+                <span className={styles.badge}>
                   {tab.badge}
                 </span>
               )}
@@ -2592,9 +2610,8 @@ export default function ConsorcioPainel() {
         </div>
       )}
 
-      {/* Bento KPI Strip */}
-      <div className={styles.summary}>
-        <div className={styles.metric} style={{ borderTop: '3px solid var(--accent, #600000)' }}>
+      <section className={styles.summary} aria-label="Resumo da carteira">
+        <div className={styles.metric}>
           <div className={styles.heading}>
             <span className={styles.label}>Crédito em cartas ativas</span>
             <span className="saas-icon-box burgundy">
@@ -2605,65 +2622,64 @@ export default function ConsorcioPainel() {
             {fmtBRL(resumo.carteiraTotalCartas)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-            Parcelas mensais: {fmtBRL(resumo.carteiraParcelasMensal)} · {resumo.totalCotasAtivas} cota(s)
+            {fmtBRL(resumo.carteiraParcelasMensal)} por mês · {resumo.totalCotasAtivas} {resumo.totalCotasAtivas === 1 ? 'cota' : 'cotas'}
           </div>
         </div>
 
-        <div className={styles.metric} onClick={() => setAba('boletos')} style={{ cursor: 'pointer', borderTop: '3px solid #16a34a' }}>
-          <div className={styles.heading}>
+        <button type="button" className={styles.metric} onClick={() => setAba('boletos')}>
+          <span className={styles.heading}>
             <span className={styles.label}>Boletos enviados no mês</span>
             <span className="saas-icon-box green">
               <Send size={15} />
             </span>
-          </div>
-          <div className={styles.value}>{resumo.boletosEnviadosMes}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          </span>
+          <span className={styles.value}>{resumo.boletosEnviadosMes}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {previewBoletos.length > 0
               ? `${previewBoletos.length} na fila de conferência`
-              : 'Importe PDFs para disparo nos grupos'}
-          </div>
-        </div>
+              : 'Importar e conferir PDFs'}
+          </span>
+        </button>
 
-        <div
+        <button type="button"
           className={styles.metric}
           onClick={() => {
             setAba('carteira');
             setFiltroCarteira(resumo.clientesSemGrupo > 0 ? 'sem_grupo' : 'todos');
           }}
-          style={{ cursor: 'pointer', borderTop: '3px solid #9f1239' }}
         >
-          <div className={styles.heading}>
+          <span className={styles.heading}>
             <span className={styles.label}>Carteira de clientes</span>
             <span className="saas-icon-box burgundy">
               <Users size={15} />
             </span>
-          </div>
-          <div className={styles.value}>
+          </span>
+          <span className={styles.value}>
             {resumo.totalClientes}
             <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 8 }}>
-              · {resumo.totalContempladas} contempl.
+              {resumo.totalContempladas} {resumo.totalContempladas === 1 ? 'contemplada' : 'contempladas'}
             </span>
-          </div>
-          <div style={{ fontSize: 12, color: resumo.clientesSemGrupo > 0 ? 'var(--yellow)' : 'var(--text-muted)' }}>
+          </span>
+          <span style={{ fontSize: 12, color: resumo.clientesSemGrupo > 0 ? 'var(--yellow)' : 'var(--text-muted)' }}>
             {resumo.clientesSemGrupo > 0
-              ? `${resumo.clientesSemGrupo} cliente(s) sem grupo WhatsApp`
-              : 'Todos com grupo WhatsApp vinculado'}
-          </div>
-        </div>
+              ? `${resumo.clientesSemGrupo} sem grupo no WhatsApp`
+              : resumo.totalClientes ? 'Todos com grupo vinculado' : 'Cadastrar clientes'}
+          </span>
+        </button>
 
-        <div className={styles.metric} onClick={() => setAba('carteira')} style={{ cursor: 'pointer', borderTop: '3px solid #b45309' }}>
-          <div className={styles.heading}>
+        <button type="button" className={styles.metric} onClick={() => setAba('assembleia')}>
+          <span className={styles.heading}>
             <span className={styles.label}>Assembleias (7 dias)</span>
             <span className="saas-icon-box gold">
               <Calendar size={15} />
             </span>
-          </div>
-          <div className={styles.value}>{resumo.proximasAssembleias}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Cotas com assembleia nos próximos 7 dias
-          </div>
-        </div>
-      </div>
+          </span>
+          <span className={styles.value}>{resumo.proximasAssembleias}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Abrir calendário
+          </span>
+        </button>
+      </section>
 
       {carregando ? (
         <div className="cli-card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -2673,8 +2689,14 @@ export default function ConsorcioPainel() {
 
       {/* ABA 1: IMPORTAR & DISPARAR BOLETOS EM LOTE */}
       {!carregando && aba === 'boletos' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className={styles.panel} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Dropzone de Boletos PDF */}
+          <div className={styles.pending} aria-label="Pendências da carteira" role="group">
+            <strong>Pendências</strong>
+            <button onClick={() => abrirPendencia('vencido')}><b>{vencidos.size}</b> Vencidos sem baixa registrada</button>
+            <button onClick={() => abrirPendencia('erro')}><b>{boletos.filter(b => b.statusEnvio === 'erro').length}</b> Falhas de envio</button>
+            <button onClick={() => { setBuscaCliente(''); setFiltroCarteira('sem_grupo'); setAba('carteira'); }}><b>{resumo.clientesSemGrupo}</b> Clientes sem grupo</button>
+          </div>
           <div
             className={`${styles.upload} cli-dropzone${dragAtivo ? ' active' : ''}`}
             onDragOver={(e) => {
@@ -2690,14 +2712,14 @@ export default function ConsorcioPainel() {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 340px', minWidth: 0 }}>
               <span className="saas-icon-box gold" style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0 }}>
-                <Upload size={20} />
+                <FileText size={22} />
               </span>
               <div>
                 <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Importar boletos em lote
+                  {dragAtivo ? 'Solte os PDFs aqui' : 'Importar boletos em lote'}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.45 }}>
-                  Arraste ou selecione os PDFs. Confira os dados dos boletos antes de enviar aos grupos.
+                  Arraste os PDFs para cá. Você confere os valores e os grupos antes de enviar.
                 </div>
               </div>
             </div>
@@ -2759,14 +2781,14 @@ export default function ConsorcioPainel() {
                   <button
                     type="button"
                     disabled={disparandoLote || qtdProntosEnvio === 0}
-                    onClick={dispararLoteSelecionado}
+                    onClick={() => dispararLoteSelecionado()}
                     className="btn btn-primary"
                     style={{ height: 34, padding: '0 16px', fontSize: 13, fontWeight: 600 }}
                   >
                     <Send size={14} />{' '}
                     {disparandoLote
                       ? 'Colocando na fila...'
-                      : `Enviar ${qtdProntosEnvio} Boleto(s) aos poucos`}
+                      : `Conferir ${qtdProntosEnvio} ${qtdProntosEnvio === 1 ? 'boleto' : 'boletos'}`}
                   </button>
                 </div>
               </div>
@@ -2960,22 +2982,44 @@ export default function ConsorcioPainel() {
           )}
 
           {/* Histórico de Envios */}
-          <div className="cli-appt-group">
-            <div className="cli-appt-group-head">
-              <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                Histórico de Boletos ({boletos.length})
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Últimos 800 registros</span>
+          <section ref={historicoRef} tabIndex={-1} className={styles.history} aria-label="Histórico de boletos">
+            <div className={styles.historyHead}>
+              <div>
+                <h2>Histórico de boletos</h2>
+                <span aria-live="polite">{historicoVisivel.length} de {boletos.length} registros</span>
+              </div>
+              {boletos.length > 0 && (
+                <div className={styles.filters}>
+                  <label>
+                    <Search size={16} aria-hidden />
+                    <input type="search" aria-label="Buscar por cliente, grupo ou arquivo" placeholder="Cliente, grupo ou arquivo"
+                      value={buscaHistorico} onChange={e => setBuscaHistorico(e.target.value)} />
+                  </label>
+                  <select aria-label="Filtrar por situação do envio" value={statusHistorico} onChange={e => setStatusHistorico(e.target.value)}>
+                    <option value="">Todos os envios</option>
+                    <option value="vencido">Vencidos sem baixa</option>
+                    <option value="fila">Na fila</option>
+                    <option value="pendente">Pendentes</option>
+                    <option value="enviado">Enviados</option>
+                    <option value="erro">Com erro</option>
+                    <option value="cancelado">Cancelados</option>
+                  </select>
+                </div>
+              )}
             </div>
-            {boletos.length === 0 ? (
-              <div style={{ padding: 32, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-                Nenhum boleto disparado ainda. Importe um lote acima para começar.
+            {historicoVisivel.length === 0 ? (
+              <div className={styles.empty}>
+                <FileSpreadsheet size={26} aria-hidden />
+                {boletos.length ? <>
+                  Nenhum boleto corresponde à busca.
+                  <button type="button" className="btn btn-secondary" onClick={() => { setBuscaHistorico(''); setStatusHistorico(''); }}>Limpar filtros</button>
+                </> : 'Os boletos aparecerão aqui após o primeiro envio.'}
               </div>
             ) : (
               <div>
-                {boletos.map((b) => (
-                  <div key={b.id} className="cli-appt-row">
-                    <div style={{ minWidth: 220, flex: '1 1 300px' }}>
+                {historicoVisivel.map((b) => (
+                  <div key={b.id} className={styles.historyRow}>
+                    <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
                           {b.clienteNome || b.pagadorExtraido || b.arquivoNome}
@@ -2998,13 +3042,13 @@ export default function ConsorcioPainel() {
                               ? 'Erro'
                               : b.statusEnvio === 'fila'
                                 ? 'Na fila'
-                                : 'Pendente'}
+                                : b.statusEnvio === 'cancelado' ? 'Cancelado' : 'Pendente'}
                         </span>
                         {b.pagoEm && <span className="saas-delta-pill up">Pago</span>}
+                        {vencidos.has(b.id) && <span className="saas-delta-pill down">Vencido sem baixa</span>}
                       </div>
                       <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontVariantNumeric: 'tabular-nums' }}>
                         <span>{b.arquivoNome}</span>
-                        {b.valor > 0 && <span>{fmtBRL(b.valor)}</span>}
                         {b.vencimento && <span>Venc. {b.vencimento.split('-').reverse().join('/')}</span>}
                         {b.destinoNome && <span>Grupo: {b.destinoNome}</span>}
                       </div>
@@ -3012,7 +3056,8 @@ export default function ConsorcioPainel() {
                         <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 3 }}>{b.erroEnvio}</div>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong className={styles.amount}>{b.valor > 0 ? fmtBRL(b.valor) : '—'}</strong>
+                    <div className={styles.rowActions}>
                       {!b.pagoEm && b.statusEnvio === 'enviado' && b.destinoJid.endsWith('@g.us') && textoLembreteManual(b.vencimento, b.valor) && (
                         <button type="button" className="cli-icon-action" style={{ color: 'var(--dk-tx-600000, #600000)' }}
                           disabled={!!lembrando || lembrados.includes(b.id)}
@@ -3048,13 +3093,24 @@ export default function ConsorcioPainel() {
                 ))}
               </div>
             )}
-          </div>
+          </section>
         </div>
+      )}
+
+      {!carregando && aba === 'relacionamento' && (
+        <ConsorcioRelacionamento clientes={clientes}
+          atualizar={novo => setClientes(lista => lista.map(c => c.id === novo.id ? novo : c))}
+          abrir={(chatId, texto) => {
+            rascunhoAniversario.current = { chatId, texto };
+            setSubAbaWa('central');
+            setAba('whatsapp');
+          }} />
       )}
 
       {/* ABA 2: CARTEIRA & COTAS */}
       {!carregando && aba === 'carteira' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className={styles.panel} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <EvolucaoConsorcio cotas={cotas} />
           <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 320px' }}>
               <button
@@ -3084,6 +3140,12 @@ export default function ConsorcioPainel() {
                       onChange={(e) => setBuscaCliente(e.target.value)}
                     />
                   </div>
+                  <select className="form-control" style={{width: 'auto', maxWidth: '100%'}} aria-label="Filtrar carteira por vendedor"
+                    value={vendedorCarteira} onChange={e => { setVendedorCarteira(e.target.value); setClienteSelId(''); }}>
+                    <option value="">Todos os vendedores</option>
+                    {[...new Map(clientes.map(c => [c.vendedorId, c.vendedorNome]))].map(([id,nome]) =>
+                      <option value={id} key={id}>{nome || 'Carteira própria'}</option>)}
+                  </select>
                   {[
                     { id: 'todos', label: 'Todos' },
                     { id: 'sem_grupo', label: `Sem grupo (${resumo.clientesSemGrupo})` },
@@ -3147,6 +3209,7 @@ export default function ConsorcioPainel() {
                 onClick={() => {
                   setSubAbaCarteira('carteira');
                   setEditClienteId('');
+                  setCliVendedorId(vendedores.some(v => v.id === vendedorCarteira) ? vendedorCarteira : '');
                   setCliNome('');
                   setCliCpf('');
                   setCliTel('');
@@ -3500,6 +3563,12 @@ export default function ConsorcioPainel() {
                   <label className="cli-field-label">Nome completo / Razão Social *</label>
                   <input className="form-control" required placeholder="Ex: João Carlos Silva" value={cliNome} onChange={(e) => setCliNome(e.target.value)} />
                 </div>
+                <label className="cli-field-label">Vendedor
+                  <select className="form-control" value={cliVendedorId} onChange={e => setCliVendedorId(e.target.value)}>
+                    <option value="">Carteira própria</option>
+                    {vendedores.filter(v => v.ativo).map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}
+                  </select>
+                </label>
                 <div>
                   <label className="cli-field-label">CPF ou CNPJ</label>
                   <input className="form-control" placeholder="000.000.000-00" value={cliCpf} onChange={(e) => setCliCpf(e.target.value)} />
@@ -3661,6 +3730,7 @@ export default function ConsorcioPainel() {
                             onClick={(e) => {
                               e.stopPropagation();
                               setEditClienteId(c.id);
+                              setCliVendedorId(c.vendedorId === c.donoUserId ? '' : c.vendedorId);
                               setCliNome(c.nome);
                               setCliCpf(c.cpfCnpj);
                               setCliTel(c.telefone);
@@ -3813,6 +3883,7 @@ export default function ConsorcioPainel() {
                     </div>
                   )}
 
+                  <HistoricoCliente key={clienteSel.id} cotas={cotasDoCliente} boletos={boletos.filter(b => b.clienteId === clienteSel.id)} />
                   {mostrarFormCota && (
                     <form onSubmit={salvarCota} style={{ padding: 16, borderRadius: 12, background: 'var(--bg-card2)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -3984,8 +4055,8 @@ export default function ConsorcioPainel() {
 
                             <div>
                               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4, fontVariantNumeric: 'tabular-nums' }}>
-                                <span>{ct.parcelasPagas}/{ct.prazoTotal} pagas ({pct}%)</span>
-                                <span>Venc. dia {ct.diaVencimento} · Ass. dia {ct.diaAssembleia}</span>
+                                <span>{ct.prazoTotal ? `${ct.parcelasPagas}/${ct.prazoTotal} pagas (${pct}%)` : 'Prazo a confirmar'}</span>
+                                <span>Vencimento {ct.diaVencimento || 'a confirmar'} · Assembleia {ct.diaAssembleia || 'a confirmar'}</span>
                               </div>
                               <div style={{ height: 5, borderRadius: 99, background: 'var(--bg-secondary)', overflow: 'hidden' }}>
                                 <div style={{ height: '100%', width: `${pct}%`, background: 'var(--gold)', borderRadius: 99 }} />
@@ -4049,7 +4120,7 @@ export default function ConsorcioPainel() {
 
       {/* ABA SIMULADOR PATRIMONIAL & RADAR DE OPORTUNIDADES */}
       {!carregando && aba === 'simulador' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div className={styles.panel} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Estúdio de Simulação Patrimonial: Consórcio × Financiamento */}
           <div className="cli-settings-grid">
             {/* Parâmetros agrupados em 2 blocos semânticos */}
@@ -4423,7 +4494,7 @@ export default function ConsorcioPainel() {
 
       {/* ABA AGENDA & LEADS (GOOGLE AGENDA + GOOGLE MEET) */}
       {!carregando && aba === 'agenda' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className={styles.panel} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -4761,7 +4832,7 @@ export default function ConsorcioPainel() {
 
       {/* ABA 3: ENSINAR A ZOE & ASSISTENTE IA */}
       {!carregando && aba === 'assistente' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className={styles.panel} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Barra de Sub-visão da Zoe */}
           <div className="cli-toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -4779,35 +4850,13 @@ export default function ConsorcioPainel() {
             </div>
 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <button
-                type="button"
-                onClick={async () => {
-                  const proximo = config.responderPrivadoAuto === false;
-                  const novoCfg = { ...config, responderPrivadoAuto: proximo };
-                  setConfig(novoCfg);
-                  const res = await fetch('/api/consorcio', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ acao: 'salvar_config', ...novoCfg }),
-                  }).catch(() => null);
-                  if (res?.ok) {
-                    toast.success(
-                      proximo
-                        ? `${config.nomeAssistente || 'Zoe'} ativada para responder no WhatsApp!`
-                        : `${config.nomeAssistente || 'Zoe'} desativada no WhatsApp (painel continua ativo).`
-                    );
-                  } else {
-                    toast.error('Erro ao atualizar status da assistente.');
-                  }
-                }}
-                className={`saas-delta-pill ${config.responderPrivadoAuto !== false ? 'up' : 'down'}`}
-                style={{ border: 'none', cursor: 'pointer', height: 30, padding: '0 12px', fontSize: 12, fontWeight: 700 }}
-                title="Clique para ligar ou desligar as respostas automáticas da IA no WhatsApp"
+              <span
+                className="saas-delta-pill neutral"
+                style={{ height: 30, padding: '0 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}
+                title="Bloqueado no servidor: nenhuma IA responde automaticamente no WhatsApp de Consórcios"
               >
-                {config.responderPrivadoAuto !== false
-                  ? `${config.nomeAssistente || 'Zoe'} Ativa no WhatsApp (Desativar)`
-                  : `${config.nomeAssistente || 'Zoe'} Desativada no WhatsApp (Ativar)`}
-              </button>
+                WhatsApp automático: Desativado
+              </span>
               <button
                 type="button"
                 onClick={() => setSubAbaZoe('ensinar')}
@@ -5874,7 +5923,8 @@ export default function ConsorcioPainel() {
 
       {/* ABA 6: CENTRAL WHATSAPP & REGRAS DA ZOE */}
       {!carregando && aba === 'assembleia' && (
-        <div className="cli-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className={`cli-card ${styles.panel}`} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <CalendarioConsorcio cotas={cotas} />
           <div>
             <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
               Enviar Resultado da Assembleia por Imagem
@@ -6039,7 +6089,7 @@ export default function ConsorcioPainel() {
             <button
               type="button"
               disabled={disparandoRotina !== null || !resAssImgUrl}
-              onClick={enviarResultadoAssembleiaImagem}
+              onClick={() => enviarResultadoAssembleiaImagem()}
               className="btn btn-primary"
               style={{ fontSize: 12.5, fontWeight: 600 }}
             >
@@ -6055,7 +6105,7 @@ export default function ConsorcioPainel() {
       )}
 
       {!carregando && aba === 'comunicados' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 16, alignItems: 'start' }}>
+        <div className={styles.panel} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 16, alignItems: 'start' }}>
           {/* Escrever o comunicado */}
           <div className="cli-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
@@ -6310,32 +6360,13 @@ export default function ConsorcioPainel() {
                 )}
               </div>
 
-              {!comConfirmar ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={comEnviando || comHaEnvioEmAndamento || (!comTexto.trim() && !comAnexo) || comTotalDestinos === 0}
-                  onClick={() => setComConfirmar(true)}
-                  style={{ height: 40, fontSize: 13.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                >
-                  <Send size={15} />
-                  {comHaEnvioEmAndamento ? 'Aguarde o comunicado em andamento' : `Enviar para ${comTotalDestinos} grupo(s)`}
-                </button>
-              ) : (
-                <div style={{ padding: 12, borderRadius: 10, background: 'rgba(96,0,0,0.05)', border: '1px solid rgba(96,0,0,0.18)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ fontSize: 13, color: 'var(--text-primary)' }}>
-                    Confirma o envio deste comunicado para <strong>{comTotalDestinos} grupo(s)</strong> de clientes? Depois de enviado, ele não pode ser desfeito.
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="btn btn-primary" disabled={comEnviando} onClick={enviarComunicado} style={{ height: 36, fontWeight: 600 }}>
-                      {comEnviando ? 'Iniciando...' : 'Sim, enviar agora'}
-                    </button>
-                    <button type="button" className="btn btn-secondary" disabled={comEnviando} onClick={() => setComConfirmar(false)} style={{ height: 36 }}>
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
+              <button type="button" className="btn btn-primary"
+                disabled={comEnviando || comHaEnvioEmAndamento || (!comTexto.trim() && !comAnexo) || comTotalDestinos === 0}
+                onClick={() => revisar('Conferir comunicado', gruposComunicado.map(d => ({
+                  nome: d.nomeCliente || d.nomeGrupo, detalhe: d.nomeGrupo || d.jid,
+                })), enviarComunicado)}>
+                {comHaEnvioEmAndamento ? 'Aguarde o comunicado em andamento' : 'Conferir destinatários (' + comTotalDestinos + ')'}
+              </button>
             </div>
 
             <div className="cli-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -6401,7 +6432,7 @@ export default function ConsorcioPainel() {
       )}
 
       {!carregando && aba === 'whatsapp' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className={styles.panel} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className={styles.waToolbar}>
             <div role="group" aria-label="Ferramentas do WhatsApp">
               <button
@@ -6443,7 +6474,7 @@ export default function ConsorcioPainel() {
           </div>
 
           {subAbaWa === 'central' && (
-            <WhatsAppPlataformaConsorcio />
+            <ConsorcioRascunho.Provider value={rascunhoAniversario}><WhatsAppPlataformaConsorcio /></ConsorcioRascunho.Provider>
           )}
 
           {subAbaWa === 'assembleia' && (
@@ -6588,7 +6619,7 @@ export default function ConsorcioPainel() {
                 <button
                   type="button"
                   disabled={disparandoRotina !== null || !resAssImgUrl}
-                  onClick={enviarResultadoAssembleiaImagem}
+                  onClick={() => enviarResultadoAssembleiaImagem()}
                   className="btn btn-primary"
                   style={{ fontSize: 12.5, fontWeight: 600 }}
                 >
@@ -6845,11 +6876,11 @@ export default function ConsorcioPainel() {
                 <button
                   type="button"
                   disabled={disparandoRotina !== null}
-                  onClick={dispararAvisosAssembleiaAgora}
+                  onClick={conferirAvisos}
                   className="btn btn-secondary"
                   style={{ fontSize: 12.5, fontWeight: 600 }}
                 >
-                  {disparandoRotina === 'assembleia' ? 'Disparando...' : 'Disparar Avisos de Assembleia Agora'}
+                  {disparandoRotina === 'assembleia' ? 'Disparando...' : 'Conferir avisos de assembleia'}
                 </button>
               </div>
             </div>
@@ -6867,7 +6898,7 @@ export default function ConsorcioPainel() {
 
       {/* ABA 7: EMISSÃO DE NFS-e (SOMENTE EMPRESA DO CONSULTOR) */}
       {!carregando && aba === 'nfse' && (
-        <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
+        <div className={styles.panel} style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
           <NfsePainelConsorcio modoCliente />
         </div>
       )}

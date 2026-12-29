@@ -31,6 +31,7 @@ async function ensureTabelaRodadas() {
       concluido_em TIMESTAMPTZ
     )
   `);
+  await db.$executeRawUnsafe('ALTER TABLE consorcio_rodadas ADD COLUMN IF NOT EXISTS confirmados JSONB');
   tabelaPronta = true;
 }
 
@@ -41,7 +42,7 @@ async function ensureTabelaRodadas() {
 export function rodarRodadaPersistida(
   tarefa: string,
   executar: () => Promise<unknown>,
-  opcoes: { retomada?: boolean } = {}
+  opcoes: { retomada?: boolean; confirmados: Record<string, string> }
 ): { ok: true; emSegundoPlano: true; jaEmAndamento: boolean } {
   const t = travas();
   if (t.has(tarefa)) return { ok: true, emSegundoPlano: true, jaEmAndamento: true };
@@ -50,16 +51,17 @@ export function rodarRodadaPersistida(
   (async () => {
     await ensureTabelaRodadas();
     await db.$executeRawUnsafe(
-      `INSERT INTO consorcio_rodadas (chave, dia, tarefa, status) VALUES ($1, $2, $3, 'rodando')
-       ON CONFLICT (chave) DO UPDATE SET status = 'rodando', concluido_em = NULL,
+      `INSERT INTO consorcio_rodadas (chave, dia, tarefa, status, confirmados) VALUES ($1, $2, $3, 'rodando', $4::jsonb)
+       ON CONFLICT (chave) DO UPDATE SET status = 'rodando', concluido_em = NULL, confirmados = EXCLUDED.confirmados,
          tentativas = consorcio_rodadas.tentativas + ${opcoes.retomada ? 1 : 0}`,
       chave,
       diaBr(),
-      tarefa
+      tarefa,
+      JSON.stringify(opcoes.confirmados)
     );
     const r = await executar();
     await db.$executeRawUnsafe(
-      `UPDATE consorcio_rodadas SET status = 'concluida', concluido_em = NOW() WHERE chave = $1`,
+      `UPDATE consorcio_rodadas SET status = 'concluida', concluido_em = NOW(), confirmados = NULL WHERE chave = $1`,
       chave
     );
     return r;
@@ -80,7 +82,7 @@ const MAX_TENTATIVAS = 5;
  * de cada tarefa (ou null se a tarefa não é conhecida). No máximo a cada 60 s.
  */
 export async function retomarRodadasPendentes(
-  resolver: (tarefa: string) => (() => Promise<unknown>) | null
+  resolver: (tarefa: string, confirmados: Record<string, string>) => (() => Promise<unknown>) | null
 ): Promise<string[]> {
   const g = globalThis as any;
   const agora = Date.now();
@@ -92,22 +94,22 @@ export async function retomarRodadasPendentes(
   // De outro dia, ou que já caíram várias vezes: não retomam mais
   await db
     .$executeRawUnsafe(
-      `UPDATE consorcio_rodadas SET status = 'abandonada', concluido_em = NOW()
-        WHERE status = 'rodando' AND (dia <> $1 OR tentativas >= ${MAX_TENTATIVAS})`,
+      `UPDATE consorcio_rodadas SET status = 'abandonada', concluido_em = NOW(), confirmados = NULL
+        WHERE status = 'rodando' AND (dia <> $1 OR tentativas >= ${MAX_TENTATIVAS} OR confirmados IS NULL)`,
       hoje
     )
     .catch(() => {});
   const rows = await db
-    .$queryRawUnsafe<any[]>(`SELECT tarefa FROM consorcio_rodadas WHERE status = 'rodando' AND dia = $1`, hoje)
+    .$queryRawUnsafe<any[]>(`SELECT tarefa, confirmados FROM consorcio_rodadas WHERE status = 'rodando' AND dia = $1 AND confirmados IS NOT NULL`, hoje)
     .catch(() => []);
   const retomadas: string[] = [];
   const t = travas();
   for (const r of Array.isArray(rows) ? rows : []) {
     const tarefa = String(r.tarefa || '');
     if (!tarefa || t.has(tarefa)) continue;
-    const executar = resolver(tarefa);
+    const executar = resolver(tarefa, r.confirmados);
     if (!executar) continue;
-    rodarRodadaPersistida(tarefa, executar, { retomada: true });
+    rodarRodadaPersistida(tarefa, executar, { retomada: true, confirmados: r.confirmados });
     retomadas.push(tarefa);
   }
   return retomadas;

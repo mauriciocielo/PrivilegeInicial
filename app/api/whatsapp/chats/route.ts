@@ -1,3 +1,4 @@
+import { autorizarPainelConsorcio } from '../../../../lib/consorcio-envio-manual';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import { variantesTelefoneWhatsApp, conversaDaConta, listChats, updateChatCrm, sendMessage } from '@/lib/whatsapp-service';
@@ -12,6 +13,7 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || undefined;
     const stage = searchParams.get('stage') || undefined;
@@ -30,6 +32,7 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const pool = getEmailDbPool();
     if (!pool) throw new Error('Banco de dados indisponível');
 
@@ -37,7 +40,7 @@ export async function POST(req: NextRequest) {
     const { action, chatId } = body;
     if (chatId && !(await conversaDaConta(chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
     const manual = ownerId.startsWith('consorcio_');
-    if (manual && ['toggle_bot', 'pause_bot', 'resume_bot'].includes(action)) {
+    if (manual && ['toggle_bot', 'pause_bot', 'resume_bot', 'send_followup_now'].includes(action)) {
       return NextResponse.json({ success: false, error: 'Atendimento exclusivamente manual.' }, { status: 403 });
     }
     if (manual) body.followup_auto_send = false;

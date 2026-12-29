@@ -3,8 +3,7 @@ import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
 import { ensureConsorcioTables } from '../../../../lib/consorcio-service';
-import { MENSAGEM_PADRAO_BOLETO_CONSORCIO, ownerIdWhatsAppConsorcio, somenteDigitos } from '../../../../lib/consorcio-utils';
-import { listarSessoesBaileysAtivas, sendBaileysLiveMessage } from '../../../../lib/baileys-manager';
+import { MENSAGEM_PADRAO_BOLETO_CONSORCIO } from '../../../../lib/consorcio-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -141,7 +140,7 @@ export async function POST(request: Request) {
       }
     }
 
-    let whatsappEnviado = false;
+    const whatsappEnviado = false;
     let emailEnviado = false;
 
     if (body?.enviarBoasVindas === true) {
@@ -159,7 +158,6 @@ export async function POST(request: Request) {
 
       const primeiroNome = (user.name || 'Consultor').trim().split(/\s+/)[0];
       const senhaPlana = String(body?.senhaPlana || '').trim();
-      const telLimpo = somenteDigitos(String(body?.phone || ''));
 
       const msgBoasVindas =
         `Olá, *${primeiroNome}*! Seja bem-vindo(a) ao seu painel exclusivo de *Consórcios${consorciadoraNome ? ` · ${consorciadoraNome}` : ''}*! 🎉\n\n` +
@@ -173,15 +171,6 @@ export async function POST(request: Request) {
         `• Cadastrar suas cartas básicas, promoções e simular vendas\n` +
         `• Acompanhar as assembleias das suas cotas\n\n` +
         `_Dica: após entrar, acesse WhatsApp & Rotina para conectar o WhatsApp que envia nos grupos dos clientes._`;
-
-      if (telLimpo.length >= 10) {
-        const destinoWa = telLimpo.startsWith('55') ? telLimpo : `55${telLimpo}`;
-        const sessoes = listarSessoesBaileysAtivas();
-        const ownerCons = ownerIdWhatsAppConsorcio(auth.session.userId);
-        const conectado = sessoes.some((s) => s.ownerId === ownerCons && s.connected);
-        const envWa = conectado ? await sendBaileysLiveMessage(destinoWa, msgBoasVindas, { liberadoConsorcio: true }, ownerCons).catch(() => null) : null;
-        whatsappEnviado = Boolean(envWa?.sent || envWa?.queued);
-      }
 
       if (user.email && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
         try {
