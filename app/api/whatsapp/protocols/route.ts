@@ -1,3 +1,4 @@
+import { autorizarPainelConsorcio } from '../../../../lib/consorcio-envio-manual';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import { resolveWhatsAppOwnerId } from '@/lib/whatsapp-owner';
@@ -10,6 +11,7 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const { searchParams } = new URL(req.url);
     const chatId = searchParams.get('chatId') || undefined;
     if (chatId && !(await conversaDaConta(chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
@@ -25,6 +27,7 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_')) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const body = await req.json();
     const { chatId, subject, summary, status, sendToClient } = body;
 

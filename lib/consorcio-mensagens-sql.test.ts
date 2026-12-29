@@ -4,6 +4,11 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 const db = new PGlite();
 const receipt = vi.fn(async () => {});
 const outbound = vi.fn();
+const gerarResposta = vi.fn();
+vi.mock('./ai-provider', async importOriginal => ({
+  ...await importOriginal<typeof import('./ai-provider')>(),
+  generateText: gerarResposta,
+}));
 vi.mock('./email-db', () => ({
   getEmailDbPool: () => ({
     query: async (sql: string, args?: unknown[]) => {
@@ -24,7 +29,7 @@ beforeAll(async () => {
     CREATE TABLE whatsapp_config (id text PRIMARY KEY);
     CREATE TABLE whatsapp_chats (id text PRIMARY KEY, phone text, name text, profile_pic text,
       remote_jid text, last_message text, last_message_time timestamptz, unread_count integer,
-      bot_enabled boolean, crm_stage text);
+      bot_enabled boolean, crm_stage text, bot_paused_until timestamptz);
     CREATE TABLE whatsapp_messages (id text PRIMARY KEY, chat_id text REFERENCES whatsapp_chats(id),
       from_me boolean, sender_name text, text text, media_type text, media_url text, file_name text,
       wa_key jsonb, reactions jsonb, status text, timestamp timestamptz, sent_by text);
@@ -49,6 +54,37 @@ async function counts() {
   return (await db.query<{ phone: string; unread_count: number }>('SELECT phone, unread_count FROM whatsapp_chats ORDER BY phone')).rows;
 }
 
+it.each([false, true])('conversa após envio do consultor permanece sem IA (grupo=%s)', async grupo => {
+  const phone = grupo ? '120363000000777' : '5546900000077';
+  const chat = 'consorcio_a_chat_' + phone;
+  const mensagens = [
+    'Olá, tem alguém aí?',
+    '@Zoe, consegue mandar a segunda via do boleto?',
+    'Qual o vencimento da minha cota?',
+    'Comprovante de pagamento Pix. Valor R$ 820,00. Pagamento realizado com sucesso.',
+    'Léo, quanto gastei este mês?',
+    'Quero falar com o consultor. Pode me responder?',
+  ];
+  for (const [i, texto] of mensagens.entries()) {
+    const resultado = await receive(phone, 'turno-' + i, 'consorcio_a', grupo, texto);
+    expect(resultado.source).toBe('none');
+    expect(resultado.reply).toBeUndefined();
+    if (i === 0) {
+      // Histórico de um envio humano em uma conversa antiga que tinha bot habilitado.
+      await db.query('UPDATE whatsapp_chats SET bot_enabled = true WHERE id = $1', [chat]);
+      await db.query(`INSERT INTO whatsapp_messages (id, chat_id, owner_id, from_me, text, sent_by, timestamp)
+        VALUES ('manual', $1, 'consorcio_a', true, 'Segue o boleto deste mês.', 'consultor', NOW())`, [chat]);
+    }
+  }
+  expect((await db.query('SELECT bot_enabled FROM whatsapp_chats WHERE id = $1', [chat])).rows)
+    .toEqual([{ bot_enabled: false }]);
+  expect((await db.query('SELECT id FROM whatsapp_messages WHERE NOT from_me')).rows).toHaveLength(mensagens.length);
+  expect((await db.query('SELECT id FROM whatsapp_messages WHERE from_me')).rows).toEqual([{ id: 'manual' }]);
+  expect(gerarResposta).not.toHaveBeenCalled();
+  expect(outbound).not.toHaveBeenCalled();
+  expect(receipt).not.toHaveBeenCalled();
+});
+
 it('processa uma vez 32 entregas simultaneas do mesmo evento', async () => {
   const phone = '5546900000001';
   const results = await Promise.all(Array.from({ length: 32 }, () => receive(phone, 'repetida')));
@@ -56,7 +92,7 @@ it('processa uma vez 32 entregas simultaneas do mesmo evento', async () => {
   expect(outbound).not.toHaveBeenCalled();
   expect(await counts()).toEqual([{ phone, unread_count: 1 }]);
   expect((await db.query('SELECT id FROM whatsapp_messages')).rows).toHaveLength(1);
-  expect(receipt).toHaveBeenCalledTimes(1);
+  expect(receipt).not.toHaveBeenCalled();
 });
 
 it('nao confunde o DDD 55 com o codigo nacional 55', async () => {

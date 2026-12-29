@@ -1,3 +1,5 @@
+import { autorizarPainelConsorcio } from '../../../lib/consorcio-envio-manual';
+import { diaSP } from '../../../lib/consorcio-painel';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import db from '../../../lib/prisma';
@@ -60,10 +62,29 @@ export async function POST(request: Request) {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
 
+    if (!autorizarPainelConsorcio(request, auth.session)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     await ensureConsorcioTables();
     const donoId = auth.session.userId;
     const body = await request.json().catch(() => ({}));
     const acao = String(body?.acao || '').trim();
+
+    if (acao === 'salvar_aniversario' || acao === 'marcar_felicitacao') {
+      const clienteId = String(body.clienteId || '');
+      const data = String(body.data || '');
+      if (data && (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !Number.isFinite(Date.parse(data)) ||
+        !new Date(data).toISOString().startsWith(data) || data > diaSP())) {
+        return NextResponse.json({ error: 'Confira a data informada.' }, { status: 400 });
+      }
+      const alterados = acao === 'marcar_felicitacao'
+        ? await db.$executeRawUnsafe(`UPDATE consorcio_clientes SET felicitado_ano=$3, updated_at=NOW()
+            WHERE id=$1 AND dono_user_id=$2 AND data_aniversario=$4::date`,
+          clienteId, donoId, body.marcado === true ? Number(diaSP().slice(0, 4)) : null, data || null)
+        : await db.$executeRawUnsafe(`UPDATE consorcio_clientes SET data_aniversario=$3::date, tipo_aniversario=$4,
+            felicitado_ano=CASE WHEN data_aniversario IS DISTINCT FROM $3::date THEN NULL ELSE felicitado_ano END,
+            updated_at=NOW() WHERE id=$1 AND dono_user_id=$2`,
+          clienteId, donoId, data || null, body.tipo === 'empresa' ? 'empresa' : 'pessoa');
+      return alterados ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'Cliente indisponível ou data alterada.' }, { status: 409 });
+    }
 
     if (acao === 'salvar_config') {
       const nomeAssessoria = String(body?.nomeAssessoria || 'Minha Carteira de Consórcios').trim();
@@ -203,7 +224,7 @@ export async function POST(request: Request) {
       let conteudo = String(body?.conteudo || '').trim();
       const dataUrl = String(body?.dataUrl || '').trim();
       if (!conteudo && dataUrl) {
-        conteudo = (await extrairTextoPdfServidor(dataUrl)).slice(0, 6000);
+        conteudo = (await extrairTextoPdfServidor(dataUrl, { semVision: true })).slice(0, 6000);
       }
       if (!titulo || !conteudo) {
         return NextResponse.json({ error: 'Informe o título e o conteúdo (ou envie um PDF) para ensinar a Zoe.' }, { status: 400 });
@@ -511,10 +532,10 @@ export async function POST(request: Request) {
       const whatsappGrupoNome = String(body?.whatsappGrupoNome || '').trim();
       const valorCarta = Math.max(0, parseValorBR(body?.valorCarta) || 0);
       const valorParcela = Math.max(0, parseValorBR(body?.valorParcela) || 0);
-      const diaVencimento = Math.min(31, Math.max(1, Math.trunc(Number(body?.diaVencimento || 10))));
-      const diaAssembleia = Math.min(31, Math.max(1, Math.trunc(Number(body?.diaAssembleia || 15))));
+      const diaVencimento = body.diaVencimento === '' ? 0 : Math.min(31, Math.max(1, Math.trunc(Number(body?.diaVencimento || 10))));
+      const diaAssembleia = body.diaAssembleia === '' ? 0 : Math.min(31, Math.max(1, Math.trunc(Number(body?.diaAssembleia || 15))));
       const parcelasPagas = Math.max(0, Math.trunc(Number(body?.parcelasPagas || 0)));
-      const prazoTotal = Math.max(1, Math.trunc(Number(body?.prazoTotal || 180)));
+      const prazoTotal = body.prazoTotal === '' ? 0 : Math.max(1, Math.trunc(Number(body?.prazoTotal || 180)));
       const comissaoPct = Math.max(0, Math.min(20, parseValorBR(body?.comissaoPct) || 0));
       const comissaoParcelas = Math.max(1, Math.min(24, Math.trunc(Number(body?.comissaoParcelas || 1))));
       const status = String(body?.status || 'ativa').trim();
@@ -917,7 +938,12 @@ export async function POST(request: Request) {
     if (acao === 'disparar_avisos_assembleia') {
       // No ritmo anti-banimento pode levar horas: roda em segundo plano, registrada no banco para
       // recomeçar se o servidor reiniciar (na retomada, só para quem ainda não recebeu)
-      const r = rodarRodadaPersistida(`assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, 'manual'));
+      const confirmados = body.confirmados;
+      if (!confirmados || typeof confirmados !== 'object' || Array.isArray(confirmados) || !Object.keys(confirmados).length ||
+          Object.values(confirmados).some(v => typeof v !== 'string' || !v)) {
+        return NextResponse.json({ error: 'Confira os destinatários antes de enviar.' }, { status: 400 });
+      }
+      const r = rodarRodadaPersistida(`assembleia_manual:${donoId}`, () => executarAvisosAssembleiaConsorcio(donoId, 'manual', confirmados), { confirmados });
       return NextResponse.json(r);
     }
 
@@ -955,6 +981,7 @@ export async function POST(request: Request) {
       const cotaContemplada = String(body?.cotaContemplada || '').trim();
       const semLegenda = Boolean(body?.semLegenda);
       const r = await enviarResultadoAssembleiaImagemConsorcio({
+        gruposConfirmados: Array.isArray(body.gruposConfirmados) ? body.gruposConfirmados : [],
         donoUserId: donoId,
         imagemDataUrl,
         legenda,

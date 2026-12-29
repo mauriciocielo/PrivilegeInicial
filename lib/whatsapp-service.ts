@@ -1011,12 +1011,13 @@ export async function sendMessage(params: {
   mimeType?: string;
   ownerId?: string;
   manual?: boolean;
+  painelConsorcio?: string;
   validarNumeroWhatsapp?: boolean;
 }): Promise<WhatsAppMessage> {
   const pool = getEmailDbPool();
   const ownerId = params.ownerId || 'default';
   if (!chatCompativelComConta(params.chatId, ownerId)) throw new Error('Conversa de outra conta.');
-  if (ownerId.startsWith('consorcio_') && (params.sentBy !== 'consultor' || params.manual !== true)) {
+  if (ownerId.startsWith('consorcio_') && (params.sentBy !== 'consultor' || params.manual !== true || params.painelConsorcio !== ownerId)) {
     throw new Error('Esta linha aceita apenas envio manual.');
   }
   const config = await getWhatsAppConfig(ownerId);
@@ -2378,19 +2379,8 @@ export async function processIncomingMessage(params: {
     (params.chatId && params.chatId.includes('@g.us'))
   );
 
-  if (manual) {
-    if (ownerId.startsWith('consorcio_') && cleanText) {
-      const { registrarComprovanteSemResponderConsorcio } = await import('./consorcio-service');
-      const { extrairUserIdDeOwnerConsorcio } = await import('./consorcio-utils');
-      await registrarComprovanteSemResponderConsorcio({
-        donoUserId: extrairUserIdDeOwnerConsorcio(ownerId),
-        remoteJid: params.remoteJid || params.phone,
-        telefoneRemetente: params.phone,
-        texto: cleanText,
-      }).catch((err) => console.warn('[WhatsApp] Falha ao registrar comprovante do consórcio:', err));
-    }
-    return { source: 'none' };
-  }
+  // No consórcio, a entrada fica apenas no histórico, sem resposta ou baixa financeira.
+  if (manual) return { source: 'none' };
 
   // Trava robô × robô (04/12/2026: alerta do Monitor → URA do número de gestão → Léo → URA… ~70 mensagens/min).
   // A mensagem fica salva no painel; só não sai resposta automática.

@@ -1,3 +1,4 @@
+import { destinoAviso, proximasNaSemana } from './consorcio-painel';
 import { textoLembreteManual } from './consorcio-utils';
 import crypto from 'crypto';
 import db from './prisma';
@@ -49,6 +50,7 @@ import {
   dataLimitePagamentoBoleto,
   formatarCpfCnpj,
   montarMensagemAvisoVencimento,
+  destinosResultadoAssembleia,
   normalizarCodigoCota,
   selecionarBoletosParaAvisoVencimento,
   type BoletoParaAviso,
@@ -300,6 +302,8 @@ export async function ensureConsorcioTables(): Promise<void> {
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_notificacoes_log ADD COLUMN IF NOT EXISTS detalhes TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_clientes ADD COLUMN IF NOT EXISTS vendedor_id TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_clientes ADD COLUMN IF NOT EXISTS vendedor_nome TEXT NOT NULL DEFAULT ''`);
+  await db.$executeRawUnsafe(`ALTER TABLE consorcio_clientes ADD COLUMN IF NOT EXISTS data_aniversario DATE,
+    ADD COLUMN IF NOT EXISTS tipo_aniversario TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS felicitado_ano INTEGER`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS vendedor_id TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS vendedor_nome TEXT NOT NULL DEFAULT ''`);
   await db.$executeRawUnsafe(`ALTER TABLE consorcio_cotas ADD COLUMN IF NOT EXISTS administradora_id TEXT NOT NULL DEFAULT ''`);
@@ -602,6 +606,10 @@ export async function carregarPainelConsorcio(
       email: String(r.email || ''),
       vendedorId: vId,
       vendedorNome: String(r.vendedor_nome || vendNomeMap.get(vId) || donoNome || ''),
+      proprio: r.dono_user_id === donoUserId,
+      aniversario: r.data_aniversario ? new Date(r.data_aniversario).toISOString().slice(0, 10) : '',
+      tipoAniversario: r.tipo_aniversario === 'empresa' || somenteDigitos(r.cpf_cnpj || '').length === 14 ? 'empresa' : 'pessoa',
+      felicitadoAno: Number(r.felicitado_ano || 0),
       whatsappGrupoJid: String(r.whatsapp_grupo_jid || ''),
       whatsappGrupoNome: String(r.whatsapp_grupo_nome || ''),
       status: (String(r.status || 'ativo') as StatusClienteConsorcio) || 'ativo',
@@ -633,10 +641,10 @@ export async function carregarPainelConsorcio(
       whatsappGrupoNome: String(r.whatsapp_grupo_nome || ''),
       valorCarta: Number(r.valor_carta || 0),
       valorParcela: Number(r.valor_parcela || 0),
-      diaVencimento: Number(r.dia_vencimento || 10),
-      diaAssembleia: Number(r.dia_assembleia || 15),
+      diaVencimento: Number(r.dia_vencimento ?? 10),
+      diaAssembleia: Number(r.dia_assembleia ?? 15),
       parcelasPagas: Number(r.parcelas_pagas || 0),
-      prazoTotal: Number(r.prazo_total || 180),
+      prazoTotal: Number(r.prazo_total ?? 180),
       comissaoPct: Number(r.comissao_pct || 0),
       comissaoParcelas: Math.max(1, Number(r.comissao_parcelas || 1)),
       status: (String(r.status || 'ativa') as StatusCotaConsorcio) || 'ativa',
@@ -674,7 +682,6 @@ export async function carregarPainelConsorcio(
 
   const hoje = new Date(Date.now() - 3 * 60 * 60 * 1000);
   const mesAtual = hoje.toISOString().slice(0, 7);
-  const diaHoje = hoje.getUTCDate();
 
   // Acompanhamento de boletos por vendedor (agregado no banco: o histórico carregado é limitado)
   const statsBoletos = new Map<string, any>();
@@ -754,10 +761,7 @@ export async function carregarPainelConsorcio(
       : [];
 
   const cotasAtivas = cotas.filter((c) => c.status !== 'cancelada' && c.status !== 'quitada');
-  const proximasAssembleias = cotasAtivas.filter((c) => {
-    const diff = c.diaAssembleia - diaHoje;
-    return diff >= 0 && diff <= 7;
-  }).length;
+  const proximasAssembleias = proximasNaSemana(cotasAtivas, hoje.toISOString().slice(0, 10));
 
   const resumo: ResumoConsorcio = {
     totalClientes: clientes.length,
@@ -2163,7 +2167,7 @@ export async function executarRotinaMatinalConsorcio(
 
   const janelaDias = Math.max(1, Math.min(10, Number(cfg.diasAntesAssembleia || 3)));
   const assembleiasProximas = painel.cotas
-    .filter((c) => c.status === 'ativa')
+    .filter((c) => c.status === 'ativa' && c.diaAssembleia > 0)
     .map((c) => ({
       cota: c,
       dias: diasAteDiaDoMes(c.diaAssembleia || 15, dia, ano, mes),
@@ -2248,7 +2252,8 @@ export async function executarRotinaMatinalConsorcio(
  */
 export async function executarAvisosAssembleiaConsorcio(
   donoUserId: string,
-  origem: 'manual' | 'retomada'
+  origem: 'manual' | 'retomada',
+  confirmados: Record<string, string>
 ): Promise<{ enviados: number; pulados: number; erros: number; motivo?: string }> {
   if (origem !== 'manual' && origem !== 'retomada') return { enviados: 0, pulados: 0, erros: 0 };
   const forcarEnvio = origem === 'manual';
@@ -2261,7 +2266,7 @@ export async function executarAvisosAssembleiaConsorcio(
   const nomeIA = cfg.nomeAssistente || 'Zoe';
 
   const cotasElegiveis = painel.cotas
-    .filter((c) => c.status === 'ativa')
+    .filter((c) => c.status === 'ativa' && c.diaAssembleia > 0)
     .map((c) => ({
       cota: c,
       dias: diasAteDiaDoMes(c.diaAssembleia || 15, dia, ano, mes),
@@ -2296,10 +2301,8 @@ export async function executarAvisosAssembleiaConsorcio(
       continue;
     }
 
-    const destinoGrupo = String(cliente.whatsappGrupoJid || '').trim();
-    const telDig = somenteDigitos(cliente.telefone || '');
-    const destino = destinoGrupo || (telDig.length >= 10 ? (telDig.startsWith('55') ? telDig : `55${telDig}`) : '');
-    if (!destino) {
+    const destino = destinoAviso(cliente.whatsappGrupoJid, cliente.telefone);
+    if (!destino || confirmados?.[cliente.id] !== destino) {
       pulados++;
       continue;
     }
@@ -2890,6 +2893,7 @@ export function renderizarLegendaAssembleiaConsorcio(params: {
 }
 
 export async function enviarResultadoAssembleiaImagemConsorcio(params: {
+  gruposConfirmados: string[];
   donoUserId: string;
   imagemDataUrl: string;
   legenda?: string;
@@ -2915,64 +2919,17 @@ export async function enviarResultadoAssembleiaImagemConsorcio(params: {
 
   const painel = await carregarPainelConsorcio(params.donoUserId);
   const filtroRaw = String(params.filtroGrupo || '').trim();
-  const filtroJid = filtroRaw.endsWith('@g.us') ? filtroRaw : '';
-  const grupoFiltroNorm = normalizarCodigoCota(filtroRaw);
-  const grupoFiltroTxt = normalizarTextoConsorcio(filtroRaw);
-  const destinosMap = new Map<
-    string,
-    { nomeCliente: string; cotas: Set<string>; grupos: Set<string> }
-  >();
-
-  for (const cota of painel.cotas) {
-    if (cota.status === 'cancelada' || cota.status === 'quitada') continue;
-    const cli = painel.clientes.find((c) => c.id === cota.clienteId);
-    const jid = String(cota.whatsappGrupoJid || cli?.whatsappGrupoJid || '').trim();
-    if (filtroRaw) {
-      const bateJid = Boolean(filtroJid && jid === filtroJid);
-      const bateNumero = Boolean(grupoFiltroNorm && normalizarCodigoCota(cota.grupo) === grupoFiltroNorm);
-      const nomeGrupo = normalizarTextoConsorcio(cota.whatsappGrupoNome || cli?.whatsappGrupoNome || '');
-      const nomeCli = normalizarTextoConsorcio(cli?.nome || '');
-      const bateNome = Boolean(grupoFiltroTxt && (nomeGrupo.includes(grupoFiltroTxt) || nomeCli.includes(grupoFiltroTxt)));
-      if (!bateJid && !bateNumero && !bateNome) continue;
-    }
-    if (jid.endsWith('@g.us')) {
-      const atual = destinosMap.get(jid) || {
-        nomeCliente: cli?.nome || cota.whatsappGrupoNome || cli?.whatsappGrupoNome || '',
-        cotas: new Set<string>(),
-        grupos: new Set<string>(),
-      };
-      if (!atual.nomeCliente && cli?.nome) atual.nomeCliente = cli.nome;
-      if (cota.cota) atual.cotas.add(cota.cota);
-      if (cota.grupo) atual.grupos.add(cota.grupo);
-      destinosMap.set(jid, atual);
-    }
+  const destinos = destinosResultadoAssembleia(painel, filtroRaw);
+  const confirmados = new Set(params.gruposConfirmados);
+  if (confirmados.size !== destinos.length || destinos.some(([jid]) => !confirmados.has(jid))) {
+    return { enviados: 0, erros: 0, totalDestinos: 0, motivo: 'Os grupos mudaram. Atualize o painel e confira os destinatários novamente.' };
   }
-
-  for (const cli of painel.clientes) {
-    if (cli.status === 'inativo') continue;
-    const jid = String(cli.whatsappGrupoJid || '').trim();
-    if (!jid.endsWith('@g.us') || destinosMap.has(jid)) continue;
-    if (filtroRaw) {
-      const bateJid = Boolean(filtroJid && jid === filtroJid);
-      const nomeGrupo = normalizarTextoConsorcio(cli.whatsappGrupoNome || '');
-      const nomeCli = normalizarTextoConsorcio(cli.nome || '');
-      const bateNome = Boolean(grupoFiltroTxt && (nomeGrupo.includes(grupoFiltroTxt) || nomeCli.includes(grupoFiltroTxt)));
-      if (!bateJid && !bateNome) continue;
-    }
-    destinosMap.set(jid, {
-      nomeCliente: cli.nome || cli.whatsappGrupoNome || '',
-      cotas: new Set<string>(),
-      grupos: new Set<string>(),
-    });
-  }
-
-  const destinos = Array.from(destinosMap.entries());
   if (destinos.length === 0) {
     return {
       enviados: 0,
       erros: 0,
       totalDestinos: 0,
-      motivo: grupoFiltroNorm
+      motivo: filtroRaw
         ? `Nenhum grupo de WhatsApp vinculado encontrado para o grupo ${params.filtroGrupo}.`
         : 'Nenhum grupo de WhatsApp vinculado encontrado nos clientes.',
     };

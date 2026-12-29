@@ -7,6 +7,7 @@ import { WHATSAPP_SHARE_STORAGE_KEY, WhatsAppSharePayload } from '@/lib/whatsapp
 import { store } from '@/lib/store';
 import { ehSomenteClinica, ehUsuarioTelaConsorcio } from '@/lib/rotas-modulos';
 import WhatsAppIcon from '@/components/WhatsAppIcon';
+import { ConsorcioRascunho } from '@/components/ConsorcioRascunho';
 import './whatsapp.css';
 import {
   MessageSquare,
@@ -220,6 +221,7 @@ function GroupAvatar({ chat }: { chat: WhatsAppChat }) {
 }
 
 export default function WhatsAppPage() {
+  const rascunhoConsorcio = React.useContext(ConsorcioRascunho);
   const inboxRef = useRef<HTMLDivElement>(null);
   function compactInbox() {
     return modoConsorcioRef.current && !!inboxRef.current && inboxRef.current.clientWidth <= 780;
@@ -756,8 +758,21 @@ export default function WhatsAppPage() {
         }
 
         setChats(incomingChats);
+        if (modoConsorcioRef.current && rascunhoConsorcio?.current) {
+          const { chatId, texto } = rascunhoConsorcio.current;
+          rascunhoConsorcio.current = null;
+          const destino = incomingChats.find(c => c.id === chatId);
+          if (!destino || !chatId.startsWith('consorcio_')) {
+            toast.error('Conversa indisponível. Volte a Relacionamento para conferir o telefone.');
+            return;
+          }
+          drafts.current.set(chatId, texto);
+          setActiveTab('inbox');
+          await selectChat(destino);
+          return;
+        }
         const rawShare =
-          typeof window !== 'undefined' ? sessionStorage.getItem(WHATSAPP_SHARE_STORAGE_KEY) : null;
+          !modoConsorcioRef.current && typeof window !== 'undefined' ? sessionStorage.getItem(WHATSAPP_SHARE_STORAGE_KEY) : null;
         if (rawShare) {
           sessionStorage.removeItem(WHATSAPP_SHARE_STORAGE_KEY);
           try {

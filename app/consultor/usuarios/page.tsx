@@ -4,6 +4,7 @@ import { store, User, Empresa, uid } from '../../../lib/store';
 import { TIPO_EMPRESA_SO_EMISSOR, emiteViaProcuracao } from '../../../lib/nfse/emissor';
 import { hashPassword } from '../../../lib/auth-hash';
 import ImageCropper from '../../../components/ImageCropper';
+import TransferenciaConsorcio from '../../../components/TransferenciaConsorcio';
 import { toast } from 'sonner';
 import { confirmAsync } from '../../../components/ConfirmProvider';
 import { ROTA_SOMENTE_FISCAL, ROTA_SOMENTE_WHATSAPP } from '../../../components/Sidebar';
@@ -150,6 +151,7 @@ function gerarSenhaSugerida(): string {
 }
 
 export default function UsuariosPage() {
+  const [adminCarteira, setAdminCarteira] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [showModal, setShowModal] = useState(false);
@@ -192,6 +194,7 @@ export default function UsuariosPage() {
 
   useEffect(() => {
     const load = () => {
+      setAdminCarteira(store.getCurrentUser()?.role === 'administrador');
       setUsers(store.getUsers());
       setEmpresas(store.getEmpresas());
     };
@@ -611,6 +614,7 @@ export default function UsuariosPage() {
       </div>
 
       <div className="page-body">
+        {adminCarteira && <TransferenciaConsorcio />}
         <div className="card card-sm" style={{ marginBottom: 20 }}>
           <div className="search-bar">
             <span>🔍</span>

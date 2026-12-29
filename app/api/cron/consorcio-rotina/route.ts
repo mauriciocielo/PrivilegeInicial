@@ -7,11 +7,11 @@ import { retomarEnviosGruposPendentes } from '../../../../lib/consorcio-comunica
 
 export const dynamic = 'force-dynamic';
 
-function tarefaDaRodada(tarefa: string): (() => Promise<unknown>) | null {
+function tarefaDaRodada(tarefa: string, confirmados: Record<string, string>): (() => Promise<unknown>) | null {
   // Aviso de assembleia disparado pelo consultor: na retomada, só para quem ainda não recebeu este mês
   if (tarefa.startsWith('assembleia_manual:')) {
     const donoId = tarefa.slice('assembleia_manual:'.length);
-    return donoId ? () => executarAvisosAssembleiaConsorcio(donoId, 'retomada') : null;
+    return donoId ? () => executarAvisosAssembleiaConsorcio(donoId, 'retomada', confirmados) : null;
   }
   return null;
 }

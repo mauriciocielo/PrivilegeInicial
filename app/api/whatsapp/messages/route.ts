@@ -1,3 +1,4 @@
+import { autorizarPainelConsorcio } from '../../../../lib/consorcio-envio-manual';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import { conversaDaConta, getChatMessages, sendMessage, reactToMessage, editMessage, deleteMessage } from '@/lib/whatsapp-service';
@@ -16,7 +17,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'chatId obrigatório' }, { status: 400 });
     }
 
-    const messages = await getChatMessages(chatId, 200, resolveWhatsAppOwnerId(req));
+    const ownerId = resolveWhatsAppOwnerId(req);
+    if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
+    const messages = await getChatMessages(chatId, 200, ownerId);
     return NextResponse.json({ success: true, messages });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -28,6 +31,8 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = resolveWhatsAppOwnerId(req);
+    const painelConsorcio = ownerId.startsWith('consorcio_') ? autorizarPainelConsorcio(req, auth.session, ownerId) : undefined;
+    if (ownerId.startsWith('consorcio_') && !painelConsorcio) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const body = await req.json();
     if (!(await conversaDaConta(body.chatId, ownerId))) return NextResponse.json({ success: false, error: 'Conversa indisponivel.' }, { status: 403 });
     if (ownerId.startsWith('consorcio_') && body.sentBy === 'bot') return NextResponse.json({ success: false, error: 'Somente envio manual.' }, { status: 403 });
@@ -69,6 +74,7 @@ export async function POST(req: NextRequest) {
       chatId,
       text: (text || '').trim(),
       manual: sentBy === 'consultor',
+      painelConsorcio,
       sentBy: sentBy === 'bot' ? 'bot' : 'consultor',
       senderName: typeof senderName === 'string' && senderName.trim() ? senderName.trim() : undefined,
       mediaType: mediaType || 'text',
