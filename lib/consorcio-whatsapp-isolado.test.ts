@@ -111,11 +111,13 @@ describe('IA do consórcio desligada (padrão): só mensagens manuais', () => {
     expect(chamadosOutrosRobos).toEqual([]);
   });
 
-  it('o comprovante do cliente continua sendo registrado, sem resposta', async () => {
+  it('ignora comprovantes no privado e no grupo, sem baixa ou resposta', async () => {
     const t = 'Comprovante de pagamento Pix. Valor R$ 980,50. Pagamento realizado com sucesso';
     const r = await msg({ chatId: `${OWNER}_chat_120363000000555`, remoteJid: '120363000000555@g.us', isGroup: true, text: t });
     expect(r.source).toBe('none');
-    expect(comprovantesRegistrados).toEqual([t]);
+    const privado = await msg({ text: t });
+    expect(privado.source).toBe('none');
+    expect(comprovantesRegistrados).toEqual([]);
     expect(enviados).toHaveLength(0);
   });
 });

@@ -145,7 +145,8 @@ describe('Isolamento da linha do consultor', () => {
     const { sendMessage } = await import('./whatsapp-service');
     const mensagem = { chatId, ownerId, sentBy: 'consultor' as const, text: 'teste', manual: true };
     envios.length = 0;
-    await sendMessage(mensagem);
+    await expect(sendMessage(mensagem)).rejects.toThrow(/manual/);
+    await sendMessage({ ...mensagem, painelConsorcio: ownerId });
     expect(envios).toEqual([{ destino: chatId, texto: 'teste', ownerId }]);
   });
 });

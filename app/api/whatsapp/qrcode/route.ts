@@ -1,3 +1,4 @@
+import { autorizarPainelConsorcio } from '../../../../lib/consorcio-envio-manual';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import {
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = await resolveOwnerParaQr(req, auth.session);
+    if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const statusOnly = req.nextUrl.searchParams.get('statusOnly') === '1';
     const config = await getWhatsAppConfig(ownerId);
     const peek = peekBaileysSessionStatus(ownerId);
@@ -94,6 +96,7 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
   try {
     const ownerId = await resolveOwnerParaQr(req, auth.session);
+    if (ownerId.startsWith('consorcio_') && !autorizarPainelConsorcio(req, auth.session, ownerId)) return NextResponse.json({ success: false, error: 'Use a tela de Consórcios com a conta do consultor.' }, { status: 403 });
     const body = await req.json().catch(() => ({}));
     const action = body.action || 'generate';
 
