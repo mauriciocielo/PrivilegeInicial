@@ -1,5 +1,6 @@
 import { autorizarPainelConsorcio } from '../../../lib/consorcio-envio-manual';
 import { diaSP } from '../../../lib/consorcio-painel';
+import { creditosParaCompletar } from '../../../lib/consorcio-carteira-pro';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import db from '../../../lib/prisma';
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const filtroVendedor = String(searchParams.get('vendedorUserId') || '').trim() || undefined;
     const dados = await carregarPainelConsorcio(auth.session.userId, filtroVendedor);
-    return NextResponse.json({ ok: true, ...dados });
+    return NextResponse.json({ ok: true, ...dados }, { headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });
   } catch (error) {
     console.error('Erro em GET /api/consorcio:', error);
     captureError(error);
@@ -629,6 +630,24 @@ export async function POST(request: Request) {
         }
         return NextResponse.json({ ok: true, id: idsCriados[0], criadas: idsCriados.length });
       }
+    }
+
+    if (acao === 'completar_creditos') {
+      if (!Array.isArray(body.linhas) || body.linhas.length > 5000) {
+        return NextResponse.json({ error: 'Envie uma planilha de até 5.000 linhas.' }, { status: 400 });
+      }
+      const painel = await carregarPainelConsorcio(donoId);
+      const itens = creditosParaCompletar(body.linhas, painel.cotas, painel.clientes);
+      if (!itens.length || JSON.stringify(itens) !== JSON.stringify(body.conferidos)) {
+        return NextResponse.json({ error: 'A carteira mudou. Atualize e confira os valores novamente.' }, { status: 409 });
+      }
+      const atualizadas = await db.$executeRawUnsafe(
+        `UPDATE consorcio_cotas AS c SET valor_carta=v.valor, updated_at=NOW()
+          FROM jsonb_to_recordset($2::jsonb) AS v(id text,cliente text,grupo text,cota text,valor numeric)
+          WHERE c.dono_user_id=$1 AND c.id=v.id AND c.cliente_id=v.cliente
+          AND c.grupo=v.grupo AND c.cota=v.cota AND c.valor_carta=0 AND c.status NOT IN ('cancelada','quitada')`,
+        donoId, JSON.stringify(itens));
+      return NextResponse.json({ ok: true, atualizadas });
     }
 
     if (acao === 'importar_carteira_lote') {

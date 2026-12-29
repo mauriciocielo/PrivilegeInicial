@@ -89,6 +89,7 @@ import {
 import { abrirImpressaoPropostaConsorcioPdf } from '../lib/consorcio-proposta-pdf';
 import {
   calcularComissoesCarteiraConsorcio,
+  creditosParaCompletar,
   gerarCsvModeloCarteiraConsorcio,
   parsearPlanilhaCarteiraConsorcio,
   linhasDaMatrizPlanilha,
@@ -252,6 +253,8 @@ export default function ConsorcioPainel() {
     }
   }, [aba]);
   const [carregando, setCarregando] = useState(true);
+  const [erroCarteira, setErroCarteira] = useState('');
+  const leituraCarteira = useRef(0);
   const [salvando, setSalvando] = useState(false);
 
   const [config, setConfig] = useState<ConfigConsorcioItem>({
@@ -536,6 +539,32 @@ export default function ConsorcioPainel() {
   const [analisandoLote, setAnalisandoLote] = useState(false);
   const [disparandoLote, setDisparandoLote] = useState(false);
   const [previewBoletos, setPreviewBoletos] = useState<ItemPreviewBoleto[]>([]);
+  const [guardados, setGuardados] = useState<string[]>([]);
+  const [erroConferencia, setErroConferencia] = useState(false);
+  const pendentesConferencia = guardados.filter(id => !previewBoletos.some(b => b.tempId === id));
+  const consultarConferencia = useCallback(async (retirar: string[] = []) => {
+    try {
+      const res = await fetch('/api/consorcio/boletos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: retirar.length ? 'retirar_conferencia' : 'listar_conferencia', codigos: retirar }),
+      });
+      const dados = await res.json();
+      if (!res.ok || !Array.isArray(dados.codigos)) throw new Error();
+      setGuardados(dados.codigos);
+      setErroConferencia(false);
+      return true;
+    } catch {
+      setErroConferencia(true);
+      return false;
+    }
+  }, []);
+  useEffect(() => { void consultarConferencia(); }, [consultarConferencia]);
+
+  async function removerPrevia(itens: ItemPreviewBoleto[]) {
+    if (!await confirmAsync('Remover os PDFs selecionados da conferência salva? O histórico de envios será preservado.', { confirmText: 'Remover' })) return;
+    const ids = new Set(itens.map(i => i.tempId));
+    if (await consultarConferencia([...ids])) setPreviewBoletos(prev => prev.filter(i => !ids.has(i.tempId)));
+  }
 
   // Carteira & Cotas (Master-Detail)
   const [buscaCliente, setBuscaCliente] = useState('');
@@ -586,6 +615,8 @@ export default function ConsorcioPainel() {
   // Sub-aba da Carteira + Importador de Planilha Excel/CSV
   const [subAbaCarteira, setSubAbaCarteira] = useState<'carteira' | 'comissoes'>('carteira');
   const [planilhaPreview, setPlanilhaPreview] = useState<LinhaImportacaoCarteira[]>([]);
+  const creditos = useMemo(() => planilhaPreview.length ? creditosParaCompletar(planilhaPreview, cotas, clientes) : [], [planilhaPreview, cotas, clientes]);
+  const semCredito = cotas.filter(c => !['cancelada','quitada'].includes(c.status) && !c.valorCarta).length;
   const [previewPlanilhaLimite, setPreviewPlanilhaLimite] = useState(25);
   const [ocultarPrimeirosPassos, setOcultarPrimeirosPassos] = useState(false);
   useEffect(() => {
@@ -641,14 +672,19 @@ export default function ConsorcioPainel() {
   const [simTaxaFinAnual, setSimTaxaFinAnual] = useState('11,49');
 
   const carregar = useCallback(async (vendIdOverride?: string) => {
+    const leitura = ++leituraCarteira.current;
     setCarregando(true);
+    setErroCarteira('');
     try {
       const alvoVend = vendIdOverride !== undefined ? vendIdOverride : filtroGestorVendedorId;
-      const url = alvoVend ? `/api/consorcio?vendedorUserId=${encodeURIComponent(alvoVend)}` : '/api/consorcio';
-      const res = await fetch(url);
+      const parametros = new URLSearchParams({ leitura: crypto.randomUUID() });
+      if (alvoVend) parametros.set('vendedorUserId', alvoVend);
+      const res = await fetch('/api/consorcio?' + parametros, { cache: 'no-store' });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(d.error || 'Erro ao carregar carteira de consórcios.');
+      if (leitura !== leituraCarteira.current) return;
+      if (!res.ok || !Array.isArray(d.clientes) || !Array.isArray(d.cotas) || !Array.isArray(d.boletos)) {
+        setErroCarteira(res.status === 401 ? 'Sessão expirada. Entre novamente para consultar a carteira.' :
+          'O servidor não retornou a carteira completa. Tente novamente antes de importar qualquer arquivo.');
         return;
       }
       if (d.config) {
@@ -689,8 +725,10 @@ export default function ConsorcioPainel() {
       }
       if (d.resumo) setResumo(d.resumo);
       setClienteSelId((prev) => (prev && listaCli.some((c) => c.id === prev) ? prev : listaCli[0]?.id || ''));
+    } catch {
+      if (leitura === leituraCarteira.current) setErroCarteira('Não foi possível consultar a carteira. Verifique a conexão e tente novamente.');
     } finally {
-      setCarregando(false);
+      if (leitura === leituraCarteira.current) setCarregando(false);
     }
   }, [filtroGestorVendedorId]);
 
@@ -799,9 +837,10 @@ export default function ConsorcioPainel() {
   };
 
   // Upload e análise de múltiplos boletos PDF (até 700, analisados em partes de 15 para não estourar o limite de envio)
-  const processarArquivosBoletos = async (files: FileList | File[]) => {
+  const processarArquivosBoletos = async (files: FileList | File[], restaurar: string[] = []) => {
+    if (analisandoLote || disparandoLote) return;
     const lista = Array.from(files || []).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-    if (lista.length === 0) {
+    if (lista.length === 0 && !restaurar.length) {
       toast.error('Selecione arquivos de boleto em formato PDF.');
       return;
     }
@@ -810,40 +849,52 @@ export default function ConsorcioPainel() {
     }
     setAnalisandoLote(true);
     const selecionados = lista.slice(0, 700);
+    const quantidade = restaurar.length || selecionados.length;
     const PARTE = 15;
-    const idToast = toast.loading(`Lendo boletos: 0 de ${selecionados.length}...`);
+    const idToast = toast.loading(`Lendo boletos: 0 de ${quantidade}...`);
+    const vistos = new Set(previewBoletos.map(b => b.tempId));
     let lidos = 0;
     let identificados = 0;
     try {
-      for (let ini = 0; ini < selecionados.length; ini += PARTE) {
+      for (let ini = 0; ini < quantidade; ini += PARTE) {
         const parte = selecionados.slice(ini, ini + PARTE);
-        const dataUrls = await Promise.all(parte.map((f) => lerArquivoDataUrl(f)));
+        const dataUrls = await Promise.all(parte.map(async f =>
+          (await lerArquivoDataUrl(f)).replace(/^data:[^;]*;base64,/, 'data:application/pdf;base64,')));
         const res = await fetch('/api/consorcio/boletos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: JSON.stringify(restaurar.length ? {
+            acao: 'retomar_conferencia', codigos: restaurar.slice(ini, ini + PARTE),
+          } : {
             acao: 'analisar_lote',
+            guardar: true,
             arquivos: parte.map((f, idx) => ({ arquivoNome: f.name, dataUrl: dataUrls[idx] })),
           }),
         });
         const d = await res.json().catch(() => ({}));
         if (!res.ok || !Array.isArray(d.itens)) {
           toast.error(d.error || `Erro ao analisar os boletos (a partir do ${ini + 1}º).`);
-          break;
+          return;
         }
         const mapeados: ItemPreviewBoleto[] = d.itens.map((it: any, idx: number) => ({
           ...it,
-          dataUrl: dataUrls[idx] || '',
-          // "Nome parecido — confirmar" não sai marcado: o consultor confere antes de enviar
-          selecionado: Boolean(it.destinoJid && it.confianca === 'alta'),
-        }));
+          dataUrl: restaurar.length ? it.dataUrl : dataUrls[idx],
+          selecionado: !restaurar.length && Boolean(it.destinoJid && it.confianca === 'alta'),
+        })).filter((it: ItemPreviewBoleto) => {
+          if (vistos.has(it.tempId)) return false;
+          vistos.add(it.tempId);
+          return true;
+        });
         lidos += mapeados.length;
         identificados += mapeados.filter((m) => m.clienteId).length;
         setPreviewBoletos((prev) => [...prev, ...mapeados]);
-        toast.loading(`Lendo boletos: ${lidos} de ${selecionados.length}...`, { id: idToast });
+        toast.loading(`Lendo boletos: ${Math.min(ini + PARTE, quantidade)} de ${quantidade}...`, { id: idToast });
       }
-      toast.success(`${lidos} boleto(s) analisado(s) · ${identificados} identificado(s) automaticamente.`, { id: idToast });
+      toast.success(`${lidos} PDF(s) adicionados à conferência · ${identificados} identificados. Nenhum envio realizado.`);
+    } catch {
+      toast.error('Conferência interrompida. Consulte os PDFs salvos antes de repetir a importação.');
     } finally {
+      await consultarConferencia();
       toast.dismiss(idToast);
       setAnalisandoLote(false);
     }
@@ -951,7 +1002,7 @@ export default function ConsorcioPainel() {
         }
         loteId = d.loteId || loteId;
         naFila += Number(d.naFila || 0);
-        relatorioTotal.push(...(Array.isArray(d.relatorio) ? d.relatorio : []));
+        relatorioTotal.push(...(Array.isArray(d.relatorio) ? d.relatorio.map((r: any, i: number) => ({ ...r, tempId: parte[i]?.tempId })) : []));
         toast.loading(`Colocando na fila: ${Math.min(ini + 20, prontos.length)} de ${prontos.length}...`, { id: idToast });
       }
 
@@ -970,14 +1021,15 @@ export default function ConsorcioPainel() {
 
       // Sai da lista o que entrou na fila ou já tinha sido enviado; o que falhou fica com o motivo
       const sairam = new Set(
-        relatorioTotal.filter((r: any) => r.naFila || /já foi enviado/i.test(r.erro || '')).map((r: any) => r.arquivoNome)
+        relatorioTotal.filter((r: any) => r.naFila || /já foi enviado/i.test(r.erro || '')).map((r: any) => String(r.tempId))
       );
-      const motivo = new Map(relatorioTotal.filter((r: any) => !r.naFila && r.erro).map((r: any) => [r.arquivoNome, r.erro]));
+      const motivo = new Map(relatorioTotal.filter((r: any) => !r.naFila && r.erro).map((r: any) => [r.tempId, r.erro]));
       setPreviewBoletos((prev) =>
         prev
-          .filter((p) => !(p.selecionado && sairam.has(p.arquivoNome)))
-          .map((p) => (motivo.has(p.arquivoNome) ? { ...p, motivoMatch: String(motivo.get(p.arquivoNome)), selecionado: false } : p))
+          .filter((p) => !sairam.has(p.tempId))
+          .map((p) => (motivo.has(p.tempId) ? { ...p, motivoMatch: String(motivo.get(p.tempId)), selecionado: false } : p))
       );
+      if (sairam.size) await consultarConferencia([...sairam]);
       carregar();
       carregarAndamentoLotes();
     } finally {
@@ -1440,6 +1492,25 @@ export default function ConsorcioPainel() {
       toast.error('Não foi possível ler o arquivo. Use formato .xlsx, .xls ou .csv.');
     }
   };
+
+  async function completarCreditos() {
+    const total = creditos.reduce((s, c) => s + c.valor, 0);
+    if (!await confirmAsync(`Preencher o crédito de ${creditos.length} cota(s), somando ${fmtBRL(total)}? Valores já preenchidos serão preservados. Nenhum cadastro será criado.`, { confirmText: 'Completar créditos' })) return;
+    setImportandoPlanilha(true);
+    try {
+      const res = await fetch('/api/consorcio', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'completar_creditos', linhas: planilhaPreview, conferidos: creditos }) });
+      const dados = await res.json();
+      if (!res.ok || !dados.ok) return toast.error(dados.error || 'Atualização não confirmada.');
+      toast.success(`${dados.atualizadas} de ${creditos.length} créditos preenchidos.`);
+      setPlanilhaPreview([]);
+    } catch {
+      toast.error('Não foi possível confirmar a atualização. Confira a carteira antes de repetir.');
+    } finally {
+      setImportandoPlanilha(false);
+      await carregar();
+    }
+  }
 
   const confirmarImportacaoPlanilha = async () => {
     if (planilhaPreview.length === 0) return;
@@ -2127,7 +2198,7 @@ export default function ConsorcioPainel() {
       .sort((a, b) => a - b);
     const hojeDia = new Date().getDate();
     const proxAss = diasAss.find((d) => d >= hojeDia) ?? diasAss[0] ?? null;
-    return { totalCartas, totalParcelas, ativas, contempladas, total: validas.length, proxAss };
+    return { totalCartas, totalParcelas, ativas, contempladas, total: validas.length, proxAss, semCredito: validas.filter(c => !c.valorCarta).length };
   }, [cotasDoCliente]);
 
   const alertasCotasFaltantes = useMemo(
@@ -2397,6 +2468,11 @@ export default function ConsorcioPainel() {
         })}
       </nav>
 
+      {erroCarteira ? <section role="alert" className="cli-card" style={{ padding: 24 }}>
+        <strong>Carteira indisponível</strong>
+        <p>{erroCarteira}</p>
+        <button type="button" className="btn btn-primary" onClick={() => carregar()}>Tentar novamente</button>
+      </section> : <>
       {/* Primeiros passos: some quando tudo estiver pronto (ou quando o consultor fechar) */}
       {aba === 'boletos' && !carregando && config.papelUsuario !== 'gestor' && !ocultarPrimeirosPassos && passosPendentes > 0 && (
         <div className="cli-appt-group">
@@ -2621,8 +2697,9 @@ export default function ConsorcioPainel() {
             </span>
           </div>
           <div className={styles.value}>
-            {fmtBRL(resumo.carteiraTotalCartas)}
+            {semCredito && !resumo.carteiraTotalCartas ? 'Não informado' : fmtBRL(resumo.carteiraTotalCartas)}
           </div>
+          {semCredito > 0 && <small>{resumo.carteiraTotalCartas > 0 ? 'Total parcial · ' : ''}{semCredito} cota(s) sem crédito informado</small>}
           <div style={{ fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
             {fmtBRL(resumo.carteiraParcelasMensal)} por mês · {resumo.totalCotasAtivas} {resumo.totalCotasAtivas === 1 ? 'cota' : 'cotas'}
           </div>
@@ -2699,6 +2776,15 @@ export default function ConsorcioPainel() {
             <button onClick={() => abrirPendencia('erro')}><b>{boletos.filter(b => b.statusEnvio === 'erro').length}</b> Falhas de envio</button>
             <button onClick={() => { setBuscaCliente(''); setFiltroCarteira('sem_grupo'); setAba('carteira'); }}><b>{resumo.clientesSemGrupo}</b> Clientes sem grupo</button>
           </div>
+          {erroConferencia ? <div role="alert" className={styles.pending}>
+            Não foi possível verificar os PDFs salvos. Confira o histórico antes de repetir um envio.
+            <button onClick={() => consultarConferencia()}>Consultar novamente</button>
+          </div> : pendentesConferencia.length > 0 && <div className={styles.pending}>
+            <strong>{pendentesConferencia.length} PDF(s) salvos para conferência</strong>
+            <span>Ao retomar, confira novamente o cliente e o grupo. Nenhum envio será iniciado.</span>
+            <button disabled={analisandoLote || disparandoLote}
+              onClick={() => processarArquivosBoletos([], pendentesConferencia.slice(0, 700))}>Retomar conferência</button>
+          </div>}
           <div
             className={`${styles.upload} cli-dropzone${dragAtivo ? ' active' : ''}`}
             onDragOver={(e) => {
@@ -2721,7 +2807,7 @@ export default function ConsorcioPainel() {
                   {dragAtivo ? 'Solte os PDFs aqui' : 'Importar boletos em lote'}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.45 }}>
-                  Arraste os PDFs para cá. Você confere os valores e os grupos antes de enviar.
+                  Os PDFs ficam salvos na sua conta para conferência. Ajustes e marcações são temporários. Só você confirma o envio.
                 </div>
               </div>
             </div>
@@ -2774,15 +2860,16 @@ export default function ConsorcioPainel() {
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => setPreviewBoletos([])}
+                    disabled={analisandoLote || disparandoLote}
+                    onClick={() => removerPrevia(previewBoletos)}
                     className="cli-icon-action"
                     style={{ height: 32 }}
                   >
-                    Limpar Fila
+                    Remover PDFs abertos
                   </button>
                   <button
                     type="button"
-                    disabled={disparandoLote || qtdProntosEnvio === 0}
+                    disabled={analisandoLote || disparandoLote || qtdProntosEnvio === 0}
                     onClick={() => dispararLoteSelecionado()}
                     className="btn btn-primary"
                     style={{ height: 34, padding: '0 16px', fontSize: 13, fontWeight: 600 }}
@@ -2919,11 +3006,12 @@ export default function ConsorcioPainel() {
 
                       <button
                         type="button"
-                        onClick={() => setPreviewBoletos((prev) => prev.filter((p) => p.tempId !== item.tempId))}
+                        disabled={analisandoLote || disparandoLote}
+                        onClick={() => removerPrevia([item])}
                         className="cli-icon-action danger"
                         style={{ width: 32, height: 32, padding: 0, alignSelf: 'center' }}
-                        title="Remover da fila"
-                        aria-label="Remover da fila"
+                        title="Remover da conferência"
+                        aria-label="Remover da conferência"
                       >
                         <X size={14} />
                       </button>
@@ -3241,6 +3329,15 @@ export default function ConsorcioPainel() {
                   <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 10 }}>
                     Mesmo CPF ou nome vira um cliente só com várias cotas. Cliente já cadastrado só ganha o que estiver em branco.
                   </span>
+                  {creditos.length > 0 && <details style={{ marginTop: 8 }}>
+                    <summary>Conferir {creditos.length} créditos ausentes · {fmtBRL(creditos.reduce((s, c) => s + c.valor, 0))}</summary>
+                    <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+                      {creditos.map(c => <div key={c.id}>Grupo {c.grupo} · Cota {c.cota} · {fmtBRL(c.valor)}</div>)}
+                    </div>
+                    <button type="button" disabled={importandoPlanilha || planilhaPreview.length > 5000}
+                      className="btn btn-secondary" onClick={completarCreditos}>Completar somente créditos ausentes</button>
+                  </details>}
+                  {!planilhaPreview.some(l => l.valorCarta > 0) && <p role="status">Sem crédito identificado. Use a coluna “Crédito atualizado”. Lance e parcela não entram no valor da carta.</p>}
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
@@ -3859,7 +3956,8 @@ export default function ConsorcioPainel() {
                       <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)' }}>
                         <div className="cli-field-label" style={{ marginBottom: 2 }}>Total em Cartas</div>
                         <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                          {fmtBRL(resumoCotasCliente.totalCartas)}
+                          {resumoCotasCliente.semCredito && !resumoCotasCliente.totalCartas ? 'Não informado' : fmtBRL(resumoCotasCliente.totalCartas)}
+                          {resumoCotasCliente.semCredito > 0 && resumoCotasCliente.totalCartas > 0 && ' (parcial)'}
                         </div>
                       </div>
                       <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-card2)', border: '1px solid var(--border-light)' }}>
@@ -4048,7 +4146,7 @@ export default function ConsorcioPainel() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
                               <div>
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Crédito</div>
-                                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{fmtBRL(ct.valorCarta)}</div>
+                                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{ct.valorCarta > 0 ? fmtBRL(ct.valorCarta) : 'Não informado'}</div>
                               </div>
                               <div style={{ textAlign: 'right' }}>
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Parcela</div>
@@ -6906,6 +7004,7 @@ export default function ConsorcioPainel() {
         </div>
       )}
 
+      </>}
       {mostrarModalEquipeGestor && (
         <div
           style={{

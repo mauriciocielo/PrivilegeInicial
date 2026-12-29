@@ -1,5 +1,7 @@
 import {
   formatarCpfCnpj,
+  normalizarCodigoCota,
+  type ClienteConsorcioItem,
   normalizarTextoConsorcio,
   somenteDigitos,
   type CotaConsorcioItem,
@@ -7,6 +9,39 @@ import {
   type TipoBemConsorcio,
 } from './consorcio-utils';
 import { parseValorBR } from './valor-br';
+
+export function creditosParaCompletar(
+  linhas: LinhaImportacaoCarteira[], cotas: CotaConsorcioItem[], clientes: ClienteConsorcioItem[],
+) {
+  const titulares = new Map(clientes.filter(c => c.proprio).map(c => [c.id, c]));
+  const chave = (grupo: string, cota: string) => JSON.stringify([normalizarCodigoCota(grupo), normalizarCodigoCota(cota)]);
+  const unicas = new Map<string, CotaConsorcioItem | null>();
+  for (const ct of cotas) {
+    if (!titulares.has(ct.clienteId)) continue;
+    const k = chave(ct.grupo, ct.cota);
+    unicas.set(k, unicas.has(k) ? null : ct);
+  }
+  const repetidas = new Set<string>();
+  const vistos = new Set<string>();
+  const itens = [];
+  for (const linha of linhas) {
+    if (!linha?.grupo || !linha.cota) continue;
+    const k = chave(String(linha.grupo), String(linha.cota));
+    if (vistos.has(k)) repetidas.add(k);
+    vistos.add(k);
+    const ct = unicas.get(k);
+    if (!ct || ct.valorCarta !== 0 || ['cancelada','quitada'].includes(ct.status)) continue;
+    const titular = titulares.get(ct.clienteId)!;
+    const nome = normalizarTextoConsorcio(linha.clienteNome);
+    if (!nome || nome !== normalizarTextoConsorcio(titular.nome)) continue;
+    if (linha.cpfCnpj && titular.cpfCnpj && somenteDigitos(linha.cpfCnpj) !== somenteDigitos(titular.cpfCnpj)) continue;
+    if (linha.administradora && ct.administradora && normalizarTextoConsorcio(linha.administradora) !== normalizarTextoConsorcio(ct.administradora)) continue;
+    const valor = linha.valorCarta;
+    if (!Number.isFinite(valor) || valor < 0.01 || valor >= 1e12 || Math.abs(valor - Number(valor.toFixed(2))) > 1e-6) continue;
+    itens.push({ id: ct.id, cliente: ct.clienteId, grupo: ct.grupo, cota: ct.cota, valor });
+  }
+  return itens.filter(i => !repetidas.has(chave(i.grupo, i.cota)));
+}
 
 export interface LinhaImportacaoCarteira {
   clienteNome: string;
@@ -241,7 +276,7 @@ export function parsearPlanilhaCarteiraConsorcio(
     const apelido = pegarColuna(rowNorm, ['apelido', 'objetivo', 'projeto', 'descricao']);
     const valorCarta = Math.max(
       0,
-      parseValorBR(pegarColunaBruta(rowNorm, ['valor carta', 'credito', 'carta', 'valor credito', 'valor bem'])) || 0
+      parseValorBR(pegarColunaBruta(rowNorm, ['credito atualizado', 'valor do credito atualizado', 'valor da carta atualizado', 'valor carta', 'credito', 'carta', 'valor credito', 'valor bem'], /lance|parcela|saldo|taxa|percentual|numero|codigo/)) || 0
     );
     const valorParcela = Math.max(
       0,

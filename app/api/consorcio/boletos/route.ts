@@ -1,6 +1,7 @@
 import { autorizarPainelConsorcio } from '../../../../lib/consorcio-envio-manual';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { guardarPdf, listarConferencia, prepararConferencia, recuperarPdfs, retirarConferencia } from '../../../../lib/consorcio-conferencia';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
 import { captureError } from '../../../../lib/sentry-helper';
@@ -36,8 +37,21 @@ export async function POST(request: Request) {
       return NextResponse.json(resultado, { status: resultado.ok ? 200 : 409 });
     }
 
-    if (acao === 'analisar_lote') {
-      const arquivos = Array.isArray(body?.arquivos) ? body.arquivos.slice(0, 40) : [];
+    if (acao === 'listar_conferencia' || acao === 'retirar_conferencia') {
+      await prepararConferencia();
+      if (acao === 'retirar_conferencia' && Array.isArray(body.codigos)) {
+        await retirarConferencia(donoId, body.codigos.map(String));
+      }
+      return NextResponse.json({ ok: true, codigos: await listarConferencia(donoId) });
+    }
+
+    if (acao === 'analisar_lote' || acao === 'retomar_conferencia') {
+      const retomando = acao === 'retomar_conferencia';
+      const guardar = !retomando && body.guardar === true;
+      if (retomando || guardar) await prepararConferencia();
+      const arquivos = retomando
+        ? await recuperarPdfs(donoId, Array.isArray(body.codigos) ? body.codigos.map(String) : [])
+        : Array.isArray(body?.arquivos) ? body.arquivos.slice(0, 40) : [];
       if (arquivos.length === 0) {
         return NextResponse.json({ error: 'Envie ao menos um boleto em PDF.' }, { status: 400 });
       }
@@ -64,8 +78,10 @@ export async function POST(request: Request) {
           pixCopiaCola: extraido.pixCopiaCola,
         });
 
+        const codigo = retomando ? arq.codigo : guardar ? await guardarPdf(donoId, arquivoNome, dataUrl) : undefined;
         resultados.push({
-          tempId: crypto.randomUUID(),
+          tempId: codigo || crypto.randomUUID(),
+          ...(retomando ? { dataUrl } : {}),
           arquivoNome,
           pagadorExtraido: extraido.pagador,
           cpfCnpjExtraido: extraido.cpfCnpj,
