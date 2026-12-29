@@ -1,4 +1,5 @@
 'use client';
+import painel from './NfsePainel.module.css';
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import {
@@ -773,9 +774,8 @@ export default function NfsePainel({
 
   const basePapel = papelFiltro === 'tomadas' ? notasTomadasNoPeriodo : notasPrestadasNoPeriodo;
 
-  const filtered = useMemo(() => {
+  const notasDaBusca = useMemo(() => {
     return basePapel.filter(n => {
-      if (statusFiltro && n.status !== statusFiltro) return false;
       if (!search) return true;
       const s = search.toLowerCase();
       return (
@@ -788,13 +788,15 @@ export default function NfsePainel({
         || (n.chaveAcesso || '').toLowerCase().includes(s)
       );
     }).sort((a, b) => b.dataEmissao.localeCompare(a.dataEmissao) || b.createdAt.localeCompare(a.createdAt));
-  }, [basePapel, search, statusFiltro]);
+  }, [basePapel, search]);
+
+  const filtered = useMemo(() => notasDaBusca.filter(n => !statusFiltro || n.status === statusFiltro),
+    [notasDaBusca, statusFiltro]);
 
   const totais = useMemo(() => {
     const reaisPrestadas = notasPrestadasNoPeriodo.filter(n => n.chaveAcesso && n.ambiente === 'producao');
     const rascunhos = notasPrestadasNoPeriodo.filter(n => n.status === 'rascunho');
     const tomadasValidas = notasTomadasNoPeriodo.filter(n => n.status === 'emitida');
-    const baseStatus = basePapel.filter(n => n.chaveAcesso || n.status === 'rascunho');
     return {
       emitidas: reaisPrestadas.filter(n => n.status === 'emitida').reduce((a, n) => a + n.valorLiquido, 0),
       qtdEmitidasPrestadas: reaisPrestadas.filter(n => n.status === 'emitida').length,
@@ -802,10 +804,8 @@ export default function NfsePainel({
       qtdTomadas: tomadasValidas.length,
       pendentes: rascunhos.reduce((a, n) => a + n.valorServicos, 0),
       qtdRascunhos: rascunhos.length,
-      qtdEmitidasAba: baseStatus.filter(n => n.status === 'emitida').length,
-      qtdCanceladasAba: baseStatus.filter(n => n.status === 'cancelada').length,
     };
-  }, [notasPrestadasNoPeriodo, notasTomadasNoPeriodo, basePapel]);
+  }, [notasPrestadasNoPeriodo, notasTomadasNoPeriodo]);
 
   const parametros = config?.parametros || null;
   // Sem configuração salva, a empresa já nasce no modo por procuração.
@@ -874,7 +874,7 @@ export default function NfsePainel({
 
   useEffect(() => {
     setPaginaNotas(1);
-  }, [empresaId, papelFiltro, statusFiltro, search, mesFiltro]);
+  }, [empresaId, papelFiltro, statusFiltro, search, mesFiltro, dataInicioFiltro, dataFimFiltro]);
 
   const notasPaginadas = useMemo(() => {
     const ini = (paginaNotas - 1) * itensPorPagina;
@@ -2279,7 +2279,7 @@ export default function NfsePainel({
       }}
     >
       <div
-        className="nfse-escolha-card nfse-workbench-frame"
+        className={`nfse-escolha-card nfse-workbench-frame ${painel.directory}`}
         style={{
           maxWidth: 1480,
           margin: '0 auto',
@@ -2302,8 +2302,7 @@ export default function NfsePainel({
           </div>
         ) : (
           <>
-            {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
-            <div
+            <div className={painel.header}
               style={{
                 background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
                 color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
@@ -2335,11 +2334,9 @@ export default function NfsePainel({
                     <ReceiptText size={16} />
                   </span>
                   <div>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary, var(--dk-tx-141413, #141413))', letterSpacing: '-0.01em', lineHeight: 1.15 }}>
-                      Emissor NFS-e · Selecione a Empresa
-                    </div>
+                    <h1 className={painel.title}>Emissor de NFS-e</h1>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted, var(--dk-tx-6e6c66, #6e6c66))' }}>
-                      Módulo independente — escolha qualquer cliente ou emissor por procuração para operar
+                      Selecione uma empresa para consultar ou emitir notas.
                     </div>
                   </div>
                 </div>
@@ -2358,9 +2355,9 @@ export default function NfsePainel({
             </div>
 
             {/* 2. Faixa de Busca Compacta */}
-            <div
+            <div className={painel.lookup}
               style={{
-                padding: '10px 16px',
+                padding: '16px',
                 background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
                 borderBottom: '1px solid var(--border, var(--dk-bd-e6e4de, #e6e4de))',
                 display: 'flex',
@@ -2374,7 +2371,8 @@ export default function NfsePainel({
                 <input
                   className="form-control"
                   style={{ height: 31, paddingLeft: 30, fontSize: 12 }}
-                  placeholder="Pesquisar empresa por razão social, nome fantasia ou CNPJ..."
+                  aria-label="Buscar empresa por razão social, nome fantasia ou CNPJ"
+                  placeholder="Nome da empresa ou CNPJ"
                   value={buscaEmpresaRapida}
                   onChange={e => setBuscaEmpresaRapida(e.target.value)}
                 />
@@ -2390,7 +2388,8 @@ export default function NfsePainel({
                 </button>
               )}
               <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-                {emissoresAtivos.length} empresa(s) disponível(is)
+                {emissoresAtivos.length > 120 ? `Exibindo 120 de ${emissoresAtivos.length} empresas` :
+                  `${emissoresAtivos.length} ${emissoresAtivos.length === 1 ? 'empresa' : 'empresas'}`}
               </span>
             </div>
 
@@ -2398,7 +2397,8 @@ export default function NfsePainel({
             <div style={{ minHeight: 320, maxHeight: 'calc(100vh - 300px)', overflowY: 'auto', overflowX: 'auto', background: 'var(--bg-card)' }}>
               {emissoresAtivos.length === 0 ? (
                 <div style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                  Nenhuma empresa encontrada. Clique em <strong>Gerenciar Procurações &amp; Certificados</strong> no topo para importar ou verificar CNPJs.
+                  {buscaEmpresaRapida ? 'Nenhum resultado. Confira o nome ou o CNPJ e tente novamente.' :
+                    'Acesse Gerenciar Procurações e Certificados para importar ou verificar CNPJs.'}
                 </div>
               ) : (
                 <table className="data-table nfse-table nfse-escolha-tabela" style={{ width: '100%' }}>
@@ -2448,7 +2448,7 @@ export default function NfsePainel({
                             style={{ fontSize: 11.5, padding: '4px 12px', borderRadius: 6 }}
                             onClick={ev => { ev.stopPropagation(); selecionarEmissorProprio(e); }}
                           >
-                            Selecionar
+                            Abrir emissor
                           </button>
                         </td>
                       </tr>
@@ -2507,8 +2507,7 @@ export default function NfsePainel({
             overflow: 'visible',
           }}
         >
-          {/* 1. Barra Superior Compacta no Padrão Claro do Sistema */}
-          <div
+          <div className={painel.header}
             style={{
               background: 'linear-gradient(180deg, var(--dk-bg-ffffff, #ffffff) 0%, var(--dk-bg-faf9f6, #faf9f6) 100%)',
               color: 'var(--text-primary, var(--dk-tx-141413, #141413))',
@@ -2993,8 +2992,7 @@ export default function NfsePainel({
             </div>
           )}
 
-          {/* 2. Faixa de Filtros Compacta em 2 Linhas (Estilo Workbench Contábil) */}
-          <div
+          <div className={painel.filters}
             style={{
               padding: '10px 16px',
               background: 'var(--bg-card2, var(--dk-bg-faf9f6, #faf9f6))',
@@ -3055,22 +3053,6 @@ export default function NfsePainel({
                 );
               })()}
 
-              <select
-                className="form-control"
-                style={{ height: 31, fontSize: 12, width: 155, padding: '0 8px' }}
-                value={statusFiltro}
-                onChange={e => setStatusFiltro(e.target.value as '' | 'rascunho' | 'emitida' | 'cancelada')}
-              >
-                <option value="">Todas situações ({basePapel.length})</option>
-                {papelFiltro === 'prestadas' && (
-                  <option value="rascunho">Rascunhos ({totais.qtdRascunhos})</option>
-                )}
-                <option value="emitida">
-                  {papelFiltro === 'tomadas' ? `Autorizadas (${totais.qtdEmitidasAba})` : `Emitidas (${totais.qtdEmitidasAba})`}
-                </option>
-                <option value="cancelada">Canceladas ({totais.qtdCanceladasAba})</option>
-              </select>
-
               <input
                 type="month"
                 className="form-control"
@@ -3090,6 +3072,7 @@ export default function NfsePainel({
                 type="date"
                 className="form-control"
                 title="Data inicial"
+                aria-label="Data inicial"
                 style={{ height: 31, fontSize: 12, width: 126, padding: '0 8px' }}
                 value={dataInicioFiltro}
                 onChange={e => {
@@ -3102,6 +3085,7 @@ export default function NfsePainel({
                 type="date"
                 className="form-control"
                 title="Data final"
+                aria-label="Data final"
                 style={{ height: 31, fontSize: 12, width: 126, padding: '0 8px' }}
                 value={dataFimFiltro}
                 onChange={e => {
@@ -3145,7 +3129,17 @@ export default function NfsePainel({
               </div>
             </div>
 
-            {/* Linha 2: Busca rápida */}
+            <div className={painel.status} role="group" aria-label="Filtrar notas por situação">
+              {(['', 'emitida', 'rascunho', 'cancelada'] as const).map(valor => {
+                if (valor === 'rascunho' && papelFiltro === 'tomadas') return null;
+                const titulo = { '': 'Todas', emitida: papelFiltro === 'tomadas' ? 'Autorizadas' : 'Emitidas',
+                  rascunho: 'Rascunhos', cancelada: 'Canceladas' }[valor];
+                return <button key={valor} type="button" aria-pressed={statusFiltro === valor}
+                  onClick={() => setStatusFiltro(valor)}>
+                  {titulo}<b>{valor ? notasDaBusca.filter(n => n.status === valor).length : notasDaBusca.length}</b>
+                </button>;
+              })}
+            </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, alignItems: 'center' }}>
               <div style={{ position: 'relative', flex: '1 1 320px', minWidth: 220 }}>
                 <Search size={13} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
@@ -3157,13 +3151,14 @@ export default function NfsePainel({
                       ? 'Procurar por número, chave, prestador/fornecedor, CNPJ ou descrição...'
                       : 'Procurar por número, chave, tomador/cliente, CNPJ/CPF ou descrição...'
                   }
+                  aria-label="Buscar nota por número, chave, empresa, documento ou descrição"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                 />
               </div>
 
               <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-                {filtered.length} nota(s) no filtro
+                {filtered.length} {filtered.length === 1 ? 'nota encontrada' : 'notas encontradas'}
               </span>
             </div>
           </div>

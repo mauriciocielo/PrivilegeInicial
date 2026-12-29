@@ -1563,10 +1563,10 @@ export default function WhatsAppPage() {
     }
     setFollowupNote(target.followup_note || '');
     setFollowupMessage(
-      target.followup_message ||
+      target.followup_message || (modoConsorcio ? '' :
       `Olá, ${target.name}! 😊 Tudo bem? Passando para acompanhar nosso atendimento aqui na Privilege Contabilidade e Consultoria. Ficou alguma dúvida ou podemos avançar?`
-    );
-    setFollowupAutoSend(target.followup_auto_send !== undefined ? !!target.followup_auto_send : true);
+    ));
+    setFollowupAutoSend(!modoConsorcio && (target.followup_auto_send !== undefined ? !!target.followup_auto_send : true));
     setCloseTicketOnFollowup(shouldCloseTicket);
     setIsFollowupModalOpen(true);
   }
@@ -1619,6 +1619,7 @@ export default function WhatsAppPage() {
   }
 
   async function handleSendFollowupNow(chatId: string, customText?: string) {
+    if (modoConsorcioRef.current) return;
     try {
       const res = await waFetch('/api/whatsapp/chats', {
         method: 'POST',
@@ -2987,7 +2988,7 @@ export default function WhatsAppPage() {
                           minute: '2-digit',
                         })}
                         {selectedChat.followup_note ? ` — ${selectedChat.followup_note}` : ''}
-                        {selectedChat.followup_auto_send && (
+                        {!modoConsorcio && selectedChat.followup_auto_send && (
                           <span
                             style={{
                               marginLeft: 6,
@@ -3005,7 +3006,7 @@ export default function WhatsAppPage() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                      <button
+                      {!modoConsorcio && <button
                         type="button"
                         onClick={() => handleSendFollowupNow(selectedChat.id)}
                         className="wa-btn wa-btn-primary"
@@ -3013,7 +3014,7 @@ export default function WhatsAppPage() {
                         title="Disparar mensagem de Follow-up agora no WhatsApp"
                       >
                         <Send size={11} /> Enviar Agora
-                      </button>
+                      </button>}
                       <button
                         type="button"
                         onClick={() => handleOpenFollowupModal(selectedChat, false)}
@@ -3531,18 +3532,28 @@ export default function WhatsAppPage() {
                         <Mic size={17} />
                       </button>
 
-                      <input
+                      {modoConsorcio ? (
+                        <textarea
+                          rows={Math.min(6, Math.max(2, messageInput.split('\n').length))}
+                          placeholder={pendingAttachment ? 'Adicione uma legenda opcional' : 'Digite uma mensagem'}
+                          value={messageInput}
+                          onChange={e => setMessageInput(e.target.value)}
+                          aria-label="Mensagem"
+                          className="wa-input-text"
+                          style={{ resize: 'vertical', lineHeight: 1.45, fontFamily: 'inherit', maxHeight: '30vh' }}
+                        />
+                      ) : <input
                         type="text"
                         placeholder={
                           pendingAttachment
                             ? `Adicione uma legenda opcional para "${pendingAttachment.fileName}" ou clique em Enviar...`
-                            : modoConsorcio ? 'Digite uma mensagem' : 'Digite uma mensagem, ou anexe áudio, foto ou documento...'
+                            : 'Digite uma mensagem, ou anexe áudio, foto ou documento...'
                         }
                         value={messageInput}
                         onChange={e => setMessageInput(e.target.value)}
                         aria-label="Mensagem"
                         className="wa-input-text"
-                      />
+                      />}
                       <button
                         type="submit"
                         disabled={sending || (!messageInput.trim() && !pendingAttachment)}
@@ -7000,7 +7011,7 @@ export default function WhatsAppPage() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Calendar size={18} color="var(--yellow)" />
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-                  Programar Follow-up & Retorno no WhatsApp
+                  {modoConsorcio ? 'Agendar lembrete interno' : 'Programar Follow-up & Retorno no WhatsApp'}
                 </h3>
               </div>
               <button
@@ -7100,7 +7111,9 @@ export default function WhatsAppPage() {
               </div>
 
               {/* Templates e Mensagem de WhatsApp */}
-              <div>
+              {modoConsorcio ? (
+                <p>Este lembrete é só para você. Para enviar uma mensagem, abra a conversa e confirme em Enviar.</p>
+              ) : <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <label style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-muted)' }}>
                     Mensagem de Follow-up para o WhatsApp:
@@ -7145,7 +7158,7 @@ export default function WhatsAppPage() {
                   onChange={e => setFollowupMessage(e.target.value)}
                   style={{ width: '100%', padding: '8px 12px', fontSize: 14.5, borderRadius: 8, border: '1px solid var(--border)' }}
                 />
-              </div>
+              </div>}
 
               {/* Opções de Automação e Limpeza de Chamado */}
               <div
@@ -7181,7 +7194,7 @@ export default function WhatsAppPage() {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-                <button
+                {!modoConsorcio && <button
                   type="button"
                   onClick={() =>
                     handleSendFollowupNow(
@@ -7193,7 +7206,7 @@ export default function WhatsAppPage() {
                   style={{ fontSize: 14 }}
                 >
                   <Send size={13} /> Disparar no WhatsApp Agora
-                </button>
+                </button>}
 
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button

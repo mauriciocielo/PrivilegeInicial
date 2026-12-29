@@ -56,6 +56,7 @@ import WhatsAppIcon from './WhatsAppIcon';
 import { confirmAsync } from './ConfirmProvider';
 import {
   MENSAGEM_PADRAO_BOLETO_CONSORCIO,
+  normalizarTextoConsorcio,
   detectarCotasFaltantesNoLote,
   destinosResultadoAssembleia,
   type AdministradoraConsorcioItem,
@@ -268,12 +269,12 @@ export default function ConsorcioPainel() {
     telefonesEquipe: '',
     mensagemPadraoBoleto: MENSAGEM_PADRAO_BOLETO_CONSORCIO,
     responderGruposAuto: false,
-    responderPrivadoAuto: true,
-    zoeAgendarMeetAuto: true,
+    responderPrivadoAuto: false,
+    zoeAgendarMeetAuto: false,
     resumoMatinalAtivo: false,
     avisoAssembleiaAuto: false,
     diasAntesAssembleia: 3,
-    avisoVencimentoAuto: true,
+    avisoVencimentoAuto: false,
     corPrimaria: '',
     corSecundaria: '',
     modoAusente: false,
@@ -651,7 +652,8 @@ export default function ConsorcioPainel() {
         return;
       }
       if (d.config) {
-        setConfig(d.config);
+        setConfig({ ...d.config, responderPrivadoAuto: false, responderGruposAuto: false,
+          zoeAgendarMeetAuto: false, avisoVencimentoAuto: false, resumoMatinalAtivo: false, avisoAssembleiaAuto: false });
         if (d.config.consorciadoraNome) {
           setCotaAdmin((prev) => prev || d.config.consorciadoraNome);
         }
@@ -2084,7 +2086,8 @@ export default function ConsorcioPainel() {
   };
 
   const clientesFiltrados = useMemo(() => {
-    const q = buscaCliente.trim().toLowerCase();
+    const q = normalizarTextoConsorcio(buscaCliente);
+    const numeros = /^[\d\s().+\/-]+$/.test(buscaCliente) ? buscaCliente.replace(/\D/g, '') : '';
     return clientes.filter((c) => {
       if (vendedorCarteira && c.vendedorId !== vendedorCarteira) return false;
       if (filtroCarteira === 'sem_grupo' && c.whatsappGrupoJid) return false;
@@ -2093,10 +2096,9 @@ export default function ConsorcioPainel() {
       }
       if (!q) return true;
       return (
-        c.nome.toLowerCase().includes(q) ||
-        c.cpfCnpj.includes(q) ||
-        c.telefone.includes(q) ||
-        c.whatsappGrupoNome.toLowerCase().includes(q)
+        normalizarTextoConsorcio(c.nome).includes(q) ||
+        normalizarTextoConsorcio(c.whatsappGrupoNome).includes(q) ||
+        (!!numeros && (c.cpfCnpj.replace(/\D/g, '').includes(numeros) || c.telefone.replace(/\D/g, '').includes(numeros)))
       );
     });
   }, [clientes, cotas, buscaCliente, filtroCarteira, vendedorCarteira]);
@@ -2396,7 +2398,7 @@ export default function ConsorcioPainel() {
       </nav>
 
       {/* Primeiros passos: some quando tudo estiver pronto (ou quando o consultor fechar) */}
-      {!carregando && config.papelUsuario !== 'gestor' && !ocultarPrimeirosPassos && passosPendentes > 0 && (
+      {aba === 'boletos' && !carregando && config.papelUsuario !== 'gestor' && !ocultarPrimeirosPassos && passosPendentes > 0 && (
         <div className="cli-appt-group">
           <div className="cli-appt-group-head" style={{ flexWrap: 'wrap', gap: 8 }}>
             <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -2610,7 +2612,7 @@ export default function ConsorcioPainel() {
         </div>
       )}
 
-      <section className={styles.summary} aria-label="Resumo da carteira">
+      {aba === 'boletos' && <section className={styles.summary} aria-label="Resumo da carteira">
         <div className={styles.metric}>
           <div className={styles.heading}>
             <span className={styles.label}>Crédito em cartas ativas</span>
@@ -2679,7 +2681,7 @@ export default function ConsorcioPainel() {
             Abrir calendário
           </span>
         </button>
-      </section>
+      </section>}
 
       {carregando ? (
         <div className="cli-card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -3135,7 +3137,8 @@ export default function ConsorcioPainel() {
                     <input
                       className="form-control"
                       style={{ paddingLeft: 32, height: 34 }}
-                      placeholder="Buscar cliente, CPF ou grupo..."
+                      aria-label="Buscar cliente por nome, CPF, CNPJ, telefone ou grupo"
+                      placeholder="Nome, documento, telefone ou grupo"
                       value={buscaCliente}
                       onChange={(e) => setBuscaCliente(e.target.value)}
                     />

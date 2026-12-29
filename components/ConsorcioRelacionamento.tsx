@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Cake, CalendarDays, MessageCircle, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { diaSP } from '../lib/consorcio-painel';
-import { diasAteAniversario } from '../lib/consorcio-aniversarios';
+import { diasAteAniversario, mensagemAniversario } from '../lib/consorcio-aniversarios';
 import { normalizarTextoConsorcio, type ClienteConsorcioItem } from '../lib/consorcio-utils';
 import s from './ConsorcioPainel.module.css';
 
@@ -24,6 +24,7 @@ export default function ConsorcioRelacionamento({ clientes, atualizar, abrir }: 
   const [data, setData] = useState('');
   const [empresa, setEmpresa] = useState(false);
   const [texto, setTexto] = useState('');
+  const [pendentes, setPendentes] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const vendedores = new Map(clientes.map(c => [c.vendedorId, c.vendedorNome || 'Carteira própria']));
   const base = clientes.filter(c => (!vendedor || c.vendedorId === vendedor) &&
@@ -35,8 +36,12 @@ export default function ConsorcioRelacionamento({ clientes, atualizar, abrir }: 
     { id: 'revisar', nome: 'Sem data confirmada', teste: (d: number) => !Number.isFinite(d) },
   ];
   const filtro = opcoes.find(o => o.id === periodo);
-  const lista = base.filter(({ c, dias }) => filtro ? filtro.teste(dias) : periodo === 'todos' || c.aniversario?.slice(5,7) === periodo)
-    .sort((a,b) => (periodo === 'semana' ? a.dias - b.dias : (a.c.aniversario?.slice(5) || '99').localeCompare(b.c.aniversario?.slice(5) || '99')) || a.c.nome.localeCompare(b.c.nome));
+  const aniversariantes = base.filter(x => x.dias === 0);
+  const celebrados = aniversariantes.filter(x => x.c.felicitadoAno === ano).length;
+  const visiveis = base.filter(({ c }) => !pendentes || c.felicitadoAno !== ano);
+  const lista = visiveis.filter(({ c, dias }) => filtro ? filtro.teste(dias) : periodo === 'todos' || c.aniversario?.slice(5,7) === periodo)
+    .sort((a,b) => Number(b.dias === 0) - Number(a.dias === 0) ||
+      (periodo === 'semana' ? a.dias - b.dias : (a.c.aniversario?.slice(5) || '99').localeCompare(b.c.aniversario?.slice(5) || '99')) || a.c.nome.localeCompare(b.c.nome));
 
   async function salvar(c: Cliente, marcar?: boolean) {
     setOcupado(true);
@@ -72,13 +77,21 @@ export default function ConsorcioRelacionamento({ clientes, atualizar, abrir }: 
   }
 
   return <section className={s.relations}>
-    <div className={s.line}>
-      <h2><Cake size={22}/> Aniversários</h2>
-      <span>Felicitações manuais · {ano}</span>
+    <div className={s.birthdayHeader}>
+      <div>
+        <small>AGENDA DE ANIVERSÁRIOS · {hoje.slice(5).split('-').reverse().join('/')}</small>
+        <h2><Cake size={24}/> Felicitações</h2>
+      </div>
+      <div>
+        {aniversariantes.length ? <>
+          <strong>{celebrados} de {aniversariantes.length} felicitados hoje</strong>
+          <progress aria-label="Felicitações de hoje" value={celebrados} max={aniversariantes.length}/>
+        </> : 'Nenhum aniversário hoje com estes filtros'}
+      </div>
     </div>
     <div className={s.pending}>
       {opcoes.map(o => <button key={o.id} aria-pressed={periodo === o.id} onClick={() => setPeriodo(o.id)}>
-        <b>{base.filter(x => o.teste(x.dias)).length}</b>{o.nome}
+        <b>{visiveis.filter(x => o.teste(x.dias)).length}</b>{o.nome}
       </button>)}
     </div>
     <div className={s.filters}>
@@ -98,15 +111,23 @@ export default function ConsorcioRelacionamento({ clientes, atualizar, abrir }: 
         <option value="">Pessoas e empresas</option><option value="pessoa">Pessoas</option><option value="empresa">Empresas</option>
       </select>
     </div>
+    <div className={s.line}>
+      <strong aria-live="polite">{lista.length} {lista.length === 1 ? 'cliente' : 'clientes'}</strong>
+      <label><input type="checkbox" checked={pendentes} onChange={e => setPendentes(e.target.checked)}/> Ocultar quem já recebeu parabéns</label>
+    </div>
     {!lista.length && <div className={s.empty}>Nenhum cliente neste período com os filtros atuais.</div>}
     {lista.map(({ c, dias }) => {
       const feito = c.felicitadoAno === ano;
       const telefoneValido = /^(55)?[1-9]\d\d{8,9}$/.test(c.telefone.replace(/\D/g, ''));
-      return <article key={c.id}>
+      const modelo = mensagemAniversario(c.nome, c.tipoAniversario === 'empresa');
+      const breve = mensagemAniversario(c.nome, c.tipoAniversario === 'empresa', true);
+      return <article key={c.id} data-hoje={dias === 0}>
         <div className={s.line}>
           <strong><CalendarDays size={16}/> {c.aniversario ? c.aniversario.slice(5).split('-').reverse().join('/') : 'Sem data'} {dias === 0 && ' · Hoje'}</strong>
           <div className={s.contact}><strong>{c.nome}</strong><small>{c.tipoAniversario === 'empresa' ? 'Empresa' : 'Pessoa'} · {c.vendedorNome} · {c.telefone || 'Sem telefone'}</small></div>
-          {feito && <span>Felicitado em {ano}</span>}
+          {feito && <span className={s.celebrated}>✓ Felicitado em {ano}</span>}
+          {!c.proprio && <small>Somente leitura</small>}
+          {c.proprio && c.aniversario && !telefoneValido && <small>Confira o telefone em Clientes e cotas para preparar a mensagem.</small>}
           {c.proprio && <>
             <button className="btn btn-secondary" disabled={ocupado} onClick={() => {
               setEditor({ id: c.id, modo: 'data' }); setData(c.aniversario || ''); setEmpresa(c.tipoAniversario === 'empresa');
@@ -115,8 +136,7 @@ export default function ConsorcioRelacionamento({ clientes, atualizar, abrir }: 
               <button className="btn btn-secondary" disabled={ocupado} onClick={() => salvar(c,!feito)}>{feito ? 'Desfazer marcação' : 'Marcar como felicitado'}</button>
               <button className="btn btn-primary" disabled={!telefoneValido || ocupado} onClick={() => {
                 setEditor({ id: c.id, modo: 'mensagem' });
-                setTexto(c.tipoAniversario === 'empresa' ? `Parabéns à equipe da ${c.nome} por mais um ano de história! Desejo muito sucesso nesta nova etapa.` :
-                  `Olá, ${c.nome.split(' ')[0]}! Feliz aniversário! Desejo muita saúde, alegria e realizações neste novo ciclo. Um abraço!`);
+                if (editor?.id !== c.id || editor.modo !== 'mensagem') setTexto(modelo);
               }}><MessageCircle size={16}/> Preparar mensagem</button>
             </>}
           </>}
@@ -128,9 +148,16 @@ export default function ConsorcioRelacionamento({ clientes, atualizar, abrir }: 
             <label>{empresa ? 'Data de fundação' : 'Nascimento'}<input className="form-control" type="date" max={hoje} value={data} onChange={e => setData(e.target.value)}/></label>
             <button className="btn btn-primary" disabled={ocupado} onClick={() => salvar(c)}>Salvar data</button>
           </> : <>
-            <label>Rascunho para {c.telefone}. Confira a conversa antes de enviar.
-              <textarea className="form-control" rows={3} value={texto} onChange={e => setTexto(e.target.value)}/>
+            <div className={s.templates}>
+              <strong>Rascunho para {c.nome} · {c.telefone}</strong>
+              {[modelo, breve].map((opcao, i) => <button key={i} className="btn btn-secondary" aria-pressed={texto === opcao} onClick={() => {
+                if (!texto.trim() || texto === modelo || texto === breve || window.confirm('Substituir sua mensagem personalizada pelo modelo?')) setTexto(opcao);
+              }}>{i ? 'Breve' : 'Carinhosa'}</button>)}
+            </div>
+            <label>Personalize a mensagem
+              <textarea className="form-control" rows={8} value={texto} onChange={e => setTexto(e.target.value)}/>
             </label>
+            <small className={s.manualNote}>Abrir a conversa não envia a mensagem. Confira o destinatário e envie pelo WhatsApp. Depois, marque a felicitação aqui.</small>
             <button className="btn btn-primary" disabled={ocupado || !texto.trim()} onClick={() => preparar(c)}>Abrir conversa privada</button>
           </>}
           <button className="btn btn-secondary" disabled={ocupado} onClick={() => setEditor(undefined)}>Cancelar</button>

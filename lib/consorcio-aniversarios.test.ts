@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest';
-import { diasAteAniversario } from './consorcio-aniversarios';
+import { diasAteAniversario, mensagemAniversario } from './consorcio-aniversarios';
+
+it('personaliza as duas versões sem sobrenome e mantém a identificação da empresa', () => {
+  for (const breve of [true, false]) {
+    const texto = mensagemAniversario('  ÉRICA SILVA ', false, breve);
+    expect(texto).toContain('Feliz aniversário, Érica!');
+    expect(texto).not.toContain('SILVA');
+    expect(mensagemAniversario('', false, breve)).toContain('Feliz aniversário!');
+    expect(mensagemAniversario('ABC LTDA', true, breve)).toContain('equipe da ABC LTDA');
+  }
+});
 
 it('separa hoje, os próximos sete dias e as datas sem confirmação', () => {
   const hoje = '2026-12-29';

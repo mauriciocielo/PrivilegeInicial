@@ -1964,6 +1964,24 @@
 .wa-consorcio .wa-send-btn { border-radius: 999px; }
 .wa-consorcio .wa-send-btn:enabled:hover { background: var(--wa-marca-escuro); }
 .wa-consorcio .wa-attach-btn { color: #54656f; }
+@container carteira (max-width: 780px) {
+  .wa-consorcio .wa-input-bar:has(textarea.wa-input-text) {
+    flex-wrap: wrap;
+    padding: 8px;
+    gap: 8px;
+  }
+  .wa-consorcio textarea.wa-input-text {
+    order: -1;
+    flex: 1 0 100%;
+    box-sizing: border-box;
+    min-height: 64px;
+  }
+  .wa-consorcio .wa-input-bar:has(textarea) .wa-send-btn {
+    margin-left: auto;
+    min-height: 44px;
+  }
+  .wa-consorcio .wa-input-bar:has(textarea) .wa-send-btn span { display: inline; }
+}
 .wa-consorcio :is(button, input, select):focus-visible { outline-color: var(--wa-marca); }
 
 /* Celular: como no app, mostra a lista OU a conversa (com botão de voltar), nunca as duas empilhadas */

@@ -460,3 +460,31 @@ button.metric:hover { background: var(--tint); }
   .waToolbar > div[role="group"] button { flex: 1 1 auto; justify-content: center; }
   .waToolbar > button:last-child { width: 100%; justify-content: center; }
 }
+.birthdayHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px;
+  background: radial-gradient(circle at 80% 0%, #923447, transparent 55%), #500c1c;
+  border-radius: 16px;
+  color: white;
+}
+.birthdayHeader small { display: block; letter-spacing: .08em; margin-bottom: 8px; color: #ffdfbd; }
+.relations .birthdayHeader h2 { font-size: 24px; color: white; }
+.birthdayHeader progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-color: #ffdbac; }
+.relations article[data-hoje=true] .line > strong, .celebrated {
+  border-radius: 8px;
+  padding: 8px;
+  font-weight: 600;
+  color: #76340b;
+  background: #fff1da;
+}
+.relations .celebrated { color: #165442; background: #daf4e9; }
+.templates { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
+.templates strong { flex: 1 1 240px; overflow-wrap: anywhere; }
+.templates button[aria-pressed=true] { background: #550817; color: white; }
+.editor .manualNote { flex-basis: 100%; max-width: 65ch; font-size: 14px; line-height: 1.5; }
+.relations .editor textarea { line-height: 1.5; font-size: 16px; width: 100%; min-height: 224px; padding: 16px; }
+.relations .filters + .line { padding-bottom: 16px; }

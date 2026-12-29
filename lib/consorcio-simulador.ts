@@ -205,7 +205,7 @@ export function calcularRadarOportunidadesConsorcio(params: {
     });
   }
 
-  // 4) Clientes ativos sem grupo de WhatsApp (impede disparo automático de boletos)
+  // 4) Clientes ativos sem grupo de WhatsApp
   const semGrupo = params.clientes.filter((c) => c.status !== 'inativo' && !c.whatsappGrupoJid);
   if (semGrupo.length > 0) {
     oportunidades.push({
@@ -213,7 +213,7 @@ export function calcularRadarOportunidadesConsorcio(params: {
       prioridade: 'media',
       tipo: 'sem_grupo',
       titulo: `${semGrupo.length} cliente(s) sem grupo de WhatsApp vinculado`,
-      descricao: `Ex.: ${semGrupo.slice(0, 3).map((c) => c.nome).join(', ')}${semGrupo.length > 3 ? '...' : ''}. Vincule os grupos para liberar o disparo automático de boletos.`,
+      descricao: `Ex.: ${semGrupo.slice(0, 3).map((c) => c.nome).join(', ')}${semGrupo.length > 3 ? '...' : ''}. Vincule os grupos e confira os destinatários antes de enviar os boletos manualmente.`,
       acaoSugerida: 'Vincular grupos na aba Carteira & Cotas',
     });
   }
