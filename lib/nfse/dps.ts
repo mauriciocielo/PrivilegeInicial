@@ -6,6 +6,7 @@
 // sem espaços entre tags, para que o que é assinado seja o que é enviado.
 
 import { SEM_RETENCAO, tipoRetencaoPisCofins, totalRetidoFederal, type ValoresRetidos } from './retencao';
+import { classificarIbsCbs, servicoExigeTpOper, type ClassificacaoIbsCbs } from './classificacao-ibscbs';
 
 export const NS_NFSE = 'http://www.sped.fazenda.gov.br/nfse';
 const VERSAO_XML_V1 = '1.01';
@@ -191,6 +192,61 @@ export interface DadosDps {
   substituicao?: DadosSubstituicaoDps | null;
   /** NT 009 (Reforma Tributária): Nota de Ajuste de Crédito (finNFSe=1) ou Débito (finNFSe=2) IBS/CBS. */
   ajusteIbsCbs?: DadosAjusteIbsCbsDps | null;
+  /**
+   * Compra governamental (<tpEnteGov>): tomador da administração pública direta, autarquia ou fundação.
+   * 1 = União, 2 = Estado, 3 = Distrito Federal, 4 = Município. Com ele o Sefin aplica o redutor
+   * das alíquotas de IBS/CBS (pRedutor). Só para prestador Não Optante do Simples (Anexo VI).
+   */
+  tpEnteGov?: TipoEnteGov | null;
+  /**
+   * <tpOper>: obrigatório em compra governamental e nos serviços 25.05, 15.09, 17.12 e 10.05 (E0903).
+   * 1 = fornecimento com pagamento posterior (padrão), 4 = pagamento antes do fornecimento,
+   * 5 = fornecimento e pagamento concomitantes. 2 e 3 exigem a NFS-e referenciada (E0905).
+   */
+  tpOper?: TipoOperacaoIbsCbs | null;
+}
+
+export type TipoEnteGov = '1' | '2' | '3' | '4';
+export type TipoOperacaoIbsCbs = '1' | '2' | '3' | '4' | '5';
+export const ENTES_GOV: Array<{ codigo: TipoEnteGov; nome: string }> = [
+  { codigo: '1', nome: 'União' },
+  { codigo: '2', nome: 'Estado' },
+  { codigo: '3', nome: 'Distrito Federal' },
+  { codigo: '4', nome: 'Município' },
+];
+export const TIPOS_OPERACAO_IBSCBS: Array<{ codigo: TipoOperacaoIbsCbs; nome: string }> = [
+  { codigo: '1', nome: 'Fornecimento com pagamento posterior' },
+  { codigo: '4', nome: 'Recebimento do pagamento com fornecimento posterior' },
+  { codigo: '5', nome: 'Fornecimento e pagamento no mesmo momento' },
+  { codigo: '2', nome: 'Recebimento do pagamento com fornecimento já realizado' },
+  { codigo: '3', nome: 'Fornecimento com pagamento já realizado' },
+];
+
+/** Competência a partir da qual o grupo IBS/CBS passa a ser exigido na NFS-e. */
+export const COMPETENCIA_IBSCBS_OBRIGATORIO = '2027-01';
+
+/**
+ * Configuração com a classificação IBS/CBS completa para esta nota.
+ * Se a empresa já tem cIndOp/CST/cClassTrib configurados, eles valem. Senão, a partir de 01/2027,
+ * usa a sugestão da tabela oficial (Anexo VIII) pelo serviço e NBS da própria nota, quando ela é
+ * segura (classificação única do item, ou a de tributação integral entre várias).
+ */
+export function cfgComIbsCbs(cfg: ConfigFiscalNfse, d: Pick<DadosDps, 'cTribNac' | 'cNbs' | 'dataCompetencia'>): { cfg: ConfigFiscalNfse; sugestao: ClassificacaoIbsCbs | null } {
+  // MEI fica de fora: o grupo só era exigido de Não Optante e ME/EPP, e o leiaute não traz regra própria para o MEI.
+  if (grupoIbsCbsCompleto(cfg) || cfg.opSimpNac === 2 || (d.dataCompetencia || '') < COMPETENCIA_IBSCBS_OBRIGATORIO) return { cfg, sugestao: null };
+  const sugestao = classificarIbsCbs(d.cTribNac, d.cNbs);
+  if (!sugestao.cIndOp || !sugestao.cst || !sugestao.cClassTrib) return { cfg, sugestao };
+  return {
+    cfg: { ...cfg, ibsCbsCIndOp: sugestao.cIndOp, ibsCbsCst: sugestao.cst, ibsCbsCClassTrib: sugestao.cClassTrib },
+    sugestao,
+  };
+}
+
+/** tpOper efetivo da nota: informado, ou o padrão 1 quando a regra o exige. Null quando não pode ir. */
+export function tpOperEfetivo(d: Pick<DadosDps, 'tpEnteGov' | 'tpOper' | 'cTribNac'>): TipoOperacaoIbsCbs | null {
+  const exigido = !!d.tpEnteGov || servicoExigeTpOper(d.cTribNac);
+  if (!exigido) return null;
+  return d.tpOper || '1';
 }
 
 export const apenasDigitos = (v?: string | null) => (v || '').replace(/\D/g, '');
@@ -348,7 +404,8 @@ function problemasSemTomador(d: DadosDps): string[] {
 }
 
 /** Problemas que fariam o Sefin rejeitar a DPS (ou gerar nota em desconformidade), checados antes de assinar. */
-export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new Date()): string[] {
+export function validarEmissao(cfgEmpresa: ConfigFiscalNfse, d: DadosDps, agora: Date = new Date()): string[] {
+  const { cfg } = cfgComIbsCbs(cfgEmpresa, d);
   const problemas: string[] = [];
   const doc = limparDocumentoFiscal(d.tomadorDocumento);
 
@@ -401,8 +458,25 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
   if (grupoIbsCbsCompleto(cfg) && !apenasDigitos(d.cNbs)) {
     problemas.push('O grupo IBS/CBS exige o código NBS do serviço (E0322).');
   }
-  if (!grupoIbsCbsCompleto(cfg) && d.dataCompetencia >= '2027-01') {
-    problemas.push('A partir da competência 01/2027 o grupo IBS/CBS é obrigatório: preencha cIndOp, CST e cClassTrib na configuração.');
+  // Sem classificação IBS/CBS segura a nota NÃO é bloqueada: o Sefin ainda autoriza sem o grupo.
+  // O aviso fica em alertasEmissao, para a empresa completar a configuração.
+
+  // Compra governamental (Anexo VI): redutor só para Não Optante; tpOper 2/3 exigem NFS-e referenciada.
+  if (d.tpEnteGov) {
+    if (!ENTES_GOV.some((e) => e.codigo === d.tpEnteGov)) problemas.push('Tipo de ente governamental inválido.');
+    if (cfg.opSimpNac !== 1) {
+      problemas.push('A redução de IBS/CBS em compra governamental só vale para prestador Não Optante do Simples Nacional (Lucro Presumido ou Real).');
+    }
+    if (!grupoIbsCbsCompleto(cfg)) {
+      problemas.push('Nota para órgão público exige a classificação IBS/CBS (cIndOp, CST e cClassTrib): configure o serviço da empresa.');
+    }
+  }
+  const tpOper = tpOperEfetivo(d);
+  if (d.tpOper && !tpOper) {
+    problemas.push('O tipo de operação (tpOper) só pode ser informado em compra governamental ou nos serviços 25.05, 15.09, 17.12 e 10.05 (E0904).');
+  }
+  if ((tpOper === '2' || tpOper === '3') && apenasDigitos(d.ajusteIbsCbs?.refNFSe).length !== 50) {
+    problemas.push('Para o tipo de operação 2 ou 3 informe a chave da NFS-e referenciada (E0905).');
   }
 
   const temCObra = !!(d.obra?.cObra || '').trim();
@@ -446,10 +520,20 @@ export function validarEmissao(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date =
 }
 
 /** Avisos que não impedem a emissão, mas que o usuário precisa ver. */
-export function alertasEmissao(cfg: ConfigFiscalNfse, d: DadosDps): string[] {
+export function alertasEmissao(cfgEmpresa: ConfigFiscalNfse, d: DadosDps): string[] {
+  const { cfg, sugestao } = cfgComIbsCbs(cfgEmpresa, d);
   const alertas: string[] = [];
-  if (cfg.opSimpNac === 1 && !grupoIbsCbsCompleto(cfg)) {
-    alertas.push('Regime Regular sem o grupo IBS/CBS: o Sefin ainda autoriza, mas a nota fica em desconformidade. Preencha o grupo na configuração.');
+  const aPartirDe2027 = (d.dataCompetencia || '') >= COMPETENCIA_IBSCBS_OBRIGATORIO;
+  if (!grupoIbsCbsCompleto(cfg) && cfg.opSimpNac !== 2 && (aPartirDe2027 || cfg.opSimpNac === 1)) {
+    alertas.push(sugestao?.certeza === 'escolher'
+      ? 'IBS/CBS: o serviço desta nota tem várias classificações na tabela oficial e nenhuma é a de tributação integral. A nota saiu sem o grupo IBS/CBS: escolha a classificação na configuração da empresa.'
+      : 'IBS/CBS: não há classificação na tabela oficial para o serviço desta nota. A nota saiu sem o grupo IBS/CBS: preencha cIndOp, CST e cClassTrib na configuração da empresa.');
+  }
+  if (sugestao?.cClassTrib && sugestao.certeza === 'integral_revisar') {
+    alertas.push(`IBS/CBS: usada a classificação ${sugestao.cClassTrib} (tributação integral), mas o serviço tem outras ${sugestao.opcoes.length - 1} opções na tabela oficial (ex.: reduções). Confira na configuração da empresa.`);
+  }
+  if (sugestao?.nbsForaDoItem) {
+    alertas.push('IBS/CBS: o código NBS desta nota não pertence ao item de serviço informado, segundo a tabela oficial. Confira o NBS e o código de serviço.');
   }
   const algumEndereco = d.tomadorCodigoMunicipio || d.tomadorCep || d.tomadorLogradouro || d.tomadorBairro;
   if (algumEndereco && !enderecoTomadorCompleto(d)) {
@@ -584,22 +668,28 @@ function montarEvento(ev?: DadosEventoDps | null, nt009 = false): string {
   );
 }
 
-function montarIbsCbs(cfg: ConfigFiscalNfse, nt009: boolean, ajuste?: DadosAjusteIbsCbsDps | null): string {
+function montarIbsCbs(cfg: ConfigFiscalNfse, nt009: boolean, ajuste?: DadosAjusteIbsCbsDps | null, d?: Pick<DadosDps, 'tpEnteGov' | 'tpOper' | 'cTribNac'>): string {
   if (!grupoIbsCbsCompleto(cfg)) return '';
+  const tpOper = d ? tpOperEfetivo(d) : null;
+  // Compra governamental: só Não Optante (o redutor é rejeitado para optante do Simples).
+  const tpEnteGov = d?.tpEnteGov && cfg.opSimpNac === 1 ? d.tpEnteGov : null;
   const fin = ajuste?.finNFSe === '1' || ajuste?.finNFSe === '2' ? ajuste.finNFSe : '0';
   const ehAjuste = fin === '1' || fin === '2';
-  const chaveRef = ehAjuste ? apenasDigitos(ajuste?.refNFSe) : '';
+  const chaveRef = ehAjuste || tpOper === '2' || tpOper === '3' ? apenasDigitos(ajuste?.refNFSe) : '';
   const vIbsAj = ehAjuste ? Math.max(0, Math.round((Number(ajuste?.vIBS) || 0) * 100) / 100) : 0;
   const vCbsAj = ehAjuste ? Math.max(0, Math.round((Number(ajuste?.vCBS) || 0) * 100) / 100) : 0;
   const classificacao = [txt('CST', cfg.ibsCbsCst!), txt('cClassTrib', cfg.ibsCbsCClassTrib!)].join('');
+  // Ordem do XSD (TCRTCInfoIBSCBS, v1.01 e v1.02): finNFSe, indFinal, cIndOp, tpOper, gRefNFSe,
+  // tpEnteGov, indDest (só v1.01; na NT 009 foi para a raiz de <infDPS>), dest, imovel, valores.
   return tag('IBSCBS',
     !nt009 && txt('finNFSe', fin),
     !!cfg.ibsCbsIndFinal && txt('indFinal', cfg.ibsCbsIndFinal),
     txt('cIndOp', cfg.ibsCbsCIndOp!),
-    // Na NT 009 Release 2 (Item 2.10), <indDest> foi movido para a raiz de <infDPS> (logo após <toma>).
-    !nt009 && txt('indDest', '0'),
+    !!tpOper && txt('tpOper', tpOper),
     ehAjuste && ajuste?.tpNota && (fin === '1' ? txt('tpNFSeCredito', ajuste.tpNota) : txt('tpNFSeDebito', ajuste.tpNota)),
-    ehAjuste && chaveRef.length === 50 && tag('gRefNFSe', txt('refNFSe', chaveRef)),
+    chaveRef.length === 50 && tag('gRefNFSe', txt('refNFSe', chaveRef)),
+    !!tpEnteGov && txt('tpEnteGov', tpEnteGov),
+    !nt009 && txt('indDest', '0'),
     tag('valores',
       tag('trib', nt009 ? classificacao : tag('gIBSCBS', classificacao)),
       ehAjuste && (vIbsAj > 0 || vCbsAj > 0) && tag('gIBSCBSAjuste',
@@ -625,7 +715,8 @@ function montarTotTrib(cfg: ConfigFiscalNfse): string {
   return tag('totTrib', txt('indTotTrib', '0'));
 }
 
-export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new Date()): { id: string; xml: string; leiaute: LeiauteNfse } {
+export function montarDps(cfgEmpresa: ConfigFiscalNfse, d: DadosDps, agora: Date = new Date()): { id: string; xml: string; leiaute: LeiauteNfse } {
+  const { cfg } = cfgComIbsCbs(cfgEmpresa, d);
   const leiaute = leiauteDoAmbiente(d.ambiente, cfg.leiaute);
   const nt009 = leiaute === LEIAUTE_NT009;
   const id = idDps(cfg, d.serie, d.nDps);
@@ -737,7 +828,7 @@ export function montarDps(cfg: ConfigFiscalNfse, d: DadosDps, agora: Date = new 
         montarTotTrib(cfg),
       ),
     ),
-    montarIbsCbs(cfg, nt009, d.ajusteIbsCbs),
+    montarIbsCbs(cfg, nt009, d.ajusteIbsCbs, d),
   ].filter(Boolean).join('');
 
   const versaoXml = versaoXmlDoLeiaute(leiaute);

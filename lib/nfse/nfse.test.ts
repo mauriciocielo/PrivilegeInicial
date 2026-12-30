@@ -5,7 +5,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { SignedXml } from 'xml-crypto';
 import {
   LEIAUTE_NT009, LEIAUTE_PRODUCAO, cnpjValido, cpfValido, dataCompetenciaFiscal, dataHoraFiscal,
-  exigeAliquotaNaDps, idDps, leiauteDoAmbiente, montarCancelamento, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, validarCancelamento, validarEmissao, versaoApiDoLeiaute, versaoXmlDoLeiaute,
+  exigeAliquotaNaDps, idDps, leiauteDoAmbiente, alertasEmissao, montarCancelamento, montarDps, NOME_CONSUMIDOR_NAO_IDENTIFICADO, notaSemTomador, validarCancelamento, validarEmissao, versaoApiDoLeiaute, versaoXmlDoLeiaute,
   type ConfigFiscalNfse, type DadosDps,
 } from './dps';
 import { assinarXml, certificadoPertenceAoCnpj, lerCertificadoA1, CertificadoInvalidoError, type CredencialA1 } from './assinatura';
@@ -228,10 +228,59 @@ describe('validação da emissão', () => {
     expect(problemas).toContain('E0237');
   });
 
-  it('exige o grupo IBS/CBS a partir de 2027', () => {
+  it('a partir de 2027 classifica o IBS/CBS pelo serviço (Anexo VIII) sem bloquear a nota', () => {
     const emJaneiro = new Date('2027-01-15T15:00:00Z');
-    const problemas = validarEmissao(cfgBase, { ...dadosBase, dataCompetencia: '2027-01' }, emJaneiro).join(' ');
-    expect(problemas).toContain('IBS/CBS');
+    const jan = { ...dadosBase, dataCompetencia: '2027-01', cNbs: '106084000' };
+    expect(validarEmissao(cfgBase, jan, emJaneiro)).toEqual([]);
+    const { xml } = montarDps(cfgBase, jan, emJaneiro);
+    expect(xml).toContain('<cIndOp>100301</cIndOp>');
+    expect(xml).toContain('<CST>000</CST>');
+    expect(xml).toContain('<cClassTrib>000001</cClassTrib>');
+    // Sem alíquota: pCBS/pIBS são da Sefin, não da DPS.
+    expect(xml).not.toMatch(/<pCBS>|<pIBSUF>|<pRedutor>/);
+  });
+
+  it('não sobrescreve a classificação já cadastrada nem preenche antes de 2027', () => {
+    const cfg = { ...cfgBase, ibsCbsCIndOp: '100301', ibsCbsCst: '200', ibsCbsCClassTrib: '200052' };
+    const emJaneiro = new Date('2027-01-15T15:00:00Z');
+    expect(montarDps(cfg, { ...dadosBase, dataCompetencia: '2027-01' }, emJaneiro).xml).toContain('<cClassTrib>200052</cClassTrib>');
+    expect(montarDps(cfgBase, dadosBase, AGORA).xml).not.toContain('<IBSCBS>');
+  });
+
+  it('com várias opções usa a integral e avisa para revisar; sem tabela só avisa', () => {
+    const emJaneiro = new Date('2027-01-15T15:00:00Z');
+    const avisos = alertasEmissao(cfgBase, { ...dadosBase, cTribNac: '010101', dataCompetencia: '2027-01' }).join(' ');
+    expect(avisos).toContain('000001');
+    const semTabela = { ...dadosBase, cTribNac: '990101', dataCompetencia: '2027-01' };
+    expect(validarEmissao(cfgBase, semTabela, emJaneiro)).toEqual([]);
+    expect(alertasEmissao(cfgBase, semTabela).join(' ')).toContain('IBS/CBS');
+  });
+});
+
+describe('compra governamental (tpEnteGov)', () => {
+  const emJaneiro = new Date('2027-01-15T15:00:00Z');
+  const cfgReal: ConfigFiscalNfse = { ...cfgBase, opSimpNac: 1, regApTribSN: null, pTotTribSN: null };
+  const gov: DadosDps = { ...dadosBase, dataCompetencia: '2027-01', cNbs: '106084000', tpEnteGov: '4' };
+
+  it('vai na DPS com tpOper, na ordem do XSD', () => {
+    expect(validarEmissao(cfgReal, gov, emJaneiro)).toEqual([]);
+    const xml = montarDps(cfgReal, gov, emJaneiro).xml.split('<IBSCBS>')[1];
+    expect(xml).toMatch(/^(<finNFSe>\d<\/finNFSe>)?(<indFinal>\d<\/indFinal>)?<cIndOp>100301<\/cIndOp><tpOper>1<\/tpOper><tpEnteGov>4<\/tpEnteGov>(<indDest>0<\/indDest>)?<valores>/);
+  });
+
+  it('é recusada para optante do Simples', () => {
+    expect(validarEmissao(cfgBase, gov, emJaneiro).join(' ')).toMatch(/Simples/);
+  });
+
+  it('tpOper só onde a Sefin aceita (E0904) e 2/3 exigem a nota referenciada (E0905)', () => {
+    expect(validarEmissao(cfgReal, { ...dadosBase, dataCompetencia: '2027-01', tpOper: '1' }, emJaneiro).join(' ')).toContain('E0904');
+    expect(validarEmissao(cfgReal, { ...gov, tpOper: '2' }, emJaneiro).join(' ')).toContain('E0905');
+  });
+
+  it('serviço 17.12 leva tpOper mesmo sem ente público', () => {
+    const { xml } = montarDps(cfgReal, { ...dadosBase, cTribNac: '171201', cNbs: '110011100', dataCompetencia: '2027-01' }, emJaneiro);
+    expect(xml).toContain('<tpOper>1</tpOper>');
+    expect(xml).not.toContain('<tpEnteGov>');
   });
 });
 
@@ -604,5 +653,13 @@ describe('Reforma Tributária 2026/2027 (NT 009 e CNPJ Alfanumérico)', () => {
     });
     expect(canc.xml).toContain('versao="1.02"');
     expect(canc.xml).toContain('<CNPJAutor>12ABC34501DE35</CNPJAutor>');
+  });
+});
+
+describe('IBS/CBS automático e MEI', () => {
+  it('não preenche o grupo para MEI', () => {
+    const mei: ConfigFiscalNfse = { ...cfgBase, opSimpNac: 2, regApTribSN: null, pTotTribSN: null };
+    const { xml } = montarDps(mei, { ...dadosBase, dataCompetencia: '2027-01', cNbs: '106084000' }, new Date('2027-01-15T15:00:00Z'));
+    expect(xml).not.toContain('<IBSCBS>');
   });
 });

@@ -1137,13 +1137,16 @@ export default function NfsePainel({
     const compInicial = hojeBrasilia().slice(0, 7);
     const exigeIbsInicial = parametros?.opSimpNac === 1 || (parametros?.opSimpNac === 3 && compInicial >= '2027-01');
     setMostrarIbsCbsNota(exigeIbsInicial);
+    // A partir de 2027 o servidor classifica pelo serviço da nota (Anexo VIII); o padrão fixo só fica para 2026.
+    const padraoFixo = exigeIbsInicial && compInicial < '2027-01';
     setIbsCbsNota({
-      cIndOp: parametros?.ibsCbsCIndOp || (exigeIbsInicial ? '100301' : ''),
-      cst: parametros?.ibsCbsCst || (exigeIbsInicial ? '000' : ''),
-      cClassTrib: parametros?.ibsCbsCClassTrib || (exigeIbsInicial ? '000001' : ''),
+      cIndOp: parametros?.ibsCbsCIndOp || (padraoFixo ? '100301' : ''),
+      cst: parametros?.ibsCbsCst || (padraoFixo ? '000' : ''),
+      cClassTrib: parametros?.ibsCbsCClassTrib || (padraoFixo ? '000001' : ''),
       indFinal: parametros?.ibsCbsIndFinal || '0',
     });
     setAjusteIbsCbs({ finNFSe: '0', refNFSe: '', tpNota: '', vIBS: '', vCBS: '' });
+    setCompraGov({ tpEnteGov: '', tpOper: '1' });
     setMostrarExtrasNota(false);
     setCopiaDeNumero('');
     setSubstituicaoForm(null);
@@ -1532,6 +1535,8 @@ export default function NfsePainel({
     vIBS: string;
     vCBS: string;
   }>({ finNFSe: '0', refNFSe: '', tpNota: '', vIBS: '', vCBS: '' });
+  // Compra governamental: tomador é ente público (tpEnteGov) e tipo de operação (tpOper).
+  const [compraGov, setCompraGov] = useState<{ tpEnteGov: '' | '1' | '2' | '3' | '4'; tpOper: '1' | '4' | '5' }>({ tpEnteGov: '', tpOper: '1' });
   const [mostrarExtrasNota, setMostrarExtrasNota] = useState(false);
   const [buscandoCepObra, setBuscandoCepObra] = useState(false);
 
@@ -1676,6 +1681,7 @@ export default function NfsePainel({
               }
             : {}),
           ...(substituicaoForm?.chaveSubstituida ? { substituicao: substituicaoForm } : {}),
+          ...(!lote && compraGov.tpEnteGov && parametros?.opSimpNac === 1 ? { tpEnteGov: compraGov.tpEnteGov, tpOper: compraGov.tpOper } : {}),
           enviarWhatsappEmissor: enviarWppEmissor && apenasDigitos(wppEmissorNumero).length >= 10,
           whatsappEmissor: wppEmissorNumero,
           tomadorWhatsapp: nfse.tomadorTelefone || '',
@@ -5318,8 +5324,8 @@ export default function NfsePainel({
                       : ibsCbsNota.cIndOp && ibsCbsNota.cClassTrib
                         ? `Regular · cIndOp ${ibsCbsNota.cIndOp} · CST ${ibsCbsNota.cst || ibsCbsNota.cClassTrib.slice(0, 3)} · cClassTrib ${ibsCbsNota.cClassTrib}`
                         : parametros?.opSimpNac === 1
-                          ? 'padrão integral automático com NBS'
-                          : 'obrigatório no Simples em 01/2027'
+                          ? 'automático pelo serviço da nota (Anexo VIII)'
+                          : 'automático pelo serviço da nota a partir de 01/2027'
                 }
               >
                 {/* Seletor de Finalidade da NFS-e (NT 009: 0 Regular | 1 Crédito | 2 Débito) */}
@@ -5348,6 +5354,44 @@ export default function NfsePainel({
                         {op.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* Compra governamental: só Não Optante (a Sefin rejeita o redutor para optante do Simples). */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 10 }}>
+                  <div style={{ minWidth: 220, flex: '1 1 220px' }}>
+                    <label className="form-label">Tomador é órgão público? (tpEnteGov)</label>
+                    <select
+                      className="form-control"
+                      value={compraGov.tpEnteGov}
+                      disabled={parametros?.opSimpNac !== 1}
+                      onChange={e => setCompraGov(c => ({ ...c, tpEnteGov: e.target.value as '' | '1' | '2' | '3' | '4' }))}
+                    >
+                      <option value="">Não</option>
+                      <option value="1">Sim · União</option>
+                      <option value="2">Sim · Estado</option>
+                      <option value="3">Sim · Distrito Federal</option>
+                      <option value="4">Sim · Município</option>
+                    </select>
+                  </div>
+                  {!!compraGov.tpEnteGov && (
+                    <div style={{ minWidth: 220, flex: '1 1 220px' }}>
+                      <label className="form-label">Tipo de operação (tpOper)</label>
+                      <select
+                        className="form-control"
+                        value={compraGov.tpOper}
+                        onChange={e => setCompraGov(c => ({ ...c, tpOper: e.target.value as '1' | '4' | '5' }))}
+                      >
+                        <option value="1">1 · Fornecimento com pagamento posterior</option>
+                        <option value="4">4 · Pagamento antes, fornecimento depois</option>
+                        <option value="5">5 · Fornecimento e pagamento no mesmo momento</option>
+                      </select>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', flex: '1 1 100%' }}>
+                    {parametros?.opSimpNac === 1
+                      ? 'Na compra governamental a Sefin Nacional aplica o redutor das alíquotas de IBS/CBS; a empresa só informa o ente.'
+                      : 'Redução de compra governamental só vale para empresa fora do Simples Nacional (regras da Sefin Nacional).'}
                   </div>
                 </div>
 

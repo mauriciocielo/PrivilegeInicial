@@ -179,6 +179,9 @@ export async function POST(request: Request) {
               vCBS: Number(body.ajusteIbsCbs.vCBS) || 0,
             }
           : null,
+      // Compra governamental (LC 214/2025, art. 370): o ente vai na DPS e a Sefin aplica o redutor.
+      tpEnteGov: ['1', '2', '3', '4'].includes(texto(body?.tpEnteGov)) ? (texto(body.tpEnteGov) as '1' | '2' | '3' | '4') : null,
+      tpOper: ['1', '2', '3', '4', '5'].includes(texto(body?.tpOper)) ? (texto(body.tpOper) as '1' | '2' | '3' | '4' | '5') : null,
     };
 
     // A alíquota do Simples muda com o faturamento: a digitada na nota vale para esta emissão.
