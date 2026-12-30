@@ -14,7 +14,13 @@ export function autorizarPainelConsorcio(
   try {
     const pagina = new URL(req.headers.get('referer') || '');
     const host = req.headers.get('host') || new URL(req.url).host;
-    if (pagina.host !== host || !/^https?:$/.test(pagina.protocol)) return;
+    // O proxy de /api/whatsapp/* no netlify.toml pode substituir o Host.
+    // Não autorizar domínios enviados por X-Forwarded-Host nem outros destinos.
+    const viaProxyWhatsApp =
+      host === 'privilegeinicial-production.up.railway.app' &&
+      pagina.origin === 'https://privilegecontabilidade.cnt.br' &&
+      new URL(req.url).pathname.startsWith('/api/whatsapp/');
+    if ((!viaProxyWhatsApp && pagina.host !== host) || !/^https?:$/.test(pagina.protocol)) return;
     const origem = req.headers.get('origin');
     if (origem && origem !== pagina.origin) return;
     if (!/^\/(cliente|consultor)\/consorcio\/?$/.test(pagina.pathname)) return;

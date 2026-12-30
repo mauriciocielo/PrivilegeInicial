@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       status: liveQR.status,
-      qr_code: liveQR.qr_code || config.qr_code,
+      qr_code: ownerId.startsWith('consorcio_') ? liveQR.qr_code : liveQR.qr_code || config.qr_code,
       ownerId,
     });
   } catch (error: any) {

@@ -551,7 +551,7 @@ export function peekBaileysSessionStatus(ownerId = 'default'): {
   if (st.qr) {
     return { status: 'qrcode', qr_code: st.qr };
   }
-  if (st.starting) {
+  if (st.starting || (ehSessaoConsorcio(ownerId) && (st.sock || st.reconnectTimer))) {
     return { status: 'conectando', qr_code: null };
   }
   return { status: 'desconectado', qr_code: null };
@@ -794,6 +794,8 @@ export async function startBaileysSocket(
             margin: 2,
             color: { dark: '#000000', light: '#ffffff' },
           });
+          // A conversão pode terminar depois do pareamento ou da troca de socket.
+          if (ehSessaoConsorcio(ownerId) && (st.sock !== sock || st.connected)) return;
           st.qr = qrBase64;
           st.connected = false;
 
