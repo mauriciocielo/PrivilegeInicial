@@ -15,6 +15,7 @@ interface EmpresaItem {
 
 interface Resultado {
   envio?: EnvioRelatorio;
+  cnd?: boolean;
   certidaoId: string;
   situacao: string;
   mensagem?: string;
@@ -57,19 +58,19 @@ export default function CertidaoFederalModal({ empresaIdInicial, onFechar, empre
       .catch(() => toast.error('Não foi possível carregar as empresas.'));
   }, [empresas]);
 
-  const consultar = async () => {
+  const consultar = async (cnd = false) => {
     if (!empresaId) { toast.error('Selecione uma empresa para consultar.'); return; }
     setCarregando(true);
     setResultado(null);
     try {
-      const res = await fetch('/api/certidoes/consultar', {
+      const res = await fetch(cnd ? '/api/certidoes/cnd' : '/api/certidoes/consultar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ empresaId }),
       });
       const dados = await lerJsonResposta(res);
       if (!res.ok) { toast.error(dados.error || 'Não foi possível consultar a situação fiscal.'); return; }
-      setResultado(dados.resultado);
+      setResultado({...dados.resultado,cnd});
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro de conexão ao consultar a situação fiscal.');
     } finally {
@@ -99,34 +100,34 @@ export default function CertidaoFederalModal({ empresaIdInicial, onFechar, empre
           </select>
         </div>
 
+        <button className="btn btn-primary" type="button" disabled={carregando || !empresaId} onClick={()=>consultar(true)}>Buscar, salvar e enviar CND</button>
+        <p>A consulta pelo Serpro pode ser cobrada e envia o PDF ao e-mail cadastrado.</p>
+        <p>Opção manual gratuita. Consulte ou emita a CND federal diretamente na Receita, sem Integra Contador. Escolha pessoa jurídica e informe o CNPJ.</p>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={!empresaId} onClick={async()=>{const cnpj=listaEmpresas.find(e=>e.id===empresaId)?.cnpj?.replace(/\D/g,""); if(!cnpj)return toast.error("CNPJ indisponível.");try{await navigator.clipboard.writeText(cnpj);toast.success("CNPJ copiado.");}catch{toast.error("Copie o CNPJ exibido na seleção.");}}}>Copiar CNPJ</button>
+          <a className="btn btn-primary btn-sm" href={URL_CND_RECEITA} target="_blank" rel="noreferrer">Consultar ou emitir CND <ExternalLink size={13}/></a>
+        </div>
+        {resultado && rotulo && (
+          <div role="status" style={{padding:12,border:'1px solid var(--border)',borderRadius:10}}>
+            <span className={'badge '+rotulo.classe}>{resultado.cnd ? (resultado.situacao==='NEGATIVA'?'CND negativa':'Certidão positiva com efeito de negativa') : rotulo.texto}</span>
+            {resultado.envio && <p>{resultado.envio.mensagem}</p>}
+            {resultado.mensagem && <p>{resultado.mensagem}</p>}
+            {temPdfRelatorio(resultado.situacao) && <a className="btn btn-secondary btn-sm" href={'/api/certidoes/'+resultado.certidaoId+'/download'} target="_blank" rel="noreferrer"><FileText size={13}/> {resultado.cnd?'Abrir CND':'Abrir relatório em PDF'}</a>}
+          </div>
+        )}
+        <details><summary style={{cursor:"pointer"}}>Relatório de pendências pelo Integra Contador</summary>
         <p style={{ fontSize: 14.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
           Gera o Relatório de Situação Fiscal (SITFIS) pelo Integra Contador. O PDF será enviado ao e-mail cadastrado na empresa selecionada. O relatório não substitui a certidão.
         </p>
 
-        {resultado && rotulo && (
-          <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 14 }}>
-            <span className={`badge ${rotulo.classe}`}>{rotulo.texto}</span>
-            {resultado.envio && <p role="status" style={{ marginTop: 8 }}>{resultado.envio.mensagem}</p>}
-            {resultado.mensagem && <div style={{ fontSize: 14.5, marginTop: 8 }}>{resultado.mensagem}</div>}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-              {temPdfRelatorio(resultado.situacao) && (
-                <a className="btn btn-secondary btn-sm" href={`/api/certidoes/${resultado.certidaoId}/download`} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <FileText size={13} /> Abrir relatório em PDF
-                </a>
-              )}
-              <a className="btn btn-secondary btn-sm" href={URL_CND_RECEITA} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <ExternalLink size={13} /> Emitir a certidão na Receita
-              </a>
-            </div>
-          </div>
-        )}
 
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onFechar} disabled={carregando}>Fechar</button>
-          <button type="button" className="btn btn-primary" onClick={consultar} disabled={carregando || !empresaId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Search size={14} /> {carregando ? 'Consultando...' : 'Consultar e enviar PDF'}
+
+          <button type="button" className="btn btn-primary" onClick={()=>consultar()} disabled={carregando || !empresaId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Search size={14} /> {carregando ? 'Consultando...' : 'Consultar SITFIS e enviar PDF'}
           </button>
-        </div>
+        </div></details>
+        <div className="form-actions"><button type="button" className="btn btn-secondary" onClick={onFechar} disabled={carregando}>Fechar</button></div>
       </div>
     </div>
   );

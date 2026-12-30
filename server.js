@@ -58,6 +58,21 @@ app.prepare().then(() => {
     agendarRotinasLeo(port);
     agendarWhatsPessoalAutomacao(port);
     agendarAvisosVencimentoConsorcio(port);
+    if (process.env.RAILWAY_ENVIRONMENT && process.env.CRON_SECRET &&
+        process.env.SERPRO_CND_CONSUMER_KEY && process.env.SERPRO_CND_CONSUMER_SECRET) {
+      let ocupadoCnd = false;
+      setInterval(async () => {
+        if (ocupadoCnd) return;
+        ocupadoCnd = true;
+        try {
+          const res = await fetch('http://127.0.0.1:' + port + '/api/cron/cnd-vencimento', {
+            method:'POST', headers:{Authorization:'Bearer ' + process.env.CRON_SECRET}, signal:AbortSignal.timeout(90000)
+          });
+          if (!res.ok) console.warn('[cnd-vencimento] HTTP',res.status);
+        } catch { console.warn('[cnd-vencimento] Ciclo indisponível'); }
+        finally { ocupadoCnd = false; }
+      }, 120000);
+    }
   });
 });
 

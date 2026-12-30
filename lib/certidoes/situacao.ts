@@ -47,6 +47,10 @@ export const ORIGEM_ANEXO = 'anexo_manual';
 
 export const ehAnexoManual = (pendencias: unknown) => (pendencias as { origem?: string } | null | undefined)?.origem === ORIGEM_ANEXO;
 
+export const ROTINA_CND = 'cnd_vencimento_v1';
+export const ORIGEM_CND = 'serpro_consulta_cnd';
+export const ehCertidao = (p: unknown) => ehAnexoManual(p) || (p as {origem?:string} | null)?.origem === ORIGEM_CND;
+
 export const SITUACOES_ANEXO: Record<string, string> = {
   NEGATIVA: 'Negativa',
   POSITIVA_COM_EFEITO_NEGATIVA: 'Positiva com efeito de negativa',
@@ -80,4 +84,4 @@ export function statusValidade(validoAte: string | null | undefined, hoje: strin
 export const temPdfRelatorio = (situacao: string) => ['NEGATIVA', 'POSITIVA_COM_EFEITO_NEGATIVA', 'POSITIVA', 'INDETERMINADA'].includes(situacao);
 
 /** Portal oficial onde a CND federal é emitida. */
-export const URL_CND_RECEITA = 'https://solucoes.receita.fazenda.gov.br/servicos/certidaointernet/PJ/emitir';
+export const URL_CND_RECEITA = 'https://servicos.receitafederal.gov.br/servico/certidoes';

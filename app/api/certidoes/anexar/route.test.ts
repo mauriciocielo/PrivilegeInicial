@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const smtp = vi.hoisted(() => vi.fn());
+vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: smtp }) } }));
 const db = vi.hoisted(() => ({
   certidaoFiscal: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
-  empresa: { findFirst: vi.fn() },
+  empresa: { findFirst: vi.fn(), findUnique: vi.fn() },
   user: { findUnique: vi.fn() },
 }));
 const sessao = vi.hoisted(() => ({ atual: null as null | { userId: string; email: string; role: string; empresaIds: string[] } }));
@@ -124,4 +126,27 @@ describe('baixar e remover', () => {
     db.certidaoFiscal.findUnique.mockResolvedValue(registro({ empresaId: 'e9' }));
     expect((await DELETE(new Request('http://x'), contexto)).status).toBe(403);
   });
+});
+
+it('guarda CND sem envio por padrão e só usa o e-mail cadastrado quando solicitado', async () => {
+  vi.stubEnv('SMTP_HOST','smtp.example.org');
+  vi.stubEnv('SMTP_USER','teste@example.org');
+  vi.stubEnv('SMTP_PASS','teste');
+  try {
+    const cnd = {...valido, tipo: 'FEDERAL'};
+    db.empresa.findUnique.mockResolvedValue({ email:'cadastro@example.org', cnpj:'11222333000181', razaoSocial:'Teste' });
+    smtp.mockResolvedValue({accepted:['cadastro@example.org']});
+    expect((await anexar(cnd)).status).toBe(200);
+    await anexar({...valido,enviarEmail:true});
+    await anexar({...cnd,empresaId:'e9',enviarEmail:true});
+    expect(smtp).not.toHaveBeenCalled();
+    const res = await anexar({...cnd,enviarEmail:true,email:'outro@example.org'});
+    expect((await res.json()).envio.status).toBe('enviado');
+    expect(smtp).toHaveBeenCalledTimes(1);
+    expect(smtp.mock.calls[0][0].to.address).toBe('cadastro@example.org');
+    expect(smtp.mock.calls[0][0].attachments[0].filename).toBe('CND-11222333000181.pdf');
+    smtp.mockRejectedValueOnce(new Error('SMTP'));
+    const falha = await anexar({...cnd,enviarEmail:true});
+    expect(await falha.json()).toMatchObject({sucesso:true,envio:{status:'falha'}});
+  } finally { vi.unstubAllEnvs(); }
 });

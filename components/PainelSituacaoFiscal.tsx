@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, CircleSlash, Copy, ExternalLink, FileText,
 import { confirmAsync } from './ConfirmProvider';
 import { lerJsonResposta } from '../lib/nfe/resposta-cliente';
 import { hojeBrasilia } from '../lib/nfse/dps';
-import { ORDEM_CATEGORIAS, SITUACOES_ANEXO, TAMANHO_MAX_PDF, URL_CND_RECEITA, ehAnexoManual, situacoesAnexo, statusValidade, temPdfRelatorio, type CategoriaFederal } from '../lib/certidoes/situacao';
+import { ORDEM_CATEGORIAS, SITUACOES_ANEXO, TAMANHO_MAX_PDF, URL_CND_RECEITA, ehCertidao, ehAnexoManual, situacoesAnexo, statusValidade, temPdfRelatorio, type CategoriaFederal } from '../lib/certidoes/situacao';
 import { PORTAIS_ESTADUAIS, UFS, portalDaUf } from '../lib/certidoes/portais-estaduais';
 
 interface Consulta {
@@ -33,6 +33,8 @@ interface EmpresaSituacao {
   cidade: string | null;
   federal: Consulta | null;
   cndFederal: Consulta | null;
+  agendada?: boolean;
+  avisoCnd?: string | null;
   categoria: CategoriaFederal;
   estaduais: Consulta[];
   historico: Consulta[];
@@ -122,6 +124,8 @@ export default function PainelSituacaoFiscal() {
   const [filtroEstadual, setFiltroEstadual] = useState<'' | 'sem' | 'vencendo'>('');
 
   // Emitir no portal e anexar o PDF
+  const [usarSitfis, setUsarSitfis] = useState(false);
+  const [enviarCnd, setEnviarCnd] = useState(false);
   const [anexoEmpresa, setAnexoEmpresa] = useState<EmpresaSituacao | null>(null);
   const [anexoTipo, setAnexoTipo] = useState<'FEDERAL' | 'ESTADUAL'>('ESTADUAL');
   const [anexoUf, setAnexoUf] = useState('');
@@ -131,6 +135,7 @@ export default function PainelSituacaoFiscal() {
   const [anexando, setAnexando] = useState(false);
 
   const abrirAnexo = (e: EmpresaSituacao, tipo: 'FEDERAL' | 'ESTADUAL') => {
+    setEnviarCnd(false);
     setAnexoEmpresa(e);
     setAnexoTipo(tipo);
     setAnexoUf(tipo === 'ESTADUAL' ? (e.uf || '').trim().toUpperCase() : 'BR');
@@ -153,6 +158,7 @@ export default function PainelSituacaoFiscal() {
         body: JSON.stringify({
           empresaId: anexoEmpresa.id,
           tipo: anexoTipo,
+          enviarEmail: anexoTipo === "FEDERAL" && enviarCnd,
           uf: anexoUf,
           situacao: anexoSituacao,
           validoAte: anexoValidade,
@@ -162,7 +168,9 @@ export default function PainelSituacaoFiscal() {
       });
       const dados = await lerJsonResposta(res);
       if (!res.ok) throw new Error(dados.error || 'Não foi possível guardar a certidão.');
-      toast.success('Certidão guardada.');
+      if (dados.envio?.status === 'enviado') toast.success('Certidão guardada e aceita pelo servidor de e-mail.');
+      else if (dados.envio) toast.warning('Certidão guardada. ' + dados.envio.mensagem);
+      else toast.success('Certidão guardada.');
       setAnexoEmpresa(null);
       await carregar();
     } catch (err) {
@@ -245,25 +253,42 @@ export default function PainelSituacaoFiscal() {
   }, [empresas, busca, filtroCategoria, filtroUf, filtroEstadual]);
 
   /** Devolve a situação, ou null se a própria chamada falhou. */
-  const consultarUma = async (empresaId: string): Promise<{ situacao: string; mensagem?: string; envio?: EnvioRelatorio } | null> => {
-    const res = await fetch('/api/certidoes/consultar', {
+  const consultarUma = async (empresaId: string, cnd = false): Promise<{ situacao: string; mensagem?: string; envio?: EnvioRelatorio } | null> => {
+    const res = await fetch(cnd ? '/api/certidoes/cnd' : '/api/certidoes/consultar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ empresaId }),
     });
     const dados = await lerJsonResposta(res);
-    if (!res.ok) throw new Error(dados.error || 'Erro ao consultar a situação fiscal.');
+    if (!res.ok) throw Object.assign(new Error(dados.error || 'Erro ao consultar a situação fiscal.'), {status:res.status});
     return dados.resultado;
   };
 
-  const consultarEmpresa = async (e: EmpresaSituacao) => {
+  const agendarCnd = async (e: EmpresaSituacao) => {
+    if (!e.agendada && !await confirmAsync(
+      'Consultar ' + e.razaoSocial + ' a partir de 7 dias antes do vencimento? Sem CND, a primeira busca ocorre no próximo ciclo. Se a validade não mudar, a próxima busca será após o vencimento. O Serpro pode cobrar por consulta. Novas certidões serão enviadas ao e-mail cadastrado.',
+      {title:'Agendar CND federal',confirmText:'Ativar agendamento'}
+    )) return;
     setConsultandoId(e.id);
     try {
-      const r = await consultarUma(e.id);
+      const res = await fetch('/api/certidoes/cnd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({empresaId:e.id,agendar:!e.agendada})});
+      const dados=await lerJsonResposta(res);
+      if (!res.ok) throw new Error(dados.error||'Falha no agendamento.');
+      toast.success(e.agendada?'Agendamento desativado.':'Agendamento salvo. A execução depende das credenciais do Serpro no servidor.');
+      await carregar();
+    } catch(err){toast.error(err instanceof Error?err.message:'Não foi possível alterar o agendamento.');}
+    finally {setConsultandoId(null);}
+  };
+
+  const consultarEmpresa = async (e: EmpresaSituacao, cnd = false) => {
+    setConsultandoId(e.id);
+    try {
+      const r = await consultarUma(e.id,cnd);
       const nome = e.nomeFantasia || e.razaoSocial;
       if (r?.envio?.status === 'enviado') toast.success(r.envio.mensagem);
       else if (r?.envio) toast.warning(r.envio.mensagem, { duration: 12000 });
-      if (r?.situacao === 'ERRO') toast.error(`${nome}: ${r.mensagem || 'erro na consulta.'}`, { duration: 12000 });
+      if (cnd) toast.success(nome + ' — CND salva. ' + (SITUACOES_ANEXO[r?.situacao || ''] || ''));
+      else if (r?.situacao === 'ERRO') toast.error(`${nome}: ${r.mensagem || 'erro na consulta.'}`, { duration: 12000 });
       else if (r?.situacao === 'POSITIVA') toast.warning(`${nome}: o relatório aponta pendências.`);
       else if (r?.situacao === 'NEGATIVA') toast.success(`${nome}: relatório sem pendências.`);
       else toast.info(`${nome}: ${r?.mensagem || 'consulta concluída.'}`);
@@ -276,11 +301,11 @@ export default function PainelSituacaoFiscal() {
   };
 
   // Uma por vez, a partir da tela: cada chamada cabe no tempo do servidor e o progresso fica visível.
-  const consultarLista = async () => {
+  const consultarLista = async (cnd = false) => {
     const fila = [...filtradas];
     if (fila.length === 0) return;
     const confirmado = await confirmAsync(
-      `Consultar ${fila.length} empresa(s) da lista? Cada PDF será enviado ao e-mail cadastrado na respectiva empresa. Cada consulta usa o Integra Contador do SERPRO, que pode ser cobrado. Mantenha esta aba aberta até terminar.`,
+      `Consultar ${fila.length} empresa(s) da lista? Cada PDF será enviado ao e-mail cadastrado na respectiva empresa. Cada consulta usa ${cnd ? "a API Consulta CND do Serpro" : "o Integra Contador do SERPRO"}, que pode ser cobrado. Mantenha esta aba aberta até terminar.`,
       { title: 'Consultar a lista', confirmText: 'Consultar e enviar PDFs' },
     );
     if (!confirmado) return;
@@ -292,20 +317,24 @@ export default function PainelSituacaoFiscal() {
     for (const e of fila) {
       if (cancelarLote.current) break;
       try {
-        const r = await consultarUma(e.id);
+        const r = await consultarUma(e.id,cnd);
         if (r?.envio?.status === 'enviado') contagem.enviados++;
         else if (r?.envio) falhasEmail.push(e.nomeFantasia || e.razaoSocial);
         if (r?.situacao === 'POSITIVA') contagem.pendencias++;
         if (r?.situacao === 'ERRO') contagem.erros++;
-      } catch {
+      } catch (err) {
         contagem.erros++;
+        if (cnd && (err as {status?:number})?.status !== 422) {
+          toast.error(err instanceof Error ? err.message : "Consulta interrompida.");
+          cancelarLote.current = true;
+        }
       }
       contagem.feitas++;
       setLote({ feitas: contagem.feitas, total: fila.length });
     }
     setLote(null);
     await carregar();
-    const resumo = `${contagem.feitas} de ${fila.length} consultada(s): ${contagem.pendencias} com pendências, ${contagem.erros} com erro. ${contagem.enviados} e-mail(s) aceito(s) pelo servidor.`;
+    const resumo = `${contagem.feitas} de ${fila.length} consultada(s): ${cnd ? (contagem.feitas - contagem.erros) + " CNDs salvas" : contagem.pendencias + " com pendências"}, ${contagem.erros} com erro. ${contagem.enviados} e-mail(s) aceito(s) pelo servidor.`;
     if (falhasEmail.length) toast.warning(`Envio não confirmado para ${falhasEmail.length} empresa(s) — ${falhasEmail.slice(0, 5).join(', ')}${falhasEmail.length > 5 ? '…' : ''}`, { duration: 20000 });
     if (contagem.erros > 0 || contagem.pendencias > 0) toast.warning(resumo, { duration: 12000 });
     else toast.success(resumo);
@@ -319,12 +348,12 @@ export default function PainelSituacaoFiscal() {
         <div>
           <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Situação Fiscal</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 14.5 }}>
-            Consulte manualmente as pendências na Receita Federal e na PGFN por empresa ou pela lista filtrada. Cada PDF será enviado ao e-mail cadastrado na respectiva empresa.
+            A busca automática consulta o Serpro, guarda a CND federal e envia o PDF ao e-mail cadastrado. Cada consulta pode ser cobrada conforme o contrato.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <a className="btn btn-secondary" href={URL_CND_RECEITA} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}>
-            <ExternalLink size={14} /> Emitir CND na Receita
+          <a className="btn btn-primary" href={URL_CND_RECEITA} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}>
+            <ExternalLink size={14} /> Consultar ou emitir CND na Receita
           </a>
           <button type="button" className="btn btn-secondary" onClick={() => { setBuscaEstado(''); setModalEstados(true); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}>
             <Landmark size={14} /> Certidões estaduais (27)
@@ -333,7 +362,8 @@ export default function PainelSituacaoFiscal() {
       </div>
 
       <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', borderRadius: 10, padding: '10px 14px', fontSize: 14.5, color: 'var(--dk-tx-78350f, #78350f)', lineHeight: 1.5 }}>
-        <strong>O relatório SITFIS não é uma certidão.</strong> Ele mostra as pendências, mas a CND vale só se emitida no portal oficial — a federal na Receita e a estadual na SEFAZ. O sistema abre o portal certo e guarda o PDF que você anexa, acompanhando a validade.
+        <strong>Alternativa manual gratuita.</strong> O portal da Receita abre em outra aba. O sistema acompanha a validade do PDF anexado. Os indicadores de pendências abaixo são do relatório SITFIS.
+        <label style={{display:"block",marginTop:8}}><input type="checkbox" checked={usarSitfis} disabled={ocupado} onChange={e=>setUsarSitfis(e.target.checked)} /> Habilitar consulta de pendências pelo Integra Contador (SITFIS, com envio do relatório por e-mail)</label>
       </div>
 
       {/* Totais: cada um filtra a lista */}
@@ -388,16 +418,17 @@ export default function PainelSituacaoFiscal() {
           </select>
           <span style={{ fontSize: 14.5, color: 'var(--text-muted)' }}>{filtradas.length} de {empresas.length} empresas</span>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            {lote ? (
+            {!lote && <button type="button" className="btn btn-primary btn-sm" onClick={()=>consultarLista(true)} disabled={ocupado || carregando || !filtradas.length}>Buscar CNDs ({filtradas.length})</button>}
+            {(usarSitfis || lote) && (lote ? (
               <>
                 <span role="status" style={{ fontSize: 14.5 }}>Consultando {Math.min(lote.feitas + 1, lote.total)} de {lote.total}...</span>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => { cancelarLote.current = true; }}>Parar</button>
               </>
             ) : (
-              <button type="button" className="btn btn-primary btn-sm" onClick={consultarLista} disabled={ocupado || carregando || filtradas.length === 0} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Play size={13} /> Consultar esta lista ({filtradas.length})
+              <button type="button" className="btn btn-primary btn-sm" onClick={()=>consultarLista(false)} disabled={ocupado || carregando || filtradas.length === 0} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Play size={13} /> Consultar SITFIS da lista ({filtradas.length})
               </button>
-            )}
+            ))}
           </div>
         </div>
 
@@ -463,8 +494,13 @@ export default function PainelSituacaoFiscal() {
                           </div>
                         );
                       })() : <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 4 }}>Não anexada</div>}
+                      <button type="button" className="btn btn-primary btn-sm" disabled={ocupado} onClick={()=>consultarEmpresa(e,true)}>{consultandoId===e.id ? "Consultando…" : "Buscar e enviar CND"}</button>
+                      <div style={{marginTop:6}}>
+                        <button type="button" disabled={ocupado} className="btn btn-secondary btn-sm" onClick={()=>agendarCnd(e)}>{e.agendada?'Desativar agendamento':'Agendar CND · 7 dias antes'}</button>
+                        {e.agendada && <div style={{fontSize:13,marginTop:4}}>{e.avisoCnd}</div>}
+                      </div>
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => abrirAnexo(e, 'FEDERAL')} style={{ ...linkStyle, marginTop: 4 }}>
-                        <Upload size={12} /> {e.cndFederal ? 'Atualizar CND' : 'Emitir e anexar CND'}
+                        <Upload size={12} /> Anexar manualmente
                       </button>
                     </td>
                     <td style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
@@ -507,10 +543,10 @@ export default function PainelSituacaoFiscal() {
                             <History size={12} />
                           </button>
                         )}
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => consultarEmpresa(e)} disabled={ocupado} style={linkStyle}>
+                        {usarSitfis && (<button type="button" className="btn btn-secondary btn-sm" onClick={() => consultarEmpresa(e)} disabled={ocupado} style={linkStyle}>
                           <RefreshCw size={12} className={consultandoId === e.id ? 'animate-spin' : undefined} />
-                          {consultandoId === e.id ? 'Consultando...' : 'Consultar e enviar PDF'}
-                        </button>
+                          {consultandoId === e.id ? 'Consultando...' : 'SITFIS e e-mail'}
+                        </button>)}
                       </div>
                     </td>
                   </tr>
@@ -542,14 +578,14 @@ export default function PainelSituacaoFiscal() {
               </div>
             )}
 
-            <div style={{ fontSize: 14.5, fontWeight: 600, marginBottom: 6 }}>1. Emita no portal {anexoTipo === 'FEDERAL' ? 'da Receita' : 'do estado'}</div>
+            <div style={{ fontSize: 14.5, fontWeight: 600, marginBottom: 6 }}>1. Consulte ou emita no portal {anexoTipo === 'FEDERAL' ? 'da Receita' : 'do estado'}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => copiarCnpj(anexoEmpresa.cnpj)} style={linkStyle}>
                 <Copy size={12} /> Copiar CNPJ
               </button>
               {anexoTipo === 'FEDERAL' ? (
-                <a className="btn btn-secondary btn-sm" href={URL_CND_RECEITA} target="_blank" rel="noreferrer" style={linkStyle}>
-                  <ExternalLink size={12} /> Emitir CND na Receita
+                <a className="btn btn-primary btn-sm" href={URL_CND_RECEITA} target="_blank" rel="noreferrer" style={linkStyle}>
+                  <ExternalLink size={12} /> Consultar ou emitir CND na Receita
                 </a>
               ) : portalDaUf(anexoUf)?.links.map(l => (
                 <a key={l.url} className="btn btn-secondary btn-sm" href={l.url} target="_blank" rel="noreferrer" style={linkStyle}>
@@ -582,9 +618,10 @@ export default function PainelSituacaoFiscal() {
               Copie a situação e a validade do próprio documento. O sistema guarda o arquivo e registra quem anexou, mas não confere a autenticidade: ela é validada no portal {anexoTipo === 'FEDERAL' ? 'da Receita' : 'do estado'}.
             </div>
 
+            {anexoTipo === "FEDERAL" && <label><input type="checkbox" checked={enviarCnd} disabled={anexando} onChange={e=>setEnviarCnd(e.target.checked)} /> Conferi o CNPJ do PDF e quero enviar a CND ao e-mail cadastrado da empresa.</label>}
             <div className="form-actions" style={{ marginTop: 14 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setAnexoEmpresa(null)} disabled={anexando}>Cancelar</button>
-              <button type="button" className="btn btn-primary" onClick={enviarAnexo} disabled={anexando}>{anexando ? 'Guardando...' : 'Guardar certidão'}</button>
+              <button type="button" className="btn btn-primary" onClick={enviarAnexo} disabled={anexando}>{anexando ? 'Guardando...' : enviarCnd ? 'Guardar e enviar CND' : 'Guardar certidão'}</button>
             </div>
           </div>
         </div>
@@ -646,7 +683,7 @@ export default function PainelSituacaoFiscal() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 400, overflowY: 'auto' }}>
               {historicoEmpresa.historico.map(h => {
-                const anexo = ehAnexoManual(h.pendencias);
+                const anexo = ehCertidao(h.pendencias);
                 const titulo = h.tipo === 'ESTADUAL'
                   ? `Certidão estadual ${h.uf || ''}: ${SITUACOES_ANEXO[h.situacao] || h.situacao}`
                   : anexo
@@ -669,7 +706,7 @@ export default function PainelSituacaoFiscal() {
                           <FileText size={12} /> PDF
                         </a>
                       )}
-                      {anexo && (
+                      {ehAnexoManual(h.pendencias) && (
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => removerAnexo(h.id)} aria-label="Remover certidão" title="Remover certidão" style={{ ...linkStyle, color: 'var(--dk-tx-b91c1c, #b91c1c)' }}>
                           <Trash2 size={12} />
                         </button>

@@ -1,3 +1,4 @@
+import { enviarRelatorioFiscal } from '../../../../lib/certidoes/email-relatorio';
 import { NextResponse } from 'next/server';
 import db from '../../../../lib/prisma';
 import { requireAuth } from '../../../../lib/api-auth';
@@ -52,6 +53,9 @@ export async function POST(request: Request) {
     if (pdf.length > TAMANHO_MAX_PDF) return NextResponse.json({ error: 'O PDF precisa ter no máximo 3 MB.' }, { status: 413 });
 
     const nomeArquivo = typeof body?.nomeArquivo === 'string' ? body.nomeArquivo.slice(0, 150) : 'certidao.pdf';
+    const destino = tipo === 'FEDERAL' && body.enviarEmail === true
+      ? await db.empresa.findUnique({ where: { id: empresaId }, select: { email: true, cnpj: true, razaoSocial: true } })
+      : null;
     const registro = await db.certidaoFiscal.create({
       data: {
         empresaId,
@@ -66,6 +70,13 @@ export async function POST(request: Request) {
       },
       select: { id: true },
     });
+    if (destino) {
+      const envio = await enviarRelatorioFiscal({
+        documento: 'CND', destinatario: destino.email, empresaNome: destino.razaoSocial,
+        cnpj: destino.cnpj.replace(/\D/g, ''), pdfBase64,
+      });
+      return NextResponse.json({ sucesso: true, id: registro.id, envio });
+    }
     return NextResponse.json({ sucesso: true, id: registro.id });
   } catch (error) {
     console.error('Erro em POST /api/certidoes/anexar:', error);

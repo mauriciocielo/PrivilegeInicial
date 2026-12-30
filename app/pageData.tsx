@@ -67,7 +67,7 @@ export const contabilidadeServices = [
 ];
 
 export const cnds = [
-  { label: 'CND Receita Federal & PGFN', url: 'https://solucoes.receita.fazenda.gov.br/servicos/certidaointernet/PJ/emitir' },
+  { label: 'CND Receita Federal & PGFN', url: 'https://servicos.receitafederal.gov.br/servico/certidoes' },
   { label: 'CND Previdenciária (INSS)', url: 'https://www.fazenda.gov.br/cidadao/certidoes' },
   { label: 'CND FGTS (Caixa)', url: 'https://consulta-crf.caixa.gov.br/consultacrf/main.asp' },
   { label: 'CND Débitos Estaduais (SEFAZ-PR)', url: 'https://www.fazenda.pr.gov.br/certidao' },

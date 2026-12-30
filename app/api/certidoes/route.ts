@@ -4,7 +4,7 @@ import { requireAuth } from '../../../lib/api-auth';
 import { captureError } from '../../../lib/sentry-helper';
 import { filtroEmpresasNfse } from '../../../lib/nfse/escopo';
 import { cnpjValido } from '../../../lib/nfse/dps';
-import { ORIGEM_ANEXO, categoriaFederal, ehAnexoManual, type CategoriaFederal } from '../../../lib/certidoes/situacao';
+import { ORIGEM_ANEXO, ROTINA_CND, categoriaFederal, ehCertidao, type CategoriaFederal } from '../../../lib/certidoes/situacao';
 
 export async function GET(request: Request) {
   try {
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const empresasBrutas = await db.empresa.findMany({
       // O filtro de escopo sempre vale: pedir uma empresa específica não pode abrir outra carteira.
       where: { AND: [await filtroEmpresasNfse(auth.session), ...(empresaIdParam ? [{ id: empresaIdParam }] : [])] },
-      select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true, uf: true, cidade: true },
+      select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true, uf: true, cidade: true, certidaoConfig: { select: { ativo:true, statusUltimaExecucao:true, detalhesUltimaExecucao:true } } },
       orderBy: { razaoSocial: 'asc' },
     });
     const empresas = empresasBrutas.filter(e => cnpjValido(e.cnpj));
@@ -53,8 +53,8 @@ export async function GET(request: Request) {
     const metricas: Record<CategoriaFederal, number> = { pendencias: 0, atencao: 0, nao_consultada: 0, com_efeito: 0, sem_pendencias: 0 };
     const lista = empresas.map(e => {
       const federaisTodasEmp = federaisPorEmpresa.get(e.id) || [];
-      const consultasFederais = federaisTodasEmp.filter(c => !ehAnexoManual(c.pendencias));
-      const cndFederal = federaisTodasEmp.find(c => ehAnexoManual(c.pendencias)) || null;
+      const consultasFederais = federaisTodasEmp.filter(c => !ehCertidao(c.pendencias));
+      const cndFederal = federaisTodasEmp.find(c => ehCertidao(c.pendencias)) || null;
       const estaduaisTodas = anexadasPorEmpresa.get(e.id) || [];
 
       const federal = consultasFederais[0] || null;
@@ -71,7 +71,10 @@ export async function GET(request: Request) {
       const historico = [...federaisTodasEmp, ...estaduaisTodas]
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .slice(0, 15);
-      return { ...e, federal, cndFederal, categoria, estaduais, historico };
+      const {certidaoConfig:cfg,...empresa}=e;
+      const plano=cfg?.detalhesUltimaExecucao as {rotina?:string} | null;
+      const agendada=cfg?.ativo===true && plano?.rotina===ROTINA_CND;
+      return { ...empresa, agendada, avisoCnd:agendada?cfg?.statusUltimaExecucao:null, federal, cndFederal, categoria, estaduais, historico };
     });
 
     return NextResponse.json({
