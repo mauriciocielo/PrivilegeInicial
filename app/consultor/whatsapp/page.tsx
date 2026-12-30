@@ -265,6 +265,7 @@ export default function WhatsAppPage() {
     }
     return '1';
   });
+  const [qrErro, setQrErro] = useState('');
   const selectedLineRef = useRef<'1' | '2'>(selectedLine);
   selectedLineRef.current = selectedLine;
 
@@ -598,8 +599,13 @@ export default function WhatsAppPage() {
     async function pollQr() {
       try {
         const res = await waFetch(`/api/whatsapp/qrcode?_t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json();
-        if (cancelled || !data?.success) return;
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok || !data?.success) {
+          setQrErro(data?.error || `O servidor recusou o pedido do QR Code (${res.status}).`);
+          return;
+        }
+        setQrErro('');
         if (data.status === 'conectado') {
           loadConfig();
         } else if (data.qr_code) {
@@ -6691,6 +6697,9 @@ export default function WhatsAppPage() {
                   <div style={{ color: 'var(--text-muted)', fontSize: 14.5 }}>
                     <RefreshCw size={28} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--accent)' }} />
                     Gerando QR Code oficial...
+                    {qrErro && (
+                      <div role="alert" style={{ marginTop: 10, color: 'var(--danger, #b91c1c)', fontSize: 13 }}>{qrErro}</div>
+                    )}
                   </div>
                 )}
               </div>

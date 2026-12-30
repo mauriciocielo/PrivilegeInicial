@@ -57,6 +57,15 @@ describe('Envio exclusivo do consultor de consórcios', () => {
     expect(autorizarPainelConsorcio(viaProxy('https://painel.test/cliente/whatsapp', 'painel.test'), dedicado)).toBeUndefined();
   });
 
+  it('aceita o domínio oficial quando a Netlify repassa ao Railway (Host e X-Forwarded-Host do Railway)', () => {
+    const railway = 'privilegeinicial-production.up.railway.app';
+    const req = (referer: string) => new Request(`https://${railway}/api/whatsapp/qrcode`, {
+      headers: { host: railway, 'x-forwarded-host': railway, referer, origin: new URL(referer).origin },
+    });
+    expect(autorizarPainelConsorcio(req('https://privilegecontabilidade.cnt.br/cliente/consorcio'), dedicado)).toBe('consorcio_ana');
+    expect(autorizarPainelConsorcio(req('https://outro.test/cliente/consorcio'), dedicado)).toBeUndefined();
+  });
+
   it('recusa cliente comum e linha de outro consultor', () => {
     const req = request('https://painel.test/cliente/consorcio');
     expect(autorizarPainelConsorcio(req, { ...consultor, role: 'cliente' })).toBeUndefined();
