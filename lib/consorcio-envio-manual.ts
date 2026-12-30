@@ -13,8 +13,11 @@ export function autorizarPainelConsorcio(
   if (ownerId !== ownerIdWhatsAppConsorcio(session.userId)) return;
   try {
     const pagina = new URL(req.headers.get('referer') || '');
+    // Em produção as páginas saem pela Netlify e o /api é repassado ao Railway: ali o Host é o
+    // endereço interno e o domínio público chega em X-Forwarded-Host.
     const host = req.headers.get('host') || new URL(req.url).host;
-    if (pagina.host !== host || !/^https?:$/.test(pagina.protocol)) return;
+    const encaminhado = (req.headers.get('x-forwarded-host') || '').split(',')[0].trim();
+    if (![host, encaminhado].includes(pagina.host) || !/^https?:$/.test(pagina.protocol)) return;
     const origem = req.headers.get('origin');
     if (origem && origem !== pagina.origin) return;
     if (!/^\/(cliente|consultor)\/consorcio\/?$/.test(pagina.pathname)) return;

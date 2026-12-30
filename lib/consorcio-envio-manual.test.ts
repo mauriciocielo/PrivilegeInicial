@@ -48,6 +48,15 @@ describe('Envio exclusivo do consultor de consórcios', () => {
     expect(autorizarPainelConsorcio(request(origem), dedicado)).toBeUndefined();
   });
 
+  it('aceita o pedido repassado pelo proxy (Host interno, X-Forwarded-Host público)', () => {
+    const viaProxy = (referer: string, encaminhado: string) => new Request('https://interno.up.railway.app/api/whatsapp/qrcode', {
+      headers: { host: 'interno.up.railway.app', 'x-forwarded-host': encaminhado, referer, origin: new URL(referer).origin },
+    });
+    expect(autorizarPainelConsorcio(viaProxy('https://painel.test/cliente/consorcio', 'painel.test'), dedicado)).toBe('consorcio_ana');
+    expect(autorizarPainelConsorcio(viaProxy('https://painel.test/cliente/consorcio', 'outro.test'), dedicado)).toBeUndefined();
+    expect(autorizarPainelConsorcio(viaProxy('https://painel.test/cliente/whatsapp', 'painel.test'), dedicado)).toBeUndefined();
+  });
+
   it('recusa cliente comum e linha de outro consultor', () => {
     const req = request('https://painel.test/cliente/consorcio');
     expect(autorizarPainelConsorcio(req, { ...consultor, role: 'cliente' })).toBeUndefined();
