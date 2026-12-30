@@ -1681,7 +1681,7 @@ export default function NfsePainel({
               }
             : {}),
           ...(substituicaoForm?.chaveSubstituida ? { substituicao: substituicaoForm } : {}),
-          ...(!lote && compraGov.tpEnteGov && parametros?.opSimpNac === 1 ? { tpEnteGov: compraGov.tpEnteGov, tpOper: compraGov.tpOper } : {}),
+          ...(compraGov.tpEnteGov && parametros?.opSimpNac === 1 ? { tpEnteGov: compraGov.tpEnteGov, tpOper: compraGov.tpOper } : {}),
           enviarWhatsappEmissor: enviarWppEmissor && apenasDigitos(wppEmissorNumero).length >= 10,
           whatsappEmissor: wppEmissorNumero,
           tomadorWhatsapp: nfse.tomadorTelefone || '',
