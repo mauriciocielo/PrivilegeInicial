@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { EnvioRelatorio } from '../lib/certidoes/email-relatorio';
 import { toast } from 'sonner';
 import { ExternalLink, FileText, Search } from 'lucide-react';
 import { lerJsonResposta } from '../lib/nfe/resposta-cliente';
@@ -13,6 +14,7 @@ interface EmpresaItem {
 }
 
 interface Resultado {
+  envio?: EnvioRelatorio;
   certidaoId: string;
   situacao: string;
   mensagem?: string;
@@ -98,12 +100,13 @@ export default function CertidaoFederalModal({ empresaIdInicial, onFechar, empre
         </div>
 
         <p style={{ fontSize: 14.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-          Gera o Relatório de Situação Fiscal (SITFIS) pelo Integra Contador. Ele mostra as pendências na Receita e na PGFN, mas não é uma certidão.
+          Gera o Relatório de Situação Fiscal (SITFIS) pelo Integra Contador. O PDF será enviado ao e-mail cadastrado na empresa selecionada. O relatório não substitui a certidão.
         </p>
 
         {resultado && rotulo && (
           <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 14 }}>
             <span className={`badge ${rotulo.classe}`}>{rotulo.texto}</span>
+            {resultado.envio && <p role="status" style={{ marginTop: 8 }}>{resultado.envio.mensagem}</p>}
             {resultado.mensagem && <div style={{ fontSize: 14.5, marginTop: 8 }}>{resultado.mensagem}</div>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
               {temPdfRelatorio(resultado.situacao) && (
@@ -121,7 +124,7 @@ export default function CertidaoFederalModal({ empresaIdInicial, onFechar, empre
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onFechar} disabled={carregando}>Fechar</button>
           <button type="button" className="btn btn-primary" onClick={consultar} disabled={carregando || !empresaId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Search size={14} /> {carregando ? 'Consultando...' : 'Consultar'}
+            <Search size={14} /> {carregando ? 'Consultando...' : 'Consultar e enviar PDF'}
           </button>
         </div>
       </div>

@@ -226,7 +226,7 @@ Regras estritas:
     {
       id: 'rule_3',
       gatilhos: ['3', 'cnd', 'certidao', 'certidão', 'negativa', 'receita federal'],
-      resposta: 'As certidões fiscais (Federal, Estadual e Municipal) são monitoradas automaticamente pelo nosso sistema. Caso precise de uma via atualizada em PDF, nossa equipe pode emitir em instantes!',
+      resposta: 'Qual certidão você precisa consultar? Informe a empresa e se a certidão é federal, estadual ou municipal para que a equipe possa ajudar.',
     },
     {
       id: 'rule_4',

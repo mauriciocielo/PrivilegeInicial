@@ -66,6 +66,7 @@ const consultorNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Administrativo',
     items: [
+      { label: 'Site institucional', href: '/consultor/site', icon: FileText, adminOnly: true },
       { label: 'Gestão SaaS (Cadastros & Mov.)', href: '/consultor/saas', icon: Layers, adminOnly: true },
       { label: 'Administrativo', href: '/consultor/administrativo', icon: Settings },
       { label: 'Agenda Semanal', href: '/consultor/agenda', icon: CalendarDays },

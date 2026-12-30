@@ -1,3 +1,4 @@
+import {rotaSite} from './site/rotas'
 /**
  * Rotas abertas sem login. Fora delas, o TransitionProvider sincroniza com o banco
  * e manda para /login quem não tem sessão.
@@ -23,7 +24,7 @@ const ROTAS_PUBLICAS_EXPLICITAS = [
 export function ehRotaPublica(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
   return (
-    ROTAS_PUBLICAS_EXPLICITAS.includes(pathname) ||
+    rotaSite(pathname) || ROTAS_PUBLICAS_EXPLICITAS.includes(pathname) ||
     pathname.startsWith('/agendar') ||
     pathname.startsWith('/financas-pessoais') ||
     pathname.startsWith('/novo-layout') ||

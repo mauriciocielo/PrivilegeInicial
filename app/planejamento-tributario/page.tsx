@@ -1,3 +1,7 @@
+import { publico } from "../../lib/site/db";
+import { Extras } from "../../components/site/Extras";
+const pageId="planejamento-tributario";
+export const dynamic="force-dynamic";
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -22,7 +26,7 @@ const PAGE_TITLE = 'Planejamento Tributário e Gestão Fiscal';
 const PAGE_DESC =
   'Guia completo de Planejamento Tributário: Simples Nacional, Lucro Presumido, Lucro Real e Reforma Tributária em Francisco Beltrão, PR.';
 
-export const metadata: Metadata = {
+const metadataOriginal: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESC,
   keywords: [
@@ -121,9 +125,16 @@ const pageJsonLd = {
   ],
 };
 
-export default function PlanejamentoTributarioPage() {
+export async function generateMetadata(){
+  const {docs}=await publico();
+  const d=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
+  return d?{...metadataOriginal,title:d.seo||d.title,description:d.desc||d.text.slice(0,160),openGraph:{...metadataOriginal.openGraph,title:d.seo||d.title,description:d.desc||d.text.slice(0,160)}}:metadataOriginal;
+}
+export default async function PlanejamentoTributarioPage() {
+  const {docs,phones}=await publico();
+  const edit=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
   const whatsAppUrl =
-    'https://wa.me/554630351018?text=Ol%C3%A1!%20Li%20o%20artigo%20sobre%20Planejamento%20Tribut%C3%A1rio%20no%20site%20e%20gostaria%20de%20conversar%20com%20um%20especialista.';
+    'https://wa.me/'+phones.Contabilidade+'?text=Ol%C3%A1!%20Li%20o%20artigo%20sobre%20Planejamento%20Tribut%C3%A1rio%20no%20site%20e%20gostaria%20de%20conversar%20com%20um%20especialista.';
 
   return (
     <div style={{ background: '#f8f8fa', color: '#171717', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -268,9 +279,9 @@ export default function PlanejamentoTributarioPage() {
               </span>
             </div>
 
-            <h1 style={{ fontSize: 'clamp(28px, 4vw, 42px)', lineHeight: 1.18, fontWeight: 800, margin: '0 0 10px 0', color: '#111' }}>
+            <h1 style={{ fontSize: 'clamp(28px, 4vw, 42px)', lineHeight: 1.18, fontWeight: 800, margin: '0 0 10px 0', color: '#111' }}>{edit?.title||<>
               Planejamento Tributário em Francisco Beltrão e no Paraná
-            </h1>
+            </>}</h1>{edit&&<p>{edit.text}</p>}
 
             <p style={{ fontSize: '21px', fontWeight: 600, lineHeight: 1.4, color: '#600000', margin: '0 0 16px 0' }}>
               Quanto sua empresa pagaria em cada regime tributário?
@@ -644,6 +655,7 @@ export default function PlanejamentoTributarioPage() {
             ))}
           </div>
         </section>
+        <Extras id={pageId} phones={phones}/>
       </main>
 
       {/* Footer com NAP Text e Telefone Clicável */}

@@ -74,6 +74,7 @@ export default function ConsultorLayout({ children }: { children: React.ReactNod
       || pathname.startsWith('/consultor/comparador-sped')
       || pathname.startsWith('/consultor/whatsapp')
       || pathname.startsWith('/consultor/whats-pessoal')
+      || pathname === '/consultor/site'
       || pathname.startsWith('/consultor/agenda')
       || pathname.startsWith('/consultor/tarefas')
       || pathname.startsWith('/consultor/atividades');

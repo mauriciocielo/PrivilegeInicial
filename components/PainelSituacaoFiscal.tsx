@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { EnvioRelatorio } from '../lib/certidoes/email-relatorio';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, CircleSlash, Copy, ExternalLink, FileText, History, Landmark, Play, RefreshCw, Search, Settings, ShieldAlert, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleSlash, Copy, ExternalLink, FileText, History, Landmark, Play, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { confirmAsync } from './ConfirmProvider';
 import { lerJsonResposta } from '../lib/nfe/resposta-cliente';
 import { hojeBrasilia } from '../lib/nfse/dps';
@@ -38,12 +39,6 @@ interface EmpresaSituacao {
 }
 
 type Metricas = Record<CategoriaFederal, number> & { total: number };
-
-interface ConfigRotina {
-  ativo: boolean;
-  notificarEmail: boolean;
-  emailsNotificacao?: string | null;
-}
 
 const METRICAS_VAZIAS: Metricas = { total: 0, pendencias: 0, atencao: 0, nao_consultada: 0, com_efeito: 0, sem_pendencias: 0 };
 
@@ -111,7 +106,6 @@ function lerPdfBase64(arquivo: File): Promise<string> {
 export default function PainelSituacaoFiscal() {
   const [empresas, setEmpresas] = useState<EmpresaSituacao[]>([]);
   const [metricas, setMetricas] = useState<Metricas>(METRICAS_VAZIAS);
-  const [config, setConfig] = useState<ConfigRotina | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga] = useState('');
   const [consultandoId, setConsultandoId] = useState<string | null>(null);
@@ -122,8 +116,6 @@ export default function PainelSituacaoFiscal() {
   const [filtroCategoria, setFiltroCategoria] = useState<CategoriaFederal | ''>('');
   const [filtroUf, setFiltroUf] = useState('');
 
-  const [modalRotina, setModalRotina] = useState(false);
-  const [salvandoRotina, setSalvandoRotina] = useState(false);
   const [historicoEmpresa, setHistoricoEmpresa] = useState<EmpresaSituacao | null>(null);
   const [modalEstados, setModalEstados] = useState(false);
   const [buscaEstado, setBuscaEstado] = useState('');
@@ -219,7 +211,6 @@ export default function PainelSituacaoFiscal() {
       if (!res.ok) throw new Error(dados.error || 'Erro ao carregar a situação fiscal.');
       setEmpresas(dados.empresas || []);
       setMetricas(dados.metricas || METRICAS_VAZIAS);
-      setConfig(dados.configAgendamento || null);
       setErroCarga('');
     } catch (err) {
       setErroCarga(err instanceof Error ? err.message : 'Sem conexão para carregar a situação fiscal.');
@@ -254,7 +245,7 @@ export default function PainelSituacaoFiscal() {
   }, [empresas, busca, filtroCategoria, filtroUf, filtroEstadual]);
 
   /** Devolve a situação, ou null se a própria chamada falhou. */
-  const consultarUma = async (empresaId: string): Promise<{ situacao: string; mensagem?: string } | null> => {
+  const consultarUma = async (empresaId: string): Promise<{ situacao: string; mensagem?: string; envio?: EnvioRelatorio } | null> => {
     const res = await fetch('/api/certidoes/consultar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -270,6 +261,8 @@ export default function PainelSituacaoFiscal() {
     try {
       const r = await consultarUma(e.id);
       const nome = e.nomeFantasia || e.razaoSocial;
+      if (r?.envio?.status === 'enviado') toast.success(r.envio.mensagem);
+      else if (r?.envio) toast.warning(r.envio.mensagem, { duration: 12000 });
       if (r?.situacao === 'ERRO') toast.error(`${nome}: ${r.mensagem || 'erro na consulta.'}`, { duration: 12000 });
       else if (r?.situacao === 'POSITIVA') toast.warning(`${nome}: o relatório aponta pendências.`);
       else if (r?.situacao === 'NEGATIVA') toast.success(`${nome}: relatório sem pendências.`);
@@ -287,18 +280,21 @@ export default function PainelSituacaoFiscal() {
     const fila = [...filtradas];
     if (fila.length === 0) return;
     const confirmado = await confirmAsync(
-      `Consultar ${fila.length} empresa(s) da lista? Cada consulta usa o Integra Contador do SERPRO, que pode ser cobrado. Mantenha esta aba aberta até terminar.`,
-      { title: 'Consultar a lista', confirmText: 'Consultar' },
+      `Consultar ${fila.length} empresa(s) da lista? Cada PDF será enviado ao e-mail cadastrado na respectiva empresa. Cada consulta usa o Integra Contador do SERPRO, que pode ser cobrado. Mantenha esta aba aberta até terminar.`,
+      { title: 'Consultar a lista', confirmText: 'Consultar e enviar PDFs' },
     );
     if (!confirmado) return;
 
     cancelarLote.current = false;
-    const contagem = { pendencias: 0, erros: 0, feitas: 0 };
+    const contagem = { pendencias: 0, erros: 0, feitas: 0, enviados: 0 };
+    const falhasEmail: string[] = [];
     setLote({ feitas: 0, total: fila.length });
     for (const e of fila) {
       if (cancelarLote.current) break;
       try {
         const r = await consultarUma(e.id);
+        if (r?.envio?.status === 'enviado') contagem.enviados++;
+        else if (r?.envio) falhasEmail.push(e.nomeFantasia || e.razaoSocial);
         if (r?.situacao === 'POSITIVA') contagem.pendencias++;
         if (r?.situacao === 'ERRO') contagem.erros++;
       } catch {
@@ -309,30 +305,10 @@ export default function PainelSituacaoFiscal() {
     }
     setLote(null);
     await carregar();
-    const resumo = `${contagem.feitas} de ${fila.length} consultada(s): ${contagem.pendencias} com pendências, ${contagem.erros} com erro.`;
+    const resumo = `${contagem.feitas} de ${fila.length} consultada(s): ${contagem.pendencias} com pendências, ${contagem.erros} com erro. ${contagem.enviados} e-mail(s) aceito(s) pelo servidor.`;
+    if (falhasEmail.length) toast.warning(`Envio não confirmado para ${falhasEmail.length} empresa(s) — ${falhasEmail.slice(0, 5).join(', ')}${falhasEmail.length > 5 ? '…' : ''}`, { duration: 20000 });
     if (contagem.erros > 0 || contagem.pendencias > 0) toast.warning(resumo, { duration: 12000 });
     else toast.success(resumo);
-  };
-
-  const salvarRotina = async () => {
-    if (!config) return;
-    setSalvandoRotina(true);
-    try {
-      const res = await fetch('/api/certidoes/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, consultarFederal: true, consultarEstadual: false }),
-      });
-      const dados = await lerJsonResposta(res);
-      if (!res.ok) throw new Error(dados.error || 'Erro ao salvar a configuração.');
-      setConfig(dados.config);
-      setModalRotina(false);
-      toast.success('Configuração salva.');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao salvar a configuração.');
-    } finally {
-      setSalvandoRotina(false);
-    }
   };
 
   const ocupado = !!lote || !!consultandoId;
@@ -343,7 +319,7 @@ export default function PainelSituacaoFiscal() {
         <div>
           <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Situação Fiscal</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 14.5 }}>
-            Pendências de cada empresa na Receita Federal e na PGFN, pelo relatório SITFIS.
+            Consulte manualmente as pendências na Receita Federal e na PGFN por empresa ou pela lista filtrada. Cada PDF será enviado ao e-mail cadastrado na respectiva empresa.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -352,9 +328,6 @@ export default function PainelSituacaoFiscal() {
           </a>
           <button type="button" className="btn btn-secondary" onClick={() => { setBuscaEstado(''); setModalEstados(true); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}>
             <Landmark size={14} /> Certidões estaduais (27)
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setModalRotina(true)} disabled={!config} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}>
-            <Settings size={14} /> Rotina mensal
           </button>
         </div>
       </div>
@@ -536,7 +509,7 @@ export default function PainelSituacaoFiscal() {
                         )}
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => consultarEmpresa(e)} disabled={ocupado} style={linkStyle}>
                           <RefreshCw size={12} className={consultandoId === e.id ? 'animate-spin' : undefined} />
-                          {consultandoId === e.id ? 'Consultando...' : 'Consultar'}
+                          {consultandoId === e.id ? 'Consultando...' : 'Consultar e enviar PDF'}
                         </button>
                       </div>
                     </td>
@@ -656,37 +629,6 @@ export default function PainelSituacaoFiscal() {
             </div>
             <div className="form-actions" style={{ marginTop: 14 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setModalEstados(false)}>Fechar</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {modalRotina && config && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModalRotina(false)}>
-          <div className="modal" style={{ maxWidth: 540 }}>
-            <div className="modal-header">
-              <h2 className="modal-title">Rotina mensal</h2>
-              <button type="button" className="modal-close" onClick={() => setModalRotina(false)}>✕</button>
-            </div>
-            <div style={{ background: 'var(--dk-bg-fffbeb, #fffbeb)', border: '1px solid var(--dk-bd-fde68a, #fde68a)', borderRadius: 8, padding: '10px 14px', fontSize: 14.5, color: 'var(--dk-tx-78350f, #78350f)', marginBottom: 14 }}>
-              <strong>A rotina ainda não está agendada:</strong> nada roda sozinho no último dia do mês. Por enquanto, use &quot;Consultar esta lista&quot;. Estas opções só passam a valer quando o agendamento for ativado.
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 15, marginBottom: 14 }}>
-              <input type="checkbox" checked={config.ativo} onChange={e => setConfig({ ...config, ativo: e.target.checked })} />
-              Consultar a carteira no último dia do mês
-            </label>
-            <div className="form-group">
-              <label className="form-label">E-mails que recebem o resumo</label>
-              <input
-                className="form-control"
-                placeholder="fiscal@empresa.com.br, contato@empresa.com.br"
-                value={config.emailsNotificacao || ''}
-                onChange={e => setConfig({ ...config, emailsNotificacao: e.target.value })}
-              />
-            </div>
-            <div className="form-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setModalRotina(false)}>Cancelar</button>
-              <button type="button" className="btn btn-primary" onClick={salvarRotina} disabled={salvandoRotina}>{salvandoRotina ? 'Salvando...' : 'Salvar'}</button>
             </div>
           </div>
         </div>

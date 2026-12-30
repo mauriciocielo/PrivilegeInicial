@@ -1,0 +1,50 @@
+.pv-admin {
+  padding: 28px;
+  max-width: 1040px;
+  width: 100%;
+  margin: auto;
+  overflow: auto;
+  color: var(--text-primary);
+}
+.pv-admin :is(h1, h2) {
+  margin: 18px 0;
+}
+.pv-admin label {
+  display: block;
+  margin: 16px 0;
+  font-weight: 600;
+}
+.pv-admin :is(select, textarea, input:not([type="checkbox"])) {
+  padding: 12px;
+  width: 100%;
+  border: 1px solid #999;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+  background: white;
+  color: #242426;
+}
+.pv-admin button {
+  padding: 10px 14px;
+  background: #f5eaea;
+  color: #600000;
+  margin: 4px;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid #600000;
+}
+.pv-admin button[aria-pressed="true"],
+.pv-admin form button {
+  background: #600000;
+  color: #fff;
+}
+.pv-admin summary {
+  cursor: pointer;
+  padding: 14px 0;
+}
+.pv-admin button:disabled {
+  opacity: 0.5;
+}
+.pv-admin td {
+  padding: 8px;
+}

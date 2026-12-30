@@ -53,16 +53,23 @@ const ESTILOS = `
  * Aparece sempre que a página inicial é carregada. O logout leva para "/", então
  * abrir o site, atualizar a página e sair do sistema passam todos por aqui.
  */
-export default function PopupInicial() {
-  const [aberto, setAberto] = useState(false);
+export default function PopupInicial({canal=WHATSAPP}:{canal?:string}) {
+  const [aberto, setAberto] = useState(true);
   const caixa = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setAberto(true); }, []);
+
 
   useEffect(() => {
     if (!aberto) return;
     caixa.current?.focus();
-    const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAberto(false);
+      if (e.key !== 'Tab' || !caixa.current) return;
+      const itens = caixa.current.querySelectorAll<HTMLElement>('button,a[href]');
+      const primeiro=itens[0], ultimo=itens[itens.length-1];
+      if(e.shiftKey && (document.activeElement===primeiro || document.activeElement===caixa.current)){e.preventDefault();ultimo?.focus()}
+      else if(!e.shiftKey && document.activeElement===ultimo){e.preventDefault();primeiro?.focus()}
+    };
     const rolagemAnterior = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', aoTeclar);
@@ -85,7 +92,8 @@ export default function PopupInicial() {
             width={1280}
             height={600}
             sizes="(max-width: 672px) 100vw, 640px"
-            priority
+            fetchPriority="high"
+            loading="eager"
           />
           <button type="button" className="popup-fechar" aria-label="Fechar" onClick={() => setAberto(false)}>
             <X size={20} aria-hidden />
@@ -96,7 +104,7 @@ export default function PopupInicial() {
           <h2 id="popup-inicial-titulo" className="popup-titulo">R$ 10 milhões em crédito</h2>
           <p className="popup-texto">conquistados para os nossos clientes. Sua empresa pode ser a próxima.</p>
           <div className="popup-acoes">
-            <a className="popup-cta" href={WHATSAPP} target="_blank" rel="noopener noreferrer" onClick={() => setAberto(false)}>
+            <a className="popup-cta" href={canal} target="_blank" rel="noopener noreferrer" onClick={() => setAberto(false)}>
               Quero falar com a consultoria
             </a>
             <button type="button" className="popup-agora-nao" onClick={() => setAberto(false)}>Agora não</button>

@@ -1,3 +1,7 @@
+import { publico } from "../../lib/site/db";
+import { Extras } from "../../components/site/Extras";
+const pageId="contabilidade-agronegocio";
+export const dynamic="force-dynamic";
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -7,7 +11,7 @@ const PAGE_TITLE = 'Contabilidade para Agronegócio e LCDPR';
 const PAGE_DESC =
   'Contabilidade para o agronegócio e produtores rurais em Francisco Beltrão e Sudoeste do PR. Livro Caixa Digital (LCDPR), ITR, holding e sucessão rural.';
 
-export const metadata: Metadata = {
+const metadataOriginal: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESC,
   keywords: [
@@ -74,8 +78,15 @@ const serviceJsonLd = {
   ],
 };
 
-export default function ContabilidadeAgronegocioPage() {
-  const whatsAppUrl = 'https://wa.me/554630351018?text=Ol%C3%A1!%20Gostaria%20de%20conversar%20sobre%20a%20contabilidade%20do%20agroneg%C3%B3cio%20e%20LCDPR.';
+export async function generateMetadata(){
+  const {docs}=await publico();
+  const d=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
+  return d?{...metadataOriginal,title:d.seo||d.title,description:d.desc||d.text.slice(0,160),openGraph:{...metadataOriginal.openGraph,title:d.seo||d.title,description:d.desc||d.text.slice(0,160)}}:metadataOriginal;
+}
+export default async function ContabilidadeAgronegocioPage() {
+  const {docs,phones}=await publico();
+  const edit=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
+  const whatsAppUrl = 'https://wa.me/'+phones.Contabilidade+'?text=Ol%C3%A1!%20Gostaria%20de%20conversar%20sobre%20a%20contabilidade%20do%20agroneg%C3%B3cio%20e%20LCDPR.';
 
   return (
     <div style={{ background: '#fdfdfd', color: '#171717', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -146,9 +157,9 @@ export default function ContabilidadeAgronegocioPage() {
           <span style={{ color: '#600000', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '12px' }}>
             Agronegócio & Produtores Rurais
           </span>
-          <h1 style={{ fontSize: '44px', lineHeight: 1.15, fontWeight: 800, margin: '0 0 12px 0', color: '#111' }}>
+          <h1 style={{ fontSize: '44px', lineHeight: 1.15, fontWeight: 800, margin: '0 0 12px 0', color: '#111' }}>{edit?.title||<>
             Contabilidade para o Agronegócio e LCDPR
-          </h1>
+          </>}</h1>{edit&&<p>{edit.text}</p>}
           <p style={{ fontSize: '22px', fontWeight: 600, lineHeight: 1.4, color: '#600000', margin: '0 0 18px 0' }}>
             Organize as contas da propriedade e planeje a sucessão familiar.
           </p>
@@ -326,6 +337,7 @@ export default function ContabilidadeAgronegocioPage() {
             <MessageCircle size={20} /> Falar com Consultor Agro no WhatsApp
           </a>
         </section>
+        <Extras id={pageId} phones={phones}/>
       </main>
 
       {/* Footer com NAP Text e Telefone Clicável */}

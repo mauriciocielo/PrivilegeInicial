@@ -1,3 +1,7 @@
+import { publico } from "../../lib/site/db";
+import { Extras } from "../../components/site/Extras";
+const pageId="bpo-financeiro-francisco-beltrao";
+export const dynamic="force-dynamic";
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -8,7 +12,7 @@ const PAGE_TITLE = 'BPO Financeiro em Francisco Beltrão';
 const PAGE_DESC =
   'Terceirize o financeiro da sua empresa em Francisco Beltrão com a Privilege Contabilidade. Contas a pagar, receber, conciliação diária e fluxo de caixa.';
 
-export const metadata: Metadata = {
+const metadataOriginal: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESC,
   keywords: [
@@ -75,8 +79,15 @@ const serviceJsonLd = {
   ],
 };
 
-export default function BpoFinanceiroPage() {
-  const whatsAppUrl = 'https://wa.me/554630351018?text=Ol%C3%A1!%20Gostaria%20de%20saber%20mais%20sobre%20o%20BPO%20Financeiro%20para%20minha%20empresa%20em%20Francisco%20Beltr%C3%A3o.';
+export async function generateMetadata(){
+  const {docs}=await publico();
+  const d=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
+  return d?{...metadataOriginal,title:d.seo||d.title,description:d.desc||d.text.slice(0,160),openGraph:{...metadataOriginal.openGraph,title:d.seo||d.title,description:d.desc||d.text.slice(0,160)}}:metadataOriginal;
+}
+export default async function BpoFinanceiroPage() {
+  const {docs,phones}=await publico();
+  const edit=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
+  const whatsAppUrl = 'https://wa.me/'+phones.BPO+'?text=Ol%C3%A1!%20Gostaria%20de%20saber%20mais%20sobre%20o%20BPO%20Financeiro%20para%20minha%20empresa%20em%20Francisco%20Beltr%C3%A3o.';
 
   return (
     <div style={{ background: '#fdfdfd', color: '#171717', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -147,9 +158,9 @@ export default function BpoFinanceiroPage() {
           <span style={{ color: '#600000', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '12px' }}>
             Terceirização da Gestão Financeira (BPO)
           </span>
-          <h1 style={{ fontSize: '44px', lineHeight: 1.15, fontWeight: 800, margin: '0 0 12px 0', color: '#111' }}>
+          <h1 style={{ fontSize: '44px', lineHeight: 1.15, fontWeight: 800, margin: '0 0 12px 0', color: '#111' }}>{edit?.title||<>
             BPO Financeiro em Francisco Beltrão
-          </h1>
+          </>}</h1>{edit&&<p>{edit.text}</p>}
           <p style={{ fontSize: '22px', fontWeight: 600, lineHeight: 1.4, color: '#600000', margin: '0 0 18px 0' }}>
             Saiba quanto entrou, quanto saiu e o que ainda vence neste mês.
           </p>
@@ -329,6 +340,7 @@ export default function BpoFinanceiroPage() {
             <WhatsAppIcon size={20} color="#ffffff" /> Falar com um Consultor no WhatsApp
           </a>
         </section>
+        <Extras id={pageId} phones={phones}/>
       </main>
 
       {/* Footer com NAP Text e Telefone Clicável */}

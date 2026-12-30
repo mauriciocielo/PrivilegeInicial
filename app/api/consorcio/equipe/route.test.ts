@@ -43,12 +43,32 @@ beforeAll(async () => {
 }, 45000);
 afterAll(() => banco.close());
 
+it('permite gestão local sem conceder administração global nem alterar outros administradores', async () => {
+  usuario = 'outro';
+  const criar = async (perfil: string) => {
+    const email = perfil + '@example.org';
+    const res = await alterar({ acao: 'criar', nome: perfil, email, senha: 'senha-ficticia-123', perfil });
+    expect(res.status).toBe(200);
+    return (await res.json()).membros.find((m: {email: string}) => m.email === email).id;
+  };
+  const admin = await criar('administrador');
+  usuario = admin;
+  const membro = await criar('relacionamento');
+  expect((await alterar({ acao: 'alterar', id: membro, perfil: 'financeiro' })).status).toBe(200);
+  expect((await alterar({ acao: 'alterar', id: membro, perfil: 'administrador' })).status).toBe(403);
+  expect((await alterar({ acao: 'suspender', id: admin })).status).toBe(404);
+  expect((await alterar({ acao: 'suspender', id: membro })).status).toBe(200);
+  expect((await requireAuth(req('nfse/acesso'))).session).toMatchObject({ role: 'cliente', empresaIds: ['empresa2'] });
+  expect((await requireAuth(req('consorcio/transferencia'))).error?.status).toBe(403);
+  usuario = 'titular';
+});
+
 it('isola carteiras, preserva comissões e aplica mudança e suspensão sem novo login', async () => {
   const novo = await alterar({ acao: 'criar', nome: 'Teste', email: 'teste@example.org', senha: 'senha-ficticia-123', perfil: 'relacionamento' });
   const [{ id }] = (await novo.json()).membros;
   usuario = 'outro';
   expect((await alterar({ acao: 'alterar', id, perfil: 'financeiro' })).status).toBe(404);
-  expect((await (await GET(req('consorcio/equipe'))).json()).membros).toEqual([]);
+  expect((await (await GET(req('consorcio/equipe'))).json()).membros.some((m: {id: string}) => m.id === id)).toBe(false);
   usuario = id;
   expect((await alterar({ acao: 'alterar', id, perfil: 'financeiro' })).status).toBe(403);
   const ler = async () => (await painel.GET(req('consorcio'))).json();

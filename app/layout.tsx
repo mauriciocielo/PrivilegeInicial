@@ -1,22 +1,16 @@
 import type { Metadata, Viewport } from 'next';
 // Inter: desenhada para tela, mais legível em textos pequenos, tabelas e valores.
 import { inter as fontMain } from './fonts';
-import Script from 'next/script';
+
 import './globals.css';
 import './tema-escuro-cores.css';
-import { Toaster } from 'sonner';
-import TransitionProvider from '../components/TransitionProvider';
-import ConfirmProvider from '../components/ConfirmProvider';
-import PwaAutoUpdate from '../components/PwaAutoUpdate';
-import { GoogleOAuthProvider } from '@react-oauth/google';
-
+import Providers from '../components/Providers'
 const SITE_TITLE = 'Privilege Contabilidade e Consultoria — Francisco Beltrão, PR';
 // Meta description enxuta (~151 caracteres) alinhada aos serviços buscados localmente
 const SITE_DESC =
   'Contabilidade consultiva e BPO financeiro em Francisco Beltrão, PR. Abertura de empresas, fiscal, folha, planejamento tributário e agronegócio (LCDPR).';
 
-const GOOGLE_MAPS_URL =
-  'https://www.google.com/maps/place/?q=place_id:ChIJmbblyQdz8JQReoz1xenqkKA';
+
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -89,6 +83,7 @@ export const metadata: Metadata = {
         },
       }
     : {}),
+  other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? {'msvalidate.01':process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION}: {},
   robots: {
     index: true,
     follow: true,
@@ -102,222 +97,12 @@ export const metadata: Metadata = {
   },
 };
 
-const jsonLdSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'AccountingService',
-  '@id': 'https://privilegecontabilidade.cnt.br/#organization',
-  name: 'Privilege Contabilidade e Consultoria',
-  alternateName: 'Privilege Consultoria',
-  legalName: 'Privilege Consultoria Ltda',
-  url: 'https://privilegecontabilidade.cnt.br',
-  logo: 'https://privilegecontabilidade.cnt.br/privilege-logo-colorida.svg',
-  image: 'https://privilegecontabilidade.cnt.br/og-image.png',
-  description: SITE_DESC,
-  telephone: '+55-46-3035-1018',
-  email: 'contato@privilegecontabilidade.cnt.br',
-  taxID: '58.033.979/0001-84',
-  hasMap: GOOGLE_MAPS_URL,
-  address: {
-    '@type': 'PostalAddress',
-    streetAddress: 'Rua Pará, 127, Sala 03, Centro',
-    addressLocality: 'Francisco Beltrão',
-    addressRegion: 'PR',
-    postalCode: '85601-290',
-    addressCountry: 'BR',
-  },
-  geo: {
-    '@type': 'GeoCoordinates',
-    latitude: -26.08023,
-    longitude: -53.04808,
-  },
-  openingHoursSpecification: [
-    {
-      '@type': 'OpeningHoursSpecification',
-      dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-      opens: '08:00',
-      closes: '18:00',
-    },
-  ],
-  priceRange: '$$',
-  areaServed: [
-    { '@type': 'City', name: 'Francisco Beltrão' },
-    { '@type': 'AdministrativeArea', name: 'Sudoeste do Paraná' },
-    { '@type': 'AdministrativeArea', name: 'Paraná' },
-    { '@type': 'Country', name: 'Brasil' },
-  ],
-  sameAs: [
-    'https://www.instagram.com/privilegefb',
-    'https://www.instagram.com/marcos.cancelier',
-    'https://www.instagram.com/mauricio.cielo',
-    'https://www.linkedin.com/company/privilege-assessoria-cont%C3%A1bil/',
-    GOOGLE_MAPS_URL,
-  ],
-  founder: [
-    {
-      '@type': 'Person',
-      name: 'Marcos Cancelier',
-      jobTitle: 'Sócio-Diretor · Contabilidade & Consultoria',
-      identifier: 'CRC-PR 062232/O-1',
-      image: 'https://privilegecontabilidade.cnt.br/foto-marcos.jpg',
-      sameAs: ['https://www.instagram.com/marcos.cancelier'],
-      description:
-        'Contador registrado no CRC-PR 062232/O-1, Bacharel em Ciências Contábeis pela UTFPR com pós-graduações em Direito Tributário e Gestão Empresarial. Palestrante do SESCAP-PR.',
-    },
-    {
-      '@type': 'Person',
-      name: 'Mauricio Cielo',
-      jobTitle: 'Sócio-Administrador · Consultoria Estratégica',
-      identifier: 'CRC-PR 082974/O-7',
-      image: 'https://privilegecontabilidade.cnt.br/foto-mauricio.jpg',
-      sameAs: ['https://www.instagram.com/mauricio.cielo'],
-      description:
-        'Contador registrado no CRC-PR 082974/O-7, Bacharel em Ciências Contábeis com extensões em Auditoria e Riscos. Especialista em inteligência financeira, BPO e planejamento tributário.',
-    },
-  ],
-  hasOfferCatalog: {
-    '@type': 'OfferCatalog',
-    name: 'Serviços Contábeis, Fiscais e Consultoria Financeira',
-    itemListElement: [
-      {
-        '@type': 'Offer',
-        itemOffered: {
-          '@type': 'Service',
-          name: 'BPO Financeiro em Francisco Beltrão',
-          url: 'https://privilegecontabilidade.cnt.br/bpo-financeiro-francisco-beltrao',
-          description:
-            'Terceirização da gestão financeira para PMEs: contas a pagar, contas a receber, conciliação diária e fluxo de caixa.',
-        },
-      },
-      {
-        '@type': 'Offer',
-        itemOffered: {
-          '@type': 'Service',
-          name: 'Planejamento Tributário e Gestão Fiscal',
-          url: 'https://privilegecontabilidade.cnt.br/planejamento-tributario',
-          description:
-            'Auditoria tributária, enquadramento Simples Nacional, Lucro Presumido e Lucro Real, preparação para Reforma Tributária.',
-        },
-      },
-      {
-        '@type': 'Offer',
-        itemOffered: {
-          '@type': 'Service',
-          name: 'Abertura de Empresas em Francisco Beltrão',
-          url: 'https://privilegecontabilidade.cnt.br/abertura-de-empresa-francisco-beltrao',
-          description:
-            'Abertura rápida e legalização completa de empresas, emissão de CNPJ, alvarás e certidões negativas.',
-        },
-      },
-      {
-        '@type': 'Offer',
-        itemOffered: {
-          '@type': 'Service',
-          name: 'Contabilidade para Agronegócio e LCDPR',
-          url: 'https://privilegecontabilidade.cnt.br/contabilidade-agronegocio',
-          description:
-            'Livro Caixa Digital do Produtor Rural, planejamento tributário agropecuário e gestão patrimonial para famílias produtoras.',
-        },
-      },
-    ],
-  },
-};
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const googleClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || 'UNCONFIGURED_CLIENT_ID').trim();
-  const gaId = process.env.NEXT_PUBLIC_GA_ID || 'G-KXZ9EZV079';
-  const gtmId = process.env.NEXT_PUBLIC_GTM_ID;
-
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <head>
-        {/* Google tag (gtag.js) */}
-        <script
-          async
-          src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', '${gaId}');
-`,
-          }}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.gtag = window.gtag || function(){(window.dataLayer = window.dataLayer || []).push(arguments);};
-              document.addEventListener('click', function(e) {
-                var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-                if (!a) return;
-                var href = a.getAttribute('href') || '';
-                if (href.indexOf('wa.me') !== -1 || href.indexOf('whatsapp.com') !== -1) {
-                  window.dataLayer.push({
-                    event: 'whatsapp_click',
-                    link_url: href,
-                    page_path: window.location.pathname
-                  });
-                  window.gtag('event', 'whatsapp_click', {
-                    event_category: 'engagement',
-                    event_label: window.location.pathname,
-                    link_url: href
-                  });
-                } else if (href.indexOf('tel:') === 0) {
-                  window.dataLayer.push({
-                    event: 'phone_click',
-                    link_url: href,
-                    page_path: window.location.pathname
-                  });
-                  window.gtag('event', 'phone_click', {
-                    event_category: 'engagement',
-                    event_label: window.location.pathname,
-                    link_url: href
-                  });
-                }
-              }, true);
-            `,
-          }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdSchema) }}
-        />
-        {gtmId && (
-          <Script
-            id="gtm-script"
-            strategy="afterInteractive"
-            dangerouslySetInnerHTML={{
-              __html: `
-                (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-                new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-                j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-                'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-                })(window,document,'script','dataLayer','${gtmId}');
-              `,
-            }}
-          />
-        )}
-      </head>
       <body className={fontMain.className} suppressHydrationWarning>
-        {gtmId && (
-          <noscript>
-            <iframe
-              src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
-              height="0"
-              width="0"
-              style={{ display: 'none', visibility: 'hidden' }}
-            />
-          </noscript>
-        )}
-        <GoogleOAuthProvider clientId={googleClientId}>
-          <PwaAutoUpdate />
-          <Toaster position="top-right" richColors />
-          <ConfirmProvider />
-          <TransitionProvider>{children}</TransitionProvider>
-        </GoogleOAuthProvider>
+        <Providers googleClientId={googleClientId}>{children}</Providers>
       </body>
     </html>
   );

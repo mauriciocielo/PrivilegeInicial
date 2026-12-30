@@ -74,12 +74,9 @@ export async function GET(request: Request) {
       return { ...e, federal, cndFederal, categoria, estaduais, historico };
     });
 
-    const configAgendamento = await db.certidaoConfig.findFirst({ where: { empresaId: null } });
-
     return NextResponse.json({
       empresas: lista,
       metricas: { total: empresas.length, ...metricas },
-      configAgendamento: configAgendamento || { ativo: false, notificarEmail: true, emailsNotificacao: '' },
     });
   } catch (error) {
     console.error('Erro em GET /api/certidoes:', error);

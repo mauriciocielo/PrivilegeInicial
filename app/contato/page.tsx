@@ -1,3 +1,7 @@
+import { publico } from "../../lib/site/db";
+import { Extras } from "../../components/site/Extras";
+const pageId="contato";
+export const dynamic="force-dynamic";
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -9,7 +13,7 @@ const PAGE_DESC =
 const GOOGLE_MAPS_URL =
   'https://www.google.com/maps/place/?q=place_id:ChIJmbblyQdz8JQReoz1xenqkKA';
 
-export const metadata: Metadata = {
+const metadataOriginal: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESC,
   alternates: {
@@ -62,7 +66,14 @@ const contatoJsonLd = {
   ],
 };
 
-export default function ContatoPage() {
+export async function generateMetadata(){
+  const {docs}=await publico();
+  const d=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
+  return d?{...metadataOriginal,title:d.seo||d.title,description:d.desc||d.text.slice(0,160),openGraph:{...metadataOriginal.openGraph,title:d.seo||d.title,description:d.desc||d.text.slice(0,160)}}:metadataOriginal;
+}
+export default async function ContatoPage() {
+  const {docs,phones}=await publico();
+  const edit=docs.find(p=>p.kind==="pagina"&&p.id===pageId);
   const whatsAppUrl =
     'https://wa.me/554630351018?text=Ol%C3%A1!%20Gostaria%20de%20conversar%20com%20a%20equipe%20da%20Privilege%20Contabilidade.';
 
@@ -135,9 +146,9 @@ export default function ContatoPage() {
           <span style={{ color: '#600000', fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', display: 'inline-block', marginBottom: '12px' }}>
             Atendimento em Francisco Beltrão e Todo o Brasil
           </span>
-          <h1 style={{ fontSize: '42px', lineHeight: 1.15, fontWeight: 800, margin: '0 0 18px 0', color: '#111' }}>
+          <h1 style={{ fontSize: '42px', lineHeight: 1.15, fontWeight: 800, margin: '0 0 18px 0', color: '#111' }}>{edit?.title||<>
             Fale com a Privilege Contabilidade e Consultoria
-          </h1>
+          </>}</h1>{edit&&<p>{edit.text}</p>}
           <p style={{ fontSize: '18px', lineHeight: 1.6, color: '#525252', margin: 0 }}>
             Recebemos você no centro de Francisco Beltrão (PR). Se preferir, fale com nossa equipe por telefone ou WhatsApp ou agende uma videoconferência.
           </p>
@@ -338,6 +349,7 @@ export default function ContatoPage() {
             </div>
           </div>
         </section>
+        <Extras id={pageId} phones={phones}/>
       </main>
 
       {/* Footer com NAP Text e Links Clicáveis */}

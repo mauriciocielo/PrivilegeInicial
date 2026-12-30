@@ -1,0 +1,298 @@
+.pv {
+  color: #111;
+  background: white;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color-scheme: light;
+}
+.pv .wrap {
+  max-width: var(--site-shell);
+  margin: auto;
+  padding: 0 var(--site-gutter);
+}
+.pv .topo {
+  text-align: center;
+  padding: 42px var(--site-gutter) 24px;
+}
+.pv .topo p {
+  margin: 18px auto;
+  max-width: 800px;
+}
+.pv h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 24px auto 12px;
+  max-width: 860px;
+}
+.pv h2 {
+  font-size: clamp(25px, 3vw, 32px);
+  line-height: 1.2;
+  margin: 16px 0;
+}
+.pv h3 {
+  margin-top: 24px;
+  font-size: 20px;
+}
+.pv p {
+  font-size: 16px;
+  color: #525252;
+  white-space: pre-line;
+  margin: 14px 0;
+  line-height: 1.65;
+}
+.pv :is(a, button) {
+  font: inherit;
+  color: #600000;
+  cursor: pointer;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.pv button {
+  padding: 10px 0;
+  background: none;
+  border: none;
+}
+.pv :is(a, button):hover {
+  text-decoration: underline;
+}
+.pv .acao {
+  background: #600000;
+  color: white;
+  padding: 14px 24px;
+  border-radius: 10px;
+  text-decoration: none;
+}
+.pv .faixa,
+.pv .acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+  margin: 24px 0;
+}
+.pv .acoes {
+  justify-content: center;
+}
+.pv .dupla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+  align-items: start;
+}
+.pv .lista a,
+.pv .diretor,
+.pv section details {
+  padding: 20px;
+  border: 1px solid #e5e5e5;
+  border-radius: 16px;
+  text-decoration: none;
+}
+.pv section details {
+  padding: 16px;
+  margin: 10px 0;
+}
+.pv summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.pv .retrato,
+.pv .sede {
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 18px;
+}
+.pv .retrato {
+  aspect-ratio: 4/5;
+  object-position: 50% 20%;
+  max-width: 410px;
+}
+.pv section,
+.pv .texto {
+  padding: 42px 0;
+  border-top: 1px solid #e5e5e5;
+}
+.pv .texto {
+  max-width: 760px;
+  margin: auto;
+}
+.pv label {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+.pv :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  background: white;
+  color: #111;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #858585;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  min-height: 46px;
+  margin-top: 6px;
+}
+.pv input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: #600000;
+}
+.pv form .acao {
+  align-self: center;
+  margin: 18px 0;
+}
+.pv-preferencias {
+  background: #111;
+  text-align: center;
+  font-size: 14px;
+}
+.pv-preferencias button,
+.pv .cookies :is(button, a) {
+  color: white;
+}
+.pv .cookies {
+  color: white;
+  background: #202020;
+  position: fixed;
+  z-index: 100;
+  bottom: 14px;
+  right: 4%;
+  max-width: 92%;
+  padding: 10px 18px;
+  box-shadow: 0 5px 30px #0002;
+  border-radius: 12px;
+  font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+}
+.pv :focus-visible {
+  outline: 3px solid #237abe;
+  outline-offset: 4px;
+}
+@media (max-width: 740px) {
+  .pv .dupla {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .pv .faixa {
+    gap: 14px;
+  }
+  .pv .cookies span {
+    width: 100%;
+  }
+}
+
+/* ---------- Campos do formulário: mesma altura em todo o site ----------
+   DESIGN.md: controles com 48 px de altura e raio de 10 px. O seletor
+   ficava mais alto que os campos de texto e a caixa de texto desalinhava a linha. */
+.pv :is(input:not([type="checkbox"]), select) {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  line-height: 1.2;
+}
+.pv textarea {
+  min-height: 48px;
+  padding: 12px 14px;
+  resize: vertical;
+}
+/* O texto do aceite tem um link no meio: flex quebraria a frase em colunas.
+   A caixa fica posicionada à esquerda e o texto corre normalmente. */
+.pv form label:has(> input[type="checkbox"]) {
+  position: relative;
+  display: block;
+  padding-left: 30px;
+  font-weight: 500;
+  line-height: 1.45;
+  margin: 10px 0;
+}
+.pv form label > input[type="checkbox"] {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+/* Chrome/Edge desenham o select como base-select (flex): com display:block
+   o texto subia para o topo do campo. */
+.pv form select:not([multiple]) {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 14px;
+}
+.pv form .acao {
+  min-height: 48px;
+  font-weight: 650;
+}
+.pv form .acao:hover { text-decoration: none; filter: brightness(1.12); }
+
+/* ---------- Página inicial: o bloco final segue o padrão das outras seções ----------
+   Fundo da página (sem caixa branca), 80 px de respiro, título centralizado
+   (o traço dourado de .home h2::before já é centralizado) e conteúdo no centro. */
+.pv.pv-inicio {
+  background: transparent;
+}
+.pv.pv-inicio .faixa {
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 40px 0;
+  border-top: 1px solid var(--border, #e5e5e5);
+}
+.pv.pv-inicio .faixa a {
+  padding: 10px 18px;
+  border: 1px solid var(--border, #e5e5e5);
+  border-radius: 999px;
+  background: var(--bg-card, #fff);
+  text-decoration: none;
+  transition: border-color .18s, background-color .18s;
+}
+.pv.pv-inicio .faixa a:hover {
+  border-color: #600000;
+  background: #fffaf2;
+  text-decoration: none;
+}
+.pv.pv-inicio section {
+  padding: 80px 0;
+  border-top: 1px solid var(--border, #e5e5e5);
+}
+.pv.pv-inicio section > :is(h2, small, p) {
+  text-align: center;
+  max-width: 760px;
+  margin-inline: auto;
+}
+.pv.pv-inicio section > h2 {
+  font-size: 30px;
+  margin-bottom: 32px;
+}
+.pv.pv-inicio #diagnostico form {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 32px;
+  background: var(--bg-card, #fff);
+  border: 1px solid var(--border, #e5e5e5);
+  border-radius: 16px;
+}
+.pv.pv-inicio #diagnostico form > div:has(> label > input[type="checkbox"]) {
+  align-self: center;
+}
+.pv.pv-inicio #diagnostico form .acao {
+  align-self: center;
+  margin: 0;
+}
+@media (max-width: 740px) {
+  .pv.pv-inicio section { padding: 56px 0; }
+  .pv.pv-inicio #diagnostico form { padding: 20px 16px; }
+  .pv.pv-inicio .faixa { padding: 28px 0; }
+}

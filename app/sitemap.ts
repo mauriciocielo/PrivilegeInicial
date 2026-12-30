@@ -1,57 +1,20 @@
-import type { MetadataRoute } from 'next';
-
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://privilegecontabilidade.cnt.br';
-  const lastModified = new Date();
-
+import type { MetadataRoute } from "next";
+import { base, paginas } from "../lib/site/catalogo";
+import { publico } from "../lib/site/db";
+export const dynamic = "force-dynamic";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const { docs } = await publico();
   return [
-    {
-      url: `${baseUrl}/`,
-      lastModified,
-      changeFrequency: 'weekly',
-      priority: 1.0,
-    },
-    {
-      url: `${baseUrl}/bpo-financeiro-francisco-beltrao`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/planejamento-tributario`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/abertura-de-empresa-francisco-beltrao`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/contabilidade-agronegocio`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/contato`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/privacidade`,
-      lastModified,
-      changeFrequency: 'yearly',
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/termos`,
-      lastModified,
-      changeFrequency: 'yearly',
-      priority: 0.4,
-    },
+    ...paginas.map((p) => ({
+      url: base + "/" + (p.id === "inicio" ? "" : p.id),
+      lastModified: docs.find((d) => d.id === p.id)?.updated,
+    })),
+    ...docs
+      .filter((d) => d.kind === "artigo")
+      .map((d) => ({
+        url: base + "/conteudos/" + d.id.slice(7),
+        lastModified: d.updated,
+      })),
+    ...["privacidade", "termos"].map((id) => ({ url: base + "/" + id })),
   ];
 }
